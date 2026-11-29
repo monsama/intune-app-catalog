@@ -2386,7 +2386,7 @@ function Global:Get-SetupAppSet {
     #>
     return @(
         [ordered]@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults'; name = 'Windows desktop defaults'; files = @('DesktopDefaults.ps1'); kind = 'setup'
-            why = 'How a new PC looks at the first sign-in: only File Explorer and Edge on the taskbar, search as an icon, no Widgets or Task view, the taskbar on the left; dark mode; no desktop shortcuts, This PC and the Recycle Bin shown; your wallpaper (or solid black); the lock screen without Windows spotlight, fun facts and tips. Defaults - each user can change them.'
+            why = 'How a new PC looks at the first sign-in: only File Explorer and Edge on the taskbar, search as an icon, no Widgets or Task view, the taskbar on the left; dark mode; no desktop shortcuts except TeamViewer, This PC and the Recycle Bin shown; your wallpaper (or solid black); the lock screen without Windows spotlight, fun facts and tips. Defaults - each user can change them.'
             notes = 'Put your wallpaper in its packages folder as wallpaper.jpg (or .png) - editor > App > Upload another... - then Build package; without one the desktop is solid black. The settings go into the default profile (everyone who signs in for the first time) and the profiles already on the PC (after they sign in again); the taskbar''s pins only for new profiles. Only Edge''s desktop shortcut is held back by a policy; the lock screen picture needs Windows Enterprise or Education (Pro shows Windows'' own picture). To apply a changed script again, raise $SettingsVersion at its top (in Install.ps1 and the detection script). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsDesktopDefaults.log.' }
     )
 }
