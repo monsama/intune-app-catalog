@@ -2151,3 +2151,14 @@ dialog.haswbody > .actions.end, dialog.haswbody > form > .actions.end { margin-r
 #dlgOlder .tablewrap { max-height: 46vh; }
 /* 2.38.85: the group suggestions and help popups go in a window's scrolling middle - placed from it. */
 dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; }
+/* 2.38.85 (sweep): package files - the file's name whole, its folder shortened; "Use as setup" on one line.
+   The devices with an older version: versions and dates on one line, only the window's middle scrolls. */
+#aPkgInfo .pkgfiles .pfpath { display: flex; min-width: 0; }
+#aPkgInfo .pkgfiles .pfpath > .pfdir { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#aPkgInfo .pkgfiles .pfpath > .pfname { flex: 0 0 auto; white-space: nowrap; }
+#aPkgInfo .pkgfiles li { grid-template-columns: minmax(0, 1fr) 96px 64px 116px 92px 40px 20px; }
+#aPkgInfo .pkgfiles li > .linkish { white-space: nowrap; }
+#dlgOlder td.mono, #dlgOlder td:nth-child(4) { white-space: nowrap; }
+#dlgOlder .tablewrap { max-height: none; }
+/* Add apps' tabs on one line down to phone width (2.38.85 sweep: "From a list" dropped to a second row at 900px). */
+@media (min-width: 721px) { dialog.addapps .addtabrow > .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } dialog.addapps .addtabrow > .subtabs::-webkit-scrollbar { display: none; } dialog.addapps .addtabrow > .subtabs .subtab { white-space: nowrap; flex: none; } }

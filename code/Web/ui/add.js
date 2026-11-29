@@ -426,7 +426,7 @@ async function doAdd(send) {
       const failedText = notAdded.length ? ` Not added (${batchErr}): ${notAdded.join(', ')}.` : '';
       toast(`${nWord(added.length, 'app')} added${skipped.length ? ' - skipped: ' + skipped.join('; ') : ''}.${lacking}${failedText}`, !added.length || !!notAdded.length, [
         ...(noDetails.length && typeof fillDetails === 'function' ? [{ label: 'Fill in details', run: () => fillDetails(noDetails) }] : []),
-        ...(added.length && !send ? [{ label: added.length === 1 ? 'Send to Intune' : `Send ${added.length}`, run: () => openDeploy(added) }] : [])]);
+        ...(added.length && !send && canSendNow() ? [{ label: added.length === 1 ? 'Send to Intune' : `Send ${added.length}`, run: () => openDeploy(added) }] : [])]);
     }
     else if (addSrc === 'installer') {
       const body = { uploadId: aiUpload.id, name: $('aiName').value.trim(), publisher: $('aiPublisher').value.trim(), version: $('aiVersion').value.trim(),
@@ -446,7 +446,7 @@ async function doAdd(send) {
       const r = await api('/api/add-office', { name: $('aoName').value.trim(), office: aoRead(), ...groups });
       if (!r.ok) { showAddError(r.error); return; }
       $('dlgAdd').close(); await afterAdd([r.name]); done = [r.name]; aoReset();
-      toast(`${r.name} added as Microsoft 365 Apps - nothing to build; Send to Intune creates it.`, false, send ? [] : [{ label: 'Send to Intune', run: () => openDeploy([r.name]) }]);
+      toast(`${r.name === 'Microsoft 365 Apps' ? 'Microsoft 365 Apps added' : `${r.name} added as Microsoft 365 Apps`} - nothing to build; Send to Intune creates it.`, false, send || !canSendNow() ? [] : [{ label: 'Send to Intune', run: () => openDeploy([r.name]) }]);
     }
     else if (addSrc === 'psadt') {
       $('addError').hidden = false; $('addError').textContent = $('apDownload').checked ? 'Downloading the PSADT template...' : 'Adding...'; $('addError').classList.add('muted');
@@ -504,7 +504,7 @@ async function buildAdded(name, quiet) {
   runDialog(`Build ${name}`, 'Packaging it as an .intunewin for Intune.');
   const p = await releaseStep({ names: [name] }, '/api/package-start', 'runLog', `Building ${name}'s package...`);
   toast(p.ok ? `${name}'s package is built.` : `Building the package failed: ${p.error || 'see the log'}`, !p.ok,
-    p.ok && !quiet ? [{ label: 'Send to Intune', run: () => openDeploy([name]) }] : []);
+    p.ok && !quiet && canSendNow() ? [{ label: 'Send to Intune', run: () => openDeploy([name]) }] : []);
   await loadApps();
   // Part of Add and send: the run window closes by itself - the summary says what comes next.
   if (quiet && $('dlgRun').open) $('dlgRun').close();
@@ -579,3 +579,6 @@ document.querySelector('#dlgAdd .subtabs').addEventListener('keydown', e => {
   const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
   e.preventDefault(); showAddSrc(next.dataset.asrc); next.focus();
 });
+
+// "Send to Intune" offered after adding only when it can work (2.38.85 sweep): connected (or test mode).
+function canSendNow() { return !!(state && (state.configured || state.testMode)); }
