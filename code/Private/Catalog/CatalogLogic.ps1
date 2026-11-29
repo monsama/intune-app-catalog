@@ -2213,8 +2213,11 @@ function Global:Get-InstallErrorInfo {
       hex ("0x87D1041C"). Codes it doesn't know get the general reading of
       their family (a Windows / Windows Installer error, an Intune agent
       error) and the hex to search for.
+      -ManagedWinget (2.38.90): the app installs a pinned winget version - "not
+      detected after install" then most often means an older copy installed
+      per user (or another installer type) next to it, so that is said.
     #>
-    param($Code)
+    param($Code, [switch]$ManagedWinget)
     $text = ([string]$Code).Trim()
     if (-not $text) { return $null }
     $n = 0L
@@ -2246,6 +2249,10 @@ function Global:Get-InstallErrorInfo {
         '0x80072329' = @('winget wasn''t on the device (exit code 9009) - usually a new device still setting up (Autopilot).', 'Nothing to do: the install command waits for winget up to 5 minutes and Intune tries again later (9009 is a Retry return code). If it stays, check that App Installer is on the device.')
         '0x80070001' = @('The installer returned 1 (incorrect function / generic failure).', 'Exit code 1 is the installer''s own "failed" - run it by hand as SYSTEM to see why; for scripts, check the script''s errors.')
     }
+    if ($ManagedWinget -and $hex -eq '0x87D1041C') {
+        return [ordered]@{ hex = $hex; meaning = 'winget finished, but the pinned version wasn''t detected afterwards. With a winget app this is most often an older copy installed per user (in the user''s profile) or with another installer type: winget leaves it, or installs next to it, and Windows still lists the old version.'
+            fix = 'On the device, look in Settings > Apps for a second entry of the app (one installed for the user only) and uninstall it - then Intune installs the pinned version at the next check-in. If there is no second entry, check the detection rule.' }
+    }
     if ($known.ContainsKey($hex)) { return [ordered]@{ hex = $hex; meaning = $known[$hex][0]; fix = $known[$hex][1] } }
     if (($u -band 0xFFFF0000L) -eq 0x80070000L) {
         $w = [int]($u -band 0xFFFF)
@@ -2264,13 +2271,13 @@ function Global:Get-InstallErrorTop {
       rows (each with ErrorCode), most frequent first -
       @(@{ hex; count; meaning; fix }), at most -Top.
     #>
-    param($Rows, [int]$Top = 5)
+    param($Rows, [int]$Top = 5, [switch]$ManagedWinget)
     $byHex = @{}
     foreach ($r in @($Rows)) {
         if (-not $r) { continue }
         $code = if ($r -is [System.Collections.IDictionary]) { $r['ErrorCode'] } else { $r.ErrorCode }
         # The report's ErrorCode can come formatted ("0x87D1041C (-2016345060)") - the hex is first.
-        $info = Get-InstallErrorInfo $code
+        $info = Get-InstallErrorInfo $code -ManagedWinget:$ManagedWinget
         if (-not $info) { continue }
         if (-not $byHex.ContainsKey($info.hex)) { $byHex[$info.hex] = [ordered]@{ hex = $info.hex; count = 0; meaning = $info.meaning; fix = $info.fix } }
         $byHex[$info.hex].count++

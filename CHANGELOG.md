@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.38.90
+
+- **"Not detected after install" now names the most likely cause for winget apps with managed updates.**
+  - Intune reports error 0x87D1041C when the installer finished but the app wasn't detected afterwards.
+  - With a winget app this is most often an older copy installed for the user only, or with another installer type.
+    winget leaves it, or installs next to it, and Windows still lists the old version.
+  - The install status now says so: look on the device for a second entry of the app and uninstall it. Intune then
+    installs the pinned version at the next check-in.
+  - Other apps keep the general explanation (check the detection rule).
+
 ## 2.38.89
 
 - **A version in pilot that winget no longer offers is now replaced by itself.**
