@@ -43,6 +43,9 @@ $relCur3 = 'eeeeeeee-0000-4000-8000-000000000003'
 $relPrevA = 'cccccccc-1111-4000-8000-00000000000a'
 $relPrevB = 'cccccccc-1111-4000-8000-00000000000b'
 $scriptText = "Write-Output 'hi'"
+$oldDev1 = 'f0f0f0f0-0000-4000-8000-000000000001'; $oldDev3 = 'f0f0f0f0-0000-4000-8000-000000000003'
+$oldEntra1 = 'e1e1e1e1-0000-4000-8000-000000000001'; $oldEntra3 = 'e1e1e1e1-0000-4000-8000-000000000003'; $oldEntraDone = 'e1e1e1e1-0000-4000-8000-000000000009'
+$olderGroup = 'int-d-win-zz-graph-managed-old-update-asg'; $olderGroupId = 'bbbbbbbb-0000-4000-8000-0000000000d1'
 # 2.33.0: MSI line-of-business apps moved to Win32 - the old one retired only when Intune says it is one.
 $lobOld = 'aaaaaaaa-1111-4000-8000-0000000000b1'; $lobNew = 'aaaaaaaa-1111-4000-8000-0000000000b2'; $lobWin32 = 'aaaaaaaa-1111-4000-8000-0000000000b3'
 
@@ -72,8 +75,23 @@ $answers = [ordered]@{
     # The Updates page: Intune's inventory for the app with two superseded versions (current 2.0) -
     # older versions under its name count, a newer or same version and another product ("... Helper") don't.
     "GET beta/deviceManagement/detectedApps?`$filter=startswith(displayName,'$relOldName')&`$select=id,displayName,version,deviceCount&`$top=999" = @{ value = @(
-            @{ displayName = $relOldName; version = '1.5'; deviceCount = 3 }, @{ displayName = "$relOldName 1.0 (x64)"; version = '1.0'; deviceCount = 2 },
+            @{ id = 'da-15'; displayName = $relOldName; version = '1.5'; deviceCount = 3 }, @{ id = 'da-10'; displayName = "$relOldName 1.0 (x64)"; version = '1.0'; deviceCount = 2 },
             @{ displayName = "$relOldName Helper"; version = '0.1'; deviceCount = 9 }, @{ displayName = $relOldName; version = '2.0'; deviceCount = 50 }) }
+    # 2.38.84: the devices with those older versions - one with both (its oldest counts), one not in Entra ID - and the
+    # group they go in: there already, with one device that is up to date now.
+    'GET beta/deviceManagement/detectedApps/da-15/managedDevices' = @{ value = @(
+            @{ id = 'md-1'; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1; userPrincipalName = 'one@example.test'; lastSyncDateTime = '2026-11-20T10:00:00Z' },
+            @{ id = 'md-2'; deviceName = 'PC-OLD-2'; azureADDeviceId = '' }) }
+    'GET beta/deviceManagement/detectedApps/da-10/managedDevices' = @{ value = @(
+            @{ id = 'md-1'; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1 }, @{ id = 'md-3'; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }) }
+    "GET v1.0/devices?`$filter=deviceId eq '$oldDev1'&`$select=id" = @{ value = @(@{ id = $oldEntra1 }) }
+    "GET v1.0/devices?`$filter=deviceId eq '$oldDev3'&`$select=id" = @{ value = @(@{ id = $oldEntra3 }) }
+    "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
+    "GET v1.0/groups/$olderGroupId/members/microsoft.graph.device" = @{ value = @(@{ id = $oldEntra1 }, @{ id = $oldEntraDone }) }
+    "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id,displayName,description" = @{ value = @(@{ id = $olderGroupId; displayName = $olderGroup; description = '' }) }
+    "PATCH v1.0/groups/$olderGroupId" = $null
+    "POST v1.0/groups/$olderGroupId/members/`$ref" = $null
+    "DELETE v1.0/groups/$olderGroupId/members/$oldEntraDone/`$ref" = $null
     # Apps worth adding: the whole inventory - one app the catalog lacks, one it has.
     'GET beta/deviceManagement/detectedApps?$select=id,displayName,version,deviceCount&$top=999' = @{ value = @(
             @{ displayName = 'ZZ Suggest Me'; version = '1.0'; deviceCount = 4 }, @{ displayName = 'ZZ Suggest Me (x64)'; version = '1.1'; deviceCount = 2 },
@@ -465,6 +483,18 @@ try {
     $mr = Invoke-Api '/api/monthly-report' @{ month = '2026-01' }
     Check ($mr.ok -and $mr.month -eq '2026-01' -and (Test-Path -LiteralPath $mr.path) -and -not $mr.error -and @($mr.sent).Count -eq 0) 'monthly report: written to the reports folder; nothing sent without alerts' ($mr | ConvertTo-Json -Compress)
     Check ($uoOld.older.devices -eq 5 -and @($uoOld.older.versions).Count -eq 2 -and $uo.summary.olderDevices -eq 5) 'updates page: devices on older versions from the inventory - not newer ones, not another product' ($uoOld.older | ConvertTo-Json -Compress -Depth 4)
+    # 2.38.84: which devices, and a group for them that the app gets assigned to - kept current.
+    $od = Invoke-Api '/api/older-devices' @{ name = $relOldName }
+    $od1 = @($od.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }
+    Check ($od.ok -and @($od.devices).Count -eq 3 -and $od1.version -eq '1.0' -and $od1.entraId -eq $oldEntra1 -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).entraId -and $od.group -eq $olderGroup -and -not $od.linked -and -not $od.assigned) 'older devices: each once (its oldest version), with its Entra ID object; a group name suggested' ($od | ConvertTo-Json -Compress -Depth 4)
+    $og = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; assign = $true }
+    Check ($og.ok -and $og.added -eq 2 -and $og.removed -eq 1 -and $og.notInEntra -eq 1 -and @((Invoke-Api '/api/app-get' @{ name = $relOldName }).app.requiredFor) -contains $olderGroup) 'older devices: put in the group (the up-to-date one taken out), the group Required for the app' ($og | ConvertTo-Json -Compress -Depth 3)
+    if ($og.ok) {
+        $ogDone = Wait-TestJob $og.job
+        $ogCalls = @(& $calls | Where-Object { $_.uri -like "*/groups/$olderGroupId/members/*" })
+        Check ($ogDone.Poll.result.success -and @($ogCalls | Where-Object { $_.method -eq 'POST' }).Count -eq 2 -and @($ogCalls | Where-Object { $_.method -eq 'DELETE' -and $_.uri -like "*$oldEntraDone*" }).Count -eq 1) 'older devices: the step adds the devices and takes the up-to-date one out' "$($ogDone.Log) $(($ogCalls | ConvertTo-Json -Compress))"
+    }
+    Check ((Invoke-Api '/api/older-devices' @{ name = $relOldName }).linked) 'older devices: the group is remembered (the nightly run keeps it current)'
     # Release rings (test mode keeps settings in memory only): the release is judged as ring 1 of 2.
     [void](Invoke-Api '/api/prefs-save' @{ releaseRingsText = 'Early adopters: SG-ZZ-Exists' })
     $ri2 = Invoke-Api '/api/release-info' @{ name = $relName }

@@ -124,8 +124,13 @@ function wcBody(d) {
   // Opening it focuses its first field, as before - not the scrolling middle (Chrome makes a scroller focusable, and
   // the browser gave it the focus with a frame around it).
   new MutationObserver(() => { if (!d.open) return; queueMicrotask(() => {
-    if (document.activeElement !== body) return;
-    const t = [...body.querySelectorAll('input:not([type=hidden]), select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])')].find(e => !e.disabled && e.offsetParent)
+    // The scrolling middle, or a scrollable box in it (a table's wrapper) that the browser picked first.
+    const at = document.activeElement;
+    if (at !== body && !(body.contains(at) && !at.matches('input, select, textarea, button, a[href]'))) return;
+    const vis = e => !e.disabled && e.offsetParent;
+    // A field first, then whatever else takes the focus (a scrollable table only as the last choice).
+    const t = [...body.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea')].find(vis)
+      || [...body.querySelectorAll('input, button, a[href], [tabindex]:not([tabindex="-1"])')].find(vis)
       || [...d.querySelectorAll('.actions button')].find(e => !e.disabled && e.offsetParent);
     if (t) t.focus({ preventScroll: true });
   }); }).observe(d, { attributes: true, attributeFilter: ['open'] });

@@ -65,7 +65,7 @@ function renderUpdates() {
       el('td', {}, devices),
       el('td', {}, p ? [el('span', { class: 'mono', text: p.version }), ' ', where, ' ', verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason }) : el('span', { class: 'muted', text: '(no counts yet)' }), el('div', { class: 'why', text: p.reason || `since ${p.at}` })] : el('span', { class: 'muted', text: '-' })),
       el('td', {}, x.available ? el('span', { class: 'pill info', text: x.available }) : el('span', { class: 'muted', text: '-' }), x.gate ? el('div', { class: 'why', text: `Test tenant: ${x.gate}` }) : ''),
-      el('td', {}, x.older ? el('span', { title: x.older.versions.map(v => `${v.version}: ${v.devices}`).join('\n') }, `${x.older.devices} device${x.older.devices === 1 ? '' : 's'}`, el('div', { class: 'why', text: x.older.versions.slice(0, 3).map(v => `${v.version} (${v.devices})`).join(', ') + (x.older.versions.length > 3 ? ', ...' : '') })) : el('span', { class: 'muted', text: '-' })),
+      el('td', {}, x.older ? el('span', { title: x.older.versions.map(v => `${v.version}: ${v.devices}`).join('\n') }, el('button', { type: 'button', class: 'linkbtn', text: `${x.older.devices} device${x.older.devices === 1 ? '' : 's'}`, title: 'Which devices - and put them in a group that gets the current version', onclick: () => openOlder(x.name) }), el('div', { class: 'why', text: x.older.versions.slice(0, 3).map(v => `${v.version} (${v.devices})`).join(', ') + (x.older.versions.length > 3 ? ', ...' : '') })) : el('span', { class: 'muted', text: '-' })),
       el('td', { class: 'mono', text: x.previous.length ? x.previous.join(', ') : '-' }),
       el('td', { class: 'act' }, el('div', { class: 'fixes' }, ...rowActions(acts))));
   }));
@@ -214,3 +214,58 @@ foldIntoMenu(['btnUpdWatched', 'btnUpdDownloads', 'btnUpdExport'], { id: 'btnUpd
 reloadIcon('btnUpdReload');
 
 $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
+
+// Devices with an older version (2.38.84): which ones, and a group for them that the app is assigned to - kept current
+// by the nightly run (Start-WebOlderGroup, Update-WebOlderGroups).
+let olderData = null;
+async function openOlder(name) {
+  olderData = null;
+  $('olTitle').textContent = `${name}: devices with an older version`;
+  $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading Intune\'s inventory...' })));
+  $('olNotes').hidden = true; $('olLog').hidden = true; $('olLog').textContent = '';
+  $('btnOlderGo').disabled = true; $('btnOlderCsv').disabled = true;
+  if (!$('dlgOlder').open) $('dlgOlder').showModal();
+  const r = await api('/api/older-devices', { name });
+  if (!r.ok) { $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: `They couldn't be read: ${r.error}` }))); return; }
+  olderData = r;
+  const devs = r.devices || [];
+  $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.`;
+  $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
+    el('td', { text: d.name || '(no name)' }), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
+    el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
+    : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'No device reports an older version any more.' }))]));
+  $('olGroup').value = r.group;
+  $('olAssign').checked = !r.assigned; $('olAssign').disabled = r.assigned;
+  $('olAssignText').textContent = r.assigned ? `${name} is assigned to this group as Required already` : `Assign ${name} to this group as Required, and send the groups`;
+  const notes = [];
+  if (r.note) notes.push(r.note);
+  if (!r.versionDetection) notes.push(`${name} has no managed updates: its detection may only check that it is installed - then Intune sees the old version as installed and doesn't update it.`);
+  if (!r.deployed) notes.push(`${name} isn't in Intune yet - send it first; the group takes effect then.`);
+  if (r.linked) notes.push(`${r.group} is kept current for ${name} - this brings it up to date now.`);
+  $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
+  $('btnOlderCsv').disabled = !devs.length;
+  $('btnOlderGo').textContent = r.linked ? 'Update the group' : 'Put them in the group';
+  $('btnOlderGo').disabled = !devs.some(d => d.entraId) && !r.linked;
+}
+$('btnOlderGo').addEventListener('click', () => {
+  const r = olderData; if (!r) return;
+  const group = $('olGroup').value.trim(), assign = $('olAssign').checked && !$('olAssign').disabled;
+  $('olLog').hidden = false; $('olLog').textContent = '';
+  runJob({ name: r.app, group, assign }, ok => {
+    if (!ok) return;
+    const done = () => { toast(`${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`); openOlder(r.app); if (typeof loadApps === 'function') loadApps(); };
+    if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => { if (!ok2) toast('The group is ready, but sending the groups failed - Send groups from the app.', true); done(); }, { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true });
+    else done();
+  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...` });
+});
+$('btnOlderCsv').addEventListener('click', () => {
+  const r = olderData; if (!r) return;
+  const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  const lines = [['Device', 'User', 'Version', 'Last sync', 'Operating system', 'In Entra ID'].map(q).join(';'),
+    ...r.devices.map(d => [d.name, d.user, d.version, d.lastSync, d.os, d.entraId ? 'yes' : 'no'].map(q).join(';'))];
+  const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
+  const a = el('a', { href: url, download: `${r.app} - older versions.csv` });
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+  toast(`${nWord(r.devices.length, 'device')} saved to your Downloads folder.`);
+});

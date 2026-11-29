@@ -2143,3 +2143,9 @@ dialog.haswbody .wbody { flex: 1 1 auto; min-height: 0; overflow-y: auto; overfl
 dialog.haswbody > h2, dialog.haswbody > .actions, dialog.haswbody > form > h2, dialog.haswbody > form > .actions { flex: none; }
 dialog.haswbody > .actions.end, dialog.haswbody > form > .actions.end { margin-right: -31px; padding-right: 31px; }
 #dlgBatch.haswbody > .actions { position: static; }
+/* 2.38.84: devices with an older version - the group part under the list. */
+#dlgOlder .olgroup { padding: 10px 14px 12px; margin: 12px 0 0; }
+#dlgOlder .olgroup > legend { padding: 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
+#dlgOlder .olgroup label.chk { margin-top: 8px; }
+#dlgOlder #olNotes { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 4px; font-size: 12px; }
+#dlgOlder .tablewrap { max-height: 46vh; }

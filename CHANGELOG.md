@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.38.84
+
+- **Updates: devices with an older version are listed and can be updated.** The count in "Devices on older versions"
+  opens them. Intune's inventory shows each device with its version, user and last sync, whether Intune installed it
+  or someone did by hand. You can also export the list as CSV.
+  - **Put them in the group** adds them to a group. The suggested name follows your convention, e.g.
+    `int-d-win-7-zip-update-asg`. The group is made when it isn't there yet.
+  - With **Assign ... as Required** ticked, the group is added to the app's Required groups and sent to Intune, so
+    Intune updates those devices.
+  - **The group is kept current.** The nightly run adds devices that report an older version and takes out the ones
+    that are up to date. Users and devices added to it by hand stay.
+  - Said where it matters:
+    - devices that aren't in Entra ID can't be put in a group;
+    - an app without managed updates may only detect that it is installed, so Intune wouldn't update it;
+    - an app not in Intune yet must be sent first.
+  - Needs `DeviceManagementManagedDevices.Read.All`, `Device.Read.All` and `Group.ReadWrite.All`.
+- **Opening a window puts the cursor in its first field,** not on a scrollable list above it.
+
 ## 2.38.83
 
 - **Fixed: an app removed and added again showed the old app's "Changes to send".** What was last sent is kept by the
