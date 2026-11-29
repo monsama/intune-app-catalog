@@ -640,8 +640,10 @@ function Global:Get-WebInstallStatus {
     $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }
     if (-not $read.ok) { return $read }
     $report = $read.value
+    # A managed Winget app (2.38.90): "not detected after install" is explained as the per-user copy it most often is.
+    $mw = [bool]($a.managedUpdates -and $a.wingetId -and -not (Test-StoreProductId ([string]$a.wingetId)))
     $rows = @($report.Rows | ForEach-Object {
-        $why = Get-InstallErrorInfo $_.ErrorCode
+        $why = Get-InstallErrorInfo $_.ErrorCode -ManagedWinget:$mw
         [ordered]@{ device = [string]$_.DeviceName; user = [string]$_.UserName; state = [string]$_.State; detail = [string]$_.Detail; error = [string]$_.ErrorCode; version = [string]$_.Version; lastSeen = [string]$_.LastSeen
             meaning = $(if ($why) { [string]$why.meaning } else { '' }); fix = $(if ($why) { [string]$why.fix } else { '' }) } })
     # 2.38.9: who its groups target but the report doesn't list yet - "Waiting for report" rows, so a fresh assignment
@@ -667,7 +669,7 @@ function Global:Get-WebInstallStatus {
     return @{ ok = $true; app = $name; rows = @($rows) + @($waiting); waiting = $waiting.Count; onPrevious = @($waiting | Where-Object { $_.previous }).Count; previousVersion = $beforeVersion; truncated = [bool]$report.Truncated; summary = (Format-InstallStatusSummary @($report.Rows))
         targetNotes = @($exp.Notes)
         # The most common errors, explained - what to fix first.
-        topErrors = @(Get-InstallErrorTop -Rows @($report.Rows) -Top 5) }
+        topErrors = @(Get-InstallErrorTop -Rows @($report.Rows) -Top 5 -ManagedWinget:$mw) }
 }
 
 function Global:Get-WebExpectedInstallMembers {
