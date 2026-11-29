@@ -184,7 +184,7 @@
     </section>
     <div class="tablewrap" tabindex="0" aria-label="Apps with managed updates">
       <table class="grid" id="updGrid">
-        <thead><tr><th>App</th><th title="The version everyone gets">Current</th><th title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">On older versions</th><th title="Earlier releases kept in Intune for rollback">Superseded</th><th><span class="sr">Actions</span></th></tr></thead>
+        <thead><tr><th>App</th><th title="The version everyone gets">Current</th><th title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th title="Earlier releases kept in Intune for rollback">Superseded</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody id="updBody"></tbody>
       </table>
       <div class="empty" id="updEmpty" hidden><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Managed updates on. The pilot groups and the release rule are in Settings &gt; Updates.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
@@ -1476,7 +1476,7 @@
   <div class="formgrid">
     <section>
       <h3>Requirements</h3>
-      <div class="bfield"><label class="chk"><input type="checkbox" data-bf="architecture">Architecture</label>
+      <div class="bfield"><label class="chk"><input type="checkbox" data-bf="architecture" autofocus>Architecture</label>
         <div class="checks"><label class="chk"><input type="checkbox" data-barch="x64" checked>x64</label><label class="chk"><input type="checkbox" data-barch="x86">x86</label><label class="chk"><input type="checkbox" data-barch="arm64">arm64</label></div></div>
       <div class="bfield"><label class="chk"><input type="checkbox" data-bf="minOSKey">Minimum OS</label><select id="bMinOs" aria-label="Minimum OS"></select></div>
       <div class="bfield"><label class="chk"><input type="checkbox" data-bf="installContext">Install for</label><select id="bContext" aria-label="Install for"><option>System</option><option>User</option></select></div>

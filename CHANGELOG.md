@@ -1,5 +1,50 @@
 # Changelog
 
+## 2.38.85
+
+A sweep of everything since 2.38.60, covering security, logic and usability.
+
+- **Groups for devices with an older version: only what the app added is taken out.**
+  - Before, every device in the group that wasn't on an old version was removed, every night. That included a shared
+    group picked by its name, and devices whose lookup failed that night.
+  - The app now remembers the devices it put in the group and only ever takes those out. It takes nothing out when
+    Intune's inventory or Entra ID couldn't be read completely.
+  - A group that already exists in Entra ID is used only after you confirm. Two groups with the same name are refused.
+  - When a device can't be taken out, the step fails instead of saying it was.
+  - Renaming the group or the app keeps its group current. Before, the nightly run made a new group under the old name.
+  - The nightly report shows "Group updated" for these groups. A group whose app was removed is reported, not dropped
+    silently.
+- **Clean-up apps only remove a program's own folder by hand.**
+  - Lenovo AI Now's folder could have been a vendor folder such as `C:\Program Files\Lenovo`, with Vantage and System
+    Update in it.
+  - A folder is now removed only when it is named like the program and no other installed program uses it.
+  - Paths with `..` are refused, links inside the folder aren't followed, and processes are stopped only in the
+    program's own folder.
+  - A program's quiet uninstall command now gets the time limit from the list and is waited for. NSIS and Electron
+    uninstallers are handled as on the other path.
+- **Library import never takes a built package.** An `.intunewin` in an import .zip was sent to Intune as it was. It is
+  now dropped, and the package is built from the files.
+- **"Newer scripts" only for apps from the starter set.**
+  - An app you packaged yourself and named "TeamViewer" was offered **Update scripts**, which would have replaced its
+    scripts.
+  - Update scripts now keeps the app's notes.
+  - The pill is orange when the scripts were changed here.
+- **Usability:**
+  - Devices with an older version:
+    - a failed read no longer shows the last list;
+    - it says how many devices can go into a group;
+    - the button names that number;
+    - when the app isn't in Intune yet, the assignment says it is sent with the app;
+    - versions and dates stay on one line.
+  - Group suggestions and help popups move with a window's scrolling middle instead of being cut off.
+  - Package files: two files whose names differ only in capitals are no longer both marked Setup. The file name stays
+    whole and the folder is shortened. "Use as setup" stays on one line.
+  - Add apps keeps its tabs on one line.
+  - "Send to Intune" is offered after adding only when connected.
+  - Batch edit opens on its first checkbox.
+  - A few labels and texts are clearer.
+- **Windows desktop defaults** logs a user's registry file that couldn't be closed again, and skips one that is a link.
+
 ## 2.38.84
 
 - **Updates: devices with an older version are listed and can be updated.** The count in "Devices on older versions"

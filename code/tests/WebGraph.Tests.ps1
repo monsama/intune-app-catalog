@@ -487,14 +487,26 @@ try {
     $od = Invoke-Api '/api/older-devices' @{ name = $relOldName }
     $od1 = @($od.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }
     Check ($od.ok -and @($od.devices).Count -eq 3 -and $od1.version -eq '1.0' -and $od1.entraId -eq $oldEntra1 -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).entraId -and $od.group -eq $olderGroup -and -not $od.linked -and -not $od.assigned) 'older devices: each once (its oldest version), with its Entra ID object; a group name suggested' ($od | ConvertTo-Json -Compress -Depth 4)
-    $og = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; assign = $true }
-    Check ($og.ok -and $og.added -eq 2 -and $og.removed -eq 1 -and $og.notInEntra -eq 1 -and @((Invoke-Api '/api/app-get' @{ name = $relOldName }).app.requiredFor) -contains $olderGroup) 'older devices: put in the group (the up-to-date one taken out), the group Required for the app' ($og | ConvertTo-Json -Compress -Depth 3)
+    # 2.38.85: a group of that name already in Entra ID is used only when confirmed; only devices added here are ever taken
+    # out (the one in it before stays), and only after the inventory was read completely.
+    $ogAsk = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; assign = $true }
+    Check (-not $ogAsk.ok -and $ogAsk.confirm -and -not (@((Invoke-Api '/api/app-get' @{ name = $relOldName }).app.requiredFor) -contains $olderGroup)) 'older devices: a group already in Entra ID is asked about first - nothing changed yet' ($ogAsk | ConvertTo-Json -Compress)
+    $og = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; assign = $true; confirmExisting = $true }
+    Check ($og.ok -and $og.added -eq 2 -and $og.removed -eq 0 -and $og.notInEntra -eq 1 -and @((Invoke-Api '/api/app-get' @{ name = $relOldName }).app.requiredFor) -contains $olderGroup) 'older devices: put in the group - what was in it before stays; the group Required for the app' ($og | ConvertTo-Json -Compress -Depth 3)
     if ($og.ok) {
         $ogDone = Wait-TestJob $og.job
         $ogCalls = @(& $calls | Where-Object { $_.uri -like "*/groups/$olderGroupId/members/*" })
-        Check ($ogDone.Poll.result.success -and @($ogCalls | Where-Object { $_.method -eq 'POST' }).Count -eq 2 -and @($ogCalls | Where-Object { $_.method -eq 'DELETE' -and $_.uri -like "*$oldEntraDone*" }).Count -eq 1) 'older devices: the step adds the devices and takes the up-to-date one out' "$($ogDone.Log) $(($ogCalls | ConvertTo-Json -Compress))"
+        Check ($ogDone.Poll.result.success -and @($ogCalls | Where-Object { $_.method -eq 'POST' }).Count -eq 2 -and -not @($ogCalls | Where-Object { $_.method -eq 'DELETE' }).Count) 'older devices: the step adds the devices and takes nothing out that it didn''t add' "$($ogDone.Log) $(($ogCalls | ConvertTo-Json -Compress))"
     }
-    Check ((Invoke-Api '/api/older-devices' @{ name = $relOldName }).linked) 'older devices: the group is remembered (the nightly run keeps it current)'
+    $odLinked = Invoke-Api '/api/older-devices' @{ name = $relOldName }
+    Check ($odLinked.linked -and $odLinked.complete) 'older devices: the group is remembered (the nightly run keeps it current)' ($odLinked | ConvertTo-Json -Compress -Depth 3)
+    # Kept current: a device added here that is up to date now (in the group, no longer in the inventory) comes out.
+    $linksFile = Join-Path (Join-Path (Invoke-Api '/api/catalog').path '.integrity') 'older-groups.json'
+    $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
+    $lk.$relOldName.ids = @(@($lk.$relOldName.ids) + $oldEntraDone); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
+    $og2 = Invoke-Api '/api/older-group' @{ name = $relOldName }
+    Check ($og2.ok -and $og2.removed -eq 1 -and -not (@((Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName.ids) -contains $oldEntraDone)) 'older devices: a device added here that is up to date now is taken out - and forgotten' ($og2 | ConvertTo-Json -Compress -Depth 3)
+    if ($og2.ok) { [void](Wait-TestJob $og2.job) }
     # Release rings (test mode keeps settings in memory only): the release is judged as ring 1 of 2.
     [void](Invoke-Api '/api/prefs-save' @{ releaseRingsText = 'Early adopters: SG-ZZ-Exists' })
     $ri2 = Invoke-Api '/api/release-info' @{ name = $relName }

@@ -35,7 +35,7 @@ function stageOf(a) {
   // Nothing to do here for it (it's added in Intune itself) - no "next step" button that only opens the editor again.
   if (a.msHint && !a.hasAppId) return { key: 'msapp', label: 'Microsoft app', cls: 'muted', why: a.msHint };
   // A starter set script app with newer scripts in this version (2.38.79): one click puts them in, Send to Intune sends them.
-  if (a.starterUpdate) return { key: 'scripts', label: 'Newer scripts', cls: 'info', why: `This version of the app ships newer scripts for ${a.name}${a.starterEdited ? ' - its scripts were changed here since it was added, and updating replaces those changes' : ''}. Update scripts puts them in (the old ones go to Backups); Send to Intune then builds and sends it.`, next: { label: 'Update scripts', title: 'Put in the scripts this version ships - App ID, groups, settings and its other files stay', run: () => updateStarterScripts(a) } };
+  if (a.starterUpdate) return { key: 'scripts', label: 'Newer scripts', cls: a.starterEdited ? 'warn' : 'info', why: `This version of the app ships newer scripts for ${a.name}${a.starterEdited ? ' - its scripts were changed here since it was added, and updating replaces those changes' : ''}. Update scripts puts them in (the old ones go to Backups); Send to Intune then builds and sends it.`, next: { label: 'Update scripts', title: 'Put in the scripts this version ships - App ID, groups, settings and its other files stay', run: () => updateStarterScripts(a) } };
   if (/issue|Check failed/.test(a.audit || '')) return { key: 'look', label: 'Needs a look', cls: 'warn', why: 'Intune differs from the catalog (last check).', next: { label: 'Checks', title: 'See what differs and fix it', run: () => showChecksFor(a.name) } };
   if (own && !a.hasAppId && !a.hasInstall) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'It needs an install command (editor: Install).', next: { label: 'Edit', title: 'Set its install command', run: () => openEditor(a.name) } };
   if (own && !a.hasAppId && !a.hasDetection) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'It needs a detection rule - Send to Intune refuses a custom package without one.', next: { label: 'Edit', title: 'Set its detection rule (Detection)', run: () => openEditor(a.name) } };
@@ -349,7 +349,8 @@ document.addEventListener('click', e => {
   if (!b) { if (!e.target.closest('.helppop')) { helpPop.hidden = true; if (helpFor) helpFor.setAttribute('aria-expanded', 'false'); helpFor = null; } return; }
   e.preventDefault(); e.stopPropagation();
   if (helpFor === b) { helpPop.hidden = true; b.setAttribute('aria-expanded', 'false'); helpFor = null; return; }
-  const host = b.closest('dialog[open]') || document.body;
+  const dlg = b.closest('dialog[open]');
+  const host = (dlg && b.closest('.wbody, .edbody, .asec')) || dlg || document.body;
   if (helpPop.parentElement !== host) host.append(helpPop);
   helpPop.textContent = glossary[b.dataset.help] || '';
   const r = b.getBoundingClientRect(), hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();

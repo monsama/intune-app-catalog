@@ -24,7 +24,7 @@ async function loadUpdates(force) {
       tile(String(s.managed), 'apps with managed updates'),
       tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : ''),
       tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release'),
-      tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent !== null && s.onCurrentPercent < 90 ? 'warn' : 'ok'),
+      tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok'),
       // Always five tiles (the placeholders are five): without the inventory the last one says so.
       r.inventory ? tile(String(s.olderDevices), 'devices with an older version (inventory)', s.olderDevices ? 'warn' : 'ok', 'From Intune\'s inventory of apps on devices - also versions installed by hand')
         : tile('-', 'devices with an older version (inventory)', '', 'Intune\'s app inventory couldn\'t be read - DeviceManagementManagedDevices.Read.All shows it'));
@@ -220,45 +220,56 @@ $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
 let olderData = null;
 async function openOlder(name) {
   olderData = null;
+  // Nothing of the last time shown while reading - or when it can't be read (2.38.85: a failed read showed "0 devices").
   $('olTitle').textContent = `${name}: devices with an older version`;
+  $('olSub').textContent = 'Reading Intune\'s inventory...';
   $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading Intune\'s inventory...' })));
   $('olNotes').hidden = true; $('olLog').hidden = true; $('olLog').textContent = '';
-  $('btnOlderGo').disabled = true; $('btnOlderCsv').disabled = true;
+  document.querySelector('#dlgOlder .olgroup').hidden = true;
+  $('btnOlderGo').disabled = true; $('btnOlderCsv').disabled = true; $('btnOlderGo').textContent = 'Put them in the group';
   if (!$('dlgOlder').open) $('dlgOlder').showModal();
   const r = await api('/api/older-devices', { name });
-  if (!r.ok) { $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: `They couldn't be read: ${r.error}` }))); return; }
+  if (!r.ok) { $('olSub').textContent = `The devices couldn't be read: ${r.error}`; $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: '-' }))); return; }
   olderData = r;
   const devs = r.devices || [];
-  $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.`;
+  const inEntra = devs.filter(d => d.entraId).length;
+  $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.` +
+    (devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group (${devs.length - inEntra} ${devs.length - inEntra === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID).` : '');
+  document.querySelector('#dlgOlder .olgroup').hidden = false;
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
     el('td', { text: d.name || '(no name)' }), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
     : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'No device reports an older version any more.' }))]));
   $('olGroup').value = r.group;
-  $('olAssign').checked = !r.assigned; $('olAssign').disabled = r.assigned;
-  $('olAssignText').textContent = r.assigned ? `${name} is assigned to this group as Required already` : `Assign ${name} to this group as Required, and send the groups`;
+  $('olAssign').checked = true; $('olAssign').disabled = r.assigned;
+  $('olAssignText').textContent = r.assigned ? `${name} is assigned to this group as Required already`
+    : r.deployed ? `Assign ${name} to this group as Required, and send the groups` : `Assign ${name} to this group as Required (sent with the app - it isn't in Intune yet)`;
   const notes = [];
   if (r.note) notes.push(r.note);
   if (!r.versionDetection) notes.push(`${name} has no managed updates: its detection may only check that it is installed - then Intune sees the old version as installed and doesn't update it.`);
   if (!r.deployed) notes.push(`${name} isn't in Intune yet - send it first; the group takes effect then.`);
   if (r.linked) notes.push(`${r.group} is kept current for ${name} - this brings it up to date now.`);
+  if (r.linked && !r.complete) notes.push('The inventory couldn\'t be read completely - nothing is taken out of the group this time.');
   $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   $('btnOlderCsv').disabled = !devs.length;
-  $('btnOlderGo').textContent = r.linked ? 'Update the group' : 'Put them in the group';
+  $('btnOlderGo').textContent = r.linked ? 'Update the group' : inEntra ? `Put ${nWord(inEntra, 'device')} in the group` : 'Put them in the group';
   $('btnOlderGo').disabled = !devs.some(d => d.entraId) && !r.linked;
 }
-$('btnOlderGo').addEventListener('click', () => {
+$('btnOlderGo').addEventListener('click', () => olderGo(false));
+function olderGo(confirmExisting) {
   const r = olderData; if (!r) return;
   const group = $('olGroup').value.trim(), assign = $('olAssign').checked && !$('olAssign').disabled;
   $('olLog').hidden = false; $('olLog').textContent = '';
-  runJob({ name: r.app, group, assign }, ok => {
+  // A group of that name already in Entra ID (2.38.85): asked first - only what this adds is ever taken out of it.
+  const onStartError = s => { if (!s.confirm) return false; ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) olderGo(true); }); return true; };
+  runJob({ name: r.app, group, assign, confirmExisting }, ok => {
     if (!ok) return;
     const done = () => { toast(`${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`); openOlder(r.app); if (typeof loadApps === 'function') loadApps(); };
     if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => { if (!ok2) toast('The group is ready, but sending the groups failed - Send groups from the app.', true); done(); }, { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true });
     else done();
-  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...` });
-});
+  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError });
+}
 $('btnOlderCsv').addEventListener('click', () => {
   const r = olderData; if (!r) return;
   const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;

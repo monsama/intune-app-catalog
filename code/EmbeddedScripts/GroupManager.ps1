@@ -350,6 +350,7 @@ try {
 
     # Members to take out (2.38.84): devices of an app's older-version group that are up to date now.
     $removeIds = @($Config.RemoveMemberIds | Where-Object { $_ })
+    $removeFailed = 0
     if ($removeIds.Count -gt 0) {
         Write-Step "Removing members"
         foreach ($memberId in $removeIds) {
@@ -359,9 +360,11 @@ try {
             }
             catch {
                 if ($_.Exception.Message -match 'does not exist|not found|404') { Write-Host "  [=] Not a member any more: $memberId" -ForegroundColor Gray }
-                else { Write-Host "  [WARN] Could not remove $memberId : $($_.Exception.Message)" -ForegroundColor Yellow }
+                else { Write-Host "  [WARN] Could not remove $memberId : $($_.Exception.Message)" -ForegroundColor Yellow; $removeFailed++ }
             }
         }
+        # Said as a failure (2.38.85): before, the step - and the nightly report - said they were taken out.
+        if ($removeFailed) { throw "The members were added, but $removeFailed of $($removeIds.Count) couldn't be taken out of $($Config.GroupName) - see above." }
     }
 
     Write-Step "Done"

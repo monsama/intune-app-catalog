@@ -632,14 +632,17 @@ try {
         [void](Invoke-Api '/api/upload-finish' @{ uploadId = $u.uploadId })
         $u.uploadId
     }
+    # 2.38.85: a built package slipped into the .zip isn't taken - it would have been sent as it is.
+    $lxzw = [System.IO.Compression.ZipFile]::Open($lxZip, 'Update'); $sneak = $lxzw.CreateEntry("packages/$lxLeaf/$lxLeaf.intunewin")
+    $sw = $sneak.Open(); $sw.Write([byte[]](1..32), 0, 32); $sw.Dispose(); $lxzw.Dispose()
     $liId = & $sendZip $lxZip
     $liPv = Invoke-Api '/api/library-import-preview' @{ uploadId = $liId }
     $pvOwn = @($liPv.apps | Where-Object { $_.name -eq $lxOwn }) | Select-Object -First 1; $pvWin = @($liPv.apps | Where-Object { $_.name -eq $lxWin }) | Select-Object -First 1
-    Check ($liPv.ok -and $pvOwn.state -eq 'new' -and $pvOwn.files -eq 3 -and $pvOwn.kind -eq 'Custom package' -and $pvWin.state -eq 'new' -and $pvWin.hasAppId -and ($liPv.exportedAt -is [datetime] -or $liPv.exportedAt -match '^\d{4}-\d{2}-\d{2}T')) 'import: the preview shows both apps as new, with their package files and App ID' ($liPv | ConvertTo-Json -Compress -Depth 4)
+    Check ($liPv.ok -and $pvOwn.state -eq 'new' -and $pvOwn.files -eq 4 -and $pvOwn.kind -eq 'Custom package' -and $pvWin.state -eq 'new' -and $pvWin.hasAppId -and ($liPv.exportedAt -is [datetime] -or $liPv.exportedAt -match '^\d{4}-\d{2}-\d{2}T')) 'import: the preview shows both apps as new, with their package files and App ID' ($liPv | ConvertTo-Json -Compress -Depth 4)
     $li = Invoke-Api '/api/library-import' @{ uploadId = $liId; mode = 'other'; apps = @(@{ name = $lxOwn; action = 'add' }, @{ name = $lxWin; action = 'add' }) }
     $liOwnApp = (Invoke-Api '/api/app-get' @{ name = $lxOwn }).app; $liWinApp = (Invoke-Api '/api/app-get' @{ name = $lxWin }).app
     Check ($li.ok -and @($li.added).Count -eq 2 -and $liWinApp.appId -eq '' -and @($liWinApp.availableFor) -contains 'SG-ZZ-Export-Av' -and @($liOwnApp.requiredFor) -contains 'SG-ZZ-Export' -and $liOwnApp.metadata.installCommand -like '*zz-export-setup.exe*' -and
-        (Test-Path -LiteralPath (Join-Path $lxDir 'zz-export-setup.exe')) -and (Test-Path -LiteralPath (Join-Path (Join-Path $lxDir 'sub') 'cfg.xml')) -and -not (Test-Path -LiteralPath (Join-Path $lxDir 'built.intunewin'))) 'import (another tenant): apps added with groups and package files, without the App ID' ($li | ConvertTo-Json -Compress -Depth 4)
+        (Test-Path -LiteralPath (Join-Path $lxDir 'zz-export-setup.exe')) -and (Test-Path -LiteralPath (Join-Path (Join-Path $lxDir 'sub') 'cfg.xml')) -and -not (Test-Path -LiteralPath (Join-Path $lxDir 'built.intunewin')) -and -not (Test-Path -LiteralPath (Join-Path $lxDir "$lxLeaf.intunewin"))) 'import (another tenant): apps added with groups and package files, without the App ID' ($li | ConvertTo-Json -Compress -Depth 4)
     $liPv2 = Invoke-Api '/api/library-import-preview' @{ uploadId = $liId }
     Check (@($liPv2.apps | Where-Object { $_.state -eq 'exists' }).Count -eq 2) 'import: apps in the catalog are shown as such'
     $liSkip = Invoke-Api '/api/library-import' @{ uploadId = $liId; mode = 'same'; apps = @(@{ name = $lxWin; action = 'add' }) }

@@ -189,6 +189,10 @@ function Global:Get-WebStarterDefinition {
     $id = if ($App.metadata -and $App.metadata.PSObject.Properties['starterId']) { [string]$App.metadata.starterId } else { '' }
     $set = @(Get-ScriptStarterAppSet)
     # @(...) around the whole if: one hit stays a list (else $hit[0] was the first value of the entry itself).
+    # By name only when its detection script says it came from the starter set (2.38.85): an app packaged by hand and
+    # named like one ("TeamViewer") was offered "Update scripts" - and got TeamViewer's download scripts.
+    $fromSet = $App.metadata -and $App.metadata.detectionRule -and [string]$App.metadata.detectionRule.Script_Content -like "*from Intune App Catalog's starter set*"
+    if (-not $id -and -not $fromSet) { return $null }
     $hit = @(if ($id) { $set | Where-Object { $_.id -eq $id } } else { $set | Where-Object { $_.name -eq [string]$App.appName } })
     if ($hit.Count) { return $hit[0] }
     return $null
@@ -231,9 +235,10 @@ function Global:Update-WebStarterScripts {
     [System.IO.File]::WriteAllText((Join-Path $folder 'Install.ps1'), (ConvertTo-CanonicalLineEndings $sc.Install), $utf8)
     [System.IO.File]::WriteAllText((Join-Path $folder 'Uninstall.ps1'), (ConvertTo-CanonicalLineEndings $sc.Uninstall), $utf8)
     $rule = [pscustomobject][ordered]@{ Type = 'Script'; Script_Content = (ConvertTo-CanonicalLineEndings $sc.Detect).TrimEnd() }
-    $id = [string]$def.id; $hash = Get-WebScriptTextHash @($sc.Install, $sc.Uninstall, $sc.Detect); $notes = [string]$def.notes
+    $id = [string]$def.id; $hash = Get-WebScriptTextHash @($sc.Install, $sc.Uninstall, $sc.Detect)
     try {
-        [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule; $a.metadata.notes = $notes
+        # The notes stay as they are (2.38.85: they were replaced by the starter set's, unbacked).
+        [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule
             $a.metadata | Add-Member -NotePropertyName starterId -NotePropertyValue $id -Force; $a.metadata | Add-Member -NotePropertyName starterScriptHash -NotePropertyValue $hash -Force }.GetNewClosure())
     }
     catch { return @{ ok = $false; error = "The scripts are written, but saving the detection rule failed: $($_.Exception.Message) - the old ones are in $bk." } }

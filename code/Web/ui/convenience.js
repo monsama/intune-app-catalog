@@ -22,7 +22,9 @@ function gpShow(ta, items) {
   gpBox = ta; gpItems = items; gpActive = -1;
   if (!items.length) { gpHide(); return; }
   // Shown inside the open dialog (top layer), else in the page.
-  const host = ta.closest('dialog[open]') || document.body;
+  // In a window whose middle scrolls (2.38.85): inside that middle - it moves with its field and isn't cut off.
+  const dlg = ta.closest('dialog[open]');
+  const host = (dlg && ta.closest('.wbody, .edbody, .asec')) || dlg || document.body;
   if (gpList.parentElement !== host) host.append(gpList);
   const r = ta.getBoundingClientRect(), hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();
   gpList.style.left = (r.left - hr.left + (host === document.body ? window.scrollX : host.scrollLeft)) + 'px';

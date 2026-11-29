@@ -23,10 +23,10 @@ function Test-CleanupLike([string]$Text, $Patterns) {
     return $false
 }
 
-function Get-CleanupPrograms($Entries) {
-    # In the order of the list (HP Wolf Security's parts need theirs), each program once. -Entries: for the tests.
+function Get-CleanupUninstallEntries {
+    # Windows' list of programs (both registry views), as entries.
     $roots = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
-    $entries = if ($null -ne $Entries) { @($Entries) } else { @(foreach ($root in $roots) {
+    return @(foreach ($root in $roots) {
             foreach ($k in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
                 $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
                 if ($p -and [string]$p.DisplayName) {
@@ -34,7 +34,12 @@ function Get-CleanupPrograms($Entries) {
                         Uninstall = [string]$p.UninstallString; Quiet = [string]$p.QuietUninstallString; Msi = ([string]$p.WindowsInstaller -eq '1'); Location = [string]$p.InstallLocation }
                 }
             }
-        }) }
+        })
+}
+
+function Get-CleanupPrograms($Entries) {
+    # In the order of the list (HP Wolf Security's parts need theirs), each program once. -Entries: for the tests.
+    $entries = if ($null -ne $Entries) { @($Entries) } else { Get-CleanupUninstallEntries }
     $found = New-Object System.Collections.Generic.List[object]
     foreach ($t in @($Targets.Programs)) {
         foreach ($e in $entries) {
@@ -90,15 +95,17 @@ function Remove-CleanupProgram($Entry) {
     Write-CleanupLog "Removing $($Entry.Name) ($($Entry.Publisher))"
     $guid = if ($Entry.Key -match '^\{[0-9A-Fa-f-]{36}\}$') { $Entry.Key } else { [regex]::Match($Entry.Uninstall, '\{[0-9A-Fa-f-]{36}\}').Value }
     if ($guid -and ($Entry.Msi -or $Entry.Uninstall -match '(?i)msiexec')) { return (Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress" 30) }
-    if ($Entry.Quiet) { $cmd = Split-CleanupCommand $Entry.Quiet; $qcut = $cmd[0].LastIndexOfAny([char[]]'\/'); if ($qcut -gt 0) { Stop-CleanupProgramProcesses $cmd[0].Substring(0, $qcut) }; return (Invoke-CleanupProcess $cmd[0] $cmd[1]) }
-    if (-not $Entry.Uninstall) { Write-CleanupLog '  it has no uninstall command'; return 1 }
-    $cmd = Split-CleanupCommand $Entry.Uninstall
+    # Its quiet command when it has one - with the same handling as the other (2.38.85: the list's time limit, an NSIS
+    # uninstaller run in place, Electron's /allusers); before, it got 10 minutes and returned while a copy still ran.
+    $line = if ($Entry.Quiet) { [string]$Entry.Quiet } else { [string]$Entry.Uninstall }
+    if (-not $line) { Write-CleanupLog '  it has no uninstall command'; return 1 }
+    $cmd = Split-CleanupCommand $line
     $file = $cmd[0]; $arguments = $cmd[1]
     # Split by hand (a Windows path - the same wherever the tests run).
     $cut = $file.LastIndexOfAny([char[]]'\/'); $leaf = $file.Substring($cut + 1); $dir = if ($cut -gt 0) { $file.Substring(0, $cut) } else { '' }
     # The program and its services stopped first (2.38.63): an uninstaller that finds it running asks to close it - and
     # waits for an answer nobody can give (Lenovo AI Now's Uninstall.exe /S hung until the time limit).
-    Stop-CleanupProgramProcesses $dir
+    Stop-CleanupOwnProcesses $dir $Entry
     if ($leaf -match '(?i)^unins\d{3}\.exe$') { $arguments = "$arguments /VERYSILENT /SUPPRESSMSGBOXES /NORESTART".Trim() }
     elseif ($arguments -notmatch '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(\s|$)') { $arguments = "$arguments /S".Trim() }
     # An Electron app's uninstaller (electron-builder's NSIS: "Lenovo AINow Uninstall.exe", 2.38.78): installed for all
@@ -113,16 +120,69 @@ function Remove-CleanupProgram($Entry) {
     return (Invoke-CleanupProcess $file $arguments $minutes)
 }
 
-function Remove-CleanupProgramByHand($Entry) {
-    # When its own uninstaller fails or hangs (2.38.78) - only for what the list marks Force: its processes stopped, its
-    # folder, its entry in Windows' list of programs and its shortcuts removed. Only a folder of its own under Program
-    # Files or ProgramData - never one shared by several programs.
+function Get-CleanupEntryFolder($Entry) {
+    # The folder a program is in: its InstallLocation, else its uninstaller's folder - full and without "..", or ''.
     $folder = [string]$Entry.Location
     if (-not $folder) { $cmd = Split-CleanupCommand $(if ($Entry.Quiet) { $Entry.Quiet } else { $Entry.Uninstall }); $cut = $cmd[0].LastIndexOfAny([char[]]'\/'); if ($cut -gt 0) { $folder = $cmd[0].Substring(0, $cut) } }
-    $folder = $folder.Trim('"').TrimEnd('\')
+    return (ConvertTo-CleanupFolder $folder)
+}
+
+function ConvertTo-CleanupFolder([string]$Path) {
+    # A drive's full path with \ only, or '' - nothing with "." or ".." in it (C:\Program Files\X\..\.. is C:\).
+    $f = ([string]$Path).Trim().Trim('"').Replace('/', '\').TrimEnd('\')
+    while ($f.Contains('\\')) { $f = $f.Replace('\\', '\') }
+    if ($f -notmatch '^[A-Za-z]:\\' -or $f -match '(^|\\)\.\.?(\\|$)') { return '' }
+    return $f
+}
+
+function Test-CleanupOwnFolder([string]$Folder, $Entry, $All) {
+    <#
+      Why -Folder may not be removed by hand as -Entry's own (2.38.85), or ''. Only under Program Files or ProgramData,
+      never a shared one: a vendor's folder right under the root (C:\Program Files\Lenovo) only when it is named like the
+      program, and never one another program in Windows' list (-All) is installed in or uninstalls from - Lenovo
+      Vantage or System Update in C:\Program Files\Lenovo would have gone with it.
+    #>
+    if (-not $Folder) { return 'its folder is not known' }
     $roots = @($env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:ProgramData) | Where-Object { $_ } | ForEach-Object { $_.TrimEnd('\') + '\' }
-    $under = @($roots | Where-Object { $folder.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) -and $folder.Length -gt $_.Length + 2 })
-    if (-not $under.Count -or $folder -match '(?i)\\(common files|windowsapps|microsoft)(\\|$)') { Write-CleanupLog "  not removed by hand: $folder isn't a program folder of its own"; return $false }
+    $root = @($roots | Where-Object { $Folder.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) }) | Select-Object -First 1
+    if (-not $root) { return "$Folder isn't under Program Files or ProgramData" }
+    $rel = $Folder.Substring($root.Length)
+    if ($rel.Length -lt 3 -or $Folder -match '(?i)\\(common files|windowsapps|microsoft|windows nt|windows defender|internet explorer)(\\|$)') { return "$Folder isn't a program folder of its own" }
+    if ($rel -notmatch '\\') {
+        # Right under the root: its name must be the program's (letters and digits compared) - not just the vendor's.
+        # Right under the root: named like the program, not like its vendor ("Lenovo" for Lenovo AI Now is everything Lenovo's).
+        $norm = { param($t) (([string]$t) -replace '[^A-Za-z0-9]', '').ToLowerInvariant() }
+        $leaf = & $norm $rel; $prog = & $norm $Entry.Name
+        $vendor = & $norm ((([string]$Entry.Name).Trim() -split '\s+')[0]); $pub = & $norm $Entry.Publisher
+        if (-not $leaf -or $leaf.Length -lt 4 -or -not $prog.Contains($leaf) -or $leaf -eq $vendor -or ($pub -and $pub.StartsWith($leaf))) { return "$Folder may be shared by several programs (it isn't named like $($Entry.Name))" }
+    }
+    foreach ($o in @($All)) {
+        if (-not $o -or [string]$o.Key -eq [string]$Entry.Key) { continue }
+        $of = Get-CleanupEntryFolder $o
+        if ($of -and ($of -ieq $Folder -or $of.StartsWith($Folder + '\', [StringComparison]::OrdinalIgnoreCase))) { return "$($o.Name) is installed there too" }
+    }
+    return ''
+}
+
+function Remove-CleanupTree([string]$Path) {
+    # Deletes a folder without following links: a junction or symbolic link inside goes as the link, never what it points to
+    # (Windows PowerShell's Remove-Item -Recurse can empty the target first).
+    $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if (-not $item) { return }
+    if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { try { [IO.Directory]::Delete($item.FullName, $false) } catch { $null = $_ }; return }
+    foreach ($c in @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue)) {
+        if ($c.PSIsContainer) { Remove-CleanupTree $c.FullName }
+        else { Remove-Item -LiteralPath $c.FullName -Force -ErrorAction SilentlyContinue }
+    }
+    Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+}
+
+function Remove-CleanupProgramByHand($Entry, $All) {
+    # When its own uninstaller fails or hangs (2.38.78) - only for what the list marks Force: its processes stopped, its
+    # folder, its entry in Windows' list of programs and its shortcuts removed. Only a folder of its own (Test-CleanupOwnFolder).
+    $folder = Get-CleanupEntryFolder $Entry
+    $why = Test-CleanupOwnFolder $folder $Entry $(if ($null -ne $All) { $All } else { Get-CleanupUninstallEntries })
+    if ($why) { Write-CleanupLog "  not removed by hand: $why"; return $false }
     Write-CleanupLog "  its uninstaller didn't remove it - removing $($Entry.Name) by hand ($folder)"
     Stop-CleanupProgramProcesses $folder
     # Shortcuts that lead into its folder (Start menu, the shared desktop).
@@ -136,10 +196,20 @@ function Remove-CleanupProgramByHand($Entry) {
         }
     }
     catch { Write-CleanupLog "  its shortcuts couldn't be looked at: $($_.Exception.Message)" }
-    Remove-Item -LiteralPath $folder -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-CleanupTree $folder
     if (Test-Path -LiteralPath $folder) { Write-CleanupLog "  some of $folder is still there (in use) - it goes with the next restart's run" }
     if ($Entry.RegPath) { Remove-Item -LiteralPath $Entry.RegPath -Recurse -Force -ErrorAction SilentlyContinue; Write-CleanupLog '  removed from the list of programs' }
     return $true
+}
+
+function Stop-CleanupOwnProcesses([string]$Dir, $Entry) {
+    # Its processes and services stopped - only in a folder of its own (2.38.85): in a vendor's shared folder they would
+    # have been everything the vendor installed.
+    $full = ConvertTo-CleanupFolder $Dir
+    if (-not $full) { return }
+    $why = Test-CleanupOwnFolder $full $Entry (Get-CleanupUninstallEntries)
+    if ($why) { Write-CleanupLog "  its processes are left running: $why"; return }
+    Stop-CleanupProgramProcesses $full
 }
 
 function Stop-CleanupProgramProcesses([string]$Folder) {
