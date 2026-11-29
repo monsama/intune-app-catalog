@@ -522,7 +522,7 @@ function Global:Read-WebOlderDevices {
                 # Oldest first (sorted above): a device with two old versions shows its oldest.
                 if ($byDevice.Contains($key)) { continue }
                 $byDevice[$key] = [ordered]@{ id = [string]$m.id; name = [string]$m.deviceName; user = [string]$m.userPrincipalName; version = ([string]$d.version).Trim()
-                    lastSync = [string]$m.lastSyncDateTime; os = [string]$m.operatingSystem; entraDeviceId = ([string]$m.azureADDeviceId).Trim(); entraId = '' }
+                    lastSync = ''; os = [string]$m.operatingSystem; entraDeviceId = ([string]$m.azureADDeviceId).Trim(); entraId = '' }
             }
             $u = [string]$page.'@odata.nextLink'
         }
@@ -530,6 +530,26 @@ function Global:Read-WebOlderDevices {
     }
     $devices = @($byDevice.Values)
     $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    # The inventory's device list has only each device's name and ID (2.38.88: the rest came back empty - no user, a
+    # last sync of 0001-01-01, no Entra device ID, so no device could go in a group): each device read on its own.
+    $detail = @(for ($i = 0; $i -lt $devices.Count; $i++) { if ([string]$devices[$i].id -match $guid) { @{ id = "d$i"; url = "/deviceManagement/managedDevices/$([string]$devices[$i].id)?`$select=id,deviceName,azureADDeviceId,userPrincipalName,lastSyncDateTime,operatingSystem" } } })
+    if ($detail.Count) {
+        $got = Invoke-WebGraphBatch -Graph $Graph -Requests $detail
+        foreach ($r in $detail) {
+            $one = $got[$r.id]; $d = $devices[[int]$r.id.Substring(1)]
+            if ($one.status -ne 200 -or -not $one.body) { if ($one.status -notin 401, 403, 404) { $complete = $false }; continue }
+            $b = $one.body
+            if ([string]$b.azureADDeviceId) { $d.entraDeviceId = ([string]$b.azureADDeviceId).Trim() }
+            if ([string]$b.userPrincipalName) { $d.user = [string]$b.userPrincipalName }
+            if ([string]$b.operatingSystem) { $d.os = [string]$b.operatingSystem }
+            if ([string]$b.deviceName) { $d.name = [string]$b.deviceName }
+            # Graph's module may turn it into a date: written back as ISO, the page shows it in its own time zone.
+            $ls = $b.lastSyncDateTime
+            $d.lastSync = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
+        }
+    }
+    # No date rather than the year 1 or 2001: Intune's "never".
+    foreach ($d in $devices) { $t = [datetime]::MinValue; if ([datetime]::TryParse([string]$d.lastSync, [ref]$t) -and $t.Year -le 2001) { $d.lastSync = '' } }
     $ask = @(for ($i = 0; $i -lt $devices.Count; $i++) { $e = $devices[$i].entraDeviceId; if ($e -match $guid -and $e -ne '00000000-0000-0000-0000-000000000000') { @{ id = "$i"; url = "/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$e'") + '&$select=id' } } })
     $note = ''
     if ($ask.Count) {
