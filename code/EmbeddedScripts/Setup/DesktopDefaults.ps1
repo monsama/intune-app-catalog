@@ -163,9 +163,12 @@ if ($wallpaper) {
 # The taskbar's pins for new profiles.
 try { Set-SetupTaskbarLayout; Write-SetupLog '  taskbar: File Explorer and Edge for new profiles' } catch { Write-SetupLog "  taskbar layout not written: $($_.Exception.Message)" }
 
-# No shortcuts on the shared desktop (installers put theirs there) and in the default profile's.
+# No shortcuts on the shared desktop (installers put theirs there) and in the default profile's - except the ones kept
+# on purpose (2.38.86): TeamViewer and QuickSupport, which support asks users to start. Names; * is a wildcard.
+$keepOnDesktop = @('TeamViewer*')
 foreach ($desk in @((Join-Path $env:PUBLIC 'Desktop'), (Join-Path $env:SystemDrive 'Users\Default\Desktop'))) {
     foreach ($lnk in @(Get-ChildItem -LiteralPath $desk -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.lnk', '.url' })) {
+        if (@($keepOnDesktop | Where-Object { $lnk.BaseName -like $_ }).Count) { Write-SetupLog "  kept on the desktop: $($lnk.Name)"; continue }
         try { Remove-Item -LiteralPath $lnk.FullName -Force -ErrorAction Stop; Write-SetupLog "  removed from the desktop: $($lnk.Name)" } catch { Write-SetupLog "  not removed: $($lnk.FullName) ($($_.Exception.Message))" }
     }
 }

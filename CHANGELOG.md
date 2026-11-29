@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.38.86
+
+- **Windows desktop defaults keeps TeamViewer's shortcuts on the desktop.**
+  - The TeamViewer and TeamViewer QuickSupport shortcuts stay. Every other shortcut on the shared desktop still goes.
+  - The list of shortcuts to keep (`$keepOnDesktop`) is at the top of that part of the script.
+  - Apps already added show "Newer scripts". **Update scripts** and then **Send to Intune** bring the change to the
+    devices.
+  - PCs that already ran the script keep what they have. To run it again there, raise `$SettingsVersion`.
+
 ## 2.38.85
 
 A sweep of everything since 2.38.60, covering security, logic and usability.
