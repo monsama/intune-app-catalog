@@ -349,7 +349,8 @@ document.addEventListener('click', e => {
   if (!b) { if (!e.target.closest('.helppop')) { helpPop.hidden = true; if (helpFor) helpFor.setAttribute('aria-expanded', 'false'); helpFor = null; } return; }
   e.preventDefault(); e.stopPropagation();
   if (helpFor === b) { helpPop.hidden = true; b.setAttribute('aria-expanded', 'false'); helpFor = null; return; }
-  const host = b.closest('dialog[open]') || document.body;
+  const dlg = b.closest('dialog[open]');
+  const host = (dlg && b.closest('.wbody, .edbody, .asec')) || dlg || document.body;
   if (helpPop.parentElement !== host) host.append(helpPop);
   helpPop.textContent = glossary[b.dataset.help] || '';
   const r = b.getBoundingClientRect(), hr = host === document.body ? { left: 0, top: 0 } : host.getBoundingClientRect();

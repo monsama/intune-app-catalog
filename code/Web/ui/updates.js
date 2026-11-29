@@ -243,22 +243,26 @@ async function openOlder(name) {
   if (!r.versionDetection) notes.push(`${name} has no managed updates: its detection may only check that it is installed - then Intune sees the old version as installed and doesn't update it.`);
   if (!r.deployed) notes.push(`${name} isn't in Intune yet - send it first; the group takes effect then.`);
   if (r.linked) notes.push(`${r.group} is kept current for ${name} - this brings it up to date now.`);
+  if (r.linked && !r.complete) notes.push('The inventory couldn\'t be read completely - nothing is taken out of the group this time.');
   $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   $('btnOlderCsv').disabled = !devs.length;
   $('btnOlderGo').textContent = r.linked ? 'Update the group' : 'Put them in the group';
   $('btnOlderGo').disabled = !devs.some(d => d.entraId) && !r.linked;
 }
-$('btnOlderGo').addEventListener('click', () => {
+$('btnOlderGo').addEventListener('click', () => olderGo(false));
+function olderGo(confirmExisting) {
   const r = olderData; if (!r) return;
   const group = $('olGroup').value.trim(), assign = $('olAssign').checked && !$('olAssign').disabled;
   $('olLog').hidden = false; $('olLog').textContent = '';
-  runJob({ name: r.app, group, assign }, ok => {
+  // A group of that name already in Entra ID (2.38.85): asked first - only what this adds is ever taken out of it.
+  const onStartError = s => { if (!s.confirm) return false; ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) olderGo(true); }); return true; };
+  runJob({ name: r.app, group, assign, confirmExisting }, ok => {
     if (!ok) return;
     const done = () => { toast(`${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`); openOlder(r.app); if (typeof loadApps === 'function') loadApps(); };
     if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => { if (!ok2) toast('The group is ready, but sending the groups failed - Send groups from the app.', true); done(); }, { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true });
     else done();
-  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...` });
-});
+  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError });
+}
 $('btnOlderCsv').addEventListener('click', () => {
   const r = olderData; if (!r) return;
   const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;

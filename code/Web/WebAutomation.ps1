@@ -257,7 +257,7 @@ function Global:Invoke-ManagedUpdateRun {
                 foreach ($d in @(Invoke-WebNightlyDrift -Fix:([bool]$policy.DriftFix))) { & $say $d.app $d.outcome $d.text; if ($d.outcome -eq 'failed') { $failed++ } }
             }
             # The groups of devices with an older version (2.38.84): devices added, the ones up to date taken out.
-            foreach ($g in @(Update-WebOlderGroups)) { & $say $g.app $(if ($g.ok) { 'groups' } else { 'failed' }) $g.text; if (-not $g.ok) { $failed++ } }
+            foreach ($g in @(Update-WebOlderGroups)) { & $say $g.app $g.outcome $g.text; if ($g.outcome -eq 'failed') { $failed++ } }
             if ($policy.MonthlyReport) {
                 $lastMonth = (Get-Date).AddMonths(-1).ToString('yyyy-MM')
                 if (-not (Test-Path -LiteralPath (Join-Path $reportDir "monthly-$lastMonth.html"))) {

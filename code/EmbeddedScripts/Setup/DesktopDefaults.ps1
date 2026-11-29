@@ -90,13 +90,19 @@ function Set-SetupUserDefaults([string]$Root, [string]$Wallpaper) {
 
 function Invoke-SetupOnHive([string]$File, [string]$Label, [string]$Wallpaper) {
     # A profile that isn't signed in: its registry file loaded for a moment, set, and unloaded again.
+    # Not a link (2.38.85): the profile's own file only.
+    $fi = Get-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue
+    if (-not $fi -or ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Write-SetupLog "  $Label - its registry file isn't a plain file, left as it is"; return }
     $mount = 'IAC_' + [guid]::NewGuid().ToString('N').Substring(0, 8)
     & reg.exe load "HKU\$mount" $File 2>&1 | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-SetupLog "  $Label - its profile couldn't be loaded (in use?), left as it is"; return }
     try { Set-SetupUserDefaults "Registry::HKEY_USERS\$mount" $Wallpaper; Write-SetupLog "  $Label - set" }
     finally {
         [gc]::Collect(); [gc]::WaitForPendingFinalizers()
-        for ($i = 0; $i -lt 5; $i++) { & reg.exe unload "HKU\$mount" 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { break }; Start-Sleep -Seconds 1 }
+        $unloaded = $false
+        for ($i = 0; $i -lt 5; $i++) { & reg.exe unload "HKU\$mount" 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { $unloaded = $true; break }; Start-Sleep -Seconds 1 }
+        # Said (2.38.85): a profile left loaded can sign its user in with a temporary profile until the next restart.
+        if (-not $unloaded) { Write-SetupLog "  $Label - its registry file couldn't be closed again (HKU\$mount) - a restart closes it" }
     }
 }
 

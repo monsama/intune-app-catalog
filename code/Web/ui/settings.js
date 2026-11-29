@@ -164,7 +164,12 @@ async function runJob(body, onDone, opts = {}) {
   // Taken before the request: two quick clicks must not start two steps.
   jobRunning = true;
   const start = await api(opts.path || '/api/job-start', opts.path ? body : { ...fields(), ...body });
-  if (!start.ok) { jobRunning = false; toast(start.error, true); if (onDone) onDone(false, { error: start.error }); return false; }
+  if (!start.ok) {
+    jobRunning = false;
+    // -onStartError (2.38.85): the caller handles a refusal itself (a question to confirm) - true means no toast.
+    if (!(opts.onStartError && opts.onStartError(start))) toast(start.error, true);
+    if (onDone) onDone(false, { error: start.error, refused: start }); return false;
+  }
   return followJob(start.job, onDone, opts);
 }
 // Shows a running step's output until it ends, then hands over its result -
@@ -531,10 +536,10 @@ async function loadUpdateRuns() {
   setEnabled($('btnSchedule'), !!sch.supported, 'Scheduled tasks need Windows.');
   setEnabled($('btnUnschedule'), !!sch.exists, 'There is no scheduled task.');
   $('btnSchedule').textContent = sch.exists ? 'Change' : 'Schedule';
-  const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', cleaned: 'ok', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
+  const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', cleaned: 'ok', groups: 'ok', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
   $('runList').replaceChildren(...(r.running ? [el('p', { class: 'muted', text: 'A run is going now - Reload shows it when it ends.' })] : []),
     ...(r.runs.length ? r.runs.map(run => {
-      const shown = run.items.filter(i => !['current', 'none', 'wait'].includes(i.outcome));
+      const shown = run.items.filter(i => !['current', 'none', 'wait', 'groups'].includes(i.outcome));
       return el('details', { class: 'run' }, el('summary', {}, `${fmtWhen(run.started)}${run.fastTrack ? ' (fast track)' : ''}${run.planOnly ? ' (plan only)' : ''} - `,
         el('span', { class: 'pill ' + (run.failed ? 'err' : shown.length ? 'info' : 'ok'), text: run.failed ? `${run.failed} failed` : shown.length ? `${shown.length} to look at` : 'nothing to do' })),
         el('ul', {}, ...run.items.map(i => el('li', {}, el('b', { text: i.app === '(all)' ? 'All apps' : i.app }), ' ', el('span', { class: 'pill ' + (cls[i.outcome] || 'muted'), text: runOutcomeLabel[i.outcome] || i.outcome }), ' ' + i.text))));
@@ -542,7 +547,7 @@ async function loadUpdateRuns() {
 }
 // The nightly run's outcomes in words (2.38.41), not its keys ("drift", "cleanup").
 const runOutcomeLabel = { withdrawn: 'Withdrawn', drift: 'Differs from Intune', health: 'Health', fixed: 'Fixed', report: 'Report', advanced: 'Next ring', promoted: 'Promoted', released: 'Released',
-  cleaned: 'Cleaned up', cleanup: 'Clean-up possible', failed: 'Failed', hold: 'On hold', ready: 'Ready', available: 'New version', current: 'Up to date', none: 'Nothing', wait: 'Waiting' };
+  cleaned: 'Cleaned up', cleanup: 'Clean-up possible', failed: 'Failed', hold: 'On hold', ready: 'Ready', available: 'New version', groups: 'Group updated', current: 'Up to date', none: 'Nothing', wait: 'Waiting' };
 // "03:00" as this browser writes times - the same form the time field next to it shows (12- or 24-hour).
 // The server's clock in another time zone than this browser: the run's time is the server's - said so, with its offset.
 function serverTimeNote(sch) {

@@ -3543,8 +3543,10 @@ Assert-True ($mcNo[0] -and -not $mcNo[1]) "Clean-up Lenovo: McAfee's asking suit
 # 2.38.63: an NSIS Uninstall.exe runs in place (_?=) with /S, after what runs from its folder was stopped.
 $nsis = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     $script:stopped = ''; function Stop-CleanupProgramProcesses([string]$Folder) { $script:stopped = $Folder }
+    function Get-CleanupUninstallEntries { @() }; $pfWas = $env:ProgramFiles; $env:ProgramFiles = 'C:\Program Files'
     function Invoke-CleanupProcess([string]$File, [string]$Arguments) { "$File|$Arguments" }
     $r = Remove-CleanupProgram ([pscustomobject]@{ Name = 'Lenovo AI Now'; Publisher = 'Lenovo'; Key = 'AINow'; Uninstall = '"C:\Program Files\Lenovo\AI Now\Uninstall.exe"'; Quiet = ''; Msi = $false })
+    $env:ProgramFiles = $pfWas
     @($r, $script:stopped) }
 Assert-True ($nsis[0] -eq 'C:\Program Files\Lenovo\AI Now\Uninstall.exe|/S _?=C:\Program Files\Lenovo\AI Now' -and $nsis[1] -eq 'C:\Program Files\Lenovo\AI Now') "Clean-up: an NSIS Uninstall.exe runs silently in place, its program stopped first" ($nsis -join ' / ')
 # 2.38.78: an Electron app's uninstaller (Lenovo AI Now's "Lenovo AINow Uninstall.exe") gets /allusers and _?=, and the
@@ -3562,6 +3564,19 @@ $byHand = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Nam
     function Stop-CleanupProgramProcesses([string]$Folder) { throw 'must not be reached' }
     @((Remove-CleanupProgramByHand ([pscustomobject]@{ Name = 'X'; Location = 'C:\Windows\System32'; Uninstall = ''; Quiet = '' })), (Remove-CleanupProgramByHand ([pscustomobject]@{ Name = 'Y'; Location = ''; Uninstall = 'C:\uninstall.exe'; Quiet = '' }))) }
 Assert-True (-not $byHand[0] -and -not $byHand[1]) "Clean-up (2.38.78): removal by hand only in a program folder of its own - never Windows or a drive's root" ($byHand -join ' / ')
+# 2.38.85: a folder removed by hand (and whose processes are stopped) is the program's own - not the vendor's folder
+# right under Program Files, not one another program is installed in, nothing with "..".
+$own = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $pfWas = $env:ProgramFiles; $env:ProgramFiles = 'C:\Program Files'
+    $ai = [pscustomobject]@{ Name = 'Lenovo AI Now'; Key = 'AINow'; Location = ''; Uninstall = ''; Quiet = '' }
+    $vantage = [pscustomobject]@{ Name = 'Lenovo Vantage Service'; Key = 'Vantage'; Location = 'C:\Program Files\Lenovo\VantageService'; Uninstall = ''; Quiet = '' }
+    $inside = [pscustomobject]@{ Name = 'AI Now Helper'; Key = 'Helper'; Location = ''; Uninstall = '"C:\Program Files\Lenovo\AI Now\Helper\uninst.exe"'; Quiet = '' }
+    $r = @((Test-CleanupOwnFolder 'C:\Program Files\Lenovo' $ai @($vantage)), (Test-CleanupOwnFolder 'C:\Program Files\Lenovo\AI Now' $ai @($vantage)),
+        (Test-CleanupOwnFolder 'C:\Program Files\Lenovo\AI Now' $ai @($vantage, $inside)), (Test-CleanupOwnFolder 'C:\Program Files\LenovoAINow' $ai @()),
+        (Get-CleanupEntryFolder ([pscustomobject]@{ Location = 'C:\Program Files\X\..\..'; Uninstall = ''; Quiet = '' })))
+    $env:ProgramFiles = $pfWas
+    $r }
+Assert-True ($own[0] -like '*shared*' -and $own[1] -eq '' -and $own[2] -like '*AI Now Helper*' -and $own[3] -eq '' -and $own[4] -eq '') "Clean-up (2.38.85): only a program's own folder is removed by hand - not the vendor's, not one another program uses, nothing with .." ($own -join ' / ')
 # 2.38.66: nothing is stopped for an uninstaller in Windows or Common Files - Windows' own processes run from there.
 $stopNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     $script:said = New-Object System.Collections.Generic.List[string]; function Write-CleanupLog([string]$Text) { $script:said.Add($Text) }
