@@ -1987,7 +1987,13 @@ if (`$entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$' -and `$entry.UninstallSt
 if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
 if (-not `$m.Success) { Write-Output "Can't read the uninstall command: `$cmd"; exit 1 }
 `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$m.Groups[2].Value -Wait -PassThru
-exit `$p.ExitCode
+if (`$p.ExitCode -in 1641, 3010) { exit `$p.ExitCode }
+# Inno Setup's and NSIS's uninstallers start a copy of themselves from the temp folder and return at once: up to five
+# minutes for the app to leave Windows' list - else the detection, run right after, still finds it and the uninstall
+# counts as failed although it finishes a moment later.
+for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath `$entry.PSPath); `$i++) { Start-Sleep -Seconds 5 }
+if (Test-Path -LiteralPath `$entry.PSPath) { Write-Output "Still installed after 5 minutes (the uninstaller ended with `$(`$p.ExitCode))."; exit `$(if (`$p.ExitCode) { `$p.ExitCode } else { 1 }) }
+exit 0
 "@
 }
 
