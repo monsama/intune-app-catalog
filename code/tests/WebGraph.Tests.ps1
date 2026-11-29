@@ -64,6 +64,8 @@ $answers = [ordered]@{
     "GET beta/deviceAppManagement/mobileApps/$relPilot/installSummary" = @{ installedDeviceCount = 4; failedDeviceCount = 1; pendingInstallDeviceCount = 2 }
     "PATCH beta/deviceAppManagement/mobileApps/$relCurrent" = $null
     "DELETE beta/deviceAppManagement/mobileApps/$relPilot2" = $null
+    # A pilot no device has (2.38.87): with no pilot groups it says Promote, not "waiting" for ever.
+    "GET beta/deviceAppManagement/mobileApps/$relPilot2/installSummary" = @{ installedDeviceCount = 0; failedDeviceCount = 0; pendingInstallDeviceCount = 0; notInstalledDeviceCount = 0 }
     # Clean-up: B superseded A; A's relationship is taken off B, then A is deleted. Rollback renames B and the current one.
     "GET beta/deviceAppManagement/mobileApps/$relPrevB/relationships" = @{ value = @(
             @{ '@odata.type' = '#microsoft.graph.mobileAppSupersedence'; targetId = $relPrevA; targetType = 'child'; supersedenceType = 'update' },
@@ -458,6 +460,8 @@ try {
     Check ($info.ok -and $info.managed -and $info.pilot.version -eq '2.0' -and $info.current -eq '1.0') 'release: the app''s pilot and current versions' ($info | ConvertTo-Json -Compress -Depth 4)
     Check ($info.pilotStatus.ok -and $info.pilotStatus.counts.installed -eq 4 -and $info.pilotStatus.counts.failed -eq 1 -and $info.pilotStatus.action -eq 'hold') 'release: pilot status from Intune - 20 % failed is more than the 5 % allowed, so hold' ($info.pilotStatus | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/release-start' @{ name = $relName; version = '3.0' }).ok) 'release: refused while a version is in pilot'
+    $infoNone = Invoke-Api '/api/release-info' @{ name = $relWithdrawName }
+    Check ($infoNone.pilotStatus.ok -and $infoNone.pilotStatus.action -eq 'promote' -and $infoNone.pilotStatus.reason -like '*no pilot groups*Promote gives it to everyone*') 'release (2.38.87): a pilot no device has, with no pilot groups, says Promote - not waiting for ever' ($infoNone.pilotStatus | ConvertTo-Json -Compress -Depth 4)
     $uo = Invoke-Api '/api/updates-overview'
     $uoRow = @($uo.rows) | Where-Object { $_.name -eq $relName } | Select-Object -First 1
     $uoOld = @($uo.rows) | Where-Object { $_.name -eq $relOldName } | Select-Object -First 1

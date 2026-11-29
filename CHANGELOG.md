@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.38.87
+
+- **A release that no device has now says so instead of "waiting" for ever.** A version in pilot was shown as
+  "waiting", with "0 installed, 0 failed - in pilot for 1 of 3 days", in two cases:
+  - it was never assigned to the pilot groups;
+  - there are no pilot groups and no device has it.
+
+  It would never have moved on. The Updates page now marks it **Ready** and explains why: Promote gives it to everyone
+  (the app's groups), or set pilot groups first. With "Promote automatically when ready" on, the nightly run promotes
+  it, as a release does by itself when there are no pilot groups.
+
 ## 2.38.86
 
 - **Windows desktop defaults keeps TeamViewer's shortcuts on the desktop.**

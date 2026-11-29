@@ -49,6 +49,13 @@ function Global:Get-WebReleaseDecision {
     $since = if ($Pilot.ringAt) { [string]$Pilot.ringAt } else { [string]$Pilot.at }
     $at = [datetime]::MinValue
     if (-not [datetime]::TryParseExact($since, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$at)) { $at = Get-Date }
+    # Never assigned to the pilot groups, or no pilot groups and no device has it (2.38.87): it would wait for ever - it says
+    # so, and that Promote gives it to everyone (as a release does by itself when there are no pilot groups).
+    $none = -not ([int]$Counts.installed + [int]$Counts.failed + [int]$Counts.pending + [int]$Counts.notInstalled)
+    if (-not $rule.FastTrack -and ($Pilot.unassigned -or ($none -and -not @(Get-ReleaseRingGroups -Rings $rings -Ring $ring).Count))) {
+        $why = if ($Pilot.unassigned) { "It was never assigned to the pilot groups" } else { "There are no pilot groups (Settings > Updates)" }
+        return @{ Action = 'promote'; Reason = "$why - no device gets it while it is in pilot. Promote gives it to everyone (the app's groups); or set pilot groups first."; Rule = $rule; Ring = $ring; RingCount = $rings.Count; RingName = [string]$rings[$ring].Name }
+    }
     # A fast-track release skips the rings: one stage, then everyone.
     $count = if ($rule.FastTrack) { 1 } else { $rings.Count }
     $d = Get-ReleaseDecision -ReleasedAt $at -Now (Get-Date) -Counts $Counts -Policy $rule -Ring $(if ($rule.FastTrack) { 0 } else { $ring }) -RingCount $count
