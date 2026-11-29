@@ -224,6 +224,7 @@ $testableFunctionNames = @(
     "Get-CertificateHealth",
     "Get-InventorySuggestions",
     "Get-GateVersion",
+    "Get-GonePilotReplacement",
     "Get-MonthlyReportData",
     "ConvertFrom-WingetShowOutput",
     "Get-AppDetailsFill",
@@ -897,6 +898,12 @@ $prodApp = [pscustomobject]@{ appName = 'Chrome'; wingetId = 'Google.Chrome'; me
 $testApps = @([pscustomobject]@{ appName = 'Google Chrome'; wingetId = 'Google.Chrome'; appId = 'x'; metadata = [pscustomobject]@{ appVersion = '131.0' } })
 Assert-Equal '131.0' (Get-GateVersion -App $prodApp -GateApps $testApps).Version "Get-GateVersion: the test tenant's promoted version, matched by Winget ID"
 Assert-Equal '' (Get-GateVersion -App $prodApp -GateApps @()).Version "Get-GateVersion: not in the test catalog - nothing to release"
+Assert-Equal '1.3' (Get-GonePilotReplacement -PilotVersion '1.2' -Latest '1.3').Version "Get-GonePilotReplacement (2.38.89): winget's newer version replaces a pilot version whose download is gone"
+Assert-Equal '' (Get-GonePilotReplacement -PilotVersion '1.2' -Latest '1.2').Version "Get-GonePilotReplacement: nothing newer on winget - the pilot stays"
+Assert-Equal '' (Get-GonePilotReplacement -PilotVersion '1.2' -Latest '').Version "Get-GonePilotReplacement: winget gave no version - the pilot stays"
+Assert-Equal '' (Get-GonePilotReplacement -PilotVersion '1.2' -Latest '1.3' -Blocked @('1.3')).Version "Get-GonePilotReplacement: a version withdrawn before isn't released by itself"
+Assert-Equal '1.3' (Get-GonePilotReplacement -PilotVersion '1.2' -Latest '1.4' -Gate @{ Version = '1.3'; Reason = '' }).Version "Get-GonePilotReplacement: a test tenant's gate decides the version"
+Assert-Equal '' (Get-GonePilotReplacement -PilotVersion '1.2' -Latest '1.4' -Gate @{ Version = ''; Reason = 'not deployed in the test tenant yet' }).Version "Get-GonePilotReplacement: a gate with nothing approved - the pilot stays"
 $prodApp.metadata.appVersion = '131.0'
 Assert-True ((Get-GateVersion -App $prodApp -GateApps $testApps).Reason -like '*nothing newer*') "Get-GateVersion: same version as the test tenant - nothing newer"
 $mreps = @(@{ started = '2026-10-01 03:00'; items = @(@{ app = 'A'; outcome = 'released'; text = '2.0 released' }); trend = @{ onCurrentPercent = 80 } },

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.38.89
+
+- **A version in pilot that winget no longer offers is now replaced by itself.**
+  - The nightly run already replaced a pinned version that everyone has once winget dropped it (2.38.37). A version
+    in pilot was left alone: new pilot devices couldn't install it, and the pilot waited for ever.
+  - Now the nightly run withdraws that pilot version and releases winget's newest version to the pilot groups in its
+    place. It does this even with automatic release off or outside the release window. The new version still goes
+    through the pilot, never straight to everyone.
+  - Nothing is replaced when winget has nothing newer, when the newest version was withdrawn or rolled back before, or
+    when a test tenant gates releases and hasn't approved a newer one. The report then says why.
+
 ## 2.38.88
 
 - **The Uninstall.ps1 the app writes for an installer now waits until the app is really gone.**

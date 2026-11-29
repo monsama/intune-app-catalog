@@ -1773,6 +1773,26 @@ function Global:Get-GateVersion {
     return @{ Version = $theirs; Reason = "$theirs is promoted in the test tenant" }
 }
 
+function Global:Get-GonePilotReplacement {
+    <#
+      Pure (2.38.89): the version that replaces a pilot release whose download is
+      gone from winget - new pilot devices can't install it, so the pilot would
+      wait for ever. -Latest is winget's newest version; -Gate, when a test
+      tenant gates releases, Get-GateVersion's answer. @{ Version; Reason };
+      Version '' = nothing to replace it with (the pilot stays as it is).
+    #>
+    param([string]$PilotVersion, [string]$Latest, [string[]]$Blocked = @(), $Gate = $null)
+    $v = $Latest
+    if ($null -ne $Gate) {
+        if (-not $Gate.Version) { return @{ Version = ''; Reason = "the test tenant gates releases: $($Gate.Reason)" } }
+        $v = [string]$Gate.Version
+    }
+    if (-not $v) { return @{ Version = ''; Reason = 'winget gave no newer version this time' } }
+    if ((Compare-AppVersionText $PilotVersion $v) -ne 1) { return @{ Version = ''; Reason = "$(if ($null -ne $Gate) { 'the test tenant has' } else { 'winget has' }) nothing newer than $PilotVersion" } }
+    if (@($Blocked) -contains $v) { return @{ Version = ''; Reason = "$v was withdrawn or rolled back before - release it by hand to try it again" } }
+    return @{ Version = $v; Reason = "$v replaces it" }
+}
+
 function Global:Get-MonthlyReportData {
     <#
       Pure: a month's managed-updates summary from the nightly reports

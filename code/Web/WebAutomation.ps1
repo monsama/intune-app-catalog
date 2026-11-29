@@ -89,10 +89,17 @@ function Global:Invoke-ManagedUpdateRun {
             # current version released to pilot below even with automatic release off or outside the release window
             # (2.38.37) - still through the pilot, never straight to everyone.
             $dlGone = @{}
+            $pilotGone = @{}
             if (-not $FastTrackOnly) {
                 foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates -and $_.appId -and -not $_.retiringSince -and $_.wingetId -and -not (Test-StoreProductId $_.wingetId) -and $_.metadata -and [string]$_.metadata.appVersion })) {
                     $dl = Test-WebPinnedDownload -WingetId $a.wingetId -Version ([string]$a.metadata.appVersion)
                     if ($dl.status -in 'gone', 'notinwinget') { & $say $a.appName 'health' $dl.text; $dlGone[[string]$a.appName] = $true }
+                    # The version in pilot too (2.38.89): gone from winget, it's replaced by winget's newest version below.
+                    $pv = Get-WebAppRelease $a
+                    if ($pv -and [string]$pv.version -and [string]$pv.version -ne [string]$a.metadata.appVersion) {
+                        $pdl = Test-WebPinnedDownload -WingetId $a.wingetId -Version ([string]$pv.version)
+                        if ($pdl.status -in 'gone', 'notinwinget') { & $say $a.appName 'health' "In pilot: $($pdl.text)"; $pilotGone[[string]$a.appName] = $true }
+                    }
                 }
             }
             $window = Test-ReleaseWindow -Now (Get-Date) -Policy $policy
@@ -147,6 +154,22 @@ function Global:Invoke-ManagedUpdateRun {
             foreach ($a in $managed) {
                 $pilot = Get-WebAppRelease $a
                 $current = [string]$(if ($a.metadata) { $a.metadata.appVersion })
+                if ($pilot -and $pilotGone.ContainsKey([string]$a.appName)) {
+                    # Its pilot version can no longer be downloaded (2.38.89): new pilot devices can't install it, so the pilot
+                    # would wait for ever. Withdrawn, and winget's newest version released to pilot in its place - by itself
+                    # even with automatic release off or outside the release window, as for a gone version everyone has.
+                    $w = Test-WingetPackageId -AppName $a.appName -WingetId $a.wingetId
+                    $latest = [string]$(if ($w.Ok) { $w.Version })
+                    $gate = if ($null -ne $gateApps) { Get-GateVersion -App $a -GateApps $gateApps } else { $null }
+                    $rep = Get-GonePilotReplacement -PilotVersion ([string]$pilot.version) -Latest $latest -Blocked @($a.blockedVersions) -Gate $gate
+                    if (-not $rep.Version) { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced: $($rep.Reason)."; continue }
+                    if ($PlanOnly) { & $say $a.appName 'available' "$($pilot.version) in pilot can no longer be downloaded - this run would withdraw it and release $($rep.Version) to pilot."; continue }
+                    $w1 = Wait-WebStepJob (Start-WebReleaseFlow @{ name = $a.appName; flow = 'withdraw' })
+                    if (-not ($w1.after -and $w1.after.flowDone -and $w1.after.ok -ne $false)) { & $say $a.appName 'failed' "$($pilot.version) in pilot can no longer be downloaded, but withdrawing it failed - nothing else changed: $(if ($w1.after -and $w1.after.error) { $w1.after.error } else { $w1.error })"; $failed++; continue }
+                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $rep.Version })
+                    . $released $a $rep.Version $made " - replacing $($pilot.version) in pilot, which can no longer be downloaded$(if (-not $w1.after.deleted) { " ($($pilot.version) couldn't be deleted from Intune: $($w1.after.error))" })"
+                    continue
+                }
                 if ($pilot) {
                     # Created, but its pilot groups never assigned (that step failed): assigned now, then judged from the next run on.
                     if ($pilot.unassigned) {
