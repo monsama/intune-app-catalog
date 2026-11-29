@@ -1102,6 +1102,9 @@ $keepEmpty = Get-MetadataWithoutOwnReleases -Metadata ([pscustomobject]@{ descri
 Assert-True ($null -ne $keepEmpty.supersedes -and @($keepEmpty.supersedes).Count -eq 0) "Get-MetadataWithoutOwnReleases: the catalog's empty supersedence stays empty, not 'keep Intune's'"
 $unin = New-InstalledAppUninstallScript -DisplayName 'X' -ExeKind 'nsis'
 Assert-True ($unin -like "*(.+?\.exe)*") "New-InstalledAppUninstallScript: an unquoted uninstall path with spaces is read up to .exe (2.38.34)"
+# 2.38.88: Inno Setup's and NSIS's uninstallers return at once - the script waits for the app to leave Windows' list.
+$uninI = New-InstalledAppUninstallScript -DisplayName 'APM System2' -ExeKind 'inno'
+Assert-True ($uninI -like '*Test-Path -LiteralPath $entry.PSPath*Start-Sleep*' -and $uninI -like '*Still installed after 5 minutes*' -and $uninI -like '*/VERYSILENT*') "New-InstalledAppUninstallScript (2.38.88): waits until the app is gone from Windows' list, then says if it isn't"
 $puDet = ConvertTo-DetectionFromInstalled ([pscustomobject]@{ Key = 'Code'; DisplayVersion = '1.9'; Hive = 'HKCU'; MainExe = [pscustomobject]@{ Path = 'C:\Users\alice\AppData\Local\Programs\Code\Code.exe'; Version = '1.9.0' } })
 Assert-True ($puDet.Rule.File_Path -eq '%LOCALAPPDATA%\Programs\Code' -and $puDet.PerUser) "ConvertTo-DetectionFromInstalled: a per-user path is the user's folder by its variable, and said to be per user (2.38.34)"
 Assert-True ((Get-InstallErrorInfo 9009).meaning -like "*winget wasn't on the device*" -and (Get-InstallErrorInfo '0x80072329').fix -like '*Retry*') "Get-InstallErrorInfo: 9009 - winget not on the device yet, Intune retries"

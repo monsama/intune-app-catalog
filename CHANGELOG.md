@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.38.88
+
+- **The Uninstall.ps1 the app writes for an installer now waits until the app is really gone.**
+  - Inno Setup's and NSIS's uninstallers start a copy of themselves from the temp folder and return at once.
+  - Before, Intune's detection ran right after, still found the app, and counted the uninstall as failed, although it
+    finished a moment later. This happened with APM System2.
+  - The script now waits up to five minutes for the app to leave Windows' list of programs, and says so when it is
+    still there.
+  - A restart the uninstaller asks for (exit codes 3010 and 1641) is passed on at once.
+  - This applies to installers added from now on. An app's existing Uninstall.ps1 stays as it is, including one you
+    wrote yourself.
+
 ## 2.38.87
 
 - **Devices with an older version: they can now be put in a group.**
