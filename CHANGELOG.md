@@ -2,6 +2,11 @@
 
 ## 2.38.87
 
+- **Devices with an older version: they can now be put in a group.**
+  - Intune's inventory lists each device with only its name. The user, last sync and Entra device ID came back empty:
+    every device showed "In Entra ID: no" and a last sync of 2001-01-01, so none could go in a group.
+  - Each device's details are now read from Intune on their own.
+  - A device that never synced shows no date.
 - **A release that no device has now says so instead of "waiting" for ever.** A version in pilot was shown as
   "waiting", with "0 installed, 0 failed - in pilot for 1 of 3 days", in two cases:
   - it was never assigned to the pilot groups;

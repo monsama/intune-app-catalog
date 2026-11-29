@@ -45,6 +45,7 @@ $relPrevB = 'cccccccc-1111-4000-8000-00000000000b'
 $scriptText = "Write-Output 'hi'"
 $oldDev1 = 'f0f0f0f0-0000-4000-8000-000000000001'; $oldDev3 = 'f0f0f0f0-0000-4000-8000-000000000003'
 $oldEntra1 = 'e1e1e1e1-0000-4000-8000-000000000001'; $oldEntra3 = 'e1e1e1e1-0000-4000-8000-000000000003'; $oldEntraDone = 'e1e1e1e1-0000-4000-8000-000000000009'
+$md1 = 'abab0000-0000-4000-8000-000000000001'; $md2 = 'abab0000-0000-4000-8000-000000000002'; $md3 = 'abab0000-0000-4000-8000-000000000003'
 $olderGroup = 'int-d-win-zz-graph-managed-old-update-asg'; $olderGroupId = 'bbbbbbbb-0000-4000-8000-0000000000d1'
 # 2.33.0: MSI line-of-business apps moved to Win32 - the old one retired only when Intune says it is one.
 $lobOld = 'aaaaaaaa-1111-4000-8000-0000000000b1'; $lobNew = 'aaaaaaaa-1111-4000-8000-0000000000b2'; $lobWin32 = 'aaaaaaaa-1111-4000-8000-0000000000b3'
@@ -81,11 +82,15 @@ $answers = [ordered]@{
             @{ displayName = "$relOldName Helper"; version = '0.1'; deviceCount = 9 }, @{ displayName = $relOldName; version = '2.0'; deviceCount = 50 }) }
     # 2.38.84: the devices with those older versions - one with both (its oldest counts), one not in Entra ID - and the
     # group they go in: there already, with one device that is up to date now.
+    # 2.38.88: as Intune answers it - the inventory's list has only names and IDs (the rest empty or "never"); each
+    # device's own record has its user, last sync and Entra device ID.
     'GET beta/deviceManagement/detectedApps/da-15/managedDevices' = @{ value = @(
-            @{ id = 'md-1'; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1; userPrincipalName = 'one@example.test'; lastSyncDateTime = '2026-11-20T10:00:00Z' },
-            @{ id = 'md-2'; deviceName = 'PC-OLD-2'; azureADDeviceId = '' }) }
-    'GET beta/deviceManagement/detectedApps/da-10/managedDevices' = @{ value = @(
-            @{ id = 'md-1'; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1 }, @{ id = 'md-3'; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }) }
+            @{ id = $md1; deviceName = 'PC-OLD-1'; azureADDeviceId = ''; userPrincipalName = ''; lastSyncDateTime = '0001-01-01T00:00:00Z' },
+            @{ id = $md2; deviceName = 'PC-OLD-2' }) }
+    'GET beta/deviceManagement/detectedApps/da-10/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1' }, @{ id = $md3; deviceName = 'PC-OLD-3' }) }
+    "GET beta/deviceManagement/managedDevices/$md1" = @{ id = $md1; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1; userPrincipalName = 'one@example.test'; lastSyncDateTime = '2026-11-20T10:00:00Z' }
+    "GET beta/deviceManagement/managedDevices/$md2" = @{ id = $md2; deviceName = 'PC-OLD-2'; azureADDeviceId = ''; lastSyncDateTime = '0001-01-01T00:00:00Z' }
+    "GET beta/deviceManagement/managedDevices/$md3" = @{ id = $md3; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev1'&`$select=id" = @{ value = @(@{ id = $oldEntra1 }) }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev3'&`$select=id" = @{ value = @(@{ id = $oldEntra3 }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
@@ -490,7 +495,7 @@ try {
     # 2.38.84: which devices, and a group for them that the app gets assigned to - kept current.
     $od = Invoke-Api '/api/older-devices' @{ name = $relOldName }
     $od1 = @($od.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }
-    Check ($od.ok -and @($od.devices).Count -eq 3 -and $od1.version -eq '1.0' -and $od1.entraId -eq $oldEntra1 -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).entraId -and $od.group -eq $olderGroup -and -not $od.linked -and -not $od.assigned) 'older devices: each once (its oldest version), with its Entra ID object; a group name suggested' ($od | ConvertTo-Json -Compress -Depth 4)
+    Check ($od.ok -and @($od.devices).Count -eq 3 -and $od1.version -eq '1.0' -and $od1.entraId -eq $oldEntra1 -and $od1.user -eq 'one@example.test' -and "$($od1.lastSync)" -match '2026' -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).lastSync -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).entraId -and $od.group -eq $olderGroup -and -not $od.linked -and -not $od.assigned) 'older devices: each once (its oldest version), with its Entra ID object; a group name suggested' ($od | ConvertTo-Json -Compress -Depth 4)
     # 2.38.85: a group of that name already in Entra ID is used only when confirmed; only devices added here are ever taken
     # out (the one in it before stays), and only after the inventory was read completely.
     $ogAsk = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; assign = $true }
