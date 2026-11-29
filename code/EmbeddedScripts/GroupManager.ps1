@@ -348,6 +348,22 @@ try {
         }
     }
 
+    # Members to take out (2.38.84): devices of an app's older-version group that are up to date now.
+    $removeIds = @($Config.RemoveMemberIds | Where-Object { $_ })
+    if ($removeIds.Count -gt 0) {
+        Write-Step "Removing members"
+        foreach ($memberId in $removeIds) {
+            try {
+                Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups/$groupId/members/$memberId/`$ref" -Method DELETE -StepDescription "Remove member $memberId" | Out-Null
+                Write-Host "  [-] Removed: $memberId" -ForegroundColor Green
+            }
+            catch {
+                if ($_.Exception.Message -match 'does not exist|not found|404') { Write-Host "  [=] Not a member any more: $memberId" -ForegroundColor Gray }
+                else { Write-Host "  [WARN] Could not remove $memberId : $($_.Exception.Message)" -ForegroundColor Yellow }
+            }
+        }
+    }
+
     Write-Step "Done"
     Write-Host "[OK] Group ready: $($Config.GroupName) ($groupId)" -ForegroundColor Green
     Write-Result -Success $true -ErrorMessage "" -GroupId $groupId

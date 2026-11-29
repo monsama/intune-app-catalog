@@ -234,6 +234,10 @@ function Global:Start-WebGroupJob {
             $ids = @(@($Data.memberIds) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique)
             if (@($ids | Where-Object { $_ -notmatch $guid }).Count) { return @{ ok = $false; error = 'A member id is not a GUID.' } }
             $config.Mode = ''; $config.MemberIds = $ids; $config.Description = ([string]$Data.description).Trim()
+            # Members to take out after (2.38.84: devices of an app's older-version group that are up to date now).
+            $rem = @(@($Data.removeIds) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique)
+            if (@($rem | Where-Object { $_ -notmatch $guid }).Count) { return @{ ok = $false; error = 'A member id to remove is not a GUID.' } }
+            if ($rem.Count) { $config.RemoveMemberIds = $rem }
             # Created here a moment ago: Entra ID's name search may not find it yet - the step then uses this ID, and doesn't make a second one.
             $recent = Get-WebRecentGroupId $name
             if ($recent) { $config.GroupId = $recent }
@@ -425,4 +429,168 @@ function Global:Add-WebGroupIdsToConfig {
     if (-not $r.ok) { return $r.error }
     $Config.GroupIds = $r.ids
     return ''
+}
+
+# ---------------------------------------------------------------- devices with an older version (2.38.84)
+# The Updates page counts the devices Intune's inventory finds with an older version of an app - installed through
+# Intune or by hand. Here they are listed, and put in a group (made, or one already there) that the app can be
+# assigned to as Required: Intune then updates them. The group is kept current - devices with an old version added,
+# updated ones taken out - from its page and by the nightly run (Update-WebOlderGroups).
+
+function Global:Get-WebOlderGroupLinks {
+    # Which group each app's older-version devices are kept in: @{ appName = groupName }.
+    $file = Join-Path (Get-WebIntegrityFolder) 'older-groups.json'
+    $map = @{}
+    if (Test-Path -LiteralPath $file) { try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { if ([string]$p.Value) { $map[$p.Name] = [string]$p.Value } } } catch { } }
+    return $map
+}
+
+function Global:Set-WebOlderGroupLink {
+    # -Group '' forgets the app's group (the group itself stays in Entra ID).
+    param([string]$App, [string]$Group)
+    $map = Get-WebOlderGroupLinks
+    if ($Group) { $map[$App] = $Group } else { [void]$map.Remove($App) }
+    $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = $map[$k] }
+    [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'older-groups.json'), (ConvertTo-Json -InputObject $o -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Global:Get-WebOlderGroupSuggestion {
+    # Pure: a group name for an app's older-version devices, like int-d-win-7-zip-update-asg.
+    param([string]$AppName)
+    $slug = (([string]$AppName).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
+    return "int-d-win-$slug-update-asg"
+}
+
+function Global:Read-WebOlderDevices {
+    <#
+      Inside Invoke-WebGraph: the devices Intune's inventory finds with an older version of -App than its current one,
+      each once (its oldest version wins - the one to update). Entra ID's device object (what a group holds) is looked
+      up from the device's Entra device ID. @{ Devices; Note }.
+    #>
+    param([scriptblock]$Graph, $App)
+    $name = if ($App.detectedName) { [string]$App.detectedName } else { [string]$App.appName }
+    $current = [string]$App.metadata.appVersion
+    $same = Get-InstalledNamePattern $name
+    $uri = 'https://graph.microsoft.com/beta/deviceManagement/detectedApps?$filter=' + [Uri]::EscapeDataString("startswith(displayName,'" + $name.Replace("'", "''") + "')") + '&$select=id,displayName,version,deviceCount&$top=999'
+    $old = New-Object System.Collections.Generic.List[object]
+    for ($pages = 0; $uri -and $pages -lt 10; $pages++) {
+        $page = & $Graph $uri
+        foreach ($d in @($page.value)) { if ($d -and [string]$d.displayName -match $same -and ([string]$d.version).Trim() -and (Compare-AppVersionText ([string]$d.version).Trim() $current) -eq 1) { $old.Add($d) } }
+        $uri = [string]$page.'@odata.nextLink'
+    }
+    $byDevice = [ordered]@{}
+    $byAge = [System.Collections.Generic.List[object]]::new($old)
+    $byAge.Sort([Comparison[object]] { param($x, $y) [int](Compare-AppVersionText ([string]$y.version).Trim() ([string]$x.version).Trim()) })
+    foreach ($d in $byAge) {
+        $u = "https://graph.microsoft.com/beta/deviceManagement/detectedApps/$([string]$d.id)/managedDevices?`$select=id,deviceName,azureADDeviceId,userPrincipalName,lastSyncDateTime,operatingSystem"
+        for ($pages = 0; $u -and $pages -lt 20; $pages++) {
+            $page = & $Graph $u
+            foreach ($m in @($page.value)) {
+                if (-not $m -or -not [string]$m.id) { continue }
+                $key = ([string]$m.id).ToLowerInvariant()
+                $v = ([string]$d.version).Trim()
+                # Oldest first (sorted above): a device with two old versions shows its oldest.
+                if ($byDevice.Contains($key)) { continue }
+                $byDevice[$key] = [ordered]@{ id = [string]$m.id; name = [string]$m.deviceName; user = [string]$m.userPrincipalName; version = $v
+                    lastSync = [string]$m.lastSyncDateTime; os = [string]$m.operatingSystem; entraDeviceId = ([string]$m.azureADDeviceId).Trim(); entraId = '' }
+            }
+            $u = [string]$page.'@odata.nextLink'
+        }
+    }
+    $devices = @($byDevice.Values)
+    $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    $ask = @(for ($i = 0; $i -lt $devices.Count; $i++) { $e = $devices[$i].entraDeviceId; if ($e -match $guid -and $e -ne '00000000-0000-0000-0000-000000000000') { @{ id = "$i"; url = "/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$e'") + '&$select=id' } } })
+    $note = ''
+    if ($ask.Count) {
+        $got = Invoke-WebGraphBatch -Graph $Graph -Requests $ask -Version 'v1.0'
+        $denied = 0
+        foreach ($r in $ask) {
+            $one = $got[$r.id]
+            if ($one.status -in 401, 403) { $denied++; continue }
+            if ($one.status -eq 200 -and $one.body) { $hit = @($one.body.value) | Select-Object -First 1; if ($hit) { $devices[[int]$r.id].entraId = [string]$hit.id } }
+        }
+        if ($denied) { $note = "Entra ID's devices couldn't be read (Device.Read.All is missing) - without them no group can be made." }
+    }
+    return @{ Devices = $devices; Note = $note }
+}
+
+function Global:Get-WebOlderDevices {
+    # The Updates page's "devices with an older version", one app: the devices, the group they're kept in, a suggestion.
+    param($Data)
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    if (-not ($a.metadata -and [string]$a.metadata.appVersion)) { return @{ ok = $false; error = "$($a.appName) has no version in the catalog to compare with." } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Read-WebOlderDevices -Graph $Graph -App $a }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $linked = (Get-WebOlderGroupLinks)[[string]$a.appName]
+    $group = if ($linked) { $linked } else { Get-WebOlderGroupSuggestion $a.appName }
+    $assigned = @(@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count -gt 0
+    return @{ ok = $true; app = [string]$a.appName; current = [string]$a.metadata.appVersion; devices = @($read.value.Devices); note = [string]$read.value.Note
+        group = $group; linked = [bool]$linked; assigned = $assigned; deployed = [bool]$a.appId
+        # Intune updates a device only when the app's detection sees the old version as not installed: managed updates
+        # check the version; other apps may only check that it is there.
+        versionDetection = [bool]$a.managedUpdates }
+}
+
+function Global:Start-WebOlderGroup {
+    <#
+      Puts an app's older-version devices in -group (made when it isn't there) and takes out the devices that are up to
+      date now - other members (users, devices added by hand that never had the app) stay. -assign: the group becomes
+      Required for the app in the catalog (Send groups then sends it - the page does). The group is remembered and kept
+      current by the nightly run. A step (Start-WebGroupJob's Save).
+    #>
+    param($Data)
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    $group = ([string]$Data.group).Trim()
+    if (-not $group) { $group = (Get-WebOlderGroupLinks)[[string]$a.appName] }
+    $problem = Test-WebGroupName $group; if ($problem) { return @{ ok = $false; error = $problem } }
+    if (Get-AllTargetInfo $group) { return @{ ok = $false; error = "$group is Intune's own target, not a group - choose a group name." } }
+    $list = Get-WebOlderDevices @{ name = $a.appName }
+    if (-not $list.ok) { return $list }
+    $want = @(@($list.devices) | ForEach-Object { [string]$_.entraId } | Where-Object { $_ } | Select-Object -Unique)
+    $missing = @(@($list.devices) | Where-Object { -not $_.entraId }).Count
+    if (@($list.devices).Count -and -not $want.Count) { return @{ ok = $false; error = $(if ($list.note) { $list.note } else { "None of the $(@($list.devices).Count) devices is in Entra ID - a group can't hold them." }) } }
+    # The group's devices now: the ones no longer on an old version come out.
+    $remove = @()
+    $now = Invoke-WebGraph -Permission 'Group.Read.All' -Action {
+        param($Graph)
+        $f = [Uri]::EscapeDataString("displayName eq '$($group.Replace("'", "''"))'")
+        $g = @((& $Graph "https://graph.microsoft.com/v1.0/groups?`$filter=$f&`$select=id").value) | Select-Object -First 1
+        if (-not $g) { return @() }
+        $ids = New-Object System.Collections.Generic.List[string]
+        $u = "https://graph.microsoft.com/v1.0/groups/$([string]$g.id)/members/microsoft.graph.device?`$select=id&`$top=999"
+        for ($pages = 0; $u -and $pages -lt 20; $pages++) { $page = & $Graph $u; foreach ($m in @($page.value)) { if ($m) { $ids.Add([string]$m.id) } }; $u = [string]$page.'@odata.nextLink' }
+        $ids.ToArray()
+    }.GetNewClosure()
+    if ($now.ok) { $remove = @(@($now.value) | Where-Object { $_ -and $want -notcontains $_ }) }
+    if (-not $want.Count -and -not $remove.Count) { return @{ ok = $false; error = "No device has an older version of $($a.appName) - nothing to put in $group." } }
+    if ($Data.assign) {
+        $req = @(@($a.requiredFor) | ForEach-Object { [string]$_ })
+        if (-not @($req | Where-Object { $_.Trim() -ieq $group }).Count) {
+            try { [void](Update-WebCatalogApp -Name $a.appName -Change { param($x) $x.requiredFor = @(@($x.requiredFor) + $group) }.GetNewClosure()) }
+            catch { return @{ ok = $false; error = "The group couldn't be added to $($a.appName)'s Required: $($_.Exception.Message)" } }
+        }
+    }
+    Set-WebOlderGroupLink -App $a.appName -Group $group
+    $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = $want; removeIds = $remove
+        description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
+    if ($r.ok) { $r.added = $want.Count; $r.removed = @($remove).Count; $r.notInEntra = $missing; $r.group = $group }
+    return $r
+}
+
+function Global:Update-WebOlderGroups {
+    # The nightly run: every remembered group brought up to date. @(@{ app; ok; text }).
+    $out = New-Object System.Collections.Generic.List[object]
+    $links = Get-WebOlderGroupLinks
+    foreach ($app in @($links.Keys | Sort-Object)) {
+        $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $app }) | Select-Object -First 1
+        if (-not $a) { Set-WebOlderGroupLink -App $app -Group ''; continue }
+        $started = Start-WebOlderGroup @{ name = $app; group = $links[$app] }
+        if (-not $started.ok -and [string]$started.error -like 'No device has an older version*') { $out.Add(@{ app = $app; ok = $true; text = "$($links[$app]): no device has an older version." }); continue }
+        $done = Wait-WebStepJob $started
+        $out.Add(@{ app = $app; ok = [bool]$done.ok; text = $(if ($done.ok) { "$($links[$app]): $($started.added) device(s) with an older version, $($started.removed) up to date taken out." } else { "$($links[$app]) couldn't be updated: $($done.error)" }) })
+    }
+    return $out.ToArray()
 }

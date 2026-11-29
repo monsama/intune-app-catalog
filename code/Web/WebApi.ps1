@@ -951,6 +951,8 @@ function Global:Invoke-WebApi {
         '/api/tenant-setup'     { return (Get-WebTenantSetup) }
         '/api/install-overview' { return (Get-WebInstallOverview) }
         '/api/updates-overview' { return (Get-WebUpdatesOverview) }
+        '/api/older-devices'    { return (Get-WebOlderDevices $Data) }
+        '/api/older-group'      { return (Start-WebOlderGroup $Data) }
         '/api/app-icons'        { return (Get-WebAppIcons $Data) }
         '/api/app-icon-intune'  { return (Get-WebIntuneIcon $Data) }
         '/api/app-compare'      { return (Get-WebAppVersionCompare $Data) }
