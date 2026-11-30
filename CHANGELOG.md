@@ -1,15 +1,25 @@
 # Changelog
 
+## 2.38.102
+
+- **Updates > By device: choose the device from a list.** The dialog lists the Windows devices in Intune, sorted by
+  name, with their user and last sync; no more typing and searching. Opening the dialog again starts clean, without
+  the previous device's text.
+- **Settings > Updates: name of new update groups.** New update groups are named after a pattern you set; `{app}`
+  becomes the app's name. The default is `{app}-update` (7-Zip gives `7-zip-update`); put your own scheme around it,
+  e.g. `sg-{app}-update`. Existing groups keep their names.
+- The app and its tests no longer use names from one particular company as examples.
+
 ## 2.38.101
 
 - **Updates > By device: one device's apps that can be updated.** Type the start of a device name (for example
-  ARGOPC46) and pick the device; its user and last sync help you pick the right one.
+  PC-0042) and pick the device; its user and last sync help you pick the right one.
   - It lists its catalog apps that have an older version, from Intune's inventory of apps on that device: what it has
     and what the catalog has. The apps that are up to date are listed below, folded.
   - Tick the apps to update and choose a group for each. The default is the app's update group. You can also pick a
     group the app is already Required for; then it says the device gets every other app of that group too, and stays
     in it.
-  - **Put ARGOPC46 in … groups** adds the device to each group, one app after another, and sends an app's groups when
+  - **Put PC-0042 in … groups** adds the device to each group, one app after another, and sends an app's groups when
     one was newly assigned.
   - An update group made this way holds only the devices put in it, so the nightly run doesn't fill it with every
     other device. An existing group keeps its mode. Once the device has the new version, the nightly run takes it
@@ -290,8 +300,8 @@ A sweep of everything since 2.38.60, covering security, logic and usability.
 - **Updates: devices with an older version are listed and can be updated.** The count in "Devices on older versions"
   opens them. Intune's inventory shows each device with its version, user and last sync, whether Intune installed it
   or someone did by hand. You can also export the list as CSV.
-  - **Put them in the group** adds them to a group. The suggested name follows your convention, e.g.
-    `int-d-win-7-zip-update-asg`. The group is made when it isn't there yet.
+  - **Put them in the group** adds them to a group. The suggested name follows the naming set in
+    Settings, e.g. `7-zip-update`. The group is made when it isn't there yet.
   - With **Assign ... as Required** ticked, the group is added to the app's Required groups and sent to Intune, so
     Intune updates those devices.
   - **The group is kept current.** The nightly run adds devices that report an older version and takes out the ones

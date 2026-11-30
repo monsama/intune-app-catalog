@@ -543,6 +543,8 @@
           <label class="chk" title="The nightly run releases a newer winget version to the pilot groups by itself"><input type="checkbox" id="rpAutoRelease">Release new winget versions to pilot automatically (nightly run)</label>
           <label class="chk" title="The nightly run promotes a version in pilot once the rule above says it's ready - otherwise it holds it and says why"><input type="checkbox" id="rpAutoPromote">Promote automatically when ready (nightly run)</label>
           <label class="chk" title="Superseded versions have no assignments; the newest one is kept so you can roll back"><input type="checkbox" id="rpCleanup">Delete older superseded versions from Intune, keeping one for rollback (nightly run)</label>
+          <label class="full" title="The name a new group for devices with an older version gets (Updates: devices with an older version, By device). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+          <p class="muted small">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
           <div class="actions"><button class="btn primary" id="btnSavePilot" title="Save the pilot groups and the release rule">Save</button></div>
         </article>
       </div>
@@ -1348,9 +1350,8 @@
 
 <dialog id="dlgDevice" class="wide" aria-labelledby="dvTitle">
   <h2 id="dvTitle">Apps on a device</h2>
-  <p class="sub" id="dvSub">Find a device by its name: its catalog apps with an older version, from Intune's inventory - then put it in their groups.</p>
-  <label class="inline">Device<input id="dvQuery" placeholder="e.g. ARGOPC46" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-  <ul class="dvhits" id="dvHits" aria-label="Devices found"></ul>
+  <p class="sub" id="dvSub">Choose a device: its catalog apps with an older version, from Intune's inventory - then put it in their groups.</p>
+  <label class="inline">Device<select id="dvPick"><option value="">Reading the devices...</option></select></label>
   <div id="dvBody" hidden>
     <div class="tablewrap" tabindex="0" aria-label="Its apps with an older version">
       <table class="grid"><thead><tr><th class="sel"><input type="checkbox" id="dvAll" aria-label="Every app"></th><th>App</th><th>On the device</th><th>Catalog</th><th>Group</th></tr></thead><tbody id="dvRows"></tbody></table>

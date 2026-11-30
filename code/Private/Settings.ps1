@@ -211,6 +211,12 @@ function Global:Get-CertificateStatusText {
     }
 }
 
+function Global:Test-OlderGroupNamePattern {
+    # Pure (2.38.102): a name pattern for new update groups - {app} once, letters, digits and . _ - otherwise, 1-100 characters.
+    param([string]$Pattern)
+    return [bool]($Pattern.Length -le 100 -and ([regex]::Matches($Pattern, '\{app\}')).Count -eq 1 -and ($Pattern -replace '\{app\}', '') -match '^[A-Za-z0-9._-]*$')
+}
+
 function Global:ConvertTo-ReleasePolicy {
     # Pure: the managed-updates policy from a settings file or the page, each value checked; anything missing or wrong is the default.
     param($Raw)
@@ -221,6 +227,9 @@ function Global:ConvertTo-ReleasePolicy {
         # The nightly run's other work: release window, automatic withdraw, drift, backup, monthly report, the test tenant's catalog.
         ReleaseDays = @(0, 1, 2, 3, 4, 5, 6); SkipLastWeek = $false; AutoWithdrawPercent = 0; DriftCheck = $true; DriftFix = $false
         BackupCatalog = $true; BackupGit = $false; MonthlyReport = $false; GatePath = ''
+        # The name a new group for devices with an older version gets (2.38.102): {app} is the app's name in lower case,
+        # letters and digits joined by "-". Your own naming scheme here, e.g. "sg-{app}-update".
+        OlderGroupName = '{app}-update'
         # The server version (the container): its own schedule instead of Windows' scheduled tasks.
         ServerSchedule = $false }
     if (-not $Raw) { return $p }
@@ -236,6 +245,8 @@ function Global:ConvertTo-ReleasePolicy {
     if ($null -ne $Raw.BackupGit) { $p.BackupGit = [bool]$Raw.BackupGit }
     if ($null -ne $Raw.MonthlyReport) { $p.MonthlyReport = [bool]$Raw.MonthlyReport }
     if ($null -ne $Raw.ServerSchedule) { $p.ServerSchedule = [bool]$Raw.ServerSchedule }
+    $ogn = ([string]$Raw.OlderGroupName).Trim()
+    if ($ogn -and (Test-OlderGroupNamePattern $ogn)) { $p.OlderGroupName = $ogn }
     $gate = ([string]$Raw.GatePath).Trim()
     if ($gate -and $gate.Length -le 260 -and $gate -notmatch '[*?"<>|]' -and ($gate -match '^[A-Za-z]:\\' -or $gate -match '^\\\\[^\\]+\\' -or $gate -match '^/')) { $p.GatePath = $gate }
     if ([string]$Raw.FastTrackHours -match '^\d{1,2}$' -and [int][string]$Raw.FastTrackHours -ge 1 -and [int][string]$Raw.FastTrackHours -le 72) { $p.FastTrackHours = [int][string]$Raw.FastTrackHours }

@@ -46,7 +46,7 @@ $scriptText = "Write-Output 'hi'"
 $oldDev1 = 'f0f0f0f0-0000-4000-8000-000000000001'; $oldDev3 = 'f0f0f0f0-0000-4000-8000-000000000003'
 $oldEntra1 = 'e1e1e1e1-0000-4000-8000-000000000001'; $oldEntra3 = 'e1e1e1e1-0000-4000-8000-000000000003'; $oldEntraDone = 'e1e1e1e1-0000-4000-8000-000000000009'
 $md1 = 'abab0000-0000-4000-8000-000000000001'; $md2 = 'abab0000-0000-4000-8000-000000000002'; $md3 = 'abab0000-0000-4000-8000-000000000003'
-$olderGroup = 'int-d-win-zz-graph-managed-old-update-asg'; $olderGroupId = 'bbbbbbbb-0000-4000-8000-0000000000d1'
+$olderGroup = 'zz-graph-managed-old-update'; $olderGroupId = 'bbbbbbbb-0000-4000-8000-0000000000d1'
 # 2.33.0: MSI line-of-business apps moved to Win32 - the old one retired only when Intune says it is one.
 $lobOld = 'aaaaaaaa-1111-4000-8000-0000000000b1'; $lobNew = 'aaaaaaaa-1111-4000-8000-0000000000b2'; $lobWin32 = 'aaaaaaaa-1111-4000-8000-0000000000b3'
 
@@ -94,6 +94,8 @@ $answers = [ordered]@{
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev1'&`$select=id" = @{ value = @(@{ id = $oldEntra1 }) }
     # 2.38.101: Updates > By device - the devices whose name starts with what is typed, and one device's apps.
     "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
+            @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
+    "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=999" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     "GET beta/deviceManagement/managedDevices/$md1/detectedApps" = @{ value = @(@{ displayName = "$relOldName 1.0 (x64)"; version = '1.0' }, @{ displayName = "$relOldName Helper"; version = '0.1' }, @{ displayName = 'Something Else'; version = '9' }) }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev3'&`$select=id" = @{ value = @(@{ id = $oldEntra3 }) }
@@ -560,10 +562,11 @@ try {
     Check ($ogStay.ok -and $ogStay.removed -eq 0 -and $ogStay2.ok -and $ogStay2.removed -eq 0 -and $lkStay.stay) 'older devices (2.38.100): devices put in a group they stay in (the app''s own Required group) aren''t taken out once up to date - also by the nightly run' (@($ogStay, $ogStay2) | ConvertTo-Json -Compress -Depth 3)
     # 2.38.101: By device - found by the start of its name; its catalog apps with an older version (the app's helper and
     # other programs aren't it); one device added to a group made for it holds only the devices chosen.
+    $dvAll = Invoke-Api '/api/device-find' @{}
     $dvFind = Invoke-Api '/api/device-find' @{ query = 'PC-OLD' }
     $dvApps = Invoke-Api '/api/device-apps' @{ id = $md1 }
     $dvOld = @($dvApps.older | Where-Object { $_.app -eq $relOldName }) | Select-Object -First 1
-    Check ($dvFind.ok -and (@($dvFind.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and -not (@($dvFind.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }).lastSync -and $dvApps.ok -and $dvApps.device.entraId -eq $oldEntra1 -and $dvOld.version -eq '1.0' -and $dvOld.current -eq '2.0' -and @($dvApps.older).Count -eq 1) 'by device (2.38.101): found by name; its catalog apps with an older version, its Entra ID object' (@($dvFind, $dvApps) | ConvertTo-Json -Compress -Depth 4)
+    Check ($dvAll.ok -and (@($dvAll.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and $dvFind.ok -and (@($dvFind.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and -not (@($dvFind.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }).lastSync -and $dvApps.ok -and $dvApps.device.entraId -eq $oldEntra1 -and $dvOld.version -eq '1.0' -and $dvOld.current -eq '2.0' -and @($dvApps.older).Count -eq 1) 'by device (2.38.101): found by name; its catalog apps with an older version, its Entra ID object' (@($dvFind, $dvApps) | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))

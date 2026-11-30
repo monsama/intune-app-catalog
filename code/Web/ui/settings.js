@@ -447,6 +447,7 @@ async function loadPrefs() {
   $('alWebhook').placeholder = al.webhookSet ? 'Saved - paste a new address to change it' : 'https://...';
   $('alFrom').value = al.mailFrom || ''; $('alTo').value = (al.mailTo || []).join(', ');
   $('rpAutoRelease').checked = !!rp.AutoRelease; $('rpAutoPromote').checked = !!rp.AutoPromote; $('rpCleanup').checked = !!rp.CleanupOld;
+  $('rpOlderName').value = rp.OlderGroupName || '{app}-update'; olderNameExample();
 }
 // Settings cards with changes not saved yet: saving one card reloads the settings, but leaves what's typed in the others.
 // A card with unsaved changes says so next to its title; leaving the app then asks first.
@@ -480,7 +481,7 @@ const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), rele
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
   DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, GatePath: $('rpGate').value.trim(), DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
-  AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
+  AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 $('btnSavePilot').addEventListener('click', () => savePolicy('Managed updates saved.'));
 $('btnSaveNightly').addEventListener('click', () => savePolicy('Nightly run saved.'));
 const alertPart = () => ({ alerts: { level: $('alLevel').value, webhookUrl: $('alWebhook').value.trim(), clearWebhook: $('alClearHook').checked, mailFrom: $('alFrom').value.trim(), mailTo: $('alTo').value.split(/[,;\s]+/).filter(Boolean) } });
@@ -696,3 +697,6 @@ $('btnAboutCopy').addEventListener('click', async () => {
   const a = aboutInfo, text = `Intune App Catalog ${a.version}\n${a.server ? 'Server (Docker)' : 'Desktop'} - PowerShell ${a.powershell}\n${a.os}\nCatalog: ${nWord(a.apps, 'app')}`;
   try { await navigator.clipboard.writeText(text); toast('Copied the details.'); } catch (e) { toast('Couldn\'t copy - select the text instead.', true); }
 });
+// The update groups' name, shown for an example app as it is typed (2.38.102).
+function olderNameExample() { const v = $('rpOlderName').value.trim() || '{app}-update'; $('rpOlderNameEx').textContent = v.includes('{app}') ? v.replace('{app}', '7-zip') : '(put {app} in it)'; }
+$('rpOlderName').addEventListener('input', olderNameExample);
