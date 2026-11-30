@@ -1349,17 +1349,20 @@
   <h2 id="olTitle">Devices with an older version</h2>
   <p class="sub" id="olSub">From Intune's inventory of apps on devices - also versions installed by hand.</p>
   <div class="tablewrap" tabindex="0" aria-label="Devices with an older version">
-    <table class="grid"><thead><tr><th class="sel"><input type="checkbox" id="olAll" aria-label="Every device" title="Tick every device - untick to choose some, for a test"></th><th>Device</th><th>User</th><th>Version</th><th>Last sync</th><th>In Entra ID</th></tr></thead><tbody id="olRows"></tbody></table>
+    <table class="grid"><thead><tr><th class="sel"><input type="checkbox" id="olAll" aria-label="Every device" title="Tick every device - untick to choose some, for a test"></th><th data-olsort="name"><button type="button" class="thsort">Device</button></th><th data-olsort="user"><button type="button" class="thsort">User</button></th><th data-olsort="version"><button type="button" class="thsort">Version</button></th><th data-olsort="lastSync"><button type="button" class="thsort">Last sync</button></th><th data-olsort="entra"><button type="button" class="thsort">In Entra ID</button></th></tr></thead><tbody id="olRows"></tbody></table>
   </div>
   <ul class="notes" id="olNotes" hidden></ul>
   <fieldset class="ownrule olgroup">
     <legend>Update them</legend>
     <label title="The devices are added to this group - made when it isn't there yet">Group <input id="olGroup" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+    <p class="olpicks" id="olPicks" hidden></p>
+    <p class="olshared" id="olShared" hidden></p>
+    <label class="chk" id="olStayRow" hidden title="Taken out once up to date, they would lose every other app this group gets"><input type="checkbox" id="olStay" checked>Keep the devices in this group once they are up to date</label>
     <label class="chk"><input type="checkbox" id="olAssign" checked><span id="olAssignText">Assign the app to this group as Required, and send the groups</span></label>
     <p class="muted small" id="olKeep">The group is kept current: the nightly run adds devices that report an older version and takes out the ones that are up to date. Users and devices added to it by hand stay.</p>
   </fieldset>
   <pre class="log" id="olLog" hidden></pre>
-  <div class="actions end"><button class="btn" id="btnOlderCsv" disabled>Export CSV</button><span class="spacer"></span><button class="btn" data-close>Close</button><button class="btn primary" id="btnOlderGo" disabled>Put them in the group</button></div>
+  <div class="actions end"><button class="btn" id="btnOlderCsv" disabled>Export CSV</button><button class="btn danger" id="btnOlderRemove" hidden title="Every device is up to date: take the group off the app, send its groups and delete the group in Entra ID">Remove the group</button><span class="spacer"></span><button class="btn" data-close>Close</button><button class="btn primary" id="btnOlderGo" disabled>Put them in the group</button></div>
 </dialog>
 
 <dialog id="dlgMatrix" class="wide matrix" aria-labelledby="mxTitle">

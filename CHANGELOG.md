@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.38.100
+
+- **Devices with an older version: sort by any column.** Click a column head (Device, User, Version, Last sync, In
+  Entra ID) to sort; click it again to turn the order round. Versions sort as versions, so 1.10 comes after 1.9. The
+  ticks stay as they are.
+- **Remove the group once every device is up to date.** When no device reports an older version any more (the
+  inventory read completely), the dialog says so and shows **Remove the group**. It asks first, then:
+  - takes the group off the app's Required groups;
+  - sends the app's groups to Intune;
+  - deletes the group in Entra ID.
+
+  The nightly run then no longer keeps a group for the app. You can also keep the group: the next version can use it
+  again, because the nightly run fills it by itself. Nothing is removed while a device still has an older version, or
+  when the group still has a member (one added by hand).
+- **Put the devices in a group the app is already Required for.** Under the group name, the dialog offers the app's
+  own Required groups (for example its standard group) next to a group of its own.
+  - It says plainly that the devices then get every other app assigned to that group too.
+  - The devices stay in such a group once they are up to date. Taken out, they would lose those apps. You can untick
+    that.
+  - No assignment is needed: the app is Required for the group already.
+- **Fixed: devices that were in the group before counted as added here.** When they were up to date, the nightly run
+  took them out of a group they belonged in. Now only devices this put in the group are ever taken out.
+
 ## 2.38.99
 
 - **"Build the package again" now catches every change to an app's files.** Before, it only compared times: a file

@@ -451,7 +451,7 @@ function Global:Get-WebOlderGroupLinks {
                 $v = $p.Value
                 if ($v -is [string]) { if ($v) { $map[$p.Name] = @{ group = $v; ids = @(); only = $false } } }
                 # -only (2.38.99): just the devices chosen were put in it - the nightly run adds no others.
-                elseif ($v -and [string]$v.group) { $map[$p.Name] = @{ group = [string]$v.group; ids = @(@($v.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ }); only = [bool]$v.only } }
+                elseif ($v -and [string]$v.group) { $map[$p.Name] = @{ group = [string]$v.group; ids = @(@($v.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ }); only = [bool]$v.only; stay = [bool]$v.stay } }
             }
         }
         catch { }
@@ -461,15 +461,15 @@ function Global:Get-WebOlderGroupLinks {
 
 function Global:Save-WebOlderGroupLinks {
     param([hashtable]$Map)
-    $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids); only = [bool]$Map[$k].only } }
+    $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids); only = [bool]$Map[$k].only; stay = [bool]$Map[$k].stay } }
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'older-groups.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Global:Set-WebOlderGroupLink {
     # -Group '' forgets the app's group (the group itself stays in Entra ID). -Ids: the devices this put in it.
-    param([string]$App, [string]$Group, [string[]]$Ids, [switch]$Only)
+    param([string]$App, [string]$Group, [string[]]$Ids, [switch]$Only, [switch]$Stay)
     $map = Get-WebOlderGroupLinks
-    if ($Group) { $map[$App] = @{ group = $Group; ids = @($Ids | Where-Object { $_ } | Select-Object -Unique); only = [bool]$Only } } else { [void]$map.Remove($App) }
+    if ($Group) { $map[$App] = @{ group = $Group; ids = @($Ids | Where-Object { $_ } | Select-Object -Unique); only = [bool]$Only; stay = [bool]$Stay } } else { [void]$map.Remove($App) }
     Save-WebOlderGroupLinks $map
 }
 
@@ -590,6 +590,8 @@ function Global:Get-WebOlderDevices {
     $devices = @(@($read.value.Devices) | ForEach-Object { $_.inGroup = [bool]($_.entraId -and $tracked -contains [string]$_.entraId); $_ })
     return @{ ok = $true; app = [string]$a.appName; current = [string]$a.metadata.appVersion; devices = $devices; note = [string]$read.value.Note
         complete = [bool]$read.value.Complete; group = $group; linked = [bool]$link; only = [bool]($link -and $link.only); assigned = $assigned; deployed = [bool]$a.appId
+        # The groups it is Required for (2.38.100) - devices can go in one of those instead of a group of their own.
+        stay = [bool]($link -and $link.stay); requiredFor = @(@($a.requiredFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }); suggestion = (Get-WebOlderGroupSuggestion $a.appName)
         # Intune updates a device only when the app's detection sees the old version as not installed: managed updates
         # check the version; other apps may only check that it is there.
         versionDetection = [bool]$a.managedUpdates }
@@ -644,8 +646,11 @@ function Global:Start-WebOlderGroup {
     if ($now.value.Count -eq 1 -and -not $mine -and -not $Data.confirmExisting) {
         return @{ ok = $false; confirm = $true; error = "$group is a group in Entra ID already ($(@($now.value.Devices).Count) device(s) in it). Use it anyway? The devices with an older version are added; what is in it now stays - only devices added here are ever taken out again." }
     }
+    # -stay (2.38.100): devices put in it stay there once up to date - for a group the app is Required for anyway (its
+    # standard group): taken out, they would lose every other app of it. Kept from the link when not given.
+    $stay = if ($null -ne $Data.stay) { [bool]$Data.stay } elseif ($mine) { [bool]$link.stay } else { $false }
     $remove = @()
-    if ($list.complete) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and $tracked -contains $_ -and $old -notcontains $_ }) }
+    if ($list.complete -and -not $stay) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and $tracked -contains $_ -and $old -notcontains $_ }) }
     if (-not $want.Count -and -not $remove.Count) { return @{ ok = $false; error = $(if ($null -ne $Data.ids -and $old.Count) { "None of the devices chosen can go in $group - tick at least one that is in Entra ID." } elseif ($old.Count) { "No device has an older version of $($a.appName) among the ones chosen for $group - the others aren't added by themselves (tick them on the Updates page)." } else { "No device has an older version of $($a.appName) - nothing to put in $group." }) } }
     if ($Data.assign) {
         $req = @(@($a.requiredFor) | ForEach-Object { [string]$_ })
@@ -654,13 +659,53 @@ function Global:Start-WebOlderGroup {
             catch { return @{ ok = $false; error = "The group couldn't be added to $($a.appName)'s Required: $($_.Exception.Message)" } }
         }
     }
-    # What this put in it: before and now, without what comes out.
-    $keep = @(@($tracked) + @($want) | Where-Object { $_ -and $remove -notcontains $_ } | Select-Object -Unique)
-    Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only
+    # What this put in it: before and now, without what comes out - not the devices that were in it already (2.38.100:
+    # those were counted as added here, and taken out once up to date - out of a group they belonged to).
+    $members = @($now.value.Devices)
+    $keep = @(@($tracked) + @($want | Where-Object { $members -notcontains $_ }) | Where-Object { $_ -and $remove -notcontains $_ } | Select-Object -Unique)
+    Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay
     $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = $want; removeIds = $remove
         description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
     if ($r.ok) { $r.added = $want.Count; $r.removed = @($remove).Count; $r.notInEntra = $missing; $r.group = $group; $r.complete = [bool]$list.complete; $r.note = [string]$list.note; $r.only = [bool]$only; $r.left = $old.Count - $want.Count }
     return $r
+}
+
+function Global:Remove-WebOlderGroup {
+    <#
+      When every device is up to date (2.38.100): the app's group for devices with an older version is taken off the app
+      (its Required groups in the catalog) and forgotten here - the page then sends the app's groups and deletes the
+      group in Entra ID. Only when no device has an older version (the inventory read completely) and the group is empty:
+      a member left in it (one added by hand) is never deleted with it.
+    #>
+    param($Data)
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    $link = (Get-WebOlderGroupLinks)[[string]$a.appName]
+    if (-not $link) { return @{ ok = $false; error = "$($a.appName) has no group for devices with an older version." } }
+    $group = [string]$link.group
+    $list = Get-WebOlderDevices @{ name = $a.appName }
+    if (-not $list.ok) { return $list }
+    if (-not $list.complete) { return @{ ok = $false; error = "Intune's inventory couldn't be read completely just now - try again later." } }
+    if (@($list.devices).Count) { return @{ ok = $false; error = "$(@($list.devices).Count) device(s) still report an older version - the group is still needed." } }
+    $now = Invoke-WebGraph -Permission 'Group.Read.All' -Action {
+        param($Graph)
+        $f = [Uri]::EscapeDataString("displayName eq '$($group.Replace("'", "''"))'")
+        $gs = @((& $Graph "https://graph.microsoft.com/v1.0/groups?`$filter=$f&`$select=id").value)
+        if ($gs.Count -ne 1) { return @{ Count = $gs.Count; Members = 0 } }
+        $m = & $Graph "https://graph.microsoft.com/v1.0/groups/$([string]$gs[0].id)/members?`$select=id&`$top=1"
+        @{ Count = 1; Members = @($m.value).Count }
+    }.GetNewClosure()
+    if (-not $now.ok) { return @{ ok = $false; error = "The group couldn't be looked up in Entra ID: $($now.error)" } }
+    if ($now.value.Count -gt 1) { return @{ ok = $false; error = "There are $($now.value.Count) groups named $group in Entra ID - delete the right one by hand (Groups)." } }
+    if ($now.value.Members) { return @{ ok = $false; error = "$group isn't empty - a member added by hand is in it. Take it out first (Groups), or keep the group." } }
+    $req = @(@($a.requiredFor) | ForEach-Object { [string]$_ })
+    if (@($req | Where-Object { $_.Trim() -ieq $group }).Count) {
+        try { [void](Update-WebCatalogApp -Name $a.appName -Change { param($x) $x.requiredFor = @(@($x.requiredFor) | Where-Object { ([string]$_).Trim() -ine $group }) }.GetNewClosure()) }
+        catch { return @{ ok = $false; error = "The group couldn't be taken off $($a.appName): $($_.Exception.Message)" } }
+    }
+    Set-WebOlderGroupLink -App $a.appName -Group ''
+    Write-Log "[OK] $($a.appName): every device is up to date - $group taken off it and no longer kept current."
+    return @{ ok = $true; app = [string]$a.appName; group = $group; inEntra = ($now.value.Count -eq 1); deployed = [bool]$a.appId }
 }
 
 function Global:Update-WebOlderGroups {

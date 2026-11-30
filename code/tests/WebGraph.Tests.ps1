@@ -533,10 +533,10 @@ try {
     Check ($og2.ok -and $og2.removed -eq 1 -and -not (@((Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName.ids) -contains $oldEntraDone)) 'older devices: a device added here that is up to date now is taken out - and forgotten' ($og2 | ConvertTo-Json -Compress -Depth 3)
     if ($og2.ok) { [void](Wait-TestJob $og2.job) }
     # 2.38.99: only the devices ticked (a test) - the group is "only these": Update the group and the nightly run keep to
-    # them, ticking every device puts it back to all.
+    # them, ticking every device puts it back to all. ($oldEntra1 was in the group before: never counted as added here.)
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.$relOldName.ids = @(); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
-    $og3 = Invoke-Api '/api/older-group' @{ name = $relOldName; ids = @($oldEntra1) }
+    $og3 = Invoke-Api '/api/older-group' @{ name = $relOldName; ids = @($oldEntra3) }
     if ($og3.ok) { [void](Wait-TestJob $og3.job) }
     $lk3 = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
     $og4 = Invoke-Api '/api/older-group' @{ name = $relOldName }
@@ -545,7 +545,18 @@ try {
     $og5 = Invoke-Api '/api/older-group' @{ name = $relOldName; ids = @($oldEntra1, $oldEntra3) }
     if ($og5.ok) { [void](Wait-TestJob $og5.job) }
     $lk5 = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
-    Check ($og3.ok -and $og3.added -eq 1 -and $og3.only -and $og3.left -eq 1 -and $lk3.only -and @($lk3.ids) -contains $oldEntra1 -and -not (@($lk3.ids) -contains $oldEntra3) -and $og4.ok -and $og4.added -eq 1 -and $og4.only -and $od4.only -and (@($od4.devices | Where-Object { $_.inGroup }).entraId -eq $oldEntra1) -and $og5.ok -and $og5.added -eq 2 -and -not $og5.only -and -not $lk5.only) 'older devices (2.38.99): only the ticked devices go in, the group keeps to them, ticking all puts it back to every device' (@($og3, $og4, $og5) | ConvertTo-Json -Compress -Depth 3)
+    # 2.38.100: -stay (a group the app is Required for anyway) - devices put in it stay once up to date.
+    $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
+    $lk.$relOldName.ids = @(@($lk.$relOldName.ids) + $oldEntraDone); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
+    $ogStay = Invoke-Api '/api/older-group' @{ name = $relOldName; ids = @($oldEntra1, $oldEntra3); stay = $true }
+    if ($ogStay.ok) { [void](Wait-TestJob $ogStay.job) }
+    $ogStay2 = Invoke-Api '/api/older-group' @{ name = $relOldName }
+    if ($ogStay2.ok) { [void](Wait-TestJob $ogStay2.job) }
+    $lkStay = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
+    Check ($ogStay.ok -and $ogStay.removed -eq 0 -and $ogStay2.ok -and $ogStay2.removed -eq 0 -and $lkStay.stay) 'older devices (2.38.100): devices put in a group they stay in (the app''s own Required group) aren''t taken out once up to date - also by the nightly run' (@($ogStay, $ogStay2) | ConvertTo-Json -Compress -Depth 3)
+    $rmOld = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
+    Check (-not $rmOld.ok -and $rmOld.error -like '*still report an older version*' -and (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName) 'older devices (2.38.100): Remove the group is refused while a device still has an older version - nothing forgotten' ($rmOld | ConvertTo-Json -Compress)
+    Check ($og3.ok -and $og3.added -eq 1 -and $og3.only -and $og3.left -eq 1 -and $lk3.only -and @($lk3.ids) -contains $oldEntra3 -and -not (@($lk3.ids) -contains $oldEntra1) -and $og4.ok -and $og4.added -eq 1 -and $og4.only -and $od4.only -and (@($od4.devices | Where-Object { $_.inGroup }).entraId -eq $oldEntra3) -and $og5.ok -and $og5.added -eq 2 -and -not $og5.only -and -not $lk5.only) 'older devices (2.38.99): only the ticked devices go in, the group keeps to them, ticking all puts it back to every device' (@($og3, $og4, $og5) | ConvertTo-Json -Compress -Depth 3)
     # Release rings (test mode keeps settings in memory only): the release is judged as ring 1 of 2.
     [void](Invoke-Api '/api/prefs-save' @{ releaseRingsText = 'Early adopters: SG-ZZ-Exists' })
     $ri2 = Invoke-Api '/api/release-info' @{ name = $relName }
