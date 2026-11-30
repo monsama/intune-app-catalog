@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.38.94
+
+- **Build now queues.** Clicking Build on one app, then on another while the first is building, used to do this:
+  - the second build was refused ("Another action is still running");
+  - the progress window was emptied and showed the second app, while the first went on building;
+  - the list reloaded after the first build alone.
+
+  Now every Build clicked meanwhile is queued, once per app, and builds in order. The progress window keeps its log and
+  says what comes next. The list reloads once after the last build, and one message says what was built and what
+  failed. This applies to Build in the list, the More menu, the ready checklist and the script editor.
+- **Steps with several parts no longer stop halfway when another action runs.** Between two of their parts, another
+  action (a queued build or send) could start, and the next part was then refused. These are Release new version,
+  Promote and the other release steps, Send to Intune (build, send, groups), Read from Intune, Retire, Delete groups
+  and the group for devices with an older version. Each part now waits for the running action, and says so.
+- **A second action no longer takes over the window of a running one.** It waits its turn instead.
+
 ## 2.38.93
 
 - **Fixed: after a new version was promoted (or rolled back), changing the app's groups showed no "Changes to send".**

@@ -159,6 +159,8 @@ async function runJob(body, onDone, opts = {}) {
   const busy = 'Another action is still running - wait for it to finish.';
   // -wait (2.38.42): a step that follows others (each app of a batch send, a check stage) waits its turn - before,
   // a send running meanwhile made every one of them fail ("sent for 0 of N").
+  // Said once (2.38.94): an action that waits shows it does, instead of seeming to do nothing.
+  if (opts.wait && jobRunning && opts.waitNote !== false) toast('Another action is still running - this one starts when it is done.');
   if (opts.wait) while (jobRunning) await new Promise(r => setTimeout(r, 1000));
   if (jobRunning) { toast(busy, true); if (onDone) onDone(false, { error: busy }); return false; }
   // Taken before the request: two quick clicks must not start two steps.

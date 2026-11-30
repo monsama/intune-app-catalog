@@ -244,7 +244,7 @@ async function deleteGroups(names) {
     toast(ok ? `Deleted ${nWord(names.length, 'group')}.` : 'Not every group was deleted - see the log.', !ok);
     if (group && names.some(n => lc(n) === lc(group.name))) openGroup(group.name);
     loadGroups();
-  }, { path: '/api/group-job', log: 'runLog', startText: `Deleting ${nWord(names.length, 'group')}...` });
+  }, { path: '/api/group-job', log: 'runLog', startText: `Deleting ${nWord(names.length, 'group')}...`, wait: true });
 }
 // Takes groups off every catalog app that names them, in every role. Entra ID and Intune don't change.
 async function unassignGroups(names) {

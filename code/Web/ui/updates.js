@@ -268,7 +268,7 @@ function olderGo(confirmExisting) {
     const done = () => { toast(`${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`); openOlder(r.app); if (typeof loadApps === 'function') loadApps(); };
     if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => { if (!ok2) toast('The group is ready, but sending the groups failed - Send groups from the app.', true); done(); }, { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true });
     else done();
-  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError });
+  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError, wait: true });
 }
 $('btnOlderCsv').addEventListener('click', () => {
   const r = olderData; if (!r) return;
