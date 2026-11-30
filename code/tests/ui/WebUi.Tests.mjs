@@ -695,6 +695,18 @@ try {
         await page.click('#appPanel .pacts button:has-text("More ▾")');
         check(await page.isVisible('#appMenu'), `${label}: the side panel's More... opens the actions menu`);
         await page.keyboard.press('Escape');
+        // 2.38.95: with several apps selected, the panel's More... opens the menu too (it clicked the toolbar's More, and
+        // the same click closed it again).
+        const otherRow = `ZZ UI Multi ${label.replace(/\W+/g, '')}`;
+        await page.evaluate(n => api('/api/app-save', { originalName: '', app: { appName: n, wingetId: '', appId: '', requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] } }).then(() => loadApps()), otherRow);
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); }, testApp);
+        await page.click(`#gridBody tr[data-name="${otherRow}"]`, { modifiers: ['Control'] });
+        await page.waitForSelector('#appPanel:not([hidden]) .pacts button:has-text("Batch edit")', { timeout: 10000 }).catch(() => {});
+        await page.click('#appPanel .pacts button:has-text("More ▾")');
+        check(await page.evaluate(() => selected.size) === 2 && await page.isVisible('#appMenu'), `${label}: with several apps selected, the side panel's More... opens the actions menu`);
+        await page.keyboard.press('Escape');
+        await page.evaluate(n => api('/api/app-remove', { name: n }).then(() => loadApps()), otherRow);
+        await page.click(`#gridBody tr[data-name="${testApp}"]`); await page.waitForSelector('#appPanel:not([hidden]) .pfacts');
         // Without groups (the chip above was taken off again) its stage says so: "Ready - no groups" (no button - Who gets it is in the editor).
         check(/Ready to send|Ready - no groups|Draft/.test(await page.textContent(`#gridBody tr[data-name="${testApp}"]`)) && (await page.isVisible('#btnNext') || await page.isEnabled('#btnDeploy')), `${label}: a new app shows its stage and the next step (in the row and on the toolbar)`, await page.textContent(`#gridBody tr[data-name="${testApp}"]`));
         await noOverflow('Apps with the side panel'); await unnamed('Apps with the side panel'); await a11y('Apps with the side panel');
