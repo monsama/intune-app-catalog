@@ -214,7 +214,9 @@ function Global:Get-CertificateStatusText {
 function Global:ConvertTo-ReleasePolicy {
     # Pure: the managed-updates policy from a settings file or the page, each value checked; anything missing or wrong is the default.
     param($Raw)
-    $p = [ordered]@{ Days = 3; MaxFailedPercent = 5; MinInstalled = 1; AutoRelease = $false; AutoPromote = $false; CleanupOld = $false; RunAt = '03:00'
+    # Clean-up of superseded releases is on by default (2.38.92): deleting one uninstalls nothing, and the newest one stays
+    # for rollback - off, every update left another unassigned app in Intune. A saved setting keeps its own value.
+    $p = [ordered]@{ Days = 3; MaxFailedPercent = 5; MinInstalled = 1; AutoRelease = $false; AutoPromote = $false; CleanupOld = $true; RunAt = '03:00'
         FastTrackHours = 4; DeadlineDays = 0; RestartGraceMinutes = 0; Notifications = 'showAll'
         # The nightly run's other work: release window, automatic withdraw, drift, backup, monthly report, the test tenant's catalog.
         ReleaseDays = @(0, 1, 2, 3, 4, 5, 6); SkipLastWeek = $false; AutoWithdrawPercent = 0; DriftCheck = $true; DriftFix = $false

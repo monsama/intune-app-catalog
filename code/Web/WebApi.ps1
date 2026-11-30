@@ -1065,10 +1065,14 @@ function Global:Get-WebSentStampFor {
     $st = $Map[(Get-SafeFileNameForApp -Name $App.appName)]
     if (-not $st) { return $null }
     $id = ([string]$App.appId).Trim().ToLowerInvariant()
+    # The app's own earlier releases count as this app (2.38.93): a promotion or rollback moves the app to another Intune
+    # app with the same settings and the catalog's groups - before, what was sent was forgotten, and a group added then
+    # showed no "Changes to send".
+    $own = @(@($App.releases) | Where-Object { $_ -and [string]$_.appId } | ForEach-Object { ([string]$_.appId).Trim().ToLowerInvariant() })
     $use = @{}; foreach ($k in @($st.Keys)) { $use[$k] = $st[$k] }
     foreach ($part in 's', 'g') {
         $was = ([string]$st["$($part)i"]).Trim().ToLowerInvariant()
-        if ($was -and $was -ne $id) { $use[$part] = ''; $use["$($part)v"] = '' }
+        if ($was -and $was -ne $id -and $own -notcontains $was) { $use[$part] = ''; $use["$($part)v"] = '' }
     }
     return $use
 }
@@ -1084,6 +1088,22 @@ function Global:Remove-WebSentStamp {
     $map.Remove($key)
     $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ s = $map[$k].s; g = $map[$k].g; sv = [string]$map[$k].sv; gv = [string]$map[$k].gv; si = [string]$map[$k].si; gi = [string]$map[$k].gi } }
     [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Global:Move-WebSentStamp {
+    <#
+      After a promotion or rollback (2.38.93): the app is another Intune app (-AppId) now. Its groups are the catalog's
+      (the flow assigned them), so they are recorded as sent; what was sent of its settings is moved to the new App ID.
+    #>
+    param([string]$Name, [string]$AppId)
+    $map = Read-WebSentStamps
+    $key = Get-SafeFileNameForApp -Name $Name
+    if ($map.ContainsKey($key) -and $map[$key].s) {
+        $map[$key].si = ([string]$AppId).Trim().ToLowerInvariant()
+        $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ s = $map[$k].s; g = $map[$k].g; sv = [string]$map[$k].sv; gv = [string]$map[$k].gv; si = [string]$map[$k].si; gi = [string]$map[$k].gi } }
+        [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+    }
+    Set-WebSentStamp -Names @($Name) -Part 'g'
 }
 
 function Global:Set-WebSentStamp {

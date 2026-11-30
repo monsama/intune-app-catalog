@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.38.93
+
+- **Fixed: after a new version was promoted (or rolled back), changing the app's groups showed no "Changes to send".**
+  - Promoting moves the app to a new Intune app (the new version). What was last sent was recorded for the old Intune
+    app, so it no longer counted. Without that record, nothing could be compared, and a group added in the side panel
+    or the editor showed no change in the Apps list. Jabra Direct showed this.
+  - The app's own earlier versions now count as the same app. Promoting and rolling back also record the groups they
+    gave the new Intune app as sent.
+  - This also applies to apps promoted before this version: a group added since now shows "Changes to send". Send
+    groups once and it is gone.
+
+- **Deleting older superseded versions from Intune is now on by default.**
+  - This applies to new installations, and to ones whose update settings were never saved.
+  - After each update, the version before stays in Intune without assignments. Without clean-up, these collected:
+    every update of every app left one more.
+  - The nightly run deletes all but the newest superseded version, which stays for rollback. Deleting one uninstalls
+    nothing on devices.
+  - If you saved Settings > Updates before, your choice stays. To turn it on, tick "Delete older superseded versions
+    from Intune, keeping one for rollback" and save.
+
 ## 2.38.91
 
 - **McAfee WebAdvisor is now removed by "Remove preinstalled vendor apps" (HP and Lenovo).**

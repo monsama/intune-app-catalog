@@ -163,7 +163,7 @@ Each run, for every app with managed updates:
 | A version is in pilot | applies the release rule: **promotes** it, or reports *wait* / *hold* with the reason | Promote automatically when ready |
 | A Winget app, nothing in pilot, winget has a newer version | **releases** it to the pilot groups | Release new winget versions to pilot automatically |
 | An own package, a newer installer in its folder | reports it (a person releases their own installer) | - |
-| More than one superseded release | **deletes** the older ones from Intune, keeping the newest for rollback | Delete older superseded versions |
+| More than one superseded release | **deletes** the older ones from Intune, keeping the newest for rollback | Delete older superseded versions (on by default) |
 
 With a switch off, the run reports what it would have done. **Plan only**
 does the same for everything and changes nothing. That's a good way to
