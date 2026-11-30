@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.38.91
+
+- **McAfee WebAdvisor is now removed by "Remove preinstalled vendor apps" (HP and Lenovo).**
+  - Its uninstaller ignores /S: it shows a survey ("we would miss you") and waits for an answer. As SYSTEM nobody
+    sees it, so it hung until the time limit every run, and WebAdvisor stayed.
+  - It is now started with its own quiet switch /s, which removes it without a window (tested on a device).
+  - The clean-up list can give a program its own quiet switch for such cases.
+  - In the Apps list, click **Update scripts** on the HP and Lenovo clean-up apps, then **Send to Intune**.
+
 ## 2.38.90
 
 - **"Not detected after install" now names the most likely cause for winget apps with managed updates.**

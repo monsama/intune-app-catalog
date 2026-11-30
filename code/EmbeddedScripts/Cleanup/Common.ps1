@@ -50,6 +50,8 @@ function Get-CleanupPrograms($Entries) {
             # What the list says for it (2.38.78): its own time limit, and whether it is removed by hand when its uninstaller fails.
             $e | Add-Member -NotePropertyName Minutes -NotePropertyValue $(if ($t.Minutes) { [int]$t.Minutes } else { 10 }) -Force
             $e | Add-Member -NotePropertyName Force -NotePropertyValue ([bool]$t.Force) -Force
+            # Its own quiet switch, when the usual ones don't work (2.38.91: WebAdvisor's uninstaller takes /s, not /S).
+            $e | Add-Member -NotePropertyName Switches -NotePropertyValue ([string]$t.Switches) -Force
             $found.Add($e)
         }
     }
@@ -106,6 +108,9 @@ function Remove-CleanupProgram($Entry) {
     # The program and its services stopped first (2.38.63): an uninstaller that finds it running asks to close it - and
     # waits for an answer nobody can give (Lenovo AI Now's Uninstall.exe /S hung until the time limit).
     Stop-CleanupOwnProcesses $dir $Entry
+    # The list gives its quiet switch (2.38.91): used as it is - no guessing. WebAdvisor's uninstaller ignores /S and shows
+    # a survey ("we would miss you") that, as SYSTEM, nobody can answer; /s removes it without a window.
+    if ($Entry.Switches) { return (Invoke-CleanupProcess $file "$arguments $($Entry.Switches)".Trim() $(if ($Entry.Minutes) { [int]$Entry.Minutes } else { 10 })) }
     if ($leaf -match '(?i)^unins\d{3}\.exe$') { $arguments = "$arguments /VERYSILENT /SUPPRESSMSGBOXES /NORESTART".Trim() }
     elseif ($arguments -notmatch '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(\s|$)') { $arguments = "$arguments /S".Trim() }
     # An Electron app's uninstaller (electron-builder's NSIS: "Lenovo AINow Uninstall.exe", 2.38.78): installed for all
