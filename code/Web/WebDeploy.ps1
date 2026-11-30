@@ -94,7 +94,8 @@ function Global:Test-WebPackageNeedsBuild {
     $pkg = Resolve-AppPackagePath -AppName $App.appName -Uncommon $true -Index $null -PackagePath ([string]$App.packagePath)
     if (-not $pkg.Found) { return $true }
     # Every change since the build (2.38.99) - a file added, removed or replaced by an older copy too, not only a newer one.
-    return [bool](Get-PackageSourceChanges -Folder $folder -PackagePath $pkg.Path).Stale
+    # A folder that can't be read completely (2.38.103: a path too long for Windows PowerShell 5.1) stopped the check and the send.
+    try { return [bool](Get-PackageSourceChanges -Folder $folder -PackagePath $pkg.Path).Stale } catch { return $false }
 }
 
 function Global:Get-WebPackageWarnings {
@@ -111,8 +112,8 @@ function Global:Get-WebPackageWarnings {
     $pkg = Resolve-AppPackagePath -AppName $App.appName -Uncommon $true -Index $null -PackagePath ([string]$App.packagePath)
     if ($pkg.Found) {
         # Which files changed since the build (2.38.99) - added, removed or replaced, also by an older copy.
-        $ch = Get-PackageSourceChanges -Folder $folder -PackagePath $pkg.Path -Max 5
-        if ($ch.Stale) {
+        $ch = $null; try { $ch = Get-PackageSourceChanges -Folder $folder -PackagePath $pkg.Path -Max 5 } catch { $w += "Its packages folder couldn't be read completely ($($_.Exception.Message)) - whether files changed after the build can't be told." }
+        if ($ch -and $ch.Stale) {
             $w += "Files in its packages folder changed after the package was built$(if (@($ch.Changes).Count) { " ($(@($ch.Changes) -join '; '))" }) - build it again (More > Build package), or Intune gets the old files."
         }
         if ($App.appId -and $App.managedUpdates -and $App.packageStamp -and (Test-WebPackageIsNew -Stamp (Get-WebPackageStamp $pkg.Path) -Sent ([string]$App.packageStamp) -Record (Read-WebPackageSources)[(Get-SafeFileNameForApp -Name $App.appName)])) {

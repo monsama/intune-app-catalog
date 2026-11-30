@@ -100,6 +100,8 @@ $answers = [ordered]@{
     "GET beta/deviceManagement/managedDevices/$md1/detectedApps" = @{ value = @(@{ displayName = "$relOldName 1.0 (x64)"; version = '1.0' }, @{ displayName = "$relOldName Helper"; version = '0.1' }, @{ displayName = 'Something Else'; version = '9' }) }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev3'&`$select=id" = @{ value = @(@{ id = $oldEntra3 }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Exists'&`$select=id" = @{ value = @(@{ id = $groupId }) }
+    "GET v1.0/groups/$groupId/members/microsoft.graph.device" = @{ value = @() }
     "GET v1.0/groups/$olderGroupId/members/microsoft.graph.device" = @{ value = @(@{ id = $oldEntra1 }, @{ id = $oldEntraDone }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id,displayName,description" = @{ value = @(@{ id = $olderGroupId; displayName = $olderGroup; description = '' }) }
     "PATCH v1.0/groups/$olderGroupId" = $null
@@ -574,6 +576,11 @@ try {
     if ($dvAdd.ok) { [void](Wait-TestJob $dvAdd.job) }
     $lkDv = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
     Check ($dvAdd.ok -and $dvAdd.added -eq 1 -and $dvAdd.only -and $lkDv.only -and (@($lkDv.ids) -join ',') -eq $oldEntra3) 'by device: one device put in the app''s update group - made for it, the group holds only the devices chosen' ($dvAdd | ConvertTo-Json -Compress)
+    # Another group for one device (2.38.103, a group the app is Required for): only added - the app's own group stays kept.
+    $dvOther = Invoke-Api '/api/older-group' @{ name = $relOldName; group = 'SG-ZZ-Exists'; addIds = @($oldEntra3); confirmExisting = $true; stay = $true }
+    if ($dvOther.ok) { [void](Wait-TestJob $dvOther.job) }
+    $lkOther = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
+    Check ($dvOther.ok -and $lkOther.group -eq $olderGroup -and (@($lkOther.ids) -join ',') -eq $oldEntra3 -and -not $lkOther.stay) 'by device (2.38.103): a device put in another group of the app - its own update group and the devices kept in it stay as they are' (@{ r = $dvOther; link = $lkOther } | ConvertTo-Json -Compress -Depth 4)
     $rmOld = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
     Check (-not $rmOld.ok -and $rmOld.error -like '*still report an older version*' -and (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName) 'older devices (2.38.100): Remove the group is refused while a device still has an older version - nothing forgotten' ($rmOld | ConvertTo-Json -Compress)
     # A group the devices belong in (stay, 2.38.103): Remove only stops keeping it current - not taken off the app, not deleted.

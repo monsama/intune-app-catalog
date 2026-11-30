@@ -830,6 +830,8 @@ $ld = Get-TextLineDiff $ldOld $ldNew
 $ldOps = ($ld.Rows | ForEach-Object { $_.op }) -join ''
 Assert-True ($ld.Added -eq 2 -and $ld.Removed -eq 1 -and -not $ld.Same -and $ldOps -eq '~   -+   ~   +' -and $ld.Rows[0].text -eq '6 unchanged lines' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).text -eq 'line 10' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).old -eq 10) "Get-TextLineDiff (2.38.98): a changed and an added line, with 3 lines around them; the rest said as unchanged; CRLF and LF alike" $ldOps
 Assert-True ((Get-TextLineDiff "a`nb" "a`nb").Same -and @((Get-TextLineDiff '' "x`ny").Rows).Count -eq 2 -and (Get-TextLineDiff "x" '').Removed -eq 1) "Get-TextLineDiff: the same text is no change; from or to nothing, every line"
+Assert-True ((Test-InventoryVersionOlder '8.6' '8.6.1') -and (Test-InventoryVersionOlder '4' '4.8.1') -and -not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.103): a version with one or two parts is older when it is lower (Notepad++ 8.6 against 8.6.1) - only three parts or more count as the same release"
+Assert-True (-not (Get-TextLineDiff "a`nb`n" "a`nb`n`n").Same -and (Get-TextLineDiff "a`nb`n" "a`nb").Same) "Get-TextLineDiff (2.38.103): a blank line more at the end is a change; one line break at the end isn't"
 # 2.38.99: whether a package still holds what its folder has - every change, not only a newer file.
 $psDir = Join-Path ([System.IO.Path]::GetTempPath()) ('pkgsrc_' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path (Join-Path $psDir 'Driver') -Force)

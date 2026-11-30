@@ -617,6 +617,9 @@ function Global:Start-WebOlderGroup {
     if (Get-AllTargetInfo $group) { return @{ ok = $false; error = "$group is Intune's own target, not a group - choose a group name." } }
     $mine = $link -and [string]$link.group -ieq $group
     $tracked = if ($mine) { @($link.ids) } else { @() }
+    # One device put in a group that isn't the one kept for the app (2.38.103, By device: a group it is Required for): only
+    # added - the app's own group and the devices it keeps stay as they are (before, they were forgotten).
+    $justAdd = ($null -ne $Data.addIds) -and $link -and -not $mine
     $list = Get-WebOlderDevices @{ name = $a.appName }
     if (-not $list.ok) { return $list }
     # Every device with an older version - none of these is ever taken out.
@@ -659,7 +662,9 @@ function Global:Start-WebOlderGroup {
     }
     # -stay (2.38.100): devices put in it stay there once up to date - for a group the app is Required for anyway (its
     # standard group): taken out, they would lose every other app of it. Kept from the link when not given.
-    $stay = if ($null -ne $Data.stay) { [bool]$Data.stay } elseif ($mine) { [bool]$link.stay } else { $false }
+    # One device added to the app's own group keeps the group's mode (2.38.103) - a page that took it for a shared group made
+    # it stay, and nothing came out of it again.
+    $stay = if ($mine -and $null -ne $Data.addIds) { [bool]$link.stay } elseif ($null -ne $Data.stay) { [bool]$Data.stay } elseif ($mine) { [bool]$link.stay } else { $false }
     $remove = @()
     if ($list.complete -and -not $stay) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and $tracked -contains $_ -and $old -notcontains $_ }) }
     if (-not $want.Count -and -not $remove.Count) { return @{ ok = $false; error = $(if ($null -ne $Data.ids -and $old.Count) { "None of the devices chosen can go in $group - tick at least one that is in Entra ID." } elseif ($old.Count) { "No device has an older version of $($a.appName) among the ones chosen for $group - the others aren't added by themselves (tick them on the Updates page)." } else { "No device has an older version of $($a.appName) - nothing to put in $group." }) } }
@@ -674,7 +679,7 @@ function Global:Start-WebOlderGroup {
     # those were counted as added here, and taken out once up to date - out of a group they belonged to).
     $members = @($now.value.Devices)
     $keep = @(@($tracked) + @($want | Where-Object { $members -notcontains $_ }) | Where-Object { $_ -and $remove -notcontains $_ } | Select-Object -Unique)
-    Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay
+    if (-not $justAdd) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay }
     $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = $want; removeIds = $remove
         description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
     if ($r.ok) { $r.added = $want.Count; $r.removed = @($remove).Count; $r.notInEntra = $missing; $r.group = $group; $r.complete = [bool]$list.complete; $r.note = [string]$list.note; $r.only = [bool]$only; $r.left = $old.Count - $want.Count }
@@ -814,7 +819,8 @@ function Global:Update-WebOlderGroups {
         if (-not $a) { Set-WebOlderGroupLink -App $app -Group ''; $out.Add(@{ app = $app; outcome = 'failed'; text = "Not in the catalog any more - $g is no longer kept current (the group itself stays in Entra ID)." }); continue }
         $started = Start-WebOlderGroup @{ name = $app; group = $g }
         if (-not $started.ok) {
-            if ([string]$started.error -like 'No device has an older version*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): no device has an older version." }) }
+            if ([string]$started.error -like '*among the ones chosen*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): the devices chosen for it are up to date - others with an older version are added only when ticked on the Updates page." }) }
+            elseif ([string]$started.error -like 'No device has an older version*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): no device has an older version." }) }
             else { $out.Add(@{ app = $app; outcome = 'failed'; text = "$g couldn't be updated: $($started.error)" }) }
             continue
         }

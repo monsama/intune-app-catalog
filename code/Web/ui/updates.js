@@ -239,9 +239,11 @@ async function openOlder(name) {
   olderRows(null);
   $('olGroup').value = r.group;
   // A group the app is Required for already (2.38.100): its devices can go there instead of a group of their own.
-  const picks = [...new Set([r.suggestion, ...(r.requiredFor || [])].filter(Boolean))];
-  $('olPicks').replaceChildren(...(picks.length > 1 ? ['Use: ', ...picks.map(g => el('button', { type: 'button', class: 'chip', text: g === r.suggestion ? `${g} (a group of its own)` : g,
-    title: g === r.suggestion ? 'A group just for the devices with an older version' : `${name} is Required for this group already`, onclick: () => { $('olGroup').value = g; olderGroupChanged(); olderCount(); } }))] : []));
+  // Its own group: the one kept for it (2.38.103: also one named before the naming in Settings changed), else the suggestion.
+  const own = olderOwn(r);
+  const picks = [...new Set([own, ...(r.requiredFor || [])].filter(Boolean))];
+  $('olPicks').replaceChildren(...(picks.length > 1 ? ['Use: ', ...picks.map(g => el('button', { type: 'button', class: 'chip', text: g === own ? `${g} (a group of its own)` : g,
+    title: g === own ? 'A group just for the devices with an older version' : `${name} is Required for this group already`, onclick: () => { $('olGroup').value = g; olderGroupChanged(); olderCount(); } }))] : []));
   $('olPicks').hidden = picks.length < 2;
   $('olStay').checked = r.linked ? !!r.stay : true;
   $('olAssign').checked = true;
@@ -265,11 +267,16 @@ async function openOlder(name) {
 }
 // What the group chosen means (2.38.100): one the app is Required for already needs no assignment - and is shared, so
 // every app it gets goes to these devices too, and they stay in it once up to date (unless unticked).
+// The app's own update group: the one kept for it - unless that is a shared one (stay) - else the name suggested.
+const olderOwn = r => (r.linked && !r.stay ? r.group : r.suggestion) || '';
+// A group is shared when the app is Required for it and it isn't the app's own update group (2.38.103: a group kept for
+// the app under an older name counted as shared - its devices then stayed in it for good).
+const olderShared = (r, g) => (r.requiredFor || []).some(x => x.toLowerCase() === g) && (g !== String(olderOwn(r)).toLowerCase() || (r.linked && r.stay && g === String(r.group).toLowerCase()));
 function olderGroupChanged() {
   const r = olderData; if (!r) return;
   const g = $('olGroup').value.trim().toLowerCase(), name = r.app;
   const assigned = (r.requiredFor || []).some(x => x.toLowerCase() === g);
-  const shared = assigned && g !== String(r.suggestion || '').toLowerCase();
+  const shared = olderShared(r, g);
   // Ticked again only when it was greyed out (an assigned group) - an untick by hand stays while the name is typed.
   if (assigned || $('olAssign').disabled) $('olAssign').checked = true;
   $('olAssign').disabled = assigned;
@@ -438,8 +445,9 @@ async function loadDevice(id) {
   $('dvTitle').textContent = `${d.name}: apps with an older version`;
   $('dvSub').textContent = `${d.user || 'No user'}${d.lastSync ? ` - last sync ${fmtWhen(d.lastSync)}` : ''}. ${nWord(r.older.length, 'catalog app')} with an older version in Intune's inventory${r.older.length ? ' - tick the ones to update and choose their group' : ''}.`;
   const groupPick = x => {
-    const opts = [...new Set([x.group, x.suggestion, ...(x.requiredFor || [])].filter(Boolean))];
-    const sel = el('select', { class: 'dvgroup', 'aria-label': `Group for ${x.app}` }, ...opts.map(g => el('option', { value: g, text: g === x.suggestion && !(x.requiredFor || []).some(r2 => r2.toLowerCase() === g.toLowerCase()) ? `${g} (its update group)` : g })));
+    // Its own update group first (the one kept for it, else the name suggested), then the groups it is Required for.
+    const own = olderOwn(x), opts = [...new Set([own, ...(x.requiredFor || [])].filter(Boolean))];
+    const sel = el('select', { class: 'dvgroup', 'aria-label': `Group for ${x.app}` }, ...opts.map(g => el('option', { value: g, text: g === own ? `${g} (its update group)` : g })));
     sel.addEventListener('change', deviceCount); return sel;
   };
   $('dvRows').replaceChildren(...(r.older.length ? r.older.map(x => { const c = el('input', { type: 'checkbox', class: 'dvpick', 'aria-label': `Update ${x.app}` }); c.checked = !!d.entraId; c.disabled = !d.entraId; c.dataset.app = x.app; c.addEventListener('change', deviceCount);
@@ -455,8 +463,8 @@ function deviceCount() {
   const r = deviceData; if (!r) return;
   const rows = [...document.querySelectorAll('#dvRows tr')].filter(tr => tr.querySelector('.dvpick'));
   const picked = rows.filter(tr => tr.querySelector('.dvpick').checked);
-  const shared = picked.filter(tr => { const x = r.older.find(o => o.app === tr.querySelector('.dvpick').dataset.app), g = tr.querySelector('.dvgroup').value.toLowerCase();
-    return x && g !== String(x.suggestion).toLowerCase() && (x.requiredFor || []).some(q => q.toLowerCase() === g); }).map(tr => tr.querySelector('.dvgroup').value);
+  const shared = picked.filter(tr => { const x = r.older.find(o => o.app === tr.querySelector('.dvpick').dataset.app);
+    return x && olderShared(x, tr.querySelector('.dvgroup').value.toLowerCase()); }).map(tr => tr.querySelector('.dvgroup').value);
   const notes = [];
   if (!r.device.entraId) notes.push(`${r.device.name} isn't in Entra ID (or it couldn't be read) - a group can't hold it.`);
   if (shared.length) notes.push(`${[...new Set(shared)].join(', ')}: ${shared.length === 1 ? 'a group' : 'groups'} the app is Required for already - ${r.device.name} gets every other app assigned to ${shared.length === 1 ? 'it' : 'them'} too, and stays in ${shared.length === 1 ? 'it' : 'them'}.`);
@@ -473,17 +481,23 @@ $('btnDeviceGo').addEventListener('click', async () => {
   const jobs = [...document.querySelectorAll('#dvRows tr')].filter(tr => tr.querySelector('.dvpick')?.checked).map(tr => {
     const x = r.older.find(o => o.app === tr.querySelector('.dvpick').dataset.app), group = tr.querySelector('.dvgroup').value;
     const assigned = (x.requiredFor || []).some(q => q.toLowerCase() === group.toLowerCase());
-    return { x, group, assign: !assigned, stay: assigned && group.toLowerCase() !== String(x.suggestion).toLowerCase() };
+    return { x, group, assign: !assigned, stay: olderShared(x, group.toLowerCase()) };
   });
   if (!jobs.length) return;
   // Nothing to change while it runs (2.38.103): another device chosen meanwhile was read over by the old one at the end.
   const lock = on => { for (const c of [$('dvPick'), $('dvFilter'), $('dvAll'), ...document.querySelectorAll('#dvRows .dvpick, #dvRows .dvgroup')]) c.disabled = on; };
   $('btnDeviceGo').disabled = true; lock(true); $('dvLog').hidden = false; $('dvLog').textContent = '';
   const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'dvLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
+  // A group of that name in Entra ID already, not the app's yet (2.38.103): asked first, as in the older-version dialog.
+  const stepAsk = (body, text) => new Promise(res => runJob(body, (ok, info) => {
+    const s = info && info.refused;
+    if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => yes ? step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res) : res(false));
+    else res(!!ok);
+  }, { path: '/api/older-group', log: 'dvLog', startText: text, wait: true, waitNote: false, onStartError: s2 => !!s2.confirm }));
   const done = [], failed = [];
   for (const j of jobs) {
     // The device added to the group (made when it isn't there), its mode as it is; the group Required for the app first when it isn't.
-    const ok = await step({ name: j.x.app, group: j.group, addIds: [r.device.entraId], assign: j.assign, confirmExisting: true, stay: j.stay }, '/api/older-group', `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
+    const ok = await stepAsk({ name: j.x.app, group: j.group, addIds: [r.device.entraId], assign: j.assign, stay: j.stay }, `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
     const sent = ok && j.assign && j.x.deployed ? await step({ names: [j.x.app], mode: 'Apply' }, '/api/push-start', `Sending ${j.x.app}'s groups...`) : ok;
     (ok && sent ? done : failed).push(ok && !sent ? `${j.x.app} (in ${j.group}, but its groups weren't sent - Send groups from the app)` : j.x.app);
   }
