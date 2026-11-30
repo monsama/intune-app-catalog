@@ -698,5 +698,11 @@ $('btnAboutCopy').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); toast('Copied the details.'); } catch (e) { toast('Couldn\'t copy - select the text instead.', true); }
 });
 // The update groups' name, shown for an example app as it is typed (2.38.102).
-function olderNameExample() { const v = $('rpOlderName').value.trim() || '{app}-update'; $('rpOlderNameEx').textContent = v.includes('{app}') ? v.replace('{app}', '7-zip') : '(put {app} in it)'; }
+// The same rule as the server (Test-OlderGroupNamePattern): {app} once, otherwise letters, digits, . - _ - said here, not at Save.
+function olderNameExample() {
+  const v = $('rpOlderName').value.trim() || '{app}-update';
+  const ok = v.length <= 100 && v.split('{app}').length === 2 && /^[A-Za-z0-9._-]*$/.test(v.replace('{app}', ''));
+  $('rpOlderNameEx').textContent = ok ? v.replace('{app}', '7-zip') : v.includes('{app}') ? '(only letters, digits, dots, dashes and underscores - and {app} once)' : '(put {app} in it)';
+  $('rpOlderName').setAttribute('aria-invalid', String(!ok));
+}
 $('rpOlderName').addEventListener('input', olderNameExample);

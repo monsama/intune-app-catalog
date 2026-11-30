@@ -499,7 +499,7 @@ try {
       const dvC = await page.evaluate(() => document.getElementById('btnDeviceGo').textContent);
       await unnamed('Apps on a device'); await a11y('Apps on a device');
       await page.evaluate(() => { api = window.__apiDv; document.getElementById('dlgDevice').close(); });
-      check(/^Choose a device \(2\)\|PC-0042 - n@x - synced .+\|PC-0043$/.test(dvList) && dvA.rows === 2 && dvA.btn === 'Put PC-0042 in 2 groups' && /Up to date \(1\)/.test(dvA.cur) && /Required for already - PC-0042 gets every other app/.test(dvB) && dvC === 'Put PC-0042 in 1 group', `${label}: by device - chosen from a list, its apps with an older version, a group each (a shared one says what it means), the button counts them`, JSON.stringify({ dvList, dvA, dvB, dvC }));
+      check(/^Choose a device \(2\)\|PC-0042 - n@x - last sync .+\|PC-0043$/.test(dvList) && dvA.rows === 2 && dvA.btn === 'Put PC-0042 in 2 groups' && /Up to date \(1\)/.test(dvA.cur) && /Required for already - PC-0042 gets every other app/.test(dvB) && dvC === 'Put PC-0042 in 1 group', `${label}: by device - chosen from a list, its apps with an older version, a group each (a shared one says what it means), the button counts them`, JSON.stringify({ dvList, dvA, dvB, dvC }));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();

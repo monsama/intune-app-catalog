@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.38.103
+
+Fixes from a bug, security and usability review of 2.38.97 to 2.38.102.
+
+- **Fixed: By device made an app's existing update group one the devices stay in.** A group made before the naming in
+  Settings changed (for example under the old built-in name) was taken for a shared group: By device marked it so, and
+  devices put in it were never taken out again once up to date. The app's own update group is now the one kept for it,
+  whatever its name; the older-version dialog tells them apart the same way.
+- **Fixed: putting a device in a group the app is Required for forgot the app's own update group.** The devices kept in
+  it were then never taken out. Now the device is only added to that group; the update group stays as it was.
+- **Fixed: one- and two-part versions were taken for the current one.** Notepad++ lists itself as "8.6", and 8.6
+  counted as 8.6.1. Only a version with three parts or more counts as the same release (TreeSize's 4.8.1 for 4.8.1.610).
+- **By device asks before it uses a group already in Entra ID** that isn't the app's yet, as the older-version dialog
+  does. With the new default naming, a group of the same name was taken over without asking.
+- **By device: a filter for the device list.** Type part of a name or user. When Intune has more devices than the list
+  holds, it says so. The device list is locked while devices are put in groups, choosing another device no longer
+  shows the previous device's title and button meanwhile, and a slow answer for a device chosen before is dropped.
+- **"Put PC-0042 in 2 groups" counts groups,** not apps - two apps in one group is one group.
+- **Remove the group leaves a shared group alone.** A group the devices belong in, or one another app uses, is no
+  longer deleted: it stays on the app and in Entra ID, and is only no longer kept current. The button then says
+  **Stop keeping it current**. When removing fails, **Put them in the group** works again.
+- **Unticking "Assign ... as Required" stays unticked** while you type a group name.
+- **The older-version dialog starts unsorted** for every app, instead of with the order of the app before.
+- **Settings > Updates: the name of new update groups is checked as you type,** with the same rule as Save; the field has
+  its own heading, and its hint is read with it by screen readers.
+- **A packages folder that can't be read completely** (a path too long for Windows PowerShell 5.1) no longer stops the
+  pre-send check and Send; it says so instead. A package built without a list of its files no longer keeps the list of
+  the build before.
+- **The nightly run's report** says when an update group's chosen devices are up to date while others aren't ticked -
+  before, it said no device had an older version.
+- **Script changes:** a blank line more at the end of a script counts as a change.
+- **CSV export:** a cell starting with = + - or @ is saved as text, so Excel doesn't run it as a formula.
+- Small things: one wording ("last sync") in By device, the drop zone in Add apps no longer lists the file types twice.
+
 ## 2.38.102
 
 - **Updates > By device: choose the device from a list.** The dialog lists the Windows devices in Intune, sorted by
@@ -13,7 +47,7 @@
 ## 2.38.101
 
 - **Updates > By device: one device's apps that can be updated.** Type the start of a device name (for example
-  PC-0042) and pick the device; its user and last sync help you pick the right one.
+  PC-0042) and pick the device (2.38.102: chosen from a list); its user and last sync help you pick the right one.
   - It lists its catalog apps that have an older version, from Intune's inventory of apps on that device: what it has
     and what the catalog has. The apps that are up to date are listed below, folded.
   - Tick the apps to update and choose a group for each. The default is the app's update group. You can also pick a

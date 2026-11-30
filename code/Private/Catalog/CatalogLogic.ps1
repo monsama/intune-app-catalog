@@ -1001,7 +1001,7 @@ function Global:Get-TextLineDiff {
       wholly replaced.
     #>
     param([string]$Old, [string]$New, [int]$Context = 3, [int]$MaxLines = 4000)
-    $split = { param($t) if ([string]::IsNullOrEmpty($t)) { ,@() } else { ,@(([string]$t -replace "`r`n", "`n" -replace "`r", "`n").TrimEnd("`n") -split "`n") } }
+    $split = { param($t) if ([string]::IsNullOrEmpty($t)) { ,@() } else { ,@(([string]$t -replace "`r`n", "`n" -replace "`r", "`n") -replace "`n\z", '' -split "`n") } }
     $a = & $split $Old; $b = & $split $New
     $n = $a.Count; $m = $b.Count
     $ops = New-Object System.Collections.Generic.List[object]
@@ -1050,13 +1050,14 @@ function Global:Test-InventoryVersionOlder {
       older than the app's current one? Windows' list often has fewer parts
       than winget's version (TreeSize Free: "4.8.1" for 4.8.1.610) - a
       version whose parts are all the current one's first parts is the same
-      version, not an older one.
+      version, not an older one - when it has three parts at least (2.38.103):
+      Notepad++ 8.6 lists itself as "8.6", an older version than 8.6.1.
     #>
     param([string]$Version, [string]$Current)
     $v = ([string]$Version).Trim(); $c = ([string]$Current).Trim()
     if (-not $v -or -not $c -or (Compare-AppVersionText $v $c) -ne 1) { return $false }
     $pv = @($v -replace '^[vV](?=\d)', '' -split '\.'); $pc = @($c -replace '^[vV](?=\d)', '' -split '\.')
-    if ($pv.Count -lt $pc.Count -and -not @($pv | Where-Object { $_ -notmatch '^\d+$' }).Count) {
+    if ($pv.Count -ge 3 -and $pv.Count -lt $pc.Count -and -not @($pv | Where-Object { $_ -notmatch '^\d+$' }).Count) {
         $same = $true
         for ($i = 0; $i -lt $pv.Count; $i++) { if ([string]$pv[$i].TrimStart('0') -ne [string]$pc[$i].TrimStart('0')) { $same = $false; break } }
         if ($same) { return $false }

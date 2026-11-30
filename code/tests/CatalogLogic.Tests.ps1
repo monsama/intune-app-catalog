@@ -209,6 +209,7 @@ $testableFunctionNames = @(
     "Set-DetectionRuleVersion",
     "Get-ReleaseDecision",
     "ConvertTo-ReleasePolicy",
+    "Test-OlderGroupNamePattern",
     "Format-ReleaseSpan",
     "Get-EffectiveReleaseRule",
     "Get-ReleaseRingGroups",
@@ -821,6 +822,7 @@ Assert-Equal 'hold' (Get-ReleaseDecision -ReleasedAt $t0 -Now $t0.AddDays(7) -Co
 $badPol = ConvertTo-ReleasePolicy ([pscustomobject]@{ Days = 'x'; MaxFailedPercent = 400; RunAt = '25:00'; AutoPromote = $true })
 Assert-True ($badPol.Days -eq 3 -and $badPol.MaxFailedPercent -eq 5 -and $badPol.RunAt -eq '03:00' -and $badPol.AutoPromote) "ConvertTo-ReleasePolicy: wrong values fall back to the defaults, good ones are kept"
 Assert-True ((ConvertTo-ReleasePolicy $null).CleanupOld -and -not (ConvertTo-ReleasePolicy ([pscustomobject]@{ CleanupOld = $false })).CleanupOld -and -not (ConvertTo-ReleasePolicy $null).AutoRelease) "ConvertTo-ReleasePolicy (2.38.92): clean-up of superseded releases is on by default, a saved 'off' stays off; automatic release stays off"
+Assert-True ((Test-OlderGroupNamePattern '{app}-update') -and (Test-OlderGroupNamePattern 'sg_{app}.update-asg') -and -not (Test-OlderGroupNamePattern '{app}{APP}') -and -not (Test-OlderGroupNamePattern "a{app}`n") -and -not (Test-OlderGroupNamePattern 'sg {app}') -and -not (Test-OlderGroupNamePattern '{app}-{app}') -and -not (Test-OlderGroupNamePattern 'update') -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ OlderGroupName = '{APP}{app}' })).OlderGroupName -eq '{app}-update' -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ OlderGroupName = 'sg-{app}' })).OlderGroupName -eq 'sg-{app}') "Test-OlderGroupNamePattern (2.38.103): {app} once and in lower case, letters, digits . - _ otherwise, no trailing line break; a bad saved one falls back to {app}-update"
 Assert-True (-not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610') -and -not (Test-InventoryVersionOlder '4.8.1.610' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.0' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.1.500' '4.8.1.610') -and (Test-InventoryVersionOlder '4.7' '4.8.1.610') -and -not (Test-InventoryVersionOlder '' '4.8.1') -and -not (Test-InventoryVersionOlder '4.9' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.97): Windows' shorter version of the same release (4.8.1 for 4.8.1.610) isn't older; a lower one is"
 $ldOld = (1..20 | ForEach-Object { "line $_" }) -join "`r`n"
 $ldNew = ((1..20 | ForEach-Object { if ($_ -eq 10) { 'line ten' } else { "line $_" } }) + 'line 21') -join "`n"
@@ -828,6 +830,8 @@ $ld = Get-TextLineDiff $ldOld $ldNew
 $ldOps = ($ld.Rows | ForEach-Object { $_.op }) -join ''
 Assert-True ($ld.Added -eq 2 -and $ld.Removed -eq 1 -and -not $ld.Same -and $ldOps -eq '~   -+   ~   +' -and $ld.Rows[0].text -eq '6 unchanged lines' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).text -eq 'line 10' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).old -eq 10) "Get-TextLineDiff (2.38.98): a changed and an added line, with 3 lines around them; the rest said as unchanged; CRLF and LF alike" $ldOps
 Assert-True ((Get-TextLineDiff "a`nb" "a`nb").Same -and @((Get-TextLineDiff '' "x`ny").Rows).Count -eq 2 -and (Get-TextLineDiff "x" '').Removed -eq 1) "Get-TextLineDiff: the same text is no change; from or to nothing, every line"
+Assert-True ((Test-InventoryVersionOlder '8.6' '8.6.1') -and (Test-InventoryVersionOlder '4' '4.8.1') -and -not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.103): a version with one or two parts is older when it is lower (Notepad++ 8.6 against 8.6.1) - only three parts or more count as the same release"
+Assert-True (-not (Get-TextLineDiff "a`nb`n" "a`nb`n`n").Same -and (Get-TextLineDiff "a`nb`n" "a`nb").Same) "Get-TextLineDiff (2.38.103): a blank line more at the end is a change; one line break at the end isn't"
 # 2.38.99: whether a package still holds what its folder has - every change, not only a newer file.
 $psDir = Join-Path ([System.IO.Path]::GetTempPath()) ('pkgsrc_' + [guid]::NewGuid().ToString('N'))
 [void](New-Item -ItemType Directory -Path (Join-Path $psDir 'Driver') -Force)

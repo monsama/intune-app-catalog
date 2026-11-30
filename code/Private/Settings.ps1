@@ -214,7 +214,8 @@ function Global:Get-CertificateStatusText {
 function Global:Test-OlderGroupNamePattern {
     # Pure (2.38.102): a name pattern for new update groups - {app} once, letters, digits and . _ - otherwise, 1-100 characters.
     param([string]$Pattern)
-    return [bool]($Pattern.Length -le 100 -and ([regex]::Matches($Pattern, '\{app\}')).Count -eq 1 -and ($Pattern -replace '\{app\}', '') -match '^[A-Za-z0-9._-]*$')
+    # Case matters for {app} everywhere ({APP} isn't replaced), and \z: a trailing line break doesn't pass (2.38.103).
+    return [bool]($Pattern.Length -le 100 -and ([regex]::Matches($Pattern, '\{app\}')).Count -eq 1 -and ($Pattern -creplace '\{app\}', '') -cmatch '^[A-Za-z0-9._-]*\z')
 }
 
 function Global:ConvertTo-ReleasePolicy {

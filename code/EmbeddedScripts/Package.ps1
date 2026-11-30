@@ -704,9 +704,12 @@ foreach ($App in $AppsToProcess) {
                 
                 # Move to final location with correct name
                 Move-Item -LiteralPath $CreatedFile.FullName -Destination $FinalOutputPath -Force
+                $saved = $false
                 if ($null -ne $SourceList -and (Get-Command Save-PackageSourceManifest -ErrorAction SilentlyContinue)) {
-                    try { Save-PackageSourceManifest -PackagePath $FinalOutputPath -Files $SourceList } catch { Write-Host "  (The list of its files couldn't be kept: $($_.Exception.Message))" -ForegroundColor DarkGray }
+                    try { Save-PackageSourceManifest -PackagePath $FinalOutputPath -Files $SourceList; $saved = $true } catch { Write-Host "  (The list of its files couldn't be kept: $($_.Exception.Message))" -ForegroundColor DarkGray }
                 }
+                # No new list (2.38.103): the one of the build before goes - the new package isn't judged against old files.
+                if (-not $saved) { Remove-Item -LiteralPath "$FinalOutputPath.files.json" -Force -ErrorAction SilentlyContinue }
                 
                 # Clean up temp output folder
                 Remove-Item -LiteralPath $TempOutputFolder -Recurse -Force -ErrorAction SilentlyContinue
