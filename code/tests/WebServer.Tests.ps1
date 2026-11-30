@@ -1065,6 +1065,11 @@ try {
     $suBefore = & $row $clName
     if ($clFiles -and $clFiles.folder) { Add-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Value '# changed here' }
     $suChanged = & $row $clName
+    # 2.38.98: what Update scripts would change, before it does - the line added here shows as removed, nothing else.
+    $sd = Invoke-Api '/api/starter-diff' @{ name = $clName }
+    $sdInst = @($sd.files | Where-Object { $_.file -eq 'Install.ps1' }) | Select-Object -First 1
+    Check ($sd.ok -and @($sd.files).Count -eq 3 -and $sdInst.removed -eq 1 -and $sdInst.added -eq 0 -and (@($sdInst.rows | Where-Object { $_.op -eq '-' }).text -eq '# changed here') -and @($sd.files | Where-Object { $_.file -ne 'Install.ps1' -and -not $_.same }).Count -eq 0) 'starter script apps: Update scripts shows what it changes first, line by line' ($sd | ConvertTo-Json -Compress -Depth 5)
+    Check (-not (Invoke-Api '/api/starter-diff' @{ name = 'No such app' }).ok) 'starter script apps: the changes of an app that is not one of them are refused'
     $su = Invoke-Api '/api/starter-update' @{ name = $clName }
     $suAfter = & $row $clName
     $suInstall = if ($clFiles -and $clFiles.folder) { Get-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Raw } else { '' }

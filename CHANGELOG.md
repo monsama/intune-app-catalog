@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.38.98
+
+- **Update scripts shows what changes before it changes anything.** For the starter set's script apps (the clean-up
+  apps, TeamViewer, desktop defaults), **Update scripts** opens a comparison first. It shows Install.ps1,
+  Uninstall.ps1 and the detection script as they are now against the ones this version ships:
+  - removed lines in red and added lines in green, with line numbers and three unchanged lines around each change;
+  - longer unchanged parts summed up ("12 unchanged lines");
+  - a file without changes says so and stays closed.
+
+  **Update scripts** there takes them; **Cancel** leaves everything as it is.
+
 ## 2.38.97
 
 - **Fixed: a device with the current version could be counted as having an older one.**

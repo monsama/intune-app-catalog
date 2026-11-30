@@ -901,6 +901,7 @@ function Global:Invoke-WebApi {
         '/api/upload-setup'     { return (Set-WebUploadSetup $Data) }
         '/api/package-files'    { return (Get-WebPackageFiles $Data) }
         '/api/starter-update'   { return (Update-WebStarterScripts $Data) }
+        '/api/starter-diff'     { return (Get-WebStarterDiff $Data) }
         '/api/package-file-delete' { return (Invoke-WithCatalogLock { Remove-WebPackageFile $Data }) }
         '/api/package-setup'    { return (Invoke-WithCatalogLock { Set-WebPackageSetup $Data }) }
         '/api/retire-status'    { return (Get-WebRetireStatus $Data) }

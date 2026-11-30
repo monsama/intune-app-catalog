@@ -752,9 +752,35 @@ async function retireLobApp(name) {
 }
 
 // A starter set script app's scripts as this version ships them (2.38.79) - asked first; changed scripts are said so.
+// What Update scripts changes, file by file, before it is taken (2.38.98): removed lines red, added green, with the
+// unchanged lines around them - the rest said as "N unchanged lines".
+function starterDiffFile(f) {
+  const rows = f.rows.map(r => r.op === '~' ? el('div', { class: 'dl gap' }, el('span', { class: 'ln', text: '' }), el('span', { class: 'mk', text: '' }), el('span', { text: `… ${r.text}` }))
+    : el('div', { class: 'dl' + (r.op === '+' ? ' add' : r.op === '-' ? ' del' : '') },
+      el('span', { class: 'ln', text: String(r.op === '+' ? r.new : r.old || '') }), el('span', { class: 'mk', text: r.op === ' ' ? '' : r.op }), el('span', { text: r.text })));
+  const count = f.same ? el('span', { class: 'sdcount', text: 'no change' })
+    : el('span', { class: 'sdcount' }, el('span', { class: 'add', text: `+${f.added}` }), ' ', el('span', { class: 'del', text: `-${f.removed}` }), f.missing ? ' (not there now)' : '');
+  const d = el('details', { class: 'sdfile' }, el('summary', {}, f.file, count), f.same ? '' : el('div', { class: 'sddiff', role: 'region', 'aria-label': `Changes in ${f.file}`, tabindex: '0' }, ...rows));
+  d.open = !f.same;
+  return d;
+}
+function askStarterUpdate(a, edited) {
+  return new Promise(async resolve => {
+    const r = await api('/api/starter-diff', { name: a.name });
+    if (!r.ok) { toast(r.error, true); resolve(false); return; }
+    const dlg = $('dlgStarterDiff');
+    $('sdTitle').textContent = `Update ${a.name}'s scripts`;
+    $('sdText').textContent = `What changes against the scripts this version of the app ships. Install.ps1, Uninstall.ps1 and the detection rule are replaced - the old ones go to the Backups folder. Its App ID, groups, settings and other files (a wallpaper, a tool) stay.${edited} Send to Intune then builds the package and sends it.`;
+    $('sdFiles').replaceChildren(...r.files.map(starterDiffFile));
+    let answer = false;
+    $('sdGo').onclick = () => { answer = true; dlg.close(); };
+    dlg.addEventListener('close', () => resolve(answer), { once: true });
+    dlg.showModal(); $('sdGo').focus();
+  });
+}
 async function updateStarterScripts(a) {
-  const edited = a.starterEdited === true ? '\n\nIts scripts were changed here since it was added - those changes are replaced.' : a.starterEdited === null ? '\n\nIf you changed its scripts here, those changes are replaced.' : '';
-  if (!(await ask(`Update ${a.name}'s scripts to the ones this version of the app ships?\n\nInstall.ps1, Uninstall.ps1 and the detection rule are replaced - the old ones go to the Backups folder. Its App ID, groups, settings and other files (a wallpaper, a tool) stay.${edited}\n\nSend to Intune then builds the package and sends it.`, { ok: 'Update scripts' }))) return;
+  const edited = a.starterEdited === true ? ' Its scripts were changed here since it was added - those changes are replaced.' : a.starterEdited === null ? ' If you changed its scripts here, those changes are replaced.' : '';
+  if (!(await askStarterUpdate(a, edited))) return;
   const r = await api('/api/starter-update', { name: a.name });
   if (!r.ok) { toast(r.error, true); return; }
   toast(`${a.name}: the newer scripts are in - send it to Intune.`, false, [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }]);

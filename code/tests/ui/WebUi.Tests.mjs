@@ -435,6 +435,21 @@ try {
         return { calls: calls.join(','), loads, empty: toasts.some(m => /Packaged: \.$|Built: \.$/.test(m)) };
       });
       check(waited.calls === 'ZZ W1,ZZ W2' && waited.loads === 1 && !waited.empty, `${label}: Builds clicked while another action runs wait in one queue - built once each, the list reloaded once`, JSON.stringify(waited));
+      // 2.38.98: Update scripts shows what changes first - removed red, added green, unchanged runs said - and Cancel
+      // changes nothing.
+      await page.evaluate(() => { window.__sdCalls = []; window.__apiSd = api; api = (path, body) => { if (path === '/api/starter-diff') return Promise.resolve({ ok: true, name: body.name, files: [
+        { file: 'Install.ps1', added: 1, removed: 1, same: false, missing: false, rows: [{ op: '~', text: '6 unchanged lines' }, { op: ' ', text: 'keep', old: 7, new: 7 }, { op: '-', text: "Remove-Item 'old'", old: 8 }, { op: '+', text: "Remove-Item 'new'", new: 8 }] },
+        { file: 'Uninstall.ps1', added: 0, removed: 0, same: true, missing: false, rows: [] }, { file: 'Detection script', added: 0, removed: 0, same: true, missing: false, rows: [] }] });
+        if (path === '/api/starter-update') window.__sdCalls.push(body.name); return window.__apiSd(path, body); };
+        updateStarterScripts({ name: 'ZZ Starter', starterEdited: false }); });
+      await page.waitForSelector('#dlgStarterDiff[open] .sddiff .dl.add', { timeout: 10000 }).catch(() => {});
+      const sd = await page.evaluate(() => ({ add: document.querySelectorAll('#dlgStarterDiff .dl.add').length, del: document.querySelectorAll('#dlgStarterDiff .dl.del').length,
+        gap: !!document.querySelector('#dlgStarterDiff .dl.gap'), files: document.querySelectorAll('#dlgStarterDiff .sdfile').length, open: [...document.querySelectorAll('#dlgStarterDiff .sdfile')].map(d => d.open).join(',') }));
+      await unnamed('Update scripts (its changes)'); await a11y('Update scripts (its changes)');
+      await page.click('#dlgStarterDiff [data-close]');
+      await page.waitForTimeout(300);
+      const sdCalls = await page.evaluate(() => { api = window.__apiSd; return window.__sdCalls.length; });
+      check(sd.add === 1 && sd.del === 1 && sd.gap && sd.files === 3 && sd.open === 'true,false,false' && sdCalls === 0, `${label}: Update scripts shows each script's changes first (unchanged ones closed); Cancel changes nothing`, JSON.stringify({ sd, sdCalls }));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();
