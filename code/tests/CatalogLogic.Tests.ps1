@@ -226,6 +226,7 @@ $testableFunctionNames = @(
     "Get-GateVersion",
     "Get-GonePilotReplacement",
     "Test-InventoryVersionOlder",
+    "Get-TextLineDiff",
     "Get-MonthlyReportData",
     "ConvertFrom-WingetShowOutput",
     "Get-AppDetailsFill",
@@ -817,6 +818,12 @@ $badPol = ConvertTo-ReleasePolicy ([pscustomobject]@{ Days = 'x'; MaxFailedPerce
 Assert-True ($badPol.Days -eq 3 -and $badPol.MaxFailedPercent -eq 5 -and $badPol.RunAt -eq '03:00' -and $badPol.AutoPromote) "ConvertTo-ReleasePolicy: wrong values fall back to the defaults, good ones are kept"
 Assert-True ((ConvertTo-ReleasePolicy $null).CleanupOld -and -not (ConvertTo-ReleasePolicy ([pscustomobject]@{ CleanupOld = $false })).CleanupOld -and -not (ConvertTo-ReleasePolicy $null).AutoRelease) "ConvertTo-ReleasePolicy (2.38.92): clean-up of superseded releases is on by default, a saved 'off' stays off; automatic release stays off"
 Assert-True (-not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610') -and -not (Test-InventoryVersionOlder '4.8.1.610' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.0' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.1.500' '4.8.1.610') -and (Test-InventoryVersionOlder '4.7' '4.8.1.610') -and -not (Test-InventoryVersionOlder '' '4.8.1') -and -not (Test-InventoryVersionOlder '4.9' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.97): Windows' shorter version of the same release (4.8.1 for 4.8.1.610) isn't older; a lower one is"
+$ldOld = (1..20 | ForEach-Object { "line $_" }) -join "`r`n"
+$ldNew = ((1..20 | ForEach-Object { if ($_ -eq 10) { 'line ten' } else { "line $_" } }) + 'line 21') -join "`n"
+$ld = Get-TextLineDiff $ldOld $ldNew
+$ldOps = ($ld.Rows | ForEach-Object { $_.op }) -join ''
+Assert-True ($ld.Added -eq 2 -and $ld.Removed -eq 1 -and -not $ld.Same -and $ldOps -eq '~   -+   ~   +' -and $ld.Rows[0].text -eq '6 unchanged lines' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).text -eq 'line 10' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).old -eq 10) "Get-TextLineDiff (2.38.98): a changed and an added line, with 3 lines around them; the rest said as unchanged; CRLF and LF alike" $ldOps
+Assert-True ((Get-TextLineDiff "a`nb" "a`nb").Same -and @((Get-TextLineDiff '' "x`ny").Rows).Count -eq 2 -and (Get-TextLineDiff "x" '').Removed -eq 1) "Get-TextLineDiff: the same text is no change; from or to nothing, every line"
 $pol2 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 6; DeadlineDays = 2; RestartGraceMinutes = 90; Notifications = 'hideAll' })
 Assert-True ($pol2.FastTrackHours -eq 6 -and $pol2.DeadlineDays -eq 2 -and $pol2.RestartGraceMinutes -eq 90 -and $pol2.Notifications -eq 'hideAll') "ConvertTo-ReleasePolicy: fast track, deadline, restart grace and notifications"
 $pol3 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 0; DeadlineDays = 99; Notifications = 'loud' })

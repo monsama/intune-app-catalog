@@ -213,6 +213,27 @@ function Global:Get-WebStarterScriptState {
     return @{ id = [string]$def.id; name = [string]$def.name; current = ($now -eq (Get-WebScriptTextHash @($sc.Install, $sc.Uninstall, $sc.Detect))); edited = $(if ($added) { $now -ne $added } else { $null }) }
 }
 
+function Global:Get-WebStarterDiff {
+    # What Update scripts would change (2.38.98): each script as it is now (its packages folder, its detection rule) next
+    # to the one this version ships, line by line. Nothing is written.
+    param($Data)
+    $name = [string]$Data.name
+    $app = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $name }) | Select-Object -First 1
+    if (-not $app) { return @{ ok = $false; error = "No app called '$name' in the catalog." } }
+    $def = Get-WebStarterDefinition $app
+    if (-not $def) { return @{ ok = $false; error = "$name isn't one of the starter set's script apps." } }
+    $sc = Get-WebCleanupScripts $def
+    $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $app.appName)
+    $read = { param($f) $p = Join-Path $folder $f; if ((Test-Path -LiteralPath $p -PathType Leaf) -and -not (Test-WebPathThroughLink $p)) { [System.IO.File]::ReadAllText($p) } else { '' } }
+    $detNow = [string]$(if ($app.metadata -and $app.metadata.detectionRule -and [string]$app.metadata.detectionRule.Type -eq 'Script') { $app.metadata.detectionRule.Script_Content })
+    $files = foreach ($f in @(@{ file = 'Install.ps1'; now = (& $read 'Install.ps1'); new = [string]$sc.Install }, @{ file = 'Uninstall.ps1'; now = (& $read 'Uninstall.ps1'); new = [string]$sc.Uninstall }, @{ file = 'Detection script'; now = $detNow; new = [string]$sc.Detect })) {
+        $d = Get-TextLineDiff ([string]$f.now).TrimStart([char]0xFEFF) ([string]$f.new).TrimStart([char]0xFEFF)
+        [ordered]@{ file = $f.file; added = $d.Added; removed = $d.Removed; same = $d.Same; missing = -not [string]$f.now
+            rows = @($d.Rows | ForEach-Object { [ordered]@{ op = $_.op; text = [string]$_.text; old = $_.old; new = $_.new } }) }
+    }
+    return @{ ok = $true; name = $app.appName; files = @($files) }
+}
+
 function Global:Update-WebStarterScripts {
     # Its scripts as this version of the app ships them (2.38.79): Install.ps1, Uninstall.ps1 and the detection script -
     # nothing else (App ID, groups, settings and the other files in its folder stay). The old ones go to Backups first.

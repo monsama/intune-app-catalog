@@ -990,6 +990,51 @@ function Global:ConvertTo-PsLiteral {
     return "'" + ((([string]$Text) -replace '[\x00-\x1f\x7f]', '') -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'"
 }
 
+function Global:Get-TextLineDiff {
+    <#
+      Pure (2.38.98): what changed between two texts, line by line - for
+      showing a script's changes before they are taken. @{ Rows; Added;
+      Removed; Same }. Rows: @{ op = '+' | '-' | ' ' | '~'; text; old; new }
+      ('~' is unchanged lines left out, text says how many; old/new are line
+      numbers). -Context lines of unchanged text are kept around each change.
+      Longest common subsequence; texts over -MaxLines lines are compared as
+      wholly replaced.
+    #>
+    param([string]$Old, [string]$New, [int]$Context = 3, [int]$MaxLines = 4000)
+    $split = { param($t) if ([string]::IsNullOrEmpty($t)) { ,@() } else { ,@(([string]$t -replace "`r`n", "`n" -replace "`r", "`n").TrimEnd("`n") -split "`n") } }
+    $a = & $split $Old; $b = & $split $New
+    $n = $a.Count; $m = $b.Count
+    $ops = New-Object System.Collections.Generic.List[object]
+    if ($n -gt $MaxLines -or $m -gt $MaxLines) {
+        for ($i = 0; $i -lt $n; $i++) { $ops.Add(@{ op = '-'; text = $a[$i]; old = $i + 1; new = $null }) }
+        for ($j = 0; $j -lt $m; $j++) { $ops.Add(@{ op = '+'; text = $b[$j]; old = $null; new = $j + 1 }) }
+    }
+    else {
+        # Lengths of the longest common tails, then one walk from the start.
+        $L = New-Object 'int[,]' ($n + 1), ($m + 1)
+        for ($i = $n - 1; $i -ge 0; $i--) { for ($j = $m - 1; $j -ge 0; $j--) { $L[$i, $j] = if ($a[$i] -ceq $b[$j]) { $L[($i + 1), ($j + 1)] + 1 } else { [Math]::Max($L[($i + 1), $j], $L[$i, ($j + 1)]) } } }
+        $i = 0; $j = 0
+        while ($i -lt $n -or $j -lt $m) {
+            if ($i -lt $n -and $j -lt $m -and $a[$i] -ceq $b[$j]) { $ops.Add(@{ op = ' '; text = $a[$i]; old = $i + 1; new = $j + 1 }); $i++; $j++ }
+            # Removed before added, as diffs read.
+            elseif ($i -lt $n -and ($j -ge $m -or $L[($i + 1), $j] -ge $L[$i, ($j + 1)])) { $ops.Add(@{ op = '-'; text = $a[$i]; old = $i + 1; new = $null }); $i++ }
+            else { $ops.Add(@{ op = '+'; text = $b[$j]; old = $null; new = $j + 1 }); $j++ }
+        }
+    }
+    $added = @($ops | Where-Object { $_.op -eq '+' }).Count; $removed = @($ops | Where-Object { $_.op -eq '-' }).Count
+    # Unchanged lines further than -Context from any change: left out, said how many.
+    $keep = New-Object 'bool[]' $ops.Count
+    for ($k = 0; $k -lt $ops.Count; $k++) { if ($ops[$k].op -ne ' ') { for ($c = [Math]::Max(0, $k - $Context); $c -le [Math]::Min($ops.Count - 1, $k + $Context); $c++) { $keep[$c] = $true } } }
+    $rows = New-Object System.Collections.Generic.List[object]
+    $skip = 0
+    for ($k = 0; $k -lt $ops.Count; $k++) {
+        if ($keep[$k]) { if ($skip) { $rows.Add(@{ op = '~'; text = "$skip unchanged line$(if ($skip -ne 1) { 's' })"; old = $null; new = $null }); $skip = 0 }; $rows.Add($ops[$k]) }
+        else { $skip++ }
+    }
+    if ($skip) { $rows.Add(@{ op = '~'; text = "$skip unchanged line$(if ($skip -ne 1) { 's' })"; old = $null; new = $null }) }
+    return @{ Rows = $rows.ToArray(); Added = $added; Removed = $removed; Same = ($added + $removed -eq 0) }
+}
+
 function Global:Test-InventoryVersionOlder {
     <#
       Pure (2.38.97): is a version Intune's inventory reports for a device

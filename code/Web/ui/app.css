@@ -2162,3 +2162,15 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #dlgOlder .tablewrap { max-height: none; }
 /* Add apps' tabs on one line down to phone width (2.38.85 sweep: "From a list" dropped to a second row at 900px). */
 @media (min-width: 721px) { dialog.addapps .addtabrow > .subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } dialog.addapps .addtabrow > .subtabs::-webkit-scrollbar { display: none; } dialog.addapps .addtabrow > .subtabs .subtab { white-space: nowrap; flex: none; } }
+/* Update scripts: what changes, file by file (2.38.98). */
+.sdfiles { display: grid; gap: 12px; }
+.sdfile > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+.sdfile .sdcount { font-weight: 400; color: var(--muted); margin-left: 8px; }
+.sdfile .sdcount .add { color: var(--ok); } .sdfile .sdcount .del { color: var(--err); }
+.sddiff { margin: 6px 0 0; padding: 6px 0; border: 1px solid var(--bd); border-radius: 6px; font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-x: auto; max-height: 50vh; overflow-y: auto; }
+.sddiff .dl { display: flex; white-space: pre; min-width: max-content; padding-right: 12px; }
+.sddiff .dl .ln { flex: 0 0 4.5em; text-align: right; padding-right: 10px; color: var(--muted); user-select: none; }
+.sddiff .dl .mk { flex: 0 0 1.5em; color: var(--muted); user-select: none; }
+.sddiff .dl.add { background: var(--ok-bg); } .sddiff .dl.add .mk { color: var(--ok); }
+.sddiff .dl.del { background: var(--err-bg); } .sddiff .dl.del .mk { color: var(--err); }
+.sddiff .dl.gap { color: var(--muted); font-style: italic; font-family: inherit; }
