@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.38.92
+
+- **Deleting older superseded versions from Intune is now on by default.**
+  - This applies to new installations, and to ones whose update settings were never saved.
+  - After each update, the version before stays in Intune without assignments. Without clean-up, these collected:
+    every update of every app left one more.
+  - The nightly run deletes all but the newest superseded version, which stays for rollback. Deleting one uninstalls
+    nothing on devices.
+  - If you saved Settings > Updates before, your choice stays. To turn it on, tick "Delete older superseded versions
+    from Intune, keeping one for rollback" and save.
+
 ## 2.38.91
 
 - **McAfee WebAdvisor is now removed by "Remove preinstalled vendor apps" (HP and Lenovo).**
