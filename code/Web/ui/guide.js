@@ -274,9 +274,7 @@ function updateReady() {
       // Its installer is there but not (or no longer) packaged: Build package right in the list (2.38.69).
       const build = !packed && editingName && editorInstaller ? { label: 'Build package', run: () => {
         readyPopShow(false);
-        runDialog('Package', `Building the .intunewin for ${editingName}.`);
-        const n = editingName;
-        runJob({ names: [n] }, ok => { toast(ok ? `${n} is packaged.` : 'Packaging failed - see the log.', !ok); loadApps().then(() => updateReady()); }, { path: '/api/package-start', log: 'runLog', startText: 'Packaging...' });
+        queueBuild([editingName], () => updateReady());
       } } : null;
       const text = built ? 'Its installer is packaged' : packed ? (row && row.packageStale ? 'Its installer - files changed since the build: Send to Intune builds it again' : 'Its installer - Send to Intune builds the package')
         : 'Its installer (upload it)';

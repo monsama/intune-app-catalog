@@ -1322,7 +1322,7 @@ async function deployOne(name) {
   const p = deployPlan.find(a => a.name === name);
   if (p && p.build) {
     setDeployStatus(name, 'info', 'Building package...');
-    const built = await new Promise(res => runJob({ names: [name] }, ok => res(ok), { path: '/api/package-start', log: 'deployLog', startText: `Building ${name}'s package...` }).then(started => { if (!started) res(false); }));
+    const built = await new Promise(res => runJob({ names: [name] }, ok => res(ok), { path: '/api/package-start', log: 'deployLog', startText: `Building ${name}'s package...`, wait: true }).then(started => { if (!started) res(false); }));
     if (!built) return { ok: false, error: 'Building its package failed - the log says why.' };
     p.build = false;
     setDeployStatus(name, 'info', 'Running...');
@@ -1333,12 +1333,12 @@ async function deployOne(name) {
       if (after && after.pushGroups) {
         setDeployStatus(name, 'info', 'Sending groups...');
         const started = await runJob({ names: [name], mode: 'AfterDeploy' }, ok2 => resolve({ ok: true, groups: ok2 }),
-          { path: '/api/push-start', log: 'deployLog', startText: `Sending ${name}'s groups...` });
+          { path: '/api/push-start', log: 'deployLog', startText: `Sending ${name}'s groups...`, wait: true });
         if (!started) resolve({ ok: true, groups: false });
         return;
       }
       resolve({ ok: true, groups: null });
-    }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...` }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
+    }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...`, wait: true }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
   });
 }
 // Runs the queue in plan order. An app whose dependency failed (or was skipped) is skipped, saying which.
@@ -1639,7 +1639,51 @@ $('gridBody').addEventListener('contextmenu', e => {
 document.addEventListener('click', e => { if (!menu.contains(e.target)) closeMenu(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(true); });
 
+// Builds one after another (2.38.94): a Build clicked while another one (or any step) runs is queued - before, it was
+// refused ("Another action is still running") and the list was reloaded after the first one alone. -names: the apps
+// (none: every app with a custom installer); -after(ok): the caller's follow-up, run once the list is reloaded.
+const buildQueue = []; let buildLoopRunning = false, buildNow = null;
+const buildLabel = names => names.length ? names.join(', ') : 'every app with a custom installer';
+function queueBuild(names, after) {
+  const key = names.length ? [...names].sort().join('\n') : '*';
+  if ((buildNow && buildNow.key === key) || buildQueue.some(q => q.key === key)) { toast(`${buildLabel(names)}: already building or queued.`); return; }
+  buildQueue.push({ key, names, after });
+  if (buildLoopRunning || jobRunning) toast(`${buildLabel(names)}: queued - it builds after the ${buildLoopRunning ? 'build' : 'step'} running now.`);
+  if (!buildLoopRunning) runBuildQueue();
+  else buildQueueText();
+}
+function buildQueueText() {
+  if (!buildNow) return;
+  const next = buildQueue.map(q => buildLabel(q.names));
+  $('runText').textContent = `Building ${buildLabel(buildNow.names)}.${next.length ? ` Then: ${next.join('; ')}.` : ''}`;
+}
+async function runBuildQueue() {
+  // Another step (a send, a check) still running: the builds wait for it - its window stays as it is until then.
+  while (jobRunning) await new Promise(r => setTimeout(r, 1000));
+  $('runTitle').textContent = 'Package'; $('runLog').textContent = '';
+  if (!$('dlgRun').open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) $('dlgRun').showModal(); else $('dlgRun').show(); }
+  buildLoopRunning = true;
+  const done = [], failed = [], afters = [];
+  try {
+    while (buildQueue.length) {
+      buildNow = buildQueue.shift(); buildQueueText();
+      const q = buildNow;
+      const r = await new Promise(res => runJob({ names: q.names }, (ok, x, after) => res({ ok: ok && !(after && after.failed), part: ok && after && after.failed }),
+        { path: '/api/package-start', log: 'runLog', startText: `Building ${buildLabel(q.names)}...`, wait: true }).then(started => { if (!started) res({ ok: false }); }));
+      (r.ok ? done : failed).push(buildLabel(q.names));
+      if (q.after) afters.push([q.after, r.ok]);
+    }
+  } finally { buildLoopRunning = false; buildNow = null; }
+  $('runText').textContent = failed.length ? `Built: ${done.join('; ') || 'none'}. Failed: ${failed.join('; ')} - the log says why.` : `Built: ${done.join('; ')}.`;
+  toast(failed.length ? `Not built: ${failed.join('; ')} - see the log.${done.length ? ` Built: ${done.join('; ')}.` : ''}` : done.length === 1 ? `${done[0]}: packaged.` : `Packaged: ${done.join('; ')}.`, failed.length > 0);
+  // The list once, after the last build.
+  await loadApps();
+  for (const [fn, ok] of afters) { try { fn(ok); } catch (e) { /* a follow-up failing doesn't undo the builds */ } }
+}
 function runDialog(title, text) {
+  // A step still running keeps its window (2.38.94): a second action clicked meanwhile emptied its log and put its own
+  // title over it - the window said the second one was running while the first went on. That one waits its turn.
+  if (jobRunning || buildLoopRunning) { if (!$('dlgRun').open) $('dlgRun').show(); return; }
   $('runTitle').textContent = title; $('runText').textContent = text || ''; $('runLog').textContent = '';
   // A tray in the corner, not a modal: keep working while it runs (Hide - the button at the top brings it back).
   // Above a dialog that's open (the app editor, the code editor), it opens on top of it - otherwise it would be hidden under it.
@@ -1655,9 +1699,7 @@ async function menuAction(act) {
   const names = [...selected], one = oneSelected(), sel = () => names.map(n => apps.find(a => a.name === n)).filter(Boolean);
   switch (act) {
     case 'package':
-      runDialog('Package', names.length ? `Building the .intunewin for ${nWord(names.length, 'app')} with a custom installer.` : 'Building every app with a custom installer.');
-      runJob({ names }, (ok, res, after) => { toast(ok ? (after && after.failed ? `Packaging finished - ${after.failed} failed, see the log.` : 'Packaging finished.') : 'Packaging failed - see the log.', !ok || (after && after.failed)); loadApps(); },
-        { path: '/api/package-start', log: 'runLog', startText: 'Packaging...' });
+      queueBuild(names);
       break;
     case 'deploy': openDeploy(names); break;
     case 'pull': openPull(names); break;
@@ -1819,7 +1861,7 @@ function openPull(names) {
     const firstPick = document.querySelector('#pullReview input:checked');
     (firstPick || (pullPending ? $('btnPullApply') : $('dlgPull').querySelector('[data-close]'))).focus();
     loadApps();
-  }, { path: '/api/pull-start', log: 'pullLog', startText: 'Reading from Intune...' });
+  }, { path: '/api/pull-start', log: 'pullLog', startText: 'Reading from Intune...', wait: true });
 }
 $('btnPullApply').addEventListener('click', async () => {
   const keep = {};
@@ -1866,7 +1908,7 @@ $('btnRetireStart').addEventListener('click', async () => {
   $('dlgRetire').close();
   runDialog(`Retire ${name}`, 'Its groups get it as Uninstall.');
   runJob({ name }, ok => { toast(ok ? `${name} is being uninstalled - finish the retirement once the devices report it gone (More > Retire).` : `Retiring ${name} failed - nothing changed. See the log.`, !ok); loadApps(); },
-    { path: '/api/retire-start', log: 'runLog', startText: 'Retiring...' });
+    { path: '/api/retire-start', log: 'runLog', startText: 'Retiring...', wait: true });
 });
 $('btnRetireFinish').addEventListener('click', async () => {
   const name = retiring, a = apps.find(x => x.name === name);
@@ -1879,7 +1921,7 @@ $('btnRetireFinish').addEventListener('click', async () => {
   }
   runDialog(`Finish retiring ${name}`, 'Deleting it from Intune, then archiving it.');
   runJob({ name }, ok => { toast(ok ? `${name} is retired: deleted from Intune and archived.` : `Deleting ${name} from Intune failed - it stays in the catalog. See the log.`, !ok); loadApps(); },
-    { path: '/api/retire-finish', log: 'runLog', startText: 'Deleting...' });
+    { path: '/api/retire-finish', log: 'runLog', startText: 'Deleting...', wait: true });
 });
 async function openRetired() {
   if (wcResume('dlgRetired')) return;

@@ -347,8 +347,7 @@ function codeDialog() {
     if ($('seText').value !== se.original && !(await ask("Build with the saved scripts? What you typed since isn't saved - it won't be in the package, and the editor closes for the build.", { ok: 'Build' }))) return;
     // The progress window is under this one otherwise: the editor closes (everything in it is saved).
     se.original = $('seText').value; $('dlgCode').close();
-    runDialog('Package', `Building ${name}'s .intunewin with the saved scripts.`);
-    runJob({ names: [name] }, ok => { toast(ok ? `${name}'s package is built.` : 'Packaging failed - see the log.', !ok); if (ok) $('seBuild').hidden = true; loadApps(); }, { path: '/api/package-start', log: 'runLog', startText: 'Packaging...' });
+    queueBuild([name], ok => { if (ok && se.name === name) $('seBuild').hidden = true; });
   });
   return d;
 }

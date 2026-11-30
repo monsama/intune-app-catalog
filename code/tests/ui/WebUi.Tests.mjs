@@ -397,6 +397,26 @@ try {
         return { q, cards: cards.join('|'), newestLeft: r.length === 2 && r[1] < r[0] }; });
       check(queued.q === 'ZZ Q1,ZZ Q2', `${label}: Send settings clicked again while one runs is queued (once per app), not refused`, JSON.stringify(queued));
       check(queued.cards === 'ZZ Q1:Waiting|ZZ Q2:Waiting' && (size.width < 1001 || queued.newestLeft), `${label}: each queued send has its own window, the newest left of the others (one column below 1000 px)`, JSON.stringify(queued));
+      // 2.38.94: Build clicked while another build runs is queued - each built once, in order, the list reloaded once at
+      // the end; the running build's window keeps its log (a second action used to empty it and put its own title over it).
+      const builds = await page.evaluate(async () => {
+        const rj = runJob, la = loadApps, calls = [];
+        let loads = 0;
+        loadApps = async () => { loads++; };
+        runJob = async (body, done) => { calls.push(body.names.join('+')); jobRunning = true; await new Promise(r => setTimeout(r, 150)); jobRunning = false; done(true, null, { failed: 0 }); return true; };
+        queueBuild(['ZZ B1']);
+        await new Promise(r => setTimeout(r, 20));
+        logAppend(document.getElementById('runLog'), 'first build log\n');
+        queueBuild(['ZZ B2']); queueBuild(['ZZ B2']);
+        runDialog('Other', 'something else');
+        const keptLog = document.getElementById('runLog').textContent.includes('first build log') && document.getElementById('runTitle').textContent === 'Package';
+        const followUps = [];
+        queueBuild(['ZZ B3'], ok => followUps.push(`B3:${ok}:${loads}`));
+        for (let i = 0; i < 40 && (buildLoopRunning || calls.length < 3); i++) await new Promise(r => setTimeout(r, 100));
+        runJob = rj; loadApps = la; document.getElementById('dlgRun').close();
+        return { calls: calls.join(','), loads, keptLog, followUps: followUps.join(',') };
+      });
+      check(builds.calls === 'ZZ B1,ZZ B2,ZZ B3' && builds.loads === 1 && builds.keptLog && builds.followUps === 'B3:true:1', `${label}: Build clicked while one runs is queued (once per app), built in order, the list reloaded once - the running build's window kept`, JSON.stringify(builds));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();
