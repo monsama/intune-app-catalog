@@ -9,8 +9,13 @@
   - To add the rest later, open the dialog again: the devices already in the group are marked "in the group", and you
     tick more. Ticking all of them puts the group back to normal, and the nightly run adds new devices with an older
     version by itself again.
-- More space between "Setup file" and its list when you upload an installer or folder, and between "Start from" and
-  its list in Add apps > PowerShell script.
+- **Add apps says where a script with files of its own goes.**
+  - The tab "Installer (MSI / EXE)" is now **Installer or package**. Its drop area says it also takes a folder or .zip
+    with Install.ps1 and the files it needs (a driver, a config).
+  - **PowerShell script** says so too, with a link to that tab. That tab is for a script alone; files that go with
+    it (like a printer driver) need a package.
+- **The same space between words and their list or field everywhere (14 px).** "Setup file" in Add apps had none.
+  The others had 8 px, and "Start from" and the upload review's "Setup file" were made wider just before.
 
 ## 2.38.98
 
