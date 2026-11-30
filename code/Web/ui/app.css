@@ -1977,8 +1977,9 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
 /* 2.38.66: the stage pills keep one width only while there is room - with the side panel open or on a narrow window
    Pin newest beside them ran out of the list. */
-@media (max-width: 1600px) { #gridBody td.stagecol .pill { min-width: 0; padding-inline: 8px; } }
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill { min-width: 0; padding-inline: 8px; }
+/* One width for the stage labels in narrower windows too (2.38.99) - before, each was as wide as its words. */
+@media (max-width: 1600px) { #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; } }
+body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; }
 /* Add apps on a narrow window: the tab strip scrolls - its ends fade instead of cutting a tab's name. */
 @media (max-width: 900px) { dialog.addapps .subtabs { mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); scroll-padding-inline: 16px; } }
 /* Side panel: a label beside group chips on the chips' line (2.38.66: it sat 4px high). */

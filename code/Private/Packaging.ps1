@@ -334,8 +334,68 @@ function Global:New-IntuneWinPackage {
 }
 
 function Global:Get-PackagingScriptHelpers {
-    # New-IntuneWinPackage as script text, for the packaging step's own run (as Get-AssignmentScriptHelpers).
-    return "function global:New-IntuneWinPackage {`n$((Get-Command New-IntuneWinPackage).ScriptBlock.ToString())`n}"
+    # New-IntuneWinPackage as script text, for the packaging step's own run (as Get-AssignmentScriptHelpers) - with what
+    # records the files a package was built from (2.38.99).
+    return (@('New-IntuneWinPackage', 'Test-PackageOwnFile', 'Get-PackageSourceManifest', 'Save-PackageSourceManifest') | ForEach-Object { "function global:$_ {`n$((Get-Command $_).ScriptBlock.ToString())`n}" }) -join "`n`n"
+}
+
+function Global:Test-PackageOwnFile {
+    # Pure (2.38.99): a file the tool keeps next to an app's files - its package and the list of what went into it -
+    # never part of the package itself, nor a change to its files.
+    param([string]$Name)
+    return [bool]($Name -match '(?i)\.intunewin(\.files\.json)?$')
+}
+
+function Global:Get-PackageSourceManifest {
+    <#
+      What a package is built from (2.38.99): every file in -Folder (its relative path, size and last write time), the
+      tool's own files left out - sorted, so two lists compare line by line.
+    #>
+    param([string]$Folder)
+    $sep = [System.IO.Path]::DirectorySeparatorChar
+    $root = [System.IO.Path]::GetFullPath($Folder).TrimEnd($sep) + $sep
+    return @(Get-ChildItem -LiteralPath $Folder -Recurse -File -Force -ErrorAction Stop | Where-Object { -not (Test-PackageOwnFile $_.Name) } | ForEach-Object {
+            [ordered]@{ p = ($_.FullName.Substring($root.Length) -replace '[\\/]', '\'); s = [long]$_.Length; t = [long]$_.LastWriteTimeUtc.Ticks } } | Sort-Object { $_.p })
+}
+
+function Global:Save-PackageSourceManifest {
+    # Next to the package: "<package>.intunewin.files.json" - the files it was built from (Get-PackageSourceManifest).
+    param([string]$PackagePath, $Files)
+    $json = ConvertTo-Json -InputObject @{ files = @($Files) } -Depth 4 -Compress
+    [System.IO.File]::WriteAllText("$PackagePath.files.json", $json, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function Global:Get-PackageSourceChanges {
+    <#
+      Whether an app's package still holds what its folder has (2.38.99): @{ Stale; Known; Changes }. With the list of
+      files it was built from (Save-PackageSourceManifest) every difference counts - a file added, removed, renamed, or
+      changed in size or time (also one replaced by an OLDER copy, which a time check missed). Without it (a package
+      built before 2.38.99, or elsewhere): a file newer than the package. Changes: up to -Max "added|removed|changed:
+      <path>".
+    #>
+    param([string]$Folder, [string]$PackagePath, [int]$Max = 20)
+    $item = Get-Item -LiteralPath $PackagePath -ErrorAction SilentlyContinue
+    if (-not $item) { return @{ Stale = $true; Known = $false; Changes = @() } }
+    $now = @(Get-PackageSourceManifest $Folder)
+    $list = "$PackagePath.files.json"
+    $was = $null
+    if (Test-Path -LiteralPath $list -PathType Leaf) { try { $was = @((Get-Content -LiteralPath $list -Raw -Encoding UTF8 | ConvertFrom-Json).files) } catch { $was = $null } }
+    $changes = New-Object System.Collections.Generic.List[string]
+    if ($null -ne $was) {
+        $old = @{}; foreach ($f in $was) { if ($f -and $f.p) { $old[([string]$f.p).ToLowerInvariant()] = $f } }
+        $seen = @{}
+        foreach ($f in $now) {
+            $k = ([string]$f.p).ToLowerInvariant(); $seen[$k] = $true
+            if (-not $old.ContainsKey($k)) { $changes.Add("added: $($f.p)") }
+            elseif ([long]$old[$k].s -ne [long]$f.s -or [long]$old[$k].t -ne [long]$f.t) { $changes.Add("changed: $($f.p)") }
+        }
+        foreach ($k in @($old.Keys | Sort-Object)) { if (-not $seen.ContainsKey($k)) { $changes.Add("removed: $($old[$k].p)") } }
+        return @{ Stale = ($changes.Count -gt 0); Known = $true; Changes = @($changes | Select-Object -First $Max) }
+    }
+    # Two seconds of slack: a file copied in the same moment the package was built isn't "newer".
+    $cut = $item.LastWriteTimeUtc.AddSeconds(2).Ticks
+    foreach ($f in $now) { if ([long]$f.t -gt $cut) { $changes.Add("changed: $($f.p)") } }
+    return @{ Stale = ($changes.Count -gt 0); Known = $false; Changes = @($changes | Select-Object -First $Max) }
 }
 
 function Global:Get-PackagerChoice {
@@ -448,6 +508,6 @@ function Global:Get-PackageFolderFiles {
     if (-not $Folder -or -not (Test-Path -LiteralPath $Folder -PathType Container)) { return @() }
     $sep = [System.IO.Path]::DirectorySeparatorChar
     $root = [System.IO.Path]::GetFullPath($Folder).TrimEnd($sep) + $sep
-    return @(Get-ChildItem -LiteralPath $Folder -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $All -or $_.Extension -ne '.intunewin' } | Sort-Object FullName | ForEach-Object {
+    return @(Get-ChildItem -LiteralPath $Folder -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $All -or -not (Test-PackageOwnFile $_.Name) } | Sort-Object FullName | ForEach-Object {
         [ordered]@{ path = ($_.FullName.Substring($root.Length) -replace '/', '\'); size = [long]$_.Length; modified = $_.LastWriteTimeUtc.ToString('yyyy-MM-ddTHH:mm:ssZ') } })
 }

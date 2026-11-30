@@ -89,13 +89,12 @@ function Global:Test-WebPackageNeedsBuild {
     if (-not $App -or ([string]$App.wingetId).Trim()) { return $false }
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return $false }
-    $src = @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.intunewin' })
+    $src = @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { -not (Test-PackageOwnFile $_.Name) })
     if (-not $src.Count) { return $false }
     $pkg = Resolve-AppPackagePath -AppName $App.appName -Uncommon $true -Index $null -PackagePath ([string]$App.packagePath)
     if (-not $pkg.Found) { return $true }
-    $item = Get-Item -LiteralPath $pkg.Path -ErrorAction SilentlyContinue
-    if (-not $item) { return $true }
-    return [bool](@($src | Where-Object { $_.LastWriteTimeUtc -gt $item.LastWriteTimeUtc.AddSeconds(2) } | Select-Object -First 1).Count)
+    # Every change since the build (2.38.99) - a file added, removed or replaced by an older copy too, not only a newer one.
+    return [bool](Get-PackageSourceChanges -Folder $folder -PackagePath $pkg.Path).Stale
 }
 
 function Global:Get-WebPackageWarnings {
@@ -111,9 +110,10 @@ function Global:Get-WebPackageWarnings {
     # fails on the devices - M-Files' install.ps1 wasn't in the package Intune had.
     $pkg = Resolve-AppPackagePath -AppName $App.appName -Uncommon $true -Index $null -PackagePath ([string]$App.packagePath)
     if ($pkg.Found) {
-        $item = Get-Item -LiteralPath $pkg.Path -ErrorAction SilentlyContinue
-        if ($item -and @(Get-ChildItem -LiteralPath $folder -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.intunewin' -and $_.LastWriteTimeUtc -gt $item.LastWriteTimeUtc.AddSeconds(2) } | Select-Object -First 1).Count) {
-            $w += 'Files in its packages folder changed after the package was built - build it again (More > Build package), or Intune gets the old files.'
+        # Which files changed since the build (2.38.99) - added, removed or replaced, also by an older copy.
+        $ch = Get-PackageSourceChanges -Folder $folder -PackagePath $pkg.Path -Max 5
+        if ($ch.Stale) {
+            $w += "Files in its packages folder changed after the package was built$(if (@($ch.Changes).Count) { " ($(@($ch.Changes) -join '; '))" }) - build it again (More > Build package), or Intune gets the old files."
         }
         if ($App.appId -and $App.managedUpdates -and $App.packageStamp -and (Test-WebPackageIsNew -Stamp (Get-WebPackageStamp $pkg.Path) -Sent ([string]$App.packageStamp) -Record (Read-WebPackageSources)[(Get-SafeFileNameForApp -Name $App.appName)])) {
             $w += 'The package in Intune is older than the one built here - a send doesn''t upload it (managed updates). More > Replace package uploads it.'

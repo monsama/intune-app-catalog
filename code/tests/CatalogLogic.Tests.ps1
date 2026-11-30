@@ -258,6 +258,10 @@ $testableFunctionNames = @(
     "Get-PermissionReport",
     "Set-PsadtTemplateValues",
     "New-IntuneWinPackage",
+    "Test-PackageOwnFile",
+    "Get-PackageSourceManifest",
+    "Save-PackageSourceManifest",
+    "Get-PackageSourceChanges",
     "Get-InstallErrorInfo",
     "Get-InstallErrorTop",
     "ConvertFrom-WingetInstallerUrl",
@@ -824,6 +828,23 @@ $ld = Get-TextLineDiff $ldOld $ldNew
 $ldOps = ($ld.Rows | ForEach-Object { $_.op }) -join ''
 Assert-True ($ld.Added -eq 2 -and $ld.Removed -eq 1 -and -not $ld.Same -and $ldOps -eq '~   -+   ~   +' -and $ld.Rows[0].text -eq '6 unchanged lines' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).text -eq 'line 10' -and ($ld.Rows | Where-Object { $_.op -eq '-' }).old -eq 10) "Get-TextLineDiff (2.38.98): a changed and an added line, with 3 lines around them; the rest said as unchanged; CRLF and LF alike" $ldOps
 Assert-True ((Get-TextLineDiff "a`nb" "a`nb").Same -and @((Get-TextLineDiff '' "x`ny").Rows).Count -eq 2 -and (Get-TextLineDiff "x" '').Removed -eq 1) "Get-TextLineDiff: the same text is no change; from or to nothing, every line"
+# 2.38.99: whether a package still holds what its folder has - every change, not only a newer file.
+$psDir = Join-Path ([System.IO.Path]::GetTempPath()) ('pkgsrc_' + [guid]::NewGuid().ToString('N'))
+[void](New-Item -ItemType Directory -Path (Join-Path $psDir 'Driver') -Force)
+Set-Content -LiteralPath (Join-Path $psDir 'Install.ps1') -Value 'x' -Encoding UTF8; Set-Content -LiteralPath (Join-Path (Join-Path $psDir 'Driver') 'a.inf') -Value 'one' -Encoding UTF8
+$psPkg = Join-Path $psDir 'App.intunewin'; Set-Content -LiteralPath $psPkg -Value 'pkg'
+Save-PackageSourceManifest -PackagePath $psPkg -Files @(Get-PackageSourceManifest $psDir)
+$psSame = Get-PackageSourceChanges -Folder $psDir -PackagePath $psPkg
+# Replaced by an OLDER copy (a time check alone missed it), one removed, one added.
+Set-Content -LiteralPath (Join-Path (Join-Path $psDir 'Driver') 'a.inf') -Value 'two, longer' -Encoding UTF8; (Get-Item -LiteralPath (Join-Path (Join-Path $psDir 'Driver') 'a.inf')).LastWriteTimeUtc = [datetime]'2020-01-01'
+$psOld = Get-PackageSourceChanges -Folder $psDir -PackagePath $psPkg
+Remove-Item -LiteralPath (Join-Path $psDir 'Install.ps1'); Set-Content -LiteralPath (Join-Path $psDir 'Setup.ps1') -Value 'y' -Encoding UTF8
+$psMore = Get-PackageSourceChanges -Folder $psDir -PackagePath $psPkg
+Remove-Item -LiteralPath "$psPkg.files.json"
+$psNoList = Get-PackageSourceChanges -Folder $psDir -PackagePath $psPkg
+Remove-Item -LiteralPath $psDir -Recurse -Force -ErrorAction SilentlyContinue
+Assert-True (-not $psSame.Stale -and $psSame.Known -and $psOld.Stale -and (@($psOld.Changes) -join ',') -eq 'changed: Driver\a.inf' -and ((@($psMore.Changes) | Sort-Object) -join ',') -eq 'added: Setup.ps1,changed: Driver\a.inf,removed: Install.ps1' -and -not $psNoList.Known) "Get-PackageSourceChanges (2.38.99): against the list of what it was built from - a file replaced by an older copy, removed or added shows; the package and its list aren't files of the app" (@($psOld.Changes, $psMore.Changes) | ConvertTo-Json -Compress)
+Assert-True ((Test-PackageOwnFile 'App.intunewin') -and (Test-PackageOwnFile 'App.intunewin.files.json') -and -not (Test-PackageOwnFile 'config.json') -and -not (Test-PackageOwnFile 'Install.ps1')) "Test-PackageOwnFile: the package and its list are the tool's own files"
 $pol2 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 6; DeadlineDays = 2; RestartGraceMinutes = 90; Notifications = 'hideAll' })
 Assert-True ($pol2.FastTrackHours -eq 6 -and $pol2.DeadlineDays -eq 2 -and $pol2.RestartGraceMinutes -eq 90 -and $pol2.Notifications -eq 'hideAll') "ConvertTo-ReleasePolicy: fast track, deadline, restart grace and notifications"
 $pol3 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 0; DeadlineDays = 99; Notifications = 'loud' })
