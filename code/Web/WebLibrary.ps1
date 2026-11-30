@@ -376,7 +376,7 @@ function Global:Import-WebLibrary {
                 [void](Expand-ZipSafely -ZipPath $path -Destination $stage -Prefix $a.Prefix -MaxBytes ([Math]::Max([long]1, [long]$a.Bytes)))
                 # A built package isn't taken from an import (2.38.85): it is built here from the files - one in the .zip
                 # would have been sent as it is, whatever it holds, instead of what the editor shows.
-                foreach ($pk in @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File -Filter '*.intunewin' -ErrorAction SilentlyContinue)) { Remove-Item -LiteralPath $pk.FullName -Force }
+                foreach ($pk in @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File -ErrorAction SilentlyContinue | Where-Object { Test-PackageOwnFile $_.Name })) { Remove-Item -LiteralPath $pk.FullName -Force }
             }
             $one = Invoke-WithCatalogLock { Add-WebImportedApp -Entry $a -Action $action -Mode $mode -Stage $stage -ZipName $zipName }.GetNewClosure()
             if (-not $one.ok) { $skipped.Add(@{ name = $a.Name; why = $one.error }) }

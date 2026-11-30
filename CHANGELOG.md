@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.38.99
+
+- **"Build the package again" now catches every change to an app's files.** Before, it only compared times: a file
+  newer than the package. That missed:
+  - a file replaced by an older copy, for example a vendor installer copied in Explorer, which keeps its own date;
+  - a file deleted, or renamed;
+  - a file changed while the package was being built.
+
+  The tool now keeps, next to each package, the list of the files it was built from: name, size and time. Any
+  difference counts as a change: a file added, removed, renamed, or changed in size or time. The side panel, Send to
+  Intune and the pre-send check say which files changed. Packages built before this version keep the old time check
+  until they are built again.
+- **The stage labels in the Apps list are the same width** in narrower windows and with the side panel open too.
+  Before, each label was as wide as its words.
+- **Devices with an older version: put only some of them in the group, for a test.**
+  - Each device now has a tick box, and the header box ticks or unticks all of them. The button says how many go in.
+  - With only some ticked, the group holds just those. The nightly run takes out the ones that are up to date, but
+    adds no others, and its report says how many were left out.
+  - To add the rest later, open the dialog again: the devices already in the group are marked "in the group", and you
+    tick more. Ticking all of them puts the group back to normal, and the nightly run adds new devices with an older
+    version by itself again.
+- **Add apps says where a script with files of its own goes.**
+  - The tab "Installer (MSI / EXE)" is now **Installer or package**. Its drop area says it also takes a folder or .zip
+    with Install.ps1 and the files it needs (a driver, a config).
+  - **PowerShell script** says so too, with a link to that tab. That tab is for a script alone; files that go with
+    it (like a printer driver) need a package.
+- **The same space between words and their list or field everywhere (14 px).** "Setup file" in Add apps had none.
+  The others had 8 px, and "Start from" and the upload review's "Setup file" were made wider just before.
+
 ## 2.38.98
 
 - **Update scripts shows what changes before it changes anything.** For the starter set's script apps (the clean-up

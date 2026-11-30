@@ -363,7 +363,7 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .gpush .muted { flex: 1; }
 .linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
 .linkbtn:hover, .linkbtn:focus-visible { color: var(--accent); text-decoration: underline; }
-#dlgGroupAssign label.inline { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+#dlgGroupAssign label.inline { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 #dlgGroupAssign label.inline select { width: auto; }
 .depbox.tall .deprows { max-height: 45vh; }
 @media (max-width: 1100px) { .gcols { grid-template-columns: 1fr; } }
@@ -513,7 +513,8 @@ label.gdesc > input { display: block; width: 100%; margin-top: 4px; }
 .runlist details.run summary { cursor: pointer; }
 .runlist ul { margin: 6px 0 8px; padding-left: 18px; }
 .runlist li { margin: 3px 0; }
-label.inline { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+/* Words and their list or field side by side: one space for all of them (2.38.99). */
+label.inline { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 label.inline input[type="time"] { width: auto; }
 /* ---- updates page ---- */
 #updTiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 12px 0; }
@@ -1809,8 +1810,8 @@ dialog .wctl { z-index: 6; }
 .detbox .hint { margin-top: 6px; }
 
 /* Upload review: room between "Setup file" and its dropdown (2.38.20). */
-#puSetupRow:not([hidden]) { display: flex; align-items: center; gap: 12px; }
-#puSetupRow select { flex: 1 1 auto; min-width: 0; }
+#puSetupRow:not([hidden]), #aiSetupRow:not([hidden]) { display: flex; align-items: center; gap: 14px; }
+#puSetupRow select, #aiSetupRow select { flex: 1 1 auto; min-width: 0; margin-top: 0; }
 
 /* Editor: Installs from - Winget, its own installer, the Microsoft Store (2.38.20). */
 .srcpick { display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin: 12px 0 12px; }
@@ -1976,8 +1977,9 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
 /* 2.38.66: the stage pills keep one width only while there is room - with the side panel open or on a narrow window
    Pin newest beside them ran out of the list. */
-@media (max-width: 1600px) { #gridBody td.stagecol .pill { min-width: 0; padding-inline: 8px; } }
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill { min-width: 0; padding-inline: 8px; }
+/* One width for the stage labels in narrower windows too (2.38.99) - before, each was as wide as its words. */
+@media (max-width: 1600px) { #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; } }
+body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; }
 /* Add apps on a narrow window: the tab strip scrolls - its ends fade instead of cutting a tab's name. */
 @media (max-width: 900px) { dialog.addapps .subtabs { mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); scroll-padding-inline: 16px; } }
 /* Side panel: a label beside group chips on the chips' line (2.38.66: it sat 4px high). */
@@ -2174,3 +2176,6 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 .sddiff .dl.add { background: var(--ok-bg); } .sddiff .dl.add .mk { color: var(--ok); }
 .sddiff .dl.del { background: var(--err-bg); } .sddiff .dl.del .mk { color: var(--err); }
 .sddiff .dl.gap { color: var(--muted); font-style: italic; font-family: inherit; }
+/* The PowerShell script tab: where a script with files of its own goes (2.38.99). */
+.ashint { margin: 6px 0 10px; }
+.ashint .linkbtn { color: var(--accent); text-decoration: underline; }

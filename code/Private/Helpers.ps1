@@ -210,7 +210,7 @@ function Global:Get-CatalogRow {
     # say "built <time>" or "files changed since - build it again", not only "packaged" or not. The files are the
     # ones in the .intunewin's own folder (Package saves it in the app's source folder) - a package kept elsewhere
     # (a stored packagePath to a file outside the packages folder) only gets its time.
-    $pkgBuilt = ''; $pkgStale = $false
+    $pkgBuilt = ''; $pkgStale = $false; $pkgChanges = @()
     if ($pkg -and $pkg.Found -and ([string]$pkg.Path) -match '(?i)\.intunewin$') {
         $pkgItem = Get-Item -LiteralPath $pkg.Path -ErrorAction SilentlyContinue
         if ($pkgItem) {
@@ -218,9 +218,8 @@ function Global:Get-CatalogRow {
             $pkgRoot = [string](Get-AppFolder -Kind Packages)
             $pkgDir = [string]$pkgItem.DirectoryName
             if ($pkgRoot -and $pkgDir.StartsWith($pkgRoot.TrimEnd('\', '/'), [System.StringComparison]::OrdinalIgnoreCase) -and $pkgDir.TrimEnd('\', '/').Length -gt $pkgRoot.TrimEnd('\', '/').Length) {
-                # Two seconds of slack: a file copied in the same moment the package was built isn't "newer".
-                $cut = $pkgItem.LastWriteTimeUtc.AddSeconds(2)
-                $pkgStale = [bool](@(Get-ChildItem -LiteralPath $pkgDir -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.intunewin' -and $_.LastWriteTimeUtc -gt $cut } | Select-Object -First 1).Count)
+                # Against the list of the files it was built from (2.38.99): any file added, removed or changed - not only a newer one.
+                try { $pkgCh = Get-PackageSourceChanges -Folder $pkgDir -PackagePath $pkg.Path -Max 5; $pkgStale = [bool]$pkgCh.Stale; $pkgChanges = @($pkgCh.Changes) } catch { $pkgStale = $false }
             }
         }
     }
@@ -279,6 +278,7 @@ function Global:Get-CatalogRow {
         PackageBuilt = $pkgBuilt
         PackagePath  = $(if ($pkgBuilt) { [string]$pkg.Path } else { '' })
         PackageStale = $pkgStale
+        PackageChanges = @($pkgChanges)
         Index     = $Index
     }
 }

@@ -171,7 +171,8 @@ function Copy-PackageSource {
     param([string]$From, [string]$To)
     $sep = [System.IO.Path]::DirectorySeparatorChar
     $root = [System.IO.Path]::GetFullPath($From).TrimEnd($sep) + $sep
-    foreach ($f in @(Get-ChildItem -LiteralPath $From -Recurse -File -Force -ErrorAction Stop | Where-Object { $_.Extension -ne '.intunewin' })) {
+    # Without the tool's own files (2.38.99): a package built before, and the list of the files it was built from.
+    foreach ($f in @(Get-ChildItem -LiteralPath $From -Recurse -File -Force -ErrorAction Stop | Where-Object { $_.Name -notmatch '(?i)\.intunewin(\.files\.json)?$' })) {
         $rel = $f.FullName.Substring($root.Length)
         $dest = Join-Path $To $rel
         $dir = Split-Path -Parent $dest
@@ -608,6 +609,9 @@ foreach ($App in $AppsToProcess) {
         # The app's whole folder, copied without any .intunewin built before (installers and scripts alike).
         $TempSourceFolder = Join-Path $env:TEMP ("IntunePackaging_Source_" + (Get-Random))
         New-Item -ItemType Directory -Path $TempSourceFolder -Force | Out-Null
+        # What goes in, listed as it is now (2.38.99) - kept next to the package, so a later change to the folder (a file
+        # added, removed, or replaced by an older copy) shows it needs building again.
+        $SourceList = if (Get-Command Get-PackageSourceManifest -ErrorAction SilentlyContinue) { try { @(Get-PackageSourceManifest $App.FolderPath) } catch { $null } } else { $null }
         Copy-PackageSource -From $App.FolderPath -To $TempSourceFolder
         $PackageSourceFolder = $TempSourceFolder
         $SetupFile = $App.SourceFileName
@@ -700,6 +704,9 @@ foreach ($App in $AppsToProcess) {
                 
                 # Move to final location with correct name
                 Move-Item -LiteralPath $CreatedFile.FullName -Destination $FinalOutputPath -Force
+                if ($null -ne $SourceList -and (Get-Command Save-PackageSourceManifest -ErrorAction SilentlyContinue)) {
+                    try { Save-PackageSourceManifest -PackagePath $FinalOutputPath -Files $SourceList } catch { Write-Host "  (The list of its files couldn't be kept: $($_.Exception.Message))" -ForegroundColor DarkGray }
+                }
                 
                 # Clean up temp output folder
                 Remove-Item -LiteralPath $TempOutputFolder -Recurse -Force -ErrorAction SilentlyContinue

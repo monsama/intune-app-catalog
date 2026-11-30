@@ -748,6 +748,14 @@ try {
     }
     $built = @(Get-ChildItem -LiteralPath ([string]$ba.folder) -Filter '*.intunewin' -File -ErrorAction SilentlyContinue)
     Check ($ba.ok -and $pkgDone -and $built.Count -eq 1 -and $built[0].Length -gt 0) 'folder upload: Package builds it - the setup file in its subfolder' (($pkgLog -split "`n" | Select-Object -Last 8) -join ' | ')
+    # 2.38.99: the package keeps the list of the files it was built from - the list row is current; a file replaced by
+    # an older copy (a time check alone missed it) makes it "files changed since", and says which.
+    $bRow = { @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $bName }) | Select-Object -First 1 }
+    $bFresh = & $bRow
+    $bCfg = Join-Path (Join-Path ([string]$ba.folder) 'Setup') 'cfg.ini'
+    if (Test-Path -LiteralPath $bCfg) { [System.IO.File]::WriteAllText($bCfg, 'changed'); (Get-Item -LiteralPath $bCfg).LastWriteTimeUtc = [datetime]'2020-01-01' }
+    $bOld = & $bRow
+    Check ($built.Count -eq 1 -and (Test-Path -LiteralPath ($built[0].FullName + '.files.json')) -and -not $bFresh.packageStale -and $bOld.packageStale -and (@($bOld.packageChanges) -join ',') -eq 'changed: Setup\cfg.ini') 'package: keeps the list of its files - a file replaced by an older copy shows as changed since the build, by name' (@($bFresh.packageStale, $bOld.packageStale, @($bOld.packageChanges)) | ConvertTo-Json -Compress)
     [void](Invoke-Api '/api/app-remove' @{ name = $bName }); if ($ba.folder) { Remove-Item -LiteralPath ([string]$ba.folder) -Recurse -Force -ErrorAction SilentlyContinue }
     foreach ($n in $lobName, $keepName) { [void](Invoke-Api '/api/app-remove' @{ name = $n }) }
     foreach ($d in $ai.folder, $ak.folder) { if ($d) { Remove-Item -LiteralPath ([string]$d) -Recurse -Force -ErrorAction SilentlyContinue } }

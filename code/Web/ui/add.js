@@ -72,6 +72,8 @@ function showAddSrc(src) {
   (sec === 'winget' ? $('awQuery') : src === 'office' ? $('aoChannel') : src === 'installer' ? $('aiDrop') : src === 'list' ? $('btnAlFile') : src === 'psadt' ? $('apName') : $('asName')).focus();
 }
 for (const t of document.querySelectorAll('[data-asrc]')) t.addEventListener('click', () => showAddSrc(t.dataset.asrc));
+// From the PowerShell script tab (2.38.99): a script with files of its own is uploaded as a package.
+$('asToPackage').addEventListener('click', () => { showAddSrc('installer'); $('aiDrop').focus(); });
 function updateAddButton() {
   const b = $('btnAddGo');
   // The button names what it adds: only the open tab counts - what is filled in on the other tabs is left as it is.

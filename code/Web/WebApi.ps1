@@ -128,6 +128,7 @@ function Global:Get-WebCatalog {
                 packageMissing = [bool]$row.PackageMissing
                 packageBuilt = [string]$row.PackageBuilt
                 packageStale = [bool]$row.PackageStale
+                packageChanges = @($row.PackageChanges)
             })
         }
     }

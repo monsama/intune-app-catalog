@@ -450,6 +450,20 @@ try {
       await page.waitForTimeout(300);
       const sdCalls = await page.evaluate(() => { api = window.__apiSd; return window.__sdCalls.length; });
       check(sd.add === 1 && sd.del === 1 && sd.gap && sd.files === 3 && sd.open === 'true,false,false' && sdCalls === 0, `${label}: Update scripts shows each script's changes first (unchanged ones closed); Cancel changes nothing`, JSON.stringify({ sd, sdCalls }));
+      // 2.38.99: devices with an older version - tick some for a test; the button counts them; a group of only some
+      // keeps its own devices ticked (fixed) and leaves the others unticked.
+      await page.evaluate(() => { window.__apiOl = api; api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'int-d-win-zz-old-update-asg', linked: true, only: true, assigned: true, deployed: true, versionDetection: true,
+        devices: [{ name: 'PC-A', user: 'a@x', version: '1.0', entraId: 'e1e1e1e1-0000-4000-8000-000000000001', inGroup: true }, { name: 'PC-B', user: 'b@x', version: '1.0', entraId: 'e1e1e1e1-0000-4000-8000-000000000002', inGroup: false },
+          { name: 'PC-C', user: 'c@x', version: '1.1', entraId: 'e1e1e1e1-0000-4000-8000-000000000003', inGroup: false }, { name: 'PC-D', user: '', version: '1.1', entraId: '', inGroup: false }] }) : window.__apiOl(path, body); openOlder('ZZ Old'); });
+      await page.waitForSelector('#dlgOlder[open] #olRows .olpick', { timeout: 10000 }).catch(() => {});
+      const olA = await page.evaluate(() => ({ ticked: [...document.querySelectorAll('#olRows .olpick')].map(c => (c.checked ? 'x' : '-') + (c.disabled ? 'd' : '')).join(','), btn: document.getElementById('btnOlderGo').textContent, all: document.getElementById('olAll').indeterminate, keep: document.getElementById('olKeep').textContent }));
+      await page.check('#olRows tr:nth-child(2) .olpick');
+      const olB = await page.evaluate(() => document.getElementById('btnOlderGo').textContent);
+      await page.check('#olAll');
+      const olC = await page.evaluate(() => ({ btn: document.getElementById('btnOlderGo').textContent, keep: document.getElementById('olKeep').textContent }));
+      await unnamed('Devices with an older version'); await a11y('Devices with an older version');
+      await page.evaluate(() => { api = window.__apiOl; document.getElementById('dlgOlder').close(); });
+      check(olA.ticked === 'xd,-,-,-d' && olA.btn === 'Update the group' && olA.all && /Only the ticked devices/.test(olA.keep) && olB === 'Put 1 device in the group' && olC.btn === 'Put 2 devices in the group' && /kept current/.test(olC.keep), `${label}: devices with an older version - tick some for a test, the button counts them; all puts the group back to every device`, JSON.stringify({ olA, olB, olC }));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();
