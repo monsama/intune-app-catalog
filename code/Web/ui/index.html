@@ -170,6 +170,7 @@
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="Updates actions">
         <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
+        <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">By device...</button>
         <button class="btn" id="btnUpdWatched" title="Custom packages that watch a winget package: ask winget, then get each newer installer into its folder (checked against winget's SHA256) - and release them from the list">Get new installers...</button>
         <button class="btn" id="btnUpdDownloads" title="Whether the version each app is pinned to can still be downloaded - a vendor that keeps only its latest version online breaks it, first on new devices. The nightly run checks this too.">Check downloads</button>
         <button class="btn" id="btnUpdExport" title="A compliance report as a CSV file: per app the pinned version, how many devices have it, whether it meets the bar (90 % on the pinned version, download still there), the release and its ring - with a totals row. For an audit or a report.">Compliance report</button>
@@ -1345,6 +1346,21 @@
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 
+<dialog id="dlgDevice" class="wide" aria-labelledby="dvTitle">
+  <h2 id="dvTitle">Apps on a device</h2>
+  <p class="sub" id="dvSub">Find a device by its name: its catalog apps with an older version, from Intune's inventory - then put it in their groups.</p>
+  <label class="inline">Device<input id="dvQuery" placeholder="e.g. ARGOPC46" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+  <ul class="dvhits" id="dvHits" aria-label="Devices found"></ul>
+  <div id="dvBody" hidden>
+    <div class="tablewrap" tabindex="0" aria-label="Its apps with an older version">
+      <table class="grid"><thead><tr><th class="sel"><input type="checkbox" id="dvAll" aria-label="Every app"></th><th>App</th><th>On the device</th><th>Catalog</th><th>Group</th></tr></thead><tbody id="dvRows"></tbody></table>
+    </div>
+    <ul class="notes" id="dvNotes" hidden></ul>
+    <details class="dvcurrent" id="dvCurrentBox"><summary id="dvCurrentSum">Up to date</summary><ul id="dvCurrent"></ul></details>
+  </div>
+  <pre class="log" id="dvLog" hidden></pre>
+  <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnDeviceGo" disabled>Put it in the groups</button></div>
+</dialog>
 <dialog id="dlgOlder" class="wide" aria-labelledby="olTitle">
   <h2 id="olTitle">Devices with an older version</h2>
   <p class="sub" id="olSub">From Intune's inventory of apps on devices - also versions installed by hand.</p>

@@ -956,6 +956,8 @@ function Global:Invoke-WebApi {
         '/api/older-devices'    { return (Get-WebOlderDevices $Data) }
         '/api/older-group'      { return (Start-WebOlderGroup $Data) }
         '/api/older-group-remove' { return (Remove-WebOlderGroup $Data) }
+        '/api/device-find'      { return (Find-WebDevices $Data) }
+        '/api/device-apps'      { return (Get-WebDeviceApps $Data) }
         '/api/app-icons'        { return (Get-WebAppIcons $Data) }
         '/api/app-icon-intune'  { return (Get-WebIntuneIcon $Data) }
         '/api/app-compare'      { return (Get-WebAppVersionCompare $Data) }
