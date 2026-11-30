@@ -423,6 +423,19 @@ try {
         $relinked.appId = $appLinked; $relinked.requiredFor = @('SG-ZZ-Exists')
         [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $relinked })
         Check ($unsentOther -eq '' -and [string](& $rowOf $linkedName).unsent -eq '') 'changes to send: linked to another Intune app, what was sent to the old one doesn''t count' "$unsentOther"
+        # 2.38.93: promoted (or rolled back) to another Intune app, the old one is one of its releases - what was sent still
+        # counts, so a group added afterwards is a change to send (Jabra Direct showed none).
+        $promoted = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app
+        $promoted.appId = '0f0f0f0f-1111-2222-3333-444444444444'
+        $promoted | Add-Member -NotePropertyName releases -NotePropertyValue @([pscustomobject]@{ version = '1.0'; appId = $appLinked; state = 'previous'; at = '2026-01-01 00:00' }) -Force
+        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $promoted })
+        $unsentSame = [string](& $rowOf $linkedName).unsent
+        $promoted.requiredFor = @('SG-ZZ-Exists', 'SG-ZZ-Added')
+        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $promoted })
+        $unsentAdded = [string](& $rowOf $linkedName).unsent
+        $promoted.appId = $appLinked; $promoted.requiredFor = @('SG-ZZ-Exists'); $promoted.releases = @()
+        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $promoted })
+        Check ($unsentSame -eq '' -and $unsentAdded -eq 'groups') 'changes to send (2.38.93): after a promotion to another Intune app, what was sent still counts - a group added then is a change' "$unsentSame / $unsentAdded"
 
         $del = Invoke-Api '/api/delete-intune' @{ name = $linkedName }
         $delDone = Wait-TestJob $del.job

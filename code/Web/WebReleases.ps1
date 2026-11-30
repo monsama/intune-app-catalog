@@ -369,6 +369,9 @@ function Global:Complete-WebPromotion {
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
     $Global:App.IntuneAppsCache = $null
+    # The promotion gave the new release the catalog's groups (2.38.93): that is what Intune has now - and what was sent
+    # before (the settings) follows the app to its new App ID.
+    try { Move-WebSentStamp -Name $a.appName -AppId $a.appId } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
     Write-Log "[OK] $($a.appName) $($pilot.version) promoted: it is the current release now (App ID $($pilot.appId)); $oldVersion is kept as superseded."
     return @{ ok = $true; version = $pilot.version; notes = $notes.ToArray() }
 }
@@ -555,6 +558,7 @@ function Global:Complete-WebRollback {
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
     $Global:App.IntuneAppsCache = $null
+    try { Move-WebSentStamp -Name $a.appName -AppId $a.appId } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
     Write-Log "[OK] $($a.appName) rolled back to $($prev.version) (App ID $($prev.appId)); $oldVersion is kept as superseded."
     return @{ ok = $true; version = $prev.version; notes = $notes.ToArray() }
 }
