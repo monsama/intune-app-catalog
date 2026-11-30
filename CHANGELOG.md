@@ -14,6 +14,14 @@
   The nightly run then no longer keeps a group for the app. You can also keep the group: the next version can use it
   again, because the nightly run fills it by itself. Nothing is removed while a device still has an older version, or
   when the group still has a member (one added by hand).
+- **Put the devices in a group the app is already Required for.** Under the group name, the dialog offers the app's
+  own Required groups (for example its standard group) next to a group of its own.
+  - It says plainly that the devices then get every other app assigned to that group too.
+  - The devices stay in such a group once they are up to date. Taken out, they would lose those apps. You can untick
+    that.
+  - No assignment is needed: the app is Required for the group already.
+- **Fixed: devices that were in the group before counted as added here.** When they were up to date, the nightly run
+  took them out of a group they belonged in. Now only devices this put in the group are ever taken out.
 
 ## 2.38.99
 

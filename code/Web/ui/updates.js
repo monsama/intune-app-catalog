@@ -238,9 +238,13 @@ async function openOlder(name) {
   document.querySelector('#dlgOlder .olgroup').hidden = false;
   olderRows(null);
   $('olGroup').value = r.group;
-  $('olAssign').checked = true; $('olAssign').disabled = r.assigned;
-  $('olAssignText').textContent = r.assigned ? `${name} is assigned to this group as Required already`
-    : r.deployed ? `Assign ${name} to this group as Required, and send the groups` : `Assign ${name} to this group as Required (sent with the app - it isn't in Intune yet)`;
+  // A group the app is Required for already (2.38.100): its devices can go there instead of a group of their own.
+  const picks = [...new Set([r.suggestion, ...(r.requiredFor || [])].filter(Boolean))];
+  $('olPicks').replaceChildren(...(picks.length > 1 ? ['Use: ', ...picks.map(g => el('button', { type: 'button', class: 'chip', text: g === r.suggestion ? `${g} (a group of its own)` : g,
+    title: g === r.suggestion ? 'A group just for the devices with an older version' : `${name} is Required for this group already`, onclick: () => { $('olGroup').value = g; olderGroupChanged(); olderCount(); } }))] : []));
+  $('olPicks').hidden = picks.length < 2;
+  $('olStay').checked = r.linked ? !!r.stay : true;
+  olderGroupChanged();
   const notes = [];
   if (r.note) notes.push(r.note);
   if (!r.versionDetection) notes.push(`${name} has no managed updates: its detection may only check that it is installed - then Intune sees the old version as installed and doesn't update it.`);
@@ -255,6 +259,22 @@ async function openOlder(name) {
   $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   olderCount();
 }
+// What the group chosen means (2.38.100): one the app is Required for already needs no assignment - and is shared, so
+// every app it gets goes to these devices too, and they stay in it once up to date (unless unticked).
+function olderGroupChanged() {
+  const r = olderData; if (!r) return;
+  const g = $('olGroup').value.trim().toLowerCase(), name = r.app;
+  const assigned = (r.requiredFor || []).some(x => x.toLowerCase() === g);
+  const shared = assigned && g !== String(r.suggestion || '').toLowerCase();
+  $('olAssign').checked = true; $('olAssign').disabled = assigned;
+  $('olAssignText').textContent = assigned ? `${name} is assigned to this group as Required already`
+    : r.deployed ? `Assign ${name} to this group as Required, and send the groups` : `Assign ${name} to this group as Required (sent with the app - it isn't in Intune yet)`;
+  $('olShared').hidden = !shared; $('olStayRow').hidden = !shared;
+  $('olShared').textContent = shared ? `${$('olGroup').value.trim()} is a group ${name} is Required for already. The devices get every other app assigned to it too - use it only if they belong in it.` : '';
+  for (const b of document.querySelectorAll('#olPicks .chip')) b.setAttribute('aria-pressed', String(b.textContent.split(' (')[0].toLowerCase() === g));
+}
+$('olGroup').addEventListener('input', () => { olderGroupChanged(); olderCount(); });
+$('olStay').addEventListener('change', olderCount);
 // The button says how many go in, and the note what the nightly run does with the group then (2.38.99).
 function olderCount() {
   const r = olderData; if (!r) return;
@@ -263,7 +283,8 @@ function olderCount() {
   $('olAll').checked = all; $('olAll').indeterminate = picked.length > 0 && !all; $('olAll').disabled = !boxes.length;
   $('btnOlderGo').textContent = fresh.length ? `Put ${nWord(fresh.length, 'device')} in the group` : r.linked ? 'Update the group' : 'Put them in the group';
   $('btnOlderGo').disabled = !picked.length && !r.linked;
-  $('olKeep').textContent = all || !boxes.length
+  $('olKeep').textContent = !$('olStayRow').hidden && $('olStay').checked ? 'The devices stay in this group once they are up to date - it is a group they belong in. The nightly run adds devices that report an older version later on.'
+    : all || !boxes.length
     ? 'The group is kept current: the nightly run adds devices that report an older version and takes out the ones that are up to date. Users and devices added to it by hand stay.'
     : `Only the ticked devices go in - for a test. The nightly run takes out the ones that are up to date, but adds no others; ${nWord(boxes.length - picked.length, 'device')} stay out. To add them later, open this again and tick them (or all - then new ones are added by themselves too).`;
 }
@@ -334,7 +355,9 @@ function olderGo(confirmExisting) {
   const onWait = () => logAppend($('olLog'), 'Waiting for the action running now - this starts by itself when it is done.\n');
   // The devices ticked (2.38.99) - all of them puts the group back to "every device with an older version".
   const ids = [...document.querySelectorAll('#olRows .olpick')].filter(c => c.checked && c.dataset.id).map(c => c.dataset.id);
-  runJob({ name: r.app, group, assign, confirmExisting, ids }, ok => {
+  // Shared group (2.38.100): stay unless unticked; a group of its own: taken out once up to date.
+  const stay = !$('olStayRow').hidden && $('olStay').checked;
+  runJob({ name: r.app, group, assign, confirmExisting, ids, stay }, ok => {
     if (!ok) { $('btnOlderGo').disabled = false; return; }
     // One message (2.38.96), and the dialog read again only if it is still open - not opened again over other work.
     const done = sentOk => {

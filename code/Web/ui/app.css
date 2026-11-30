@@ -2185,3 +2185,7 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #dlgOlder th .thsort:hover { color: var(--fg); }
 #dlgOlder th[aria-sort="ascending"] .thsort::after { content: " \25B2"; font-size: 9px; }
 #dlgOlder th[aria-sort="descending"] .thsort::after { content: " \25BC"; font-size: 9px; }
+/* Devices with an older version: the app's own groups to choose from (2.38.100). */
+#dlgOlder .olpicks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
+#dlgOlder .olpicks .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#dlgOlder .olshared { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-size: 12px; }

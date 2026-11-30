@@ -1355,6 +1355,9 @@
   <fieldset class="ownrule olgroup">
     <legend>Update them</legend>
     <label title="The devices are added to this group - made when it isn't there yet">Group <input id="olGroup" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+    <p class="olpicks" id="olPicks" hidden></p>
+    <p class="olshared" id="olShared" hidden></p>
+    <label class="chk" id="olStayRow" hidden title="Taken out once up to date, they would lose every other app this group gets"><input type="checkbox" id="olStay" checked>Keep the devices in this group once they are up to date</label>
     <label class="chk"><input type="checkbox" id="olAssign" checked><span id="olAssignText">Assign the app to this group as Required, and send the groups</span></label>
     <p class="muted small" id="olKeep">The group is kept current: the nightly run adds devices that report an older version and takes out the ones that are up to date. Users and devices added to it by hand stay.</p>
   </fieldset>
