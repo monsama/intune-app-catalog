@@ -597,7 +597,9 @@ function multiPanel(sel) {
       el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Apps' }), el('span', { class: 'muted', text: names.slice(0, 12).join(', ') + (names.length > 12 ? `, ... ${names.length - 12} more` : '') }))),
     el('div', { class: 'pacts' }, btn('Send to Intune', 'Create or update them in Intune', () => openDeploy(names), true),
       btn('Add groups...', 'Add groups to all of them', () => openGroupsBatch('add', names)), btn('Batch edit...', 'Change fields on all of them', () => openBatch(names)),
-      btn('More ▾', 'Every action for the selected apps', () => $('btnMore').click())));
+      // Opened here, under this button (2.38.95): it clicked the toolbar's More, and this click, going on up, closed the menu
+      // it had just opened - nothing seemed to happen.
+      btn('More ▾', 'Every action for the selected apps', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); })));
   p.hidden = false;
 }
 

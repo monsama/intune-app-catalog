@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.38.95
+
+- **Fixed: More in the side panel did nothing when several apps were selected.** It opened the actions menu and the
+  same click closed it again. It now opens the menu under the button, as it does for one app.
+
 ## 2.38.94
 
 - **Build now queues.** Clicking Build on one app, then on another while the first is building, used to do this:
