@@ -1011,13 +1011,22 @@ function Global:Get-TextLineDiff {
     }
     else {
         # Lengths of the longest common tails, then one walk from the start.
-        $L = New-Object 'int[,]' ($n + 1), ($m + 1)
-        for ($i = $n - 1; $i -ge 0; $i--) { for ($j = $m - 1; $j -ge 0; $j--) { $L[$i, $j] = if ($a[$i] -ceq $b[$j]) { $L[($i + 1), ($j + 1)] + 1 } else { [Math]::Max($L[($i + 1), $j], $L[$i, ($j + 1)]) } } }
+        # One flat array, row by row (cell i,j at i*w+j): Windows PowerShell 5.1 can't read "$L[$i, $j]" inside a method call.
+        $w = $m + 1
+        $L = New-Object 'int[]' (($n + 1) * $w)
+        for ($i = $n - 1; $i -ge 0; $i--) {
+            for ($j = $m - 1; $j -ge 0; $j--) {
+                if ($a[$i] -ceq $b[$j]) { $L[$i * $w + $j] = $L[($i + 1) * $w + $j + 1] + 1 }
+                else { $down = $L[($i + 1) * $w + $j]; $right = $L[$i * $w + $j + 1]; $L[$i * $w + $j] = if ($down -ge $right) { $down } else { $right } }
+            }
+        }
         $i = 0; $j = 0
         while ($i -lt $n -or $j -lt $m) {
-            if ($i -lt $n -and $j -lt $m -and $a[$i] -ceq $b[$j]) { $ops.Add(@{ op = ' '; text = $a[$i]; old = $i + 1; new = $j + 1 }); $i++; $j++ }
+            if ($i -lt $n -and $j -lt $m -and $a[$i] -ceq $b[$j]) { $ops.Add(@{ op = ' '; text = $a[$i]; old = $i + 1; new = $j + 1 }); $i++; $j++; continue }
+            $down = if ($i -lt $n) { $L[($i + 1) * $w + $j] } else { -1 }
+            $right = if ($j -lt $m) { $L[$i * $w + $j + 1] } else { -1 }
             # Removed before added, as diffs read.
-            elseif ($i -lt $n -and ($j -ge $m -or $L[($i + 1), $j] -ge $L[$i, ($j + 1)])) { $ops.Add(@{ op = '-'; text = $a[$i]; old = $i + 1; new = $null }); $i++ }
+            if ($i -lt $n -and ($j -ge $m -or $down -ge $right)) { $ops.Add(@{ op = '-'; text = $a[$i]; old = $i + 1; new = $null }); $i++ }
             else { $ops.Add(@{ op = '+'; text = $b[$j]; old = $null; new = $j + 1 }); $j++ }
         }
     }
