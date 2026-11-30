@@ -452,7 +452,7 @@ try {
       check(sd.add === 1 && sd.del === 1 && sd.gap && sd.files === 3 && sd.open === 'true,false,false' && sdCalls === 0, `${label}: Update scripts shows each script's changes first (unchanged ones closed); Cancel changes nothing`, JSON.stringify({ sd, sdCalls }));
       // 2.38.99: devices with an older version - tick some for a test; the button counts them; a group of only some
       // keeps its own devices ticked (fixed) and leaves the others unticked.
-      await page.evaluate(() => { window.__apiOl = api; api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'int-d-win-zz-old-update-asg', linked: true, only: true, assigned: true, deployed: true, versionDetection: true,
+      await page.evaluate(() => { window.__apiOl = api; api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'zz-old-update', linked: true, only: true, assigned: true, deployed: true, versionDetection: true,
         devices: [{ name: 'PC-A', user: 'a@x', version: '1.0', entraId: 'e1e1e1e1-0000-4000-8000-000000000001', inGroup: true }, { name: 'PC-B', user: 'b@x', version: '1.0', entraId: 'e1e1e1e1-0000-4000-8000-000000000002', inGroup: false },
           { name: 'PC-C', user: 'c@x', version: '1.1', entraId: 'e1e1e1e1-0000-4000-8000-000000000003', inGroup: false }, { name: 'PC-D', user: '', version: '1.1', entraId: '', inGroup: false }] }) : window.__apiOl(path, body); openOlder('ZZ Old'); });
       await page.waitForSelector('#dlgOlder[open] #olRows .olpick', { timeout: 10000 }).catch(() => {});
@@ -467,39 +467,39 @@ try {
       const olSort = await page.evaluate(() => ({ names: [...document.querySelectorAll('#olRows tr')].map(r => r.children[1].firstChild.textContent).join(','), sort: document.querySelector('#dlgOlder th[data-olsort="name"]').getAttribute('aria-sort'),
         c: [...document.querySelectorAll('#olRows tr')].find(r => r.children[1].textContent.startsWith('PC-C')).querySelector('.olpick').checked, remove: document.getElementById('btnOlderRemove').hidden }));
       await unnamed('Devices with an older version'); await a11y('Devices with an older version');
-      await page.evaluate(() => { api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'int-d-win-zz-old-update-asg', linked: true, only: false, assigned: true, deployed: true, versionDetection: true, devices: [] }) : window.__apiOl(path, body); openOlder('ZZ Old'); });
+      await page.evaluate(() => { api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'zz-old-update', linked: true, only: false, assigned: true, deployed: true, versionDetection: true, devices: [] }) : window.__apiOl(path, body); openOlder('ZZ Old'); });
       await page.waitForFunction(() => !document.getElementById('btnOlderRemove').hidden, null, { timeout: 5000 }).catch(() => {});
       const olEmpty = await page.evaluate(() => ({ remove: !document.getElementById('btnOlderRemove').hidden, note: document.getElementById('olNotes').textContent }));
       check(olSort.names === 'PC-D,PC-C,PC-B,PC-A' && olSort.sort === 'descending' && olSort.c === false && olSort.remove && olEmpty.remove && /isn't needed for it any more/.test(olEmpty.note), `${label}: devices with an older version - sorted by a column head (again turns it round), ticks kept; Remove the group only once every device is up to date`, JSON.stringify({ olSort, olEmpty }));
       // 2.38.100: a group the app is Required for already can take the devices - it says what that means, and they stay in it.
-      await page.evaluate(() => { api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'int-d-win-zz-old-update-asg', suggestion: 'int-d-win-zz-old-update-asg', requiredFor: ['INT-D-WIN-Standard-ASG'], linked: false, only: false, assigned: false, deployed: true, versionDetection: true,
+      await page.evaluate(() => { api = (path, body) => path === '/api/older-devices' ? Promise.resolve({ ok: true, app: 'ZZ Old', current: '2.0', complete: true, group: 'zz-old-update', suggestion: 'zz-old-update', requiredFor: ['SG-ZZ-Standard'], linked: false, only: false, assigned: false, deployed: true, versionDetection: true,
         devices: [{ name: 'PC-A', user: 'a@x', version: '1.0', entraId: 'e1e1e1e1-0000-4000-8000-000000000001', inGroup: false }] }) : window.__apiOl(path, body); openOlder('ZZ Old'); });
       await page.waitForSelector('#olPicks:not([hidden]) .chip', { timeout: 5000 }).catch(() => {});
       const olOwn = await page.evaluate(() => ({ chips: document.querySelectorAll('#olPicks .chip').length, shared: !document.getElementById('olShared').hidden, assign: document.getElementById('olAssign').disabled }));
       await page.click('#olPicks .chip:nth-of-type(2)');
       const olStd = await page.evaluate(() => ({ group: document.getElementById('olGroup').value, shared: !document.getElementById('olShared').hidden, stay: !document.getElementById('olStayRow').hidden && document.getElementById('olStay').checked, assign: document.getElementById('olAssign').disabled, keep: document.getElementById('olKeep').textContent }));
-      check(olOwn.chips === 2 && !olOwn.shared && !olOwn.assign && olStd.group === 'INT-D-WIN-Standard-ASG' && olStd.shared && olStd.stay && olStd.assign && /stay in this group/.test(olStd.keep), `${label}: devices with an older version - a group the app is Required for can take them: it says every app of it goes to them, they stay in it, no assignment needed`, JSON.stringify({ olOwn, olStd }));
+      check(olOwn.chips === 2 && !olOwn.shared && !olOwn.assign && olStd.group === 'SG-ZZ-Standard' && olStd.shared && olStd.stay && olStd.assign && /stay in this group/.test(olStd.keep), `${label}: devices with an older version - a group the app is Required for can take them: it says every app of it goes to them, they stay in it, no assignment needed`, JSON.stringify({ olOwn, olStd }));
       await page.evaluate(() => { api = window.__apiOl; document.getElementById('dlgOlder').close(); });
       check(olA.ticked === 'xd,-,-,-d' && olA.btn === 'Update the group' && olA.all && /Only the ticked devices/.test(olA.keep) && olB === 'Put 1 device in the group' && olC.btn === 'Put 2 devices in the group' && /kept current/.test(olC.keep), `${label}: devices with an older version - tick some for a test, the button counts them; all puts the group back to every device`, JSON.stringify({ olA, olB, olC }));
-      // 2.38.101: Updates > By device - find a device, its catalog apps with an older version, a group per app (a group
-      // the app is Required for says what it means), and the button counts the groups.
-      await page.evaluate(() => { window.__apiDv = api; api = (path, body) => path === '/api/device-find' ? Promise.resolve({ ok: true, devices: [{ id: 'd1', name: 'ARGOPC46', user: 'n@x', lastSync: '2026-11-30T08:00:00Z' }] })
-        : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: 'd1', name: 'ARGOPC46', user: 'n@x', lastSync: '2026-11-30T08:00:00Z', entraId: 'e1e1e1e1-0000-4000-8000-000000000046' },
-          older: [{ app: 'Jabra Direct', version: '6.27.3702', current: '8.5.32302', deployed: true, group: 'int-d-win-jabra-direct-update-asg', suggestion: 'int-d-win-jabra-direct-update-asg', linked: false, only: false, stay: false, requiredFor: ['INT-D-WIN-Standard-ASG'] },
-            { app: 'VLC media player', version: '3.0.16', current: '3.0.24', deployed: true, group: 'int-d-win-vlc-media-player-update-asg', suggestion: 'int-d-win-vlc-media-player-update-asg', linked: true, only: false, stay: false, requiredFor: [] }],
-          current: [{ app: '7-Zip', version: '26.06', current: '26.06' }] }) : window.__apiDv(path, body); openDevice(); });
-      await page.fill('#dvQuery', 'ARGOPC4');
-      await page.waitForSelector('#dvHits .linkbtn', { timeout: 5000 }).catch(() => {});
-      await page.click('#dvHits .linkbtn');
+      // 2.38.101: Updates > By device - choose a device (2.38.102: from a list), its catalog apps with an older version, a
+      // group per app (a group the app is Required for says what it means), and the button counts the groups.
+      await page.evaluate(() => { window.__apiDv = api; api = (path, body) => path === '/api/device-find' ? Promise.resolve({ ok: true, devices: [{ id: 'd1', name: 'PC-0042', user: 'n@x', lastSync: '2026-11-30T08:00:00Z' }, { id: 'd2', name: 'PC-0043', user: '', lastSync: '' }] })
+        : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: 'd1', name: 'PC-0042', user: 'n@x', lastSync: '2026-11-30T08:00:00Z', entraId: 'e1e1e1e1-0000-4000-8000-000000000046' },
+          older: [{ app: 'ZZ Headset Tool', version: '6.27.3702', current: '8.5.32302', deployed: true, group: 'zz-headset-tool-update', suggestion: 'zz-headset-tool-update', linked: false, only: false, stay: false, requiredFor: ['SG-ZZ-Standard'] },
+            { app: 'ZZ Media Player', version: '3.0.16', current: '3.0.24', deployed: true, group: 'zz-media-player-update', suggestion: 'zz-media-player-update', linked: true, only: false, stay: false, requiredFor: [] }],
+          current: [{ app: 'ZZ Archiver', version: '26.06', current: '26.06' }] }) : window.__apiDv(path, body); openDevice(); });
+      await page.waitForFunction(() => document.querySelectorAll('#dvPick option').length === 3, null, { timeout: 5000 }).catch(() => {});
+      const dvList = await page.evaluate(() => [...document.querySelectorAll('#dvPick option')].map(o => o.textContent).join('|'));
+      await page.selectOption('#dvPick', 'd1');
       await page.waitForSelector('#dvRows .dvpick', { timeout: 5000 }).catch(() => {});
       const dvA = await page.evaluate(() => ({ rows: document.querySelectorAll('#dvRows .dvpick').length, btn: document.getElementById('btnDeviceGo').textContent, cur: document.getElementById('dvCurrentSum').textContent }));
-      await page.selectOption('#dvRows tr:first-child .dvgroup', 'INT-D-WIN-Standard-ASG');
+      await page.selectOption('#dvRows tr:first-child .dvgroup', 'SG-ZZ-Standard');
       const dvB = await page.evaluate(() => document.getElementById('dvNotes').textContent);
       await page.uncheck('#dvRows tr:nth-child(2) .dvpick');
       const dvC = await page.evaluate(() => document.getElementById('btnDeviceGo').textContent);
       await unnamed('Apps on a device'); await a11y('Apps on a device');
       await page.evaluate(() => { api = window.__apiDv; document.getElementById('dlgDevice').close(); });
-      check(dvA.rows === 2 && dvA.btn === 'Put ARGOPC46 in 2 groups' && /Up to date \(1\)/.test(dvA.cur) && /Required for already - ARGOPC46 gets every other app/.test(dvB) && dvC === 'Put ARGOPC46 in 1 group', `${label}: by device - its apps with an older version, a group each (a shared one says what it means), the button counts them`, JSON.stringify({ dvA, dvB, dvC }));
+      check(/^Choose a device \(2\)\|PC-0042 - n@x - synced .+\|PC-0043$/.test(dvList) && dvA.rows === 2 && dvA.btn === 'Put PC-0042 in 2 groups' && /Up to date \(1\)/.test(dvA.cur) && /Required for already - PC-0042 gets every other app/.test(dvB) && dvC === 'Put PC-0042 in 1 group', `${label}: by device - chosen from a list, its apps with an older version, a group each (a shared one says what it means), the button counts them`, JSON.stringify({ dvList, dvA, dvB, dvC }));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();

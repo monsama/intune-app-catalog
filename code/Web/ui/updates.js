@@ -384,37 +384,31 @@ $('btnOlderCsv').addEventListener('click', () => {
 // One device's catalog apps with an older version (Intune's inventory of apps on it): tick some, choose each one's
 // group - its update group (made for the devices chosen) or a group the app is Required for already - and put the
 // device in them, one app after another.
-let deviceData = null, deviceFindTimer = 0;
-function openDevice() {
+let deviceData = null;
+// The devices to choose from (2.38.102: a list, not a search) - every Windows device in Intune, by name.
+async function openDevice() {
   deviceData = null;
-  $('dvQuery').value = ''; $('dvHits').replaceChildren(); $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
+  $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
   $('dvTitle').textContent = 'Apps on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups';
+  $('dvSub').textContent = 'Choose a device: its catalog apps with an older version, from Intune\'s inventory - then put it in their groups.';
+  $('dvPick').replaceChildren(el('option', { value: '', text: 'Reading the devices...' })); $('dvPick').disabled = true;
   if (!$('dlgDevice').open) $('dlgDevice').showModal();
-  $('dvQuery').focus();
+  const r = await api('/api/device-find', {});
+  if (!r.ok) { $('dvPick').replaceChildren(el('option', { value: '', text: 'The devices couldn\'t be read' })); $('dvSub').textContent = r.error; return; }
+  $('dvPick').replaceChildren(el('option', { value: '', text: r.devices.length ? `Choose a device (${r.devices.length})` : 'No Windows device in Intune' }),
+    ...r.devices.map(d => el('option', { value: d.id, text: `${d.name}${d.user ? ` - ${d.user}` : ''}${d.lastSync ? ` - synced ${fmtWhen(d.lastSync)}` : ''}` })));
+  $('dvPick').disabled = !r.devices.length; $('dvPick').focus();
 }
 $('btnUpdDevice').addEventListener('click', openDevice);
-$('dvQuery').addEventListener('input', () => {
-  clearTimeout(deviceFindTimer);
-  const q = $('dvQuery').value.trim();
-  if (q.length < 2) { $('dvHits').replaceChildren(); return; }
-  deviceFindTimer = setTimeout(async () => {
-    const r = await api('/api/device-find', { query: q });
-    if ($('dvQuery').value.trim() !== q) return;
-    if (!r.ok) { $('dvHits').replaceChildren(el('li', { class: 'muted', text: r.error })); return; }
-    $('dvHits').replaceChildren(...(r.devices.length ? r.devices.map(d => el('li', {}, el('button', { type: 'button', class: 'linkbtn', onclick: () => loadDevice(d.id) },
-      el('strong', { text: d.name }), el('span', { class: 'muted', text: ` - ${d.user || 'no user'}${d.lastSync ? `, synced ${fmtWhen(d.lastSync)}` : ''}` }))))
-      : [el('li', { class: 'muted', text: `No device in Intune starts with "${q}".` })]));
-  }, 300);
-});
+$('dvPick').addEventListener('change', () => { if ($('dvPick').value) loadDevice($('dvPick').value); else { $('dvBody').hidden = true; deviceData = null; $('btnDeviceGo').disabled = true; } });
 async function loadDevice(id) {
-  $('dvHits').replaceChildren(); $('dvBody').hidden = false;
+  $('dvBody').hidden = false;
   $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
   const r = await api('/api/device-apps', { id });
   if (!r.ok) { $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: `Its apps couldn't be read: ${r.error}` }))); return; }
   deviceData = r;
   const d = r.device;
   $('dvTitle').textContent = `${d.name}: apps with an older version`;
-  $('dvQuery').value = d.name;
   $('dvSub').textContent = `${d.user || 'No user'}${d.lastSync ? ` - last sync ${fmtWhen(d.lastSync)}` : ''}. ${nWord(r.older.length, 'catalog app')} with an older version in Intune's inventory${r.older.length ? ' - tick the ones to update and choose their group' : ''}.`;
   const groupPick = x => {
     const opts = [...new Set([x.group, x.suggestion, ...(x.requiredFor || [])].filter(Boolean))];

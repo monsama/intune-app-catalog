@@ -484,11 +484,14 @@ function Global:Rename-WebOlderGroupLinks {
 }
 
 function Global:Get-WebOlderGroupSuggestion {
-    # Pure: a group name for an app's older-version devices, like int-d-win-7-zip-update-asg.
-    param([string]$AppName)
+    # A group name for an app's older-version devices: Settings > Updates "Name of new update groups" with {app} as the
+    # app's name in lower case (2.38.102 - before, one tenant's own naming was built in), "7-zip-update" by default.
+    param([string]$AppName, [string]$Pattern)
     $slug = (([string]$AppName).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
     if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
-    return "int-d-win-$slug-update-asg"
+    if (-not $Pattern) { $Pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.OlderGroupName }) }
+    if (-not $Pattern -or -not (Test-OlderGroupNamePattern $Pattern)) { $Pattern = '{app}-update' }
+    return $Pattern.Replace('{app}', $slug)
 }
 
 function Global:Read-WebOlderDevices {
@@ -679,15 +682,19 @@ function Global:Start-WebOlderGroup {
 }
 
 function Global:Find-WebDevices {
-    # Updates > By device (2.38.101): Intune's devices whose name starts with -query (at most 20), with their user and last sync.
+    # Updates > By device (2.38.101): Intune's devices, with their user and last sync - every Windows device for the list to
+    # choose from (2.38.102, at most 5000), or those whose name starts with -query (at most 20).
     param($Data)
     $q = ([string]$Data.query).Trim()
-    if ($q.Length -lt 2) { return @{ ok = $true; devices = @() } }
-    if ($q.Length -gt 60 -or $q -notmatch '^[\w.\- ]+$') { return @{ ok = $false; error = 'A device name has letters, digits, dots, dashes and spaces only.' } }
+    if ($q -and ($q.Length -gt 60 -or $q -notmatch '^[\w.\- ]+$')) { return @{ ok = $false; error = 'A device name has letters, digits, dots, dashes and spaces only.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
-        $f = [Uri]::EscapeDataString("startswith(deviceName,'$($q.Replace("'", "''"))')")
-        @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=$f&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20").value)
+        $sel = '&$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem'
+        if ($q) { $f = [Uri]::EscapeDataString("startswith(deviceName,'$($q.Replace("'", "''"))')"); return @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=$f$sel&`$top=20").value) }
+        $all = New-Object System.Collections.Generic.List[object]
+        $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=" + [Uri]::EscapeDataString("operatingSystem eq 'Windows'") + "$sel&`$top=999"
+        for ($pages = 0; $u -and $pages -lt 6; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $all.Add($x) } }; $u = [string]$page.'@odata.nextLink' }
+        $all.ToArray()
     }.GetNewClosure()
     if (-not $read.ok) { return $read }
     $list = @(@($read.value) | Where-Object { $_ -and [string]$_.id } | ForEach-Object {
