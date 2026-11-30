@@ -225,6 +225,7 @@ $testableFunctionNames = @(
     "Get-InventorySuggestions",
     "Get-GateVersion",
     "Get-GonePilotReplacement",
+    "Test-InventoryVersionOlder",
     "Get-MonthlyReportData",
     "ConvertFrom-WingetShowOutput",
     "Get-AppDetailsFill",
@@ -815,6 +816,7 @@ Assert-Equal 'hold' (Get-ReleaseDecision -ReleasedAt $t0 -Now $t0.AddDays(7) -Co
 $badPol = ConvertTo-ReleasePolicy ([pscustomobject]@{ Days = 'x'; MaxFailedPercent = 400; RunAt = '25:00'; AutoPromote = $true })
 Assert-True ($badPol.Days -eq 3 -and $badPol.MaxFailedPercent -eq 5 -and $badPol.RunAt -eq '03:00' -and $badPol.AutoPromote) "ConvertTo-ReleasePolicy: wrong values fall back to the defaults, good ones are kept"
 Assert-True ((ConvertTo-ReleasePolicy $null).CleanupOld -and -not (ConvertTo-ReleasePolicy ([pscustomobject]@{ CleanupOld = $false })).CleanupOld -and -not (ConvertTo-ReleasePolicy $null).AutoRelease) "ConvertTo-ReleasePolicy (2.38.92): clean-up of superseded releases is on by default, a saved 'off' stays off; automatic release stays off"
+Assert-True (-not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610') -and -not (Test-InventoryVersionOlder '4.8.1.610' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.0' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.1.500' '4.8.1.610') -and (Test-InventoryVersionOlder '4.7' '4.8.1.610') -and -not (Test-InventoryVersionOlder '' '4.8.1') -and -not (Test-InventoryVersionOlder '4.9' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.97): Windows' shorter version of the same release (4.8.1 for 4.8.1.610) isn't older; a lower one is"
 $pol2 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 6; DeadlineDays = 2; RestartGraceMinutes = 90; Notifications = 'hideAll' })
 Assert-True ($pol2.FastTrackHours -eq 6 -and $pol2.DeadlineDays -eq 2 -and $pol2.RestartGraceMinutes -eq 90 -and $pol2.Notifications -eq 'hideAll') "ConvertTo-ReleasePolicy: fast track, deadline, restart grace and notifications"
 $pol3 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 0; DeadlineDays = 99; Notifications = 'loud' })

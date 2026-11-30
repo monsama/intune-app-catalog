@@ -990,6 +990,26 @@ function Global:ConvertTo-PsLiteral {
     return "'" + ((([string]$Text) -replace '[\x00-\x1f\x7f]', '') -replace "['\u2018\u2019\u201A\u201B]", '$0$0') + "'"
 }
 
+function Global:Test-InventoryVersionOlder {
+    <#
+      Pure (2.38.97): is a version Intune's inventory reports for a device
+      older than the app's current one? Windows' list often has fewer parts
+      than winget's version (TreeSize Free: "4.8.1" for 4.8.1.610) - a
+      version whose parts are all the current one's first parts is the same
+      version, not an older one.
+    #>
+    param([string]$Version, [string]$Current)
+    $v = ([string]$Version).Trim(); $c = ([string]$Current).Trim()
+    if (-not $v -or -not $c -or (Compare-AppVersionText $v $c) -ne 1) { return $false }
+    $pv = @($v -replace '^[vV](?=\d)', '' -split '\.'); $pc = @($c -replace '^[vV](?=\d)', '' -split '\.')
+    if ($pv.Count -lt $pc.Count -and -not @($pv | Where-Object { $_ -notmatch '^\d+$' }).Count) {
+        $same = $true
+        for ($i = 0; $i -lt $pv.Count; $i++) { if ([string]$pv[$i].TrimStart('0') -ne [string]$pc[$i].TrimStart('0')) { $same = $false; break } }
+        if ($same) { return $false }
+    }
+    return $true
+}
+
 function Global:Get-InstalledNamePattern {
     # Pure: a regex for a product's name as Windows lists it - the name itself, or followed by a version ("2.1", "v2.1",
     # "Version 2.1" - 2.38.18) or "(x64)" - not "<name> Meeting Add-in", another product.

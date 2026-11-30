@@ -505,7 +505,7 @@ function Global:Read-WebOlderDevices {
     $old = New-Object System.Collections.Generic.List[object]
     for ($pages = 0; $uri -and $pages -lt 10; $pages++) {
         $page = & $Graph $uri
-        foreach ($d in @($page.value)) { if ($d -and [string]$d.displayName -match $same -and ([string]$d.version).Trim() -and (Compare-AppVersionText ([string]$d.version).Trim() $current) -eq 1) { $old.Add($d) } }
+        foreach ($d in @($page.value)) { if ($d -and [string]$d.displayName -match $same -and (Test-InventoryVersionOlder ([string]$d.version) $current)) { $old.Add($d) } }
         $uri = [string]$page.'@odata.nextLink'
     }
     if ($uri) { $complete = $false }
