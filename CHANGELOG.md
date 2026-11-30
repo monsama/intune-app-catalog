@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.38.99
+
+- **Devices with an older version: put only some of them in the group, for a test.**
+  - Each device now has a tick box, and the header box ticks or unticks all of them. The button says how many go in.
+  - With only some ticked, the group holds just those. The nightly run takes out the ones that are up to date, but
+    adds no others, and its report says how many were left out.
+  - To add the rest later, open the dialog again: the devices already in the group are marked "in the group", and you
+    tick more. Ticking all of them puts the group back to normal, and the nightly run adds new devices with an older
+    version by itself again.
+
 ## 2.38.98
 
 - **Update scripts shows what changes before it changes anything.** For the starter set's script apps (the clean-up

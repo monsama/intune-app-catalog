@@ -223,24 +223,31 @@ async function openOlder(name) {
   // Nothing of the last time shown while reading - or when it can't be read (2.38.85: a failed read showed "0 devices").
   $('olTitle').textContent = `${name}: devices with an older version`;
   $('olSub').textContent = 'Reading Intune\'s inventory...';
-  $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading Intune\'s inventory...' })));
+  $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'Reading Intune\'s inventory...' })));
   $('olNotes').hidden = true; $('olLog').hidden = true; $('olLog').textContent = '';
   document.querySelector('#dlgOlder .olgroup').hidden = true;
   $('btnOlderGo').disabled = true; $('btnOlderCsv').disabled = true; $('btnOlderGo').textContent = 'Put them in the group';
   if (!$('dlgOlder').open) $('dlgOlder').showModal();
   const r = await api('/api/older-devices', { name });
-  if (!r.ok) { $('olSub').textContent = `The devices couldn't be read: ${r.error}`; $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: '-' }))); return; }
+  if (!r.ok) { $('olSub').textContent = `The devices couldn't be read: ${r.error}`; $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: '-' }))); return; }
   olderData = r;
   const devs = r.devices || [];
   const inEntra = devs.filter(d => d.entraId).length;
   $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.` +
     (devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group (${devs.length - inEntra} ${devs.length - inEntra === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID).` : '');
   document.querySelector('#dlgOlder .olgroup').hidden = false;
+  // Some or all (2.38.99): ticked devices go in. Those already in the group stay there (ticked, fixed); a group of
+  // only some starts with none of the others ticked - tick them to add them later.
+  const tick = d => { const c = el('input', { type: 'checkbox', class: 'olpick', 'aria-label': `Put ${d.name || 'this device'} in the group` });
+    c.dataset.id = d.entraId || ''; c.checked = !!d.entraId && (d.inGroup || !r.only); c.disabled = !d.entraId || !!d.inGroup;
+    c.title = !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
+    c.addEventListener('change', olderCount); return c; };
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
-    el('td', { text: d.name || '(no name)' }), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', { class: 'sel' }, tick(d)),
+    el('td', {}, d.name || '(no name)', d.inGroup ? el('span', { class: 'pill info', text: 'in the group', style: 'margin-left:6px' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
-    : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'No device reports an older version any more.' }))]));
+    : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
   $('olGroup').value = r.group;
   $('olAssign').checked = true; $('olAssign').disabled = r.assigned;
   $('olAssignText').textContent = r.assigned ? `${name} is assigned to this group as Required already`
@@ -253,9 +260,21 @@ async function openOlder(name) {
   if (r.linked && !r.complete) notes.push('The inventory couldn\'t be read completely - nothing is taken out of the group this time.');
   $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   $('btnOlderCsv').disabled = !devs.length;
-  $('btnOlderGo').textContent = r.linked ? 'Update the group' : inEntra ? `Put ${nWord(inEntra, 'device')} in the group` : 'Put them in the group';
-  $('btnOlderGo').disabled = !devs.some(d => d.entraId) && !r.linked;
+  olderCount();
 }
+// The button says how many go in, and the note what the nightly run does with the group then (2.38.99).
+function olderCount() {
+  const r = olderData; if (!r) return;
+  const boxes = [...document.querySelectorAll('#olRows .olpick')].filter(c => c.dataset.id);
+  const picked = boxes.filter(c => c.checked), fresh = picked.filter(c => !c.disabled), all = boxes.length > 0 && picked.length === boxes.length;
+  $('olAll').checked = all; $('olAll').indeterminate = picked.length > 0 && !all; $('olAll').disabled = !boxes.length;
+  $('btnOlderGo').textContent = fresh.length ? `Put ${nWord(fresh.length, 'device')} in the group` : r.linked ? 'Update the group' : 'Put them in the group';
+  $('btnOlderGo').disabled = !picked.length && !r.linked;
+  $('olKeep').textContent = all || !boxes.length
+    ? 'The group is kept current: the nightly run adds devices that report an older version and takes out the ones that are up to date. Users and devices added to it by hand stay.'
+    : `Only the ticked devices go in - for a test. The nightly run takes out the ones that are up to date, but adds no others; ${nWord(boxes.length - picked.length, 'device')} stay out. To add them later, open this again and tick them (or all - then new ones are added by themselves too).`;
+}
+$('olAll').addEventListener('change', () => { for (const c of document.querySelectorAll('#olRows .olpick')) if (!c.disabled) c.checked = $('olAll').checked; olderCount(); });
 $('btnOlderGo').addEventListener('click', () => olderGo(false));
 function olderGo(confirmExisting) {
   const r = olderData; if (!r) return;
@@ -266,7 +285,9 @@ function olderGo(confirmExisting) {
   // One at a time (2.38.96): off while it waits or runs - a second click queued a second job and a second send.
   $('btnOlderGo').disabled = true;
   const onWait = () => logAppend($('olLog'), 'Waiting for the action running now - this starts by itself when it is done.\n');
-  runJob({ name: r.app, group, assign, confirmExisting }, ok => {
+  // The devices ticked (2.38.99) - all of them puts the group back to "every device with an older version".
+  const ids = [...document.querySelectorAll('#olRows .olpick')].filter(c => c.checked && c.dataset.id).map(c => c.dataset.id);
+  runJob({ name: r.app, group, assign, confirmExisting, ids }, ok => {
     if (!ok) { $('btnOlderGo').disabled = false; return; }
     // One message (2.38.96), and the dialog read again only if it is still open - not opened again over other work.
     const done = sentOk => {
