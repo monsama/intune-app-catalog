@@ -219,7 +219,7 @@ $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
 // by the nightly run (Start-WebOlderGroup, Update-WebOlderGroups).
 let olderData = null;
 async function openOlder(name) {
-  olderData = null;
+  olderData = null; olderSort = { key: '', dir: 1 };
   // Nothing of the last time shown while reading - or when it can't be read (2.38.85: a failed read showed "0 devices").
   $('olTitle').textContent = `${name}: devices with an older version`;
   $('olSub').textContent = 'Reading Intune\'s inventory...';
@@ -244,6 +244,7 @@ async function openOlder(name) {
     title: g === r.suggestion ? 'A group just for the devices with an older version' : `${name} is Required for this group already`, onclick: () => { $('olGroup').value = g; olderGroupChanged(); olderCount(); } }))] : []));
   $('olPicks').hidden = picks.length < 2;
   $('olStay').checked = r.linked ? !!r.stay : true;
+  $('olAssign').checked = true;
   olderGroupChanged();
   const notes = [];
   if (r.note) notes.push(r.note);
@@ -255,6 +256,9 @@ async function openOlder(name) {
   $('btnOlderCsv').disabled = !devs.length;
   // Every device up to date (2.38.100): the group can go - kept by default, the next version can use it again.
   $('btnOlderRemove').hidden = !(r.linked && !devs.length && r.complete);
+  $('btnOlderRemove').textContent = r.stay ? 'Stop keeping it current' : 'Remove the group';
+  $('btnOlderRemove').classList.toggle('danger', !r.stay);
+  $('btnOlderRemove').title = r.stay ? 'Every device is up to date: the nightly run no longer adds devices to this group for the app - the group stays' : 'Every device is up to date: take the group off the app, send its groups and delete the group in Entra ID';
   if (r.linked && !devs.length && r.complete) notes.push(`Every device has ${r.current} - ${r.group} isn't needed for it any more. Keep it for the next version (the nightly run fills it again by itself), or remove it.`);
   $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   olderCount();
@@ -266,7 +270,9 @@ function olderGroupChanged() {
   const g = $('olGroup').value.trim().toLowerCase(), name = r.app;
   const assigned = (r.requiredFor || []).some(x => x.toLowerCase() === g);
   const shared = assigned && g !== String(r.suggestion || '').toLowerCase();
-  $('olAssign').checked = true; $('olAssign').disabled = assigned;
+  // Ticked again only when it was greyed out (an assigned group) - an untick by hand stays while the name is typed.
+  if (assigned || $('olAssign').disabled) $('olAssign').checked = true;
+  $('olAssign').disabled = assigned;
   $('olAssignText').textContent = assigned ? `${name} is assigned to this group as Required already`
     : r.deployed ? `Assign ${name} to this group as Required, and send the groups` : `Assign ${name} to this group as Required (sent with the app - it isn't in Intune yet)`;
   $('olShared').hidden = !shared; $('olStayRow').hidden = !shared;
@@ -330,11 +336,14 @@ for (const th of document.querySelectorAll('#dlgOlder th[data-olsort]')) th.quer
 // deleted in Entra ID - asked first.
 $('btnOlderRemove').addEventListener('click', async () => {
   const r = olderData; if (!r) return;
-  if (!(await ask(`Remove ${r.group}?\n\nEvery device has ${r.current}. The group is taken off ${r.app}${r.deployed ? ', its groups are sent to Intune,' : ''} and the group is deleted in Entra ID. The nightly run no longer keeps a group for ${r.app} - put devices in one again here when a newer version comes.`, { ok: 'Remove the group', danger: true }))) return;
+  if (!(await ask(r.stay ? `Stop keeping ${r.group} current for ${r.app}?\n\nEvery device has ${r.current}. The devices belong in ${r.group}, so it stays - on ${r.app} and in Entra ID. The nightly run no longer adds devices to it for ${r.app}.`
+    : `Remove ${r.group}?\n\nEvery device has ${r.current}. The group is taken off ${r.app}${r.deployed ? ', its groups are sent to Intune,' : ''} and the group is deleted in Entra ID - unless another app uses it; then it stays. The nightly run no longer keeps a group for ${r.app} - put devices in one again here when a newer version comes.`, { ok: r.stay ? 'Stop keeping it current' : 'Remove the group', danger: !r.stay }))) return;
   $('btnOlderRemove').disabled = true; $('btnOlderGo').disabled = true;
   $('olLog').hidden = false; $('olLog').textContent = '';
   const x = await api('/api/older-group-remove', { name: r.app });
-  if (!x.ok) { toast(x.error, true); $('btnOlderRemove').disabled = false; return; }
+  if (!x.ok) { toast(x.error, true); $('btnOlderRemove').disabled = false; olderCount(); return; }
+  // A shared group (2.38.103) is only no longer kept current - it stays on the app and in Entra ID.
+  if (x.kept) { toast(`${x.group} stays - ${x.kept}. The nightly run no longer keeps it current for ${x.app}.`); $('btnOlderRemove').disabled = false; if ($('dlgOlder').open) openOlder(r.app); return; }
   const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'olLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
   const sent = x.deployed ? await step({ names: [x.app], mode: 'Apply' }, '/api/push-start', `Sending ${x.app}'s groups...`) : true;
   const gone = sent && x.inEntra ? await step({ mode: 'Delete', name: x.group }, '/api/group-job', `Deleting ${x.group}...`) : x.inEntra ? false : true;
@@ -371,7 +380,8 @@ function olderGo(confirmExisting) {
 }
 $('btnOlderCsv').addEventListener('click', () => {
   const r = olderData; if (!r) return;
-  const q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  // A cell starting with = + - @ is read as a formula by Excel - a device or user name could carry one.
+  const q = v => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
   const lines = [['Device', 'User', 'Version', 'Last sync', 'Operating system', 'In Entra ID'].map(q).join(';'),
     ...r.devices.map(d => [d.name, d.user, d.version, d.lastSync, d.os, d.entraId ? 'yes' : 'no'].map(q).join(';'))];
   const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n') + '\r\n'], { type: 'text/csv;charset=utf-8' }));
@@ -393,18 +403,35 @@ async function openDevice() {
   $('dvSub').textContent = 'Choose a device: its catalog apps with an older version, from Intune\'s inventory - then put it in their groups.';
   $('dvPick').replaceChildren(el('option', { value: '', text: 'Reading the devices...' })); $('dvPick').disabled = true;
   if (!$('dlgDevice').open) $('dlgDevice').showModal();
+  $('dvFilter').value = ''; $('dvFilter').disabled = true; deviceList = [];
   const r = await api('/api/device-find', {});
   if (!r.ok) { $('dvPick').replaceChildren(el('option', { value: '', text: 'The devices couldn\'t be read' })); $('dvSub').textContent = r.error; return; }
-  $('dvPick').replaceChildren(el('option', { value: '', text: r.devices.length ? `Choose a device (${r.devices.length})` : 'No Windows device in Intune' }),
-    ...r.devices.map(d => el('option', { value: d.id, text: `${d.name}${d.user ? ` - ${d.user}` : ''}${d.lastSync ? ` - synced ${fmtWhen(d.lastSync)}` : ''}` })));
-  $('dvPick').disabled = !r.devices.length; $('dvPick').focus();
+  deviceList = r.devices; deviceMore = !!r.truncated;
+  deviceOptions();
+  $('dvFilter').disabled = !r.devices.length; $('dvPick').disabled = !r.devices.length; (r.devices.length > 30 ? $('dvFilter') : $('dvPick')).focus();
 }
+// The list, narrowed by what is typed in Filter (any part of the name or user) - the device chosen stays in it.
+let deviceList = [], deviceMore = false;
+function deviceOptions() {
+  const f = $('dvFilter').value.trim().toLowerCase(), cur = $('dvPick').value;
+  const shown = deviceList.filter(d => !f || d.id === cur || `${d.name} ${d.user || ''}`.toLowerCase().includes(f));
+  const head = !deviceList.length ? 'No Windows device in Intune' : f ? `${nWord(shown.length, 'device')} match - choose one` : `Choose a device (${deviceList.length}${deviceMore ? ', the first ones - filter to find others' : ''})`;
+  $('dvPick').replaceChildren(el('option', { value: '', text: head }),
+    ...shown.map(d => el('option', { value: d.id, text: `${d.name}${d.user ? ` - ${d.user}` : ''}${d.lastSync ? ` - last sync ${fmtWhen(d.lastSync)}` : ''}` })));
+  $('dvPick').value = shown.some(d => d.id === cur) ? cur : '';
+}
+$('dvFilter').addEventListener('input', deviceOptions);
 $('btnUpdDevice').addEventListener('click', openDevice);
 $('dvPick').addEventListener('change', () => { if ($('dvPick').value) loadDevice($('dvPick').value); else { $('dvBody').hidden = true; deviceData = null; $('btnDeviceGo').disabled = true; } });
 async function loadDevice(id) {
+  // Nothing of the device before while this one is read (2.38.103) - its title, notes and button went on showing.
+  deviceData = null; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups';
+  $('dvTitle').textContent = 'Apps on a device'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
   $('dvBody').hidden = false;
   $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
   const r = await api('/api/device-apps', { id });
+  // Another device chosen meanwhile: its answer counts, not this one.
+  if ($('dvPick').value !== id) return;
   if (!r.ok) { $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: `Its apps couldn't be read: ${r.error}` }))); return; }
   deviceData = r;
   const d = r.device;
@@ -436,7 +463,8 @@ function deviceCount() {
   if (picked.length) notes.push(`Once ${r.device.name} has the new version, the nightly run takes it out of an update group again. An update group made here holds only the devices put in it.`);
   $('dvNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('dvNotes').hidden = !notes.length;
   $('dvAll').checked = rows.length > 0 && picked.length === rows.length; $('dvAll').indeterminate = picked.length > 0 && picked.length < rows.length; $('dvAll').disabled = !rows.length || !r.device.entraId;
-  $('btnDeviceGo').textContent = picked.length ? `Put ${r.device.name} in ${nWord(picked.length, 'group')}` : 'Put it in the groups';
+  const groups = new Set(picked.map(tr => tr.querySelector('.dvgroup').value.toLowerCase())).size;
+  $('btnDeviceGo').textContent = picked.length ? `Put ${r.device.name} in ${nWord(groups, 'group')}` : 'Put it in the groups';
   $('btnDeviceGo').disabled = !picked.length;
 }
 $('dvAll').addEventListener('change', () => { for (const c of document.querySelectorAll('#dvRows .dvpick')) if (!c.disabled) c.checked = $('dvAll').checked; deviceCount(); });
@@ -448,7 +476,9 @@ $('btnDeviceGo').addEventListener('click', async () => {
     return { x, group, assign: !assigned, stay: assigned && group.toLowerCase() !== String(x.suggestion).toLowerCase() };
   });
   if (!jobs.length) return;
-  $('btnDeviceGo').disabled = true; $('dvLog').hidden = false; $('dvLog').textContent = '';
+  // Nothing to change while it runs (2.38.103): another device chosen meanwhile was read over by the old one at the end.
+  const lock = on => { for (const c of [$('dvPick'), $('dvFilter'), $('dvAll'), ...document.querySelectorAll('#dvRows .dvpick, #dvRows .dvgroup')]) c.disabled = on; };
+  $('btnDeviceGo').disabled = true; lock(true); $('dvLog').hidden = false; $('dvLog').textContent = '';
   const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'dvLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
   const done = [], failed = [];
   for (const j of jobs) {
@@ -458,6 +488,7 @@ $('btnDeviceGo').addEventListener('click', async () => {
     (ok && sent ? done : failed).push(ok && !sent ? `${j.x.app} (in ${j.group}, but its groups weren't sent - Send groups from the app)` : j.x.app);
   }
   toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}` : `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.`, failed.length > 0);
-  if ($('dlgDevice').open) loadDevice(r.device.id);
+  $('dvPick').disabled = false; $('dvFilter').disabled = false;
+  if ($('dlgDevice').open) loadDevice(r.device.id); else lock(false);
   if (typeof loadApps === 'function') loadApps();
 });

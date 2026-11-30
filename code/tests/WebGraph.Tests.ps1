@@ -576,6 +576,13 @@ try {
     Check ($dvAdd.ok -and $dvAdd.added -eq 1 -and $dvAdd.only -and $lkDv.only -and (@($lkDv.ids) -join ',') -eq $oldEntra3) 'by device: one device put in the app''s update group - made for it, the group holds only the devices chosen' ($dvAdd | ConvertTo-Json -Compress)
     $rmOld = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
     Check (-not $rmOld.ok -and $rmOld.error -like '*still report an older version*' -and (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName) 'older devices (2.38.100): Remove the group is refused while a device still has an older version - nothing forgotten' ($rmOld | ConvertTo-Json -Compress)
+    # A group the devices belong in (stay, 2.38.103): Remove only stops keeping it current - not taken off the app, not deleted.
+    $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json; $keepLink = $lk.$relOldName | ConvertTo-Json -Depth 4 | ConvertFrom-Json
+    $lk.$relOldName | Add-Member -NotePropertyName stay -NotePropertyValue $true -Force; [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
+    $rmStay = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
+    $lkStay = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
+    Check ($rmStay.ok -and $rmStay.kept -and -not $rmStay.inEntra -and -not $rmStay.deployed -and -not ($lkStay -and $lkStay.group)) 'older devices (2.38.103): Remove on a group the devices belong in only stops keeping it current - nothing deleted, nothing sent' ($rmStay | ConvertTo-Json -Compress)
+    $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json; $lk | Add-Member -NotePropertyName $relOldName -NotePropertyValue $keepLink -Force; [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
     Check ($og3.ok -and $og3.added -eq 1 -and $og3.only -and $og3.left -eq 1 -and $lk3.only -and @($lk3.ids) -contains $oldEntra3 -and -not (@($lk3.ids) -contains $oldEntra1) -and $og4.ok -and $og4.added -eq 1 -and $og4.only -and $od4.only -and (@($od4.devices | Where-Object { $_.inGroup }).entraId -eq $oldEntra3) -and $og5.ok -and $og5.added -eq 2 -and -not $og5.only -and -not $lk5.only) 'older devices (2.38.99): only the ticked devices go in, the group keeps to them, ticking all puts it back to every device' (@($og3, $og4, $og5) | ConvertTo-Json -Compress -Depth 3)
     # Release rings (test mode keeps settings in memory only): the release is judged as ring 1 of 2.
     [void](Invoke-Api '/api/prefs-save' @{ releaseRingsText = 'Early adopters: SG-ZZ-Exists' })

@@ -694,15 +694,18 @@ function Global:Find-WebDevices {
         $all = New-Object System.Collections.Generic.List[object]
         $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=" + [Uri]::EscapeDataString("operatingSystem eq 'Windows'") + "$sel&`$top=999"
         for ($pages = 0; $u -and $pages -lt 6; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $all.Add($x) } }; $u = [string]$page.'@odata.nextLink' }
-        $all.ToArray()
+        # More than 6 pages (2.38.103): the list says it holds the first ones only.
+        @{ Devices = $all.ToArray(); More = [bool]$u }
     }.GetNewClosure()
     if (-not $read.ok) { return $read }
-    $list = @(@($read.value) | Where-Object { $_ -and [string]$_.id } | ForEach-Object {
+    $more = $false; $found = $read.value
+    if ($found -is [hashtable] -and $found.ContainsKey('Devices')) { $more = [bool]$found.More; $found = $found.Devices }
+    $list = @(@($found) | Where-Object { $_ -and [string]$_.id } | ForEach-Object {
             $ls = $_.lastSyncDateTime
             $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
             $t = [datetime]::MinValue; if ([datetime]::TryParse($ls, [ref]$t) -and $t.Year -le 2001) { $ls = '' }
             [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $ls; os = [string]$_.operatingSystem } } | Sort-Object { $_.name })
-    return @{ ok = $true; devices = $list }
+    return @{ ok = $true; devices = $list; truncated = $more }
 }
 
 function Global:Get-WebDeviceApps {
@@ -767,6 +770,15 @@ function Global:Remove-WebOlderGroup {
     $link = (Get-WebOlderGroupLinks)[[string]$a.appName]
     if (-not $link) { return @{ ok = $false; error = "$($a.appName) has no group for devices with an older version." } }
     $group = [string]$link.group
+    # A group the devices belong in (stay - one the app was Required for before), or one another app uses (2.38.103): only
+    # no longer kept current here - it stays on the app and in Entra ID, deleting it would break the other assignments.
+    $others = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -ne $a.appName -and @(@($_.requiredFor) + @($_.availableFor) + @($_.uninstallFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count } | ForEach-Object { [string]$_.appName })
+    if ($link.stay -or $others.Count) {
+        Set-WebOlderGroupLink -App $a.appName -Group ''
+        $why = if ($others.Count) { "$($others.Count) other app(s) use it ($(($others | Select-Object -First 3) -join ', '))" } else { 'the devices belong in it' }
+        Write-Log "[OK] $($a.appName): $group is no longer kept current for it - it stays, $why."
+        return @{ ok = $true; app = [string]$a.appName; group = $group; inEntra = $false; deployed = $false; kept = $why }
+    }
     $list = Get-WebOlderDevices @{ name = $a.appName }
     if (-not $list.ok) { return $list }
     if (-not $list.complete) { return @{ ok = $false; error = "Intune's inventory couldn't be read completely just now - try again later." } }

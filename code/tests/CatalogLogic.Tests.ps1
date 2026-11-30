@@ -209,6 +209,7 @@ $testableFunctionNames = @(
     "Set-DetectionRuleVersion",
     "Get-ReleaseDecision",
     "ConvertTo-ReleasePolicy",
+    "Test-OlderGroupNamePattern",
     "Format-ReleaseSpan",
     "Get-EffectiveReleaseRule",
     "Get-ReleaseRingGroups",
@@ -821,6 +822,7 @@ Assert-Equal 'hold' (Get-ReleaseDecision -ReleasedAt $t0 -Now $t0.AddDays(7) -Co
 $badPol = ConvertTo-ReleasePolicy ([pscustomobject]@{ Days = 'x'; MaxFailedPercent = 400; RunAt = '25:00'; AutoPromote = $true })
 Assert-True ($badPol.Days -eq 3 -and $badPol.MaxFailedPercent -eq 5 -and $badPol.RunAt -eq '03:00' -and $badPol.AutoPromote) "ConvertTo-ReleasePolicy: wrong values fall back to the defaults, good ones are kept"
 Assert-True ((ConvertTo-ReleasePolicy $null).CleanupOld -and -not (ConvertTo-ReleasePolicy ([pscustomobject]@{ CleanupOld = $false })).CleanupOld -and -not (ConvertTo-ReleasePolicy $null).AutoRelease) "ConvertTo-ReleasePolicy (2.38.92): clean-up of superseded releases is on by default, a saved 'off' stays off; automatic release stays off"
+Assert-True ((Test-OlderGroupNamePattern '{app}-update') -and (Test-OlderGroupNamePattern 'sg_{app}.update-asg') -and -not (Test-OlderGroupNamePattern '{app}{APP}') -and -not (Test-OlderGroupNamePattern "a{app}`n") -and -not (Test-OlderGroupNamePattern 'sg {app}') -and -not (Test-OlderGroupNamePattern '{app}-{app}') -and -not (Test-OlderGroupNamePattern 'update') -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ OlderGroupName = '{APP}{app}' })).OlderGroupName -eq '{app}-update' -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ OlderGroupName = 'sg-{app}' })).OlderGroupName -eq 'sg-{app}') "Test-OlderGroupNamePattern (2.38.103): {app} once and in lower case, letters, digits . - _ otherwise, no trailing line break; a bad saved one falls back to {app}-update"
 Assert-True (-not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610') -and -not (Test-InventoryVersionOlder '4.8.1.610' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.0' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.1.500' '4.8.1.610') -and (Test-InventoryVersionOlder '4.7' '4.8.1.610') -and -not (Test-InventoryVersionOlder '' '4.8.1') -and -not (Test-InventoryVersionOlder '4.9' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.97): Windows' shorter version of the same release (4.8.1 for 4.8.1.610) isn't older; a lower one is"
 $ldOld = (1..20 | ForEach-Object { "line $_" }) -join "`r`n"
 $ldNew = ((1..20 | ForEach-Object { if ($_ -eq 10) { 'line ten' } else { "line $_" } }) + 'line 21') -join "`n"

@@ -1975,9 +1975,8 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 #liPreview td .why.detail { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
 #dlgDeploy .sub + .tablewrap, #dlgDeploy .progress + .tablewrap { margin-top: 10px; }
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
-/* 2.38.66: the stage pills keep one width only while there is room - with the side panel open or on a narrow window
-   Pin newest beside them ran out of the list. */
-/* One width for the stage labels in narrower windows too (2.38.99) - before, each was as wide as its words. */
+/* One width for the stage labels in narrower windows and with the side panel open too (2.38.99, replacing 2.38.66) -
+   before, each was as wide as its words; the padding is smaller there so Pin newest still fits beside them. */
 @media (max-width: 1600px) { #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; } }
 body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; }
 /* Add apps on a narrow window: the tab strip scrolls - its ends fade instead of cutting a tab's name. */
@@ -2190,7 +2189,10 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #dlgOlder .olpicks .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
 #dlgOlder .olshared { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-size: 12px; }
 /* Updates > By device (2.38.101). */
-#dlgDevice #dvPick { flex: 1 1 auto; min-width: 0; margin-bottom: 8px; }
+#dlgDevice .dvchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
+#dlgDevice .dvchoose label { flex: 1 1 16em; min-width: 0; }
+#dlgDevice .dvchoose label:last-child { flex-grow: 3; }
+#dlgDevice #dvPick, #dlgDevice #dvFilter { flex: 1 1 auto; min-width: 0; }
 #dlgDevice select.dvgroup { width: 100%; min-width: 16em; }
 #dlgDevice .dvcurrent { margin-top: 8px; font-size: 13px; }
 #dlgDevice .dvcurrent ul { margin: 6px 0 0; padding-left: 18px; columns: 2; }
