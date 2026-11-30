@@ -92,6 +92,10 @@ $answers = [ordered]@{
     "GET beta/deviceManagement/managedDevices/$md2" = @{ id = $md2; deviceName = 'PC-OLD-2'; azureADDeviceId = ''; lastSyncDateTime = '0001-01-01T00:00:00Z' }
     "GET beta/deviceManagement/managedDevices/$md3" = @{ id = $md3; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev1'&`$select=id" = @{ value = @(@{ id = $oldEntra1 }) }
+    # 2.38.101: Updates > By device - the devices whose name starts with what is typed, and one device's apps.
+    "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
+            @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
+    "GET beta/deviceManagement/managedDevices/$md1/detectedApps" = @{ value = @(@{ displayName = "$relOldName 1.0 (x64)"; version = '1.0' }, @{ displayName = "$relOldName Helper"; version = '0.1' }, @{ displayName = 'Something Else'; version = '9' }) }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev3'&`$select=id" = @{ value = @(@{ id = $oldEntra3 }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
     "GET v1.0/groups/$olderGroupId/members/microsoft.graph.device" = @{ value = @(@{ id = $oldEntra1 }, @{ id = $oldEntraDone }) }
@@ -554,6 +558,19 @@ try {
     if ($ogStay2.ok) { [void](Wait-TestJob $ogStay2.job) }
     $lkStay = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
     Check ($ogStay.ok -and $ogStay.removed -eq 0 -and $ogStay2.ok -and $ogStay2.removed -eq 0 -and $lkStay.stay) 'older devices (2.38.100): devices put in a group they stay in (the app''s own Required group) aren''t taken out once up to date - also by the nightly run' (@($ogStay, $ogStay2) | ConvertTo-Json -Compress -Depth 3)
+    # 2.38.101: By device - found by the start of its name; its catalog apps with an older version (the app's helper and
+    # other programs aren't it); one device added to a group made for it holds only the devices chosen.
+    $dvFind = Invoke-Api '/api/device-find' @{ query = 'PC-OLD' }
+    $dvApps = Invoke-Api '/api/device-apps' @{ id = $md1 }
+    $dvOld = @($dvApps.older | Where-Object { $_.app -eq $relOldName }) | Select-Object -First 1
+    Check ($dvFind.ok -and (@($dvFind.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and -not (@($dvFind.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }).lastSync -and $dvApps.ok -and $dvApps.device.entraId -eq $oldEntra1 -and $dvOld.version -eq '1.0' -and $dvOld.current -eq '2.0' -and @($dvApps.older).Count -eq 1) 'by device (2.38.101): found by name; its catalog apps with an older version, its Entra ID object' (@($dvFind, $dvApps) | ConvertTo-Json -Compress -Depth 4)
+    Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
+    $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
+    $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
+    $dvAdd = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; addIds = @($oldEntra3); confirmExisting = $true }
+    if ($dvAdd.ok) { [void](Wait-TestJob $dvAdd.job) }
+    $lkDv = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
+    Check ($dvAdd.ok -and $dvAdd.added -eq 1 -and $dvAdd.only -and $lkDv.only -and (@($lkDv.ids) -join ',') -eq $oldEntra3) 'by device: one device put in the app''s update group - made for it, the group holds only the devices chosen' ($dvAdd | ConvertTo-Json -Compress)
     $rmOld = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
     Check (-not $rmOld.ok -and $rmOld.error -like '*still report an older version*' -and (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName) 'older devices (2.38.100): Remove the group is refused while a device still has an older version - nothing forgotten' ($rmOld | ConvertTo-Json -Compress)
     Check ($og3.ok -and $og3.added -eq 1 -and $og3.only -and $og3.left -eq 1 -and $lk3.only -and @($lk3.ids) -contains $oldEntra3 -and -not (@($lk3.ids) -contains $oldEntra1) -and $og4.ok -and $og4.added -eq 1 -and $og4.only -and $od4.only -and (@($od4.devices | Where-Object { $_.inGroup }).entraId -eq $oldEntra3) -and $og5.ok -and $og5.added -eq 2 -and -not $og5.only -and -not $lk5.only) 'older devices (2.38.99): only the ticked devices go in, the group keeps to them, ticking all puts it back to every device' (@($og3, $og4, $og5) | ConvertTo-Json -Compress -Depth 3)

@@ -623,7 +623,15 @@ function Global:Start-WebOlderGroup {
     # "only these" - the nightly run takes out the ones up to date but adds no others - until every device is ticked.
     # Without -ids (the nightly run, Update the group): such a group keeps to its own devices.
     $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
-    if ($null -ne $Data.ids) {
+    if ($null -ne $Data.addIds) {
+        # One device more (2.38.101, Updates > By device): added to what the group holds, its mode as it is - a group
+        # made for it holds only the devices chosen (the nightly run doesn't fill it with all the others).
+        $picked = @(@($Data.addIds) | ForEach-Object { [string]$_ } | Where-Object { $_ -match $guid })
+        $base = if ($mine -and -not $link.only) { $old } else { @($old | Where-Object { $tracked -contains $_ }) }
+        $want = @(@($base) + @($old | Where-Object { $picked -contains $_ }) | Select-Object -Unique)
+        $only = if ($mine) { [bool]$link.only } else { $true }
+    }
+    elseif ($null -ne $Data.ids) {
         $picked = @(@($Data.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ -match $guid })
         $want = @(@($old) | Where-Object { $picked -contains $_ -or $tracked -contains $_ })
         $only = $want.Count -lt $old.Count
@@ -668,6 +676,75 @@ function Global:Start-WebOlderGroup {
         description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
     if ($r.ok) { $r.added = $want.Count; $r.removed = @($remove).Count; $r.notInEntra = $missing; $r.group = $group; $r.complete = [bool]$list.complete; $r.note = [string]$list.note; $r.only = [bool]$only; $r.left = $old.Count - $want.Count }
     return $r
+}
+
+function Global:Find-WebDevices {
+    # Updates > By device (2.38.101): Intune's devices whose name starts with -query (at most 20), with their user and last sync.
+    param($Data)
+    $q = ([string]$Data.query).Trim()
+    if ($q.Length -lt 2) { return @{ ok = $true; devices = @() } }
+    if ($q.Length -gt 60 -or $q -notmatch '^[\w.\- ]+$') { return @{ ok = $false; error = 'A device name has letters, digits, dots, dashes and spaces only.' } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $f = [Uri]::EscapeDataString("startswith(deviceName,'$($q.Replace("'", "''"))')")
+        @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=$f&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20").value)
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $list = @(@($read.value) | Where-Object { $_ -and [string]$_.id } | ForEach-Object {
+            $ls = $_.lastSyncDateTime
+            $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
+            $t = [datetime]::MinValue; if ([datetime]::TryParse($ls, [ref]$t) -and $t.Year -le 2001) { $ls = '' }
+            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $ls; os = [string]$_.operatingSystem } } | Sort-Object { $_.name })
+    return @{ ok = $true; devices = $list }
+}
+
+function Global:Get-WebDeviceApps {
+    <#
+      Updates > By device (2.38.101): one device's catalog apps from Intune's inventory of apps on it - those with an
+      older version than the catalog's (each with the group its devices go in, and the groups it is Required for), and
+      those up to date. Matched by the name on devices, as the devices with an older version (Test-InventoryVersionOlder).
+    #>
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Choose a device.' } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName,userPrincipalName,lastSyncDateTime,azureADDeviceId,operatingSystem"
+        $apps = New-Object System.Collections.Generic.List[object]
+        $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/detectedApps?`$select=displayName,version&`$top=999"
+        for ($pages = 0; $u -and $pages -lt 10; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $apps.Add($x) } }; $u = [string]$page.'@odata.nextLink' }
+        $entra = ''
+        $dev = ([string]$d.azureADDeviceId).Trim()
+        if ($dev -match '^[0-9a-fA-F-]{36}$' -and $dev -ne '00000000-0000-0000-0000-000000000000') {
+            try { $hit = @((& $Graph ("https://graph.microsoft.com/v1.0/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$dev'") + '&$select=id')).value) | Select-Object -First 1; if ($hit) { $entra = [string]$hit.id } } catch { }
+        }
+        @{ Device = $d; Apps = $apps.ToArray(); Entra = $entra }
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $d = $read.value.Device
+    $ls = $d.lastSyncDateTime
+    $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
+    $t = [datetime]::MinValue; if ([datetime]::TryParse($ls, [ref]$t) -and $t.Year -le 2001) { $ls = '' }
+    $links = Get-WebOlderGroupLinks
+    $older = New-Object System.Collections.Generic.List[object]; $current = New-Object System.Collections.Generic.List[object]
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.metadata -and [string]$_.metadata.appVersion -and -not $_.office } | Sort-Object { [string]$_.appName })) {
+        $cur = [string]$a.metadata.appVersion
+        $same = Get-InstalledNamePattern $(if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })
+        $found = @(@($read.value.Apps) | Where-Object { [string]$_.displayName -match $same -and ([string]$_.version).Trim() })
+        if (-not $found.Count) { continue }
+        $vers = @($found | ForEach-Object { ([string]$_.version).Trim() } | Select-Object -Unique)
+        $old = @($vers | Where-Object { Test-InventoryVersionOlder $_ $cur })
+        $link = $links[[string]$a.appName]
+        if ($old.Count) {
+            $older.Add([ordered]@{ app = [string]$a.appName; version = ($old -join ', '); current = $cur; deployed = [bool]$a.appId
+                group = $(if ($link) { [string]$link.group } else { Get-WebOlderGroupSuggestion $a.appName }); suggestion = (Get-WebOlderGroupSuggestion $a.appName)
+                linked = [bool]$link; only = [bool]($link -and $link.only); stay = [bool]($link -and $link.stay)
+                requiredFor = @(@($a.requiredFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }) })
+        }
+        else { $current.Add([ordered]@{ app = [string]$a.appName; version = ($vers -join ', '); current = $cur }) }
+    }
+    return @{ ok = $true; device = [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; user = [string]$d.userPrincipalName; lastSync = $ls; os = [string]$d.operatingSystem; entraId = [string]$read.value.Entra }
+        older = $older.ToArray(); current = $current.ToArray() }
 }
 
 function Global:Remove-WebOlderGroup {

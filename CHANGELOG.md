@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.38.101
+
+- **Updates > By device: one device's apps that can be updated.** Type the start of a device name (for example
+  ARGOPC46) and pick the device; its user and last sync help you pick the right one.
+  - It lists its catalog apps that have an older version, from Intune's inventory of apps on that device: what it has
+    and what the catalog has. The apps that are up to date are listed below, folded.
+  - Tick the apps to update and choose a group for each. The default is the app's update group. You can also pick a
+    group the app is already Required for; then it says the device gets every other app of that group too, and stays
+    in it.
+  - **Put ARGOPC46 in … groups** adds the device to each group, one app after another, and sends an app's groups when
+    one was newly assigned.
+  - An update group made this way holds only the devices put in it, so the nightly run doesn't fill it with every
+    other device. An existing group keeps its mode. Once the device has the new version, the nightly run takes it
+    out of an update group again.
+  - Only apps the device has are listed. Apps it is missing are not shown.
+
 ## 2.38.100
 
 - **Devices with an older version: sort by any column.** Click a column head (Device, User, Version, Last sync, In

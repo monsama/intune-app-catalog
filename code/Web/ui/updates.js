@@ -379,3 +379,91 @@ $('btnOlderCsv').addEventListener('click', () => {
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
   toast(`${nWord(r.devices.length, 'device')} saved to your Downloads folder.`);
 });
+
+// ---------------------------------------------------------------- By device (2.38.101)
+// One device's catalog apps with an older version (Intune's inventory of apps on it): tick some, choose each one's
+// group - its update group (made for the devices chosen) or a group the app is Required for already - and put the
+// device in them, one app after another.
+let deviceData = null, deviceFindTimer = 0;
+function openDevice() {
+  deviceData = null;
+  $('dvQuery').value = ''; $('dvHits').replaceChildren(); $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
+  $('dvTitle').textContent = 'Apps on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups';
+  if (!$('dlgDevice').open) $('dlgDevice').showModal();
+  $('dvQuery').focus();
+}
+$('btnUpdDevice').addEventListener('click', openDevice);
+$('dvQuery').addEventListener('input', () => {
+  clearTimeout(deviceFindTimer);
+  const q = $('dvQuery').value.trim();
+  if (q.length < 2) { $('dvHits').replaceChildren(); return; }
+  deviceFindTimer = setTimeout(async () => {
+    const r = await api('/api/device-find', { query: q });
+    if ($('dvQuery').value.trim() !== q) return;
+    if (!r.ok) { $('dvHits').replaceChildren(el('li', { class: 'muted', text: r.error })); return; }
+    $('dvHits').replaceChildren(...(r.devices.length ? r.devices.map(d => el('li', {}, el('button', { type: 'button', class: 'linkbtn', onclick: () => loadDevice(d.id) },
+      el('strong', { text: d.name }), el('span', { class: 'muted', text: ` - ${d.user || 'no user'}${d.lastSync ? `, synced ${fmtWhen(d.lastSync)}` : ''}` }))))
+      : [el('li', { class: 'muted', text: `No device in Intune starts with "${q}".` })]));
+  }, 300);
+});
+async function loadDevice(id) {
+  $('dvHits').replaceChildren(); $('dvBody').hidden = false;
+  $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
+  const r = await api('/api/device-apps', { id });
+  if (!r.ok) { $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: `Its apps couldn't be read: ${r.error}` }))); return; }
+  deviceData = r;
+  const d = r.device;
+  $('dvTitle').textContent = `${d.name}: apps with an older version`;
+  $('dvQuery').value = d.name;
+  $('dvSub').textContent = `${d.user || 'No user'}${d.lastSync ? ` - last sync ${fmtWhen(d.lastSync)}` : ''}. ${nWord(r.older.length, 'catalog app')} with an older version in Intune's inventory${r.older.length ? ' - tick the ones to update and choose their group' : ''}.`;
+  const groupPick = x => {
+    const opts = [...new Set([x.group, x.suggestion, ...(x.requiredFor || [])].filter(Boolean))];
+    const sel = el('select', { class: 'dvgroup', 'aria-label': `Group for ${x.app}` }, ...opts.map(g => el('option', { value: g, text: g === x.suggestion && !(x.requiredFor || []).some(r2 => r2.toLowerCase() === g.toLowerCase()) ? `${g} (its update group)` : g })));
+    sel.addEventListener('change', deviceCount); return sel;
+  };
+  $('dvRows').replaceChildren(...(r.older.length ? r.older.map(x => { const c = el('input', { type: 'checkbox', class: 'dvpick', 'aria-label': `Update ${x.app}` }); c.checked = !!d.entraId; c.disabled = !d.entraId; c.dataset.app = x.app; c.addEventListener('change', deviceCount);
+    return el('tr', {}, el('td', { class: 'sel' }, c), el('td', { text: x.app }), el('td', { class: 'mono', text: x.version }), el('td', { class: 'mono', text: x.current }), el('td', {}, groupPick(x))); })
+    : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Every catalog app on it is up to date.' }))]));
+  $('dvCurrentSum').textContent = `Up to date (${r.current.length})`;
+  $('dvCurrent').replaceChildren(...r.current.map(x => el('li', {}, `${x.app} `, el('span', { class: 'muted mono', text: x.version }))));
+  $('dvCurrentBox').hidden = !r.current.length;
+  deviceCount();
+}
+// What the choice means: a group the app is Required for already is shared - the device gets every app of it, and stays.
+function deviceCount() {
+  const r = deviceData; if (!r) return;
+  const rows = [...document.querySelectorAll('#dvRows tr')].filter(tr => tr.querySelector('.dvpick'));
+  const picked = rows.filter(tr => tr.querySelector('.dvpick').checked);
+  const shared = picked.filter(tr => { const x = r.older.find(o => o.app === tr.querySelector('.dvpick').dataset.app), g = tr.querySelector('.dvgroup').value.toLowerCase();
+    return x && g !== String(x.suggestion).toLowerCase() && (x.requiredFor || []).some(q => q.toLowerCase() === g); }).map(tr => tr.querySelector('.dvgroup').value);
+  const notes = [];
+  if (!r.device.entraId) notes.push(`${r.device.name} isn't in Entra ID (or it couldn't be read) - a group can't hold it.`);
+  if (shared.length) notes.push(`${[...new Set(shared)].join(', ')}: ${shared.length === 1 ? 'a group' : 'groups'} the app is Required for already - ${r.device.name} gets every other app assigned to ${shared.length === 1 ? 'it' : 'them'} too, and stays in ${shared.length === 1 ? 'it' : 'them'}.`);
+  if (picked.length) notes.push(`Once ${r.device.name} has the new version, the nightly run takes it out of an update group again. An update group made here holds only the devices put in it.`);
+  $('dvNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('dvNotes').hidden = !notes.length;
+  $('dvAll').checked = rows.length > 0 && picked.length === rows.length; $('dvAll').indeterminate = picked.length > 0 && picked.length < rows.length; $('dvAll').disabled = !rows.length || !r.device.entraId;
+  $('btnDeviceGo').textContent = picked.length ? `Put ${r.device.name} in ${nWord(picked.length, 'group')}` : 'Put it in the groups';
+  $('btnDeviceGo').disabled = !picked.length;
+}
+$('dvAll').addEventListener('change', () => { for (const c of document.querySelectorAll('#dvRows .dvpick')) if (!c.disabled) c.checked = $('dvAll').checked; deviceCount(); });
+$('btnDeviceGo').addEventListener('click', async () => {
+  const r = deviceData; if (!r || !r.device.entraId) return;
+  const jobs = [...document.querySelectorAll('#dvRows tr')].filter(tr => tr.querySelector('.dvpick')?.checked).map(tr => {
+    const x = r.older.find(o => o.app === tr.querySelector('.dvpick').dataset.app), group = tr.querySelector('.dvgroup').value;
+    const assigned = (x.requiredFor || []).some(q => q.toLowerCase() === group.toLowerCase());
+    return { x, group, assign: !assigned, stay: assigned && group.toLowerCase() !== String(x.suggestion).toLowerCase() };
+  });
+  if (!jobs.length) return;
+  $('btnDeviceGo').disabled = true; $('dvLog').hidden = false; $('dvLog').textContent = '';
+  const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'dvLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
+  const done = [], failed = [];
+  for (const j of jobs) {
+    // The device added to the group (made when it isn't there), its mode as it is; the group Required for the app first when it isn't.
+    const ok = await step({ name: j.x.app, group: j.group, addIds: [r.device.entraId], assign: j.assign, confirmExisting: true, stay: j.stay }, '/api/older-group', `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
+    const sent = ok && j.assign && j.x.deployed ? await step({ names: [j.x.app], mode: 'Apply' }, '/api/push-start', `Sending ${j.x.app}'s groups...`) : ok;
+    (ok && sent ? done : failed).push(ok && !sent ? `${j.x.app} (in ${j.group}, but its groups weren't sent - Send groups from the app)` : j.x.app);
+  }
+  toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}` : `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.`, failed.length > 0);
+  if ($('dlgDevice').open) loadDevice(r.device.id);
+  if (typeof loadApps === 'function') loadApps();
+});

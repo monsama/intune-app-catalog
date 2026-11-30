@@ -481,6 +481,25 @@ try {
       check(olOwn.chips === 2 && !olOwn.shared && !olOwn.assign && olStd.group === 'INT-D-WIN-Standard-ASG' && olStd.shared && olStd.stay && olStd.assign && /stay in this group/.test(olStd.keep), `${label}: devices with an older version - a group the app is Required for can take them: it says every app of it goes to them, they stay in it, no assignment needed`, JSON.stringify({ olOwn, olStd }));
       await page.evaluate(() => { api = window.__apiOl; document.getElementById('dlgOlder').close(); });
       check(olA.ticked === 'xd,-,-,-d' && olA.btn === 'Update the group' && olA.all && /Only the ticked devices/.test(olA.keep) && olB === 'Put 1 device in the group' && olC.btn === 'Put 2 devices in the group' && /kept current/.test(olC.keep), `${label}: devices with an older version - tick some for a test, the button counts them; all puts the group back to every device`, JSON.stringify({ olA, olB, olC }));
+      // 2.38.101: Updates > By device - find a device, its catalog apps with an older version, a group per app (a group
+      // the app is Required for says what it means), and the button counts the groups.
+      await page.evaluate(() => { window.__apiDv = api; api = (path, body) => path === '/api/device-find' ? Promise.resolve({ ok: true, devices: [{ id: 'd1', name: 'ARGOPC46', user: 'n@x', lastSync: '2026-11-30T08:00:00Z' }] })
+        : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: 'd1', name: 'ARGOPC46', user: 'n@x', lastSync: '2026-11-30T08:00:00Z', entraId: 'e1e1e1e1-0000-4000-8000-000000000046' },
+          older: [{ app: 'Jabra Direct', version: '6.27.3702', current: '8.5.32302', deployed: true, group: 'int-d-win-jabra-direct-update-asg', suggestion: 'int-d-win-jabra-direct-update-asg', linked: false, only: false, stay: false, requiredFor: ['INT-D-WIN-Standard-ASG'] },
+            { app: 'VLC media player', version: '3.0.16', current: '3.0.24', deployed: true, group: 'int-d-win-vlc-media-player-update-asg', suggestion: 'int-d-win-vlc-media-player-update-asg', linked: true, only: false, stay: false, requiredFor: [] }],
+          current: [{ app: '7-Zip', version: '26.06', current: '26.06' }] }) : window.__apiDv(path, body); openDevice(); });
+      await page.fill('#dvQuery', 'ARGOPC4');
+      await page.waitForSelector('#dvHits .linkbtn', { timeout: 5000 }).catch(() => {});
+      await page.click('#dvHits .linkbtn');
+      await page.waitForSelector('#dvRows .dvpick', { timeout: 5000 }).catch(() => {});
+      const dvA = await page.evaluate(() => ({ rows: document.querySelectorAll('#dvRows .dvpick').length, btn: document.getElementById('btnDeviceGo').textContent, cur: document.getElementById('dvCurrentSum').textContent }));
+      await page.selectOption('#dvRows tr:first-child .dvgroup', 'INT-D-WIN-Standard-ASG');
+      const dvB = await page.evaluate(() => document.getElementById('dvNotes').textContent);
+      await page.uncheck('#dvRows tr:nth-child(2) .dvpick');
+      const dvC = await page.evaluate(() => document.getElementById('btnDeviceGo').textContent);
+      await unnamed('Apps on a device'); await a11y('Apps on a device');
+      await page.evaluate(() => { api = window.__apiDv; document.getElementById('dlgDevice').close(); });
+      check(dvA.rows === 2 && dvA.btn === 'Put ARGOPC46 in 2 groups' && /Up to date \(1\)/.test(dvA.cur) && /Required for already - ARGOPC46 gets every other app/.test(dvB) && dvC === 'Put ARGOPC46 in 1 group', `${label}: by device - its apps with an older version, a group each (a shared one says what it means), the button counts them`, JSON.stringify({ dvA, dvB, dvC }));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();
