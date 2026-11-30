@@ -1321,8 +1321,8 @@ async function deployOne(name) {
   // A custom package not built yet, or older than its files (2.38.76): built first, in the same log - then sent.
   const p = deployPlan.find(a => a.name === name);
   if (p && p.build) {
-    setDeployStatus(name, 'info', 'Building package...');
-    const built = await new Promise(res => runJob({ names: [name] }, ok => res(ok), { path: '/api/package-start', log: 'deployLog', startText: `Building ${name}'s package...`, wait: true }).then(started => { if (!started) res(false); }));
+    setDeployStatus(name, 'info', jobRunning ? 'Waiting for the action running now, then building its package...' : 'Building package...');
+    const built = await new Promise(res => runJob({ names: [name] }, ok => res(ok), { path: '/api/package-start', log: 'deployLog', startText: `Building ${name}'s package...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Building package...') }).then(started => { if (!started) res(false); }));
     if (!built) return { ok: false, error: 'Building its package failed - the log says why.' };
     p.build = false;
     setDeployStatus(name, 'info', 'Running...');
@@ -1338,7 +1338,7 @@ async function deployOne(name) {
         return;
       }
       resolve({ ok: true, groups: null });
-    }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...`, wait: true }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
+    }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Running...') }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
   });
 }
 // Runs the queue in plan order. An app whose dependency failed (or was skipped) is skipped, saying which.
@@ -1356,7 +1356,7 @@ async function runDeployQueue(names) {
     if (deployStop) { deployResults[name] = 'stopped'; setDeployStatus(name, 'muted', 'Not started', 'Stopped before this app.'); continue; }
     const blocker = ((plan[name] && plan[name].deps) || []).find(notOk);
     if (blocker) { deployResults[name] = 'skipped'; setDeployStatus(name, 'warn', 'Skipped', `Needs ${blocker}, which wasn't deployed.`); deployProgress(); continue; }
-    setDeployStatus(name, 'info', 'Running...');
+    setDeployStatus(name, 'info', jobRunning ? 'Waiting for the action running now...' : 'Running...');
     const r = await deployOne(name);
     deployResults[name] = r.ok ? 'ok' : 'failed';
     if (!r.ok) setDeployStatus(name, 'err', 'Failed', r.error);
@@ -1643,12 +1643,14 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') closeMenu(tr
 // refused ("Another action is still running") and the list was reloaded after the first one alone. -names: the apps
 // (none: every app with a custom installer); -after(ok): the caller's follow-up, run once the list is reloaded.
 const buildQueue = []; let buildLoopRunning = false, buildNow = null;
+// The progress window's title and text for the next step (2.38.96) - see runDialog and runJob.
+let runHead = null;
 const buildLabel = names => names.length ? names.join(', ') : 'every app with a custom installer';
 function queueBuild(names, after) {
   const key = names.length ? [...names].sort().join('\n') : '*';
   if ((buildNow && buildNow.key === key) || buildQueue.some(q => q.key === key)) { toast(`${buildLabel(names)}: already building or queued.`); return; }
   buildQueue.push({ key, names, after });
-  if (buildLoopRunning || jobRunning) toast(`${buildLabel(names)}: queued - it builds after the ${buildLoopRunning ? 'build' : 'step'} running now.`);
+  if (buildLoopRunning || jobRunning) toast(`${buildLabel(names)}: queued - it builds after ${buildNow ? `the build of ${buildLabel(buildNow.names)}` : 'the action running now'}${buildQueue.length > 1 ? ` and ${nWord(buildQueue.length - 1, 'other build')}` : ''}.`);
   if (!buildLoopRunning) runBuildQueue();
   else buildQueueText();
 }
@@ -1658,11 +1660,13 @@ function buildQueueText() {
   $('runText').textContent = `Building ${buildLabel(buildNow.names)}.${next.length ? ` Then: ${next.join('; ')}.` : ''}`;
 }
 async function runBuildQueue() {
+  // Taken at once (2.38.96): a Build clicked while this one still waits joins it - set only after the wait, a second
+  // loop started, woke up to an empty queue, emptied the first one's log and said "Packaged: ." for nothing.
+  buildLoopRunning = true;
   // Another step (a send, a check) still running: the builds wait for it - its window stays as it is until then.
   while (jobRunning) await new Promise(r => setTimeout(r, 1000));
   $('runTitle').textContent = 'Package'; $('runLog').textContent = '';
   if (!$('dlgRun').open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) $('dlgRun').showModal(); else $('dlgRun').show(); }
-  buildLoopRunning = true;
   const done = [], failed = [], afters = [];
   try {
     while (buildQueue.length) {
@@ -1674,6 +1678,7 @@ async function runBuildQueue() {
       if (q.after) afters.push([q.after, r.ok]);
     }
   } finally { buildLoopRunning = false; buildNow = null; }
+  if (!done.length && !failed.length) return;
   $('runText').textContent = failed.length ? `Built: ${done.join('; ') || 'none'}. Failed: ${failed.join('; ')} - the log says why.` : `Built: ${done.join('; ')}.`;
   toast(failed.length ? `Not built: ${failed.join('; ')} - see the log.${done.length ? ` Built: ${done.join('; ')}.` : ''}` : done.length === 1 ? `${done[0]}: packaged.` : `Packaged: ${done.join('; ')}.`, failed.length > 0);
   // The list once, after the last build.
@@ -1683,7 +1688,10 @@ async function runBuildQueue() {
 function runDialog(title, text) {
   // A step still running keeps its window (2.38.94): a second action clicked meanwhile emptied its log and put its own
   // title over it - the window said the second one was running while the first went on. That one waits its turn.
-  if (jobRunning || buildLoopRunning) { if (!$('dlgRun').open) $('dlgRun').show(); return; }
+  // Its title and text are put up when it really starts (runJob takes them from here: runHead) - with a line in the log
+  // between the two, so a Retire that waited doesn't run under the window's "Package" (2.38.96).
+  if (jobRunning || buildLoopRunning) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
+  runHead = { title, text: text || '', deferred: false };
   $('runTitle').textContent = title; $('runText').textContent = text || ''; $('runLog').textContent = '';
   // A tray in the corner, not a modal: keep working while it runs (Hide - the button at the top brings it back).
   // Above a dialog that's open (the app editor, the code editor), it opens on top of it - otherwise it would be hidden under it.

@@ -571,6 +571,15 @@ try {
     Check ($rb.ok -and $rbApp.appId -eq $relPrevB -and $rbApp.metadata.appVersion -eq '1.5' -and $rbApp.metadata.installCommand -like "*--version '1.5'*" -and @($rbApp.releases | Where-Object { $_.appId -eq $relCur3 -and $_.state -eq 'rolledback' }).Count -eq 1 -and @($rbApp.blockedVersions) -contains '2.0') 'rollback: 1.5 is current again, pinned; 2.0 kept as rolled back (never a rollback target) and not released again by itself' ($rbApp | ConvertTo-Json -Compress -Depth 5)
     $clPlan = Invoke-Api '/api/release-cleanup' @{ name = $relOldName; planOnly = $true }
     Check ($clPlan.ok -and @($clPlan.plan) -contains '2.0' -and @($clPlan.kept).Count -eq 0) 'clean-up: the rolled-back 2.0 would be deleted too; nothing superseded is left to keep' ($clPlan | ConvertTo-Json -Compress)
+    # 2.38.96: never the app's own current release - an App ID set (by hand) to one of its old releases isn't deleted.
+    $guardName = 'ZZ Graph Rel Guard'; $guardId = '0a0a0a0a-1111-2222-3333-555555555555'
+    $guardApp = & $relApp $guardName $relPilot
+    $guardApp.appId = $guardId; $guardApp.metadata.appVersion = '1.0'
+    $guardApp.releases = @(@{ version = '1.5'; appId = '0b0b0b0b-1111-2222-3333-555555555555'; state = 'previous'; at = '2026-11-01 10:00' }, @{ version = '1.0'; appId = $guardId; state = 'previous'; at = '2026-10-01 10:00' })
+    [System.IO.File]::WriteAllText((Join-Path $catDir ($guardName.Replace(' ', '-') + '.json')), ($guardApp | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    $created.Add($guardName)
+    $gc = Invoke-Api '/api/release-cleanup' @{ name = $guardName }
+    Check (-not @($gc.removed).Count -and (@($gc.failed) -join ' ') -like '*current or pilot release*' -and -not @(& $calls | Where-Object { $_.method -eq 'DELETE' -and $_.uri -like "*/mobileApps/$guardId" }).Count) 'clean-up (2.38.96): an old release that is the app''s current one in Intune is never deleted' ($gc | ConvertTo-Json -Compress)
     $wd = Invoke-Api '/api/release-withdrawn' @{ name = $relWithdrawName }
     $wdApp = (Invoke-Api '/api/app-get' @{ name = $relWithdrawName }).app
     Check ($wd.ok -and $wd.deleted -and $wdApp.appId -eq $relCurrent -and -not @($wdApp.releases).Count -and @($wdApp.blockedVersions).Count -eq 1) 'release: withdrawn - deleted from Intune, the current release stays, the version isn''t released again by itself' ($wd | ConvertTo-Json -Compress)

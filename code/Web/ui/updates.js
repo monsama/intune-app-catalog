@@ -263,12 +263,20 @@ function olderGo(confirmExisting) {
   $('olLog').hidden = false; $('olLog').textContent = '';
   // A group of that name already in Entra ID (2.38.85): asked first - only what this adds is ever taken out of it.
   const onStartError = s => { if (!s.confirm) return false; ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) olderGo(true); }); return true; };
+  // One at a time (2.38.96): off while it waits or runs - a second click queued a second job and a second send.
+  $('btnOlderGo').disabled = true;
+  const onWait = () => logAppend($('olLog'), 'Waiting for the action running now - this starts by itself when it is done.\n');
   runJob({ name: r.app, group, assign, confirmExisting }, ok => {
-    if (!ok) return;
-    const done = () => { toast(`${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`); openOlder(r.app); if (typeof loadApps === 'function') loadApps(); };
-    if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => { if (!ok2) toast('The group is ready, but sending the groups failed - Send groups from the app.', true); done(); }, { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true });
+    if (!ok) { $('btnOlderGo').disabled = false; return; }
+    // One message (2.38.96), and the dialog read again only if it is still open - not opened again over other work.
+    const done = sentOk => {
+      toast(sentOk === false ? `${group}: the devices with an older version of ${r.app} are in it, but sending ${r.app}'s groups failed - Send groups from the app.` : `${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`, sentOk === false);
+      if ($('dlgOlder').open) openOlder(r.app); else $('btnOlderGo').disabled = false;
+      if (typeof loadApps === 'function') loadApps();
+    };
+    if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => done(!!ok2), { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true, waitNote: false });
     else done();
-  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError, wait: true });
+  }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError: s => { $('btnOlderGo').disabled = false; return onStartError(s); }, wait: true, onWait });
 }
 $('btnOlderCsv').addEventListener('click', () => {
   const r = olderData; if (!r) return;

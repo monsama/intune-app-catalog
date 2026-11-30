@@ -558,7 +558,8 @@ function Global:Complete-WebRollback {
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
     $Global:App.IntuneAppsCache = $null
-    try { Move-WebSentStamp -Name $a.appName -AppId $a.appId } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
+    # The release rolled back to has the settings it had then - not what was sent to the newer one since: those are forgotten.
+    try { Move-WebSentStamp -Name $a.appName -AppId $a.appId -ForgetSettings } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
     Write-Log "[OK] $($a.appName) rolled back to $($prev.version) (App ID $($prev.appId)); $oldVersion is kept as superseded."
     return @{ ok = $true; version = $prev.version; notes = $notes.ToArray() }
 }
@@ -587,8 +588,12 @@ function Global:Remove-WebOldReleases {
     # Whichever of the app's own Intune apps supersedes (or depends on) the one deleted is found by its relationships -
     # after a rollback that isn't the next newer version.
     $known = @(@([string]$a.appId) + @(@($a.releases) | ForEach-Object { [string]$_.appId }) | Where-Object { $_ } | Select-Object -Unique)
+    # Never the app's current release or its pilot (2.38.96): an App ID set by hand to one of its old releases would
+    # otherwise be deleted from Intune by the nightly run.
+    $live = @(@([string]$a.appId) + @(@($a.releases) | Where-Object { $_ -and $_.state -eq 'pilot' } | ForEach-Object { [string]$_.appId }) | Where-Object { $_ } | ForEach-Object { $_.ToLowerInvariant() })
     foreach ($o in $old) {
         $target = [string]$o.appId
+        if (-not $target -or $live -contains $target.ToLowerInvariant()) { $failed.Add("$($o.version): not deleted - it is the app's current or pilot release in Intune"); continue }
         $parents = @($known | Where-Object { $_ -ne $target })
         $res = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
             param($Graph)
@@ -654,7 +659,9 @@ function Global:Get-WebUrlStatus {
             if ($resp) {
                 $code = [int]$resp.StatusCode; $location = [string]$resp.Headers['Location']; $resp.Close()
                 if ($code -ge 300 -and $code -lt 400 -and $location) { return (Get-WebUrlStatus -Url ([string](New-Object System.Uri((New-Object System.Uri($Url)), $location))) -Hops ($Hops + 1)) }
-                if ($method -eq 'HEAD' -and $code -notin 404, 410) { continue }
+                # HEAD isn't trusted alone, not even for "not found" (2.38.96): some servers answer 404 to HEAD and serve the
+                # file to GET - "gone" can make the nightly run withdraw a pilot by itself.
+                if ($method -eq 'HEAD') { continue }
                 return $code
             }
             if ($method -eq 'GET') { return 0 }

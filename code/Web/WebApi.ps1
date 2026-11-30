@@ -1095,10 +1095,13 @@ function Global:Move-WebSentStamp {
       After a promotion or rollback (2.38.93): the app is another Intune app (-AppId) now. Its groups are the catalog's
       (the flow assigned them), so they are recorded as sent; what was sent of its settings is moved to the new App ID.
     #>
-    param([string]$Name, [string]$AppId)
+    param([string]$Name, [string]$AppId,
+        # A rollback (2.38.96): the release gone back to has its own, older settings - what was sent since isn't on it.
+        [switch]$ForgetSettings)
     $map = Read-WebSentStamps
     $key = Get-SafeFileNameForApp -Name $Name
-    if ($map.ContainsKey($key) -and $map[$key].s) {
+    if ($map.ContainsKey($key) -and ($map[$key].s -or $ForgetSettings)) {
+        if ($ForgetSettings) { $map[$key].s = ''; $map[$key].sv = '' }
         $map[$key].si = ([string]$AppId).Trim().ToLowerInvariant()
         $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ s = $map[$k].s; g = $map[$k].g; sv = [string]$map[$k].sv; gv = [string]$map[$k].gv; si = [string]$map[$k].si; gi = [string]$map[$k].gi } }
         [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))

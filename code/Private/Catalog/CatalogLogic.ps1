@@ -2251,7 +2251,7 @@ function Global:Get-InstallErrorInfo {
     }
     if ($ManagedWinget -and $hex -eq '0x87D1041C') {
         return [ordered]@{ hex = $hex; meaning = 'winget finished, but the pinned version wasn''t detected afterwards. With a winget app this is most often an older copy installed per user (in the user''s profile) or with another installer type: winget leaves it, or installs next to it, and Windows still lists the old version.'
-            fix = 'On the device, look in Settings > Apps for a second entry of the app (one installed for the user only) and uninstall it - then Intune installs the pinned version at the next check-in. If there is no second entry, check the detection rule.' }
+            fix = 'Signed in on the device as the user who has it (a copy installed for one user shows only in that user''s Settings > Apps), uninstall the second entry of the app. Intune tries the install again within about a day - Sync in Company Portal, or restarting the Microsoft Intune Management Extension service, makes it sooner. If there is no second entry, check the detection rule.' }
     }
     if ($known.ContainsKey($hex)) { return [ordered]@{ hex = $hex; meaning = $known[$hex][0]; fix = $known[$hex][1] } }
     if (($u -band 0xFFFF0000L) -eq 0x80070000L) {
