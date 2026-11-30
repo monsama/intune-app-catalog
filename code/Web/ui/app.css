@@ -2179,3 +2179,9 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 /* The PowerShell script tab: where a script with files of its own goes (2.38.99). */
 .ashint { margin: 6px 0 10px; }
 .ashint .linkbtn { color: var(--accent); text-decoration: underline; }
+/* Devices with an older version: the column heads sort (2.38.100). */
+#dlgOlder th .thsort { all: unset; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
+#dlgOlder th .thsort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+#dlgOlder th .thsort:hover { color: var(--fg); }
+#dlgOlder th[aria-sort="ascending"] .thsort::after { content: " \25B2"; font-size: 9px; }
+#dlgOlder th[aria-sort="descending"] .thsort::after { content: " \25BC"; font-size: 9px; }

@@ -236,18 +236,7 @@ async function openOlder(name) {
   $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.` +
     (devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group (${devs.length - inEntra} ${devs.length - inEntra === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID).` : '');
   document.querySelector('#dlgOlder .olgroup').hidden = false;
-  // Some or all (2.38.99): ticked devices go in. Those already in the group stay there (ticked, fixed); a group of
-  // only some starts with none of the others ticked - tick them to add them later.
-  const tick = d => { const c = el('input', { type: 'checkbox', class: 'olpick', 'aria-label': `Put ${d.name || 'this device'} in the group` });
-    c.dataset.id = d.entraId || ''; c.checked = !!d.entraId && (d.inGroup || !r.only); c.disabled = !d.entraId || !!d.inGroup;
-    c.title = !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
-    c.addEventListener('change', olderCount); return c; };
-  $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
-    el('td', { class: 'sel' }, tick(d)),
-    el('td', {}, d.name || '(no name)', d.inGroup ? el('span', { class: 'pill info', text: 'in the group', style: 'margin-left:6px' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
-    el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
-    el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
-    : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
+  olderRows(null);
   $('olGroup').value = r.group;
   $('olAssign').checked = true; $('olAssign').disabled = r.assigned;
   $('olAssignText').textContent = r.assigned ? `${name} is assigned to this group as Required already`
@@ -260,6 +249,10 @@ async function openOlder(name) {
   if (r.linked && !r.complete) notes.push('The inventory couldn\'t be read completely - nothing is taken out of the group this time.');
   $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   $('btnOlderCsv').disabled = !devs.length;
+  // Every device up to date (2.38.100): the group can go - kept by default, the next version can use it again.
+  $('btnOlderRemove').hidden = !(r.linked && !devs.length && r.complete);
+  if (r.linked && !devs.length && r.complete) notes.push(`Every device has ${r.current} - ${r.group} isn't needed for it any more. Keep it for the next version (the nightly run fills it again by itself), or remove it.`);
+  $('olNotes').replaceChildren(...notes.map(t => el('li', { text: t }))); $('olNotes').hidden = !notes.length;
   olderCount();
 }
 // The button says how many go in, and the note what the nightly run does with the group then (2.38.99).
@@ -275,6 +268,60 @@ function olderCount() {
     : `Only the ticked devices go in - for a test. The nightly run takes out the ones that are up to date, but adds no others; ${nWord(boxes.length - picked.length, 'device')} stay out. To add them later, open this again and tick them (or all - then new ones are added by themselves too).`;
 }
 $('olAll').addEventListener('change', () => { for (const c of document.querySelectorAll('#olRows .olpick')) if (!c.disabled) c.checked = $('olAll').checked; olderCount(); });
+// The rows (2.38.100: sorted by the column clicked - again to turn it round). Ticks are kept across a sort.
+let olderSort = { key: '', dir: 1 };
+const olderKeys = { name: d => (d.name || '').toLowerCase(), user: d => (d.user || '').toLowerCase(), lastSync: d => d.lastSync || '', entra: d => (d.entraId ? 1 : 0) };
+function olderRows(keep) {
+  const r = olderData; if (!r) return;
+  const was = keep || new Map([...document.querySelectorAll('#olRows .olpick')].filter(c => c.dataset.id).map(c => [c.dataset.id, c.checked]));
+  const devs = [...(r.devices || [])];
+  const k = olderSort.key;
+  if (k) devs.sort((a, b) => olderSort.dir * (k === 'version' ? cmpVersion(a.version, b.version) : (x => x < 0 ? -1 : x > 0 ? 1 : 0)(olderKeys[k](a) < olderKeys[k](b) ? -1 : olderKeys[k](a) > olderKeys[k](b) ? 1 : 0)));
+  for (const th of document.querySelectorAll('#dlgOlder th[data-olsort]')) th.setAttribute('aria-sort', th.dataset.olsort === k ? (olderSort.dir > 0 ? 'ascending' : 'descending') : 'none');
+  // Some or all (2.38.99): ticked devices go in. Those already in the group stay there (ticked, fixed); a group of
+  // only some starts with none of the others ticked - tick them to add them later.
+  const tick = d => { const c = el('input', { type: 'checkbox', class: 'olpick', 'aria-label': `Put ${d.name || 'this device'} in the group` });
+    c.dataset.id = d.entraId || ''; c.checked = !!d.entraId && (d.inGroup || (was.size && was.has(d.entraId) ? was.get(d.entraId) : !r.only)); c.disabled = !d.entraId || !!d.inGroup;
+    c.title = !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
+    c.addEventListener('change', olderCount); return c; };
+  $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
+    el('td', { class: 'sel' }, tick(d)),
+    el('td', {}, d.name || '(no name)', d.inGroup ? el('span', { class: 'pill info', text: 'in the group', style: 'margin-left:6px' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
+    el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
+    : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
+}
+// Versions as numbers, part by part (10.2 after 9.5), else as text.
+function cmpVersion(a, b) {
+  const pa = String(a || '').split(/[.\-]/), pb = String(b || '').split(/[.\-]/);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] ?? '', y = pb[i] ?? '', nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    const c = nx && ny ? Number(x) - Number(y) : x.localeCompare(y);
+    if (c) return c < 0 ? -1 : 1;
+  }
+  return 0;
+}
+for (const th of document.querySelectorAll('#dlgOlder th[data-olsort]')) th.querySelector('button').addEventListener('click', () => {
+  olderSort = olderSort.key === th.dataset.olsort ? { key: th.dataset.olsort, dir: -olderSort.dir } : { key: th.dataset.olsort, dir: 1 };
+  olderRows(null); olderCount();
+});
+// Remove the group (2.38.100): taken off the app (the server), the app's groups sent so Intune drops it, then the group
+// deleted in Entra ID - asked first.
+$('btnOlderRemove').addEventListener('click', async () => {
+  const r = olderData; if (!r) return;
+  if (!(await ask(`Remove ${r.group}?\n\nEvery device has ${r.current}. The group is taken off ${r.app}${r.deployed ? ', its groups are sent to Intune,' : ''} and the group is deleted in Entra ID. The nightly run no longer keeps a group for ${r.app} - put devices in one again here when a newer version comes.`, { ok: 'Remove the group', danger: true }))) return;
+  $('btnOlderRemove').disabled = true; $('btnOlderGo').disabled = true;
+  $('olLog').hidden = false; $('olLog').textContent = '';
+  const x = await api('/api/older-group-remove', { name: r.app });
+  if (!x.ok) { toast(x.error, true); $('btnOlderRemove').disabled = false; return; }
+  const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'olLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
+  const sent = x.deployed ? await step({ names: [x.app], mode: 'Apply' }, '/api/push-start', `Sending ${x.app}'s groups...`) : true;
+  const gone = sent && x.inEntra ? await step({ mode: 'Delete', name: x.group }, '/api/group-job', `Deleting ${x.group}...`) : x.inEntra ? false : true;
+  toast(sent && gone ? `${x.group} is removed - ${x.app} no longer has it.` : !sent ? `${x.group} is taken off ${x.app}, but sending its groups failed - Send groups from the app, then delete the group (Groups).` : `${x.group} is taken off ${x.app}, but deleting it in Entra ID failed - delete it on the Groups page.`, !(sent && gone));
+  $('btnOlderRemove').disabled = false;
+  if ($('dlgOlder').open) openOlder(r.app);
+  if (typeof loadApps === 'function') loadApps();
+});
 $('btnOlderGo').addEventListener('click', () => olderGo(false));
 function olderGo(confirmExisting) {
   const r = olderData; if (!r) return;

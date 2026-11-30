@@ -545,6 +545,8 @@ try {
     $og5 = Invoke-Api '/api/older-group' @{ name = $relOldName; ids = @($oldEntra1, $oldEntra3) }
     if ($og5.ok) { [void](Wait-TestJob $og5.job) }
     $lk5 = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
+    $rmOld = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
+    Check (-not $rmOld.ok -and $rmOld.error -like '*still report an older version*' -and (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName) 'older devices (2.38.100): Remove the group is refused while a device still has an older version - nothing forgotten' ($rmOld | ConvertTo-Json -Compress)
     Check ($og3.ok -and $og3.added -eq 1 -and $og3.only -and $og3.left -eq 1 -and $lk3.only -and @($lk3.ids) -contains $oldEntra1 -and -not (@($lk3.ids) -contains $oldEntra3) -and $og4.ok -and $og4.added -eq 1 -and $og4.only -and $od4.only -and (@($od4.devices | Where-Object { $_.inGroup }).entraId -eq $oldEntra1) -and $og5.ok -and $og5.added -eq 2 -and -not $og5.only -and -not $lk5.only) 'older devices (2.38.99): only the ticked devices go in, the group keeps to them, ticking all puts it back to every device' (@($og3, $og4, $og5) | ConvertTo-Json -Compress -Depth 3)
     # Release rings (test mode keeps settings in memory only): the release is judged as ring 1 of 2.
     [void](Invoke-Api '/api/prefs-save' @{ releaseRingsText = 'Early adopters: SG-ZZ-Exists' })
