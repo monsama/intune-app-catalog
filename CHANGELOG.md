@@ -9,6 +9,8 @@
   - To add the rest later, open the dialog again: the devices already in the group are marked "in the group", and you
     tick more. Ticking all of them puts the group back to normal, and the nightly run adds new devices with an older
     version by itself again.
+- More space between "Setup file" and its list when you upload an installer or folder, and between "Start from" and
+  its list in Add apps > PowerShell script.
 
 ## 2.38.98
 

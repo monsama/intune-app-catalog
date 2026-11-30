@@ -461,7 +461,7 @@ function Global:Get-WebOlderGroupLinks {
 
 function Global:Save-WebOlderGroupLinks {
     param([hashtable]$Map)
-    $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids) } }
+    $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids); only = [bool]$Map[$k].only } }
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'older-groups.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 

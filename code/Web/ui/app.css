@@ -1809,7 +1809,7 @@ dialog .wctl { z-index: 6; }
 .detbox .hint { margin-top: 6px; }
 
 /* Upload review: room between "Setup file" and its dropdown (2.38.20). */
-#puSetupRow:not([hidden]) { display: flex; align-items: center; gap: 12px; }
+#puSetupRow:not([hidden]) { display: flex; align-items: center; gap: 18px; }
 #puSetupRow select { flex: 1 1 auto; min-width: 0; }
 
 /* Editor: Installs from - Winget, its own installer, the Microsoft Store (2.38.20). */
@@ -2174,3 +2174,5 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 .sddiff .dl.add { background: var(--ok-bg); } .sddiff .dl.add .mk { color: var(--ok); }
 .sddiff .dl.del { background: var(--err-bg); } .sddiff .dl.del .mk { color: var(--err); }
 .sddiff .dl.gap { color: var(--muted); font-style: italic; font-family: inherit; }
+/* Room between "Start from" and its list (2.38.99). */
+#asTemplate { margin-left: 14px; }
