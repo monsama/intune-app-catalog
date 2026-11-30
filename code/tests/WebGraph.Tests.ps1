@@ -425,16 +425,19 @@ try {
         Check ($unsentOther -eq '' -and [string](& $rowOf $linkedName).unsent -eq '') 'changes to send: linked to another Intune app, what was sent to the old one doesn''t count' "$unsentOther"
         # 2.38.93: promoted (or rolled back) to another Intune app, the old one is one of its releases - what was sent still
         # counts, so a group added afterwards is a change to send (Jabra Direct showed none).
-        $promoted = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app
-        $promoted.appId = '0f0f0f0f-1111-2222-3333-444444444444'
-        $promoted | Add-Member -NotePropertyName releases -NotePropertyValue @([pscustomobject]@{ version = '1.0'; appId = $appLinked; state = 'previous'; at = '2026-01-01 00:00' }) -Force
-        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $promoted })
+        # Releases are written by the release steps, not the editor: the app's file is changed as a promotion leaves it.
+        $promFile = Join-Path (Invoke-Api '/api/state').catalogPath (($linkedName -replace ' ', '-') + '.json')
+        $promWas = [System.IO.File]::ReadAllText($promFile)
+        $promRec = $promWas | ConvertFrom-Json
+        $promRec.appId = '0f0f0f0f-1111-2222-3333-444444444444'
+        $promRec | Add-Member -NotePropertyName releases -NotePropertyValue @([pscustomobject]@{ version = '1.0'; appId = $appLinked; state = 'previous'; at = '2026-01-01 00:00' }) -Force
+        [System.IO.File]::WriteAllText($promFile, ($promRec | ConvertTo-Json -Depth 10), (New-Object System.Text.UTF8Encoding($false)))
         $unsentSame = [string](& $rowOf $linkedName).unsent
+        $promoted = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app
         $promoted.requiredFor = @('SG-ZZ-Exists', 'SG-ZZ-Added')
         [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $promoted })
         $unsentAdded = [string](& $rowOf $linkedName).unsent
-        $promoted.appId = $appLinked; $promoted.requiredFor = @('SG-ZZ-Exists'); $promoted.releases = @()
-        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $promoted })
+        [System.IO.File]::WriteAllText($promFile, $promWas, (New-Object System.Text.UTF8Encoding($false)))
         Check ($unsentSame -eq '' -and $unsentAdded -eq 'groups') 'changes to send (2.38.93): after a promotion to another Intune app, what was sent still counts - a group added then is a change' "$unsentSame / $unsentAdded"
 
         $del = Invoke-Api '/api/delete-intune' @{ name = $linkedName }
