@@ -240,7 +240,8 @@ function Global:Get-WebOlderOnDevices {
         foreach ($d in $found) {
             if ([string]$d.displayName -notmatch $same) { continue }
             $v = ([string]$d.version).Trim()
-            if (-not $v -or (Compare-AppVersionText $v $current) -ne 1) { continue }
+            # Fewer parts but the same version ("4.8.1" for 4.8.1.610) isn't older (2.38.97).
+            if (-not (Test-InventoryVersionOlder $v $current)) { continue }
             $byVersion[$v] = [int]$byVersion[$v] + [int]$d.deviceCount
         }
         if ($byVersion.Count) {

@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.38.97
+
+- **Fixed: a device with the current version could be counted as having an older one.**
+  - Windows' list of programs, and so Intune's inventory, often shows a shorter version than winget. TreeSize Free
+    4.8.1.610 is listed as "4.8.1".
+  - "Devices on older versions" counted "4.8.1" as older than 4.8.1.610. It also put such devices in the group for
+    devices with an older version.
+  - A version whose parts all match the start of the current version now counts as the same version. "4.8.0" and
+    "4.8.1.500" still count as older.
+  - The version shown for a device is the one Intune's inventory reports, so it can be shorter than the catalog's
+    version.
+
 ## 2.38.96
 
 Fixes from a bug, security and usability review of 2.38.86 to 2.38.95.
