@@ -97,8 +97,16 @@ function Global:Invoke-ManagedUpdateRun {
                     # The version in pilot too (2.38.89): gone from winget, it's replaced by winget's newest version below.
                     $pv = Get-WebAppRelease $a
                     if ($pv -and [string]$pv.version -and [string]$pv.version -ne [string]$a.metadata.appVersion) {
+                        # Only when it was gone at an earlier run too (2.38.96): one link that failed once (a vendor's server, a
+                        # manifest being changed) doesn't make the nightly run withdraw a pilot by itself.
+                        $before = (Get-WebDownloadChecks)["$($a.wingetId)|$([string]$pv.version)"]
                         $pdl = Test-WebPinnedDownload -WingetId $a.wingetId -Version ([string]$pv.version)
-                        if ($pdl.status -in 'gone', 'notinwinget') { & $say $a.appName 'health' "In pilot: $($pdl.text)"; $pilotGone[[string]$a.appName] = $true }
+                        if ($pdl.status -in 'gone', 'notinwinget') {
+                            $today = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+                            $sure = $before -and [string]$before.status -in 'gone', 'notinwinget' -and ([string]$before.at).Length -ge 10 -and ([string]$before.at).Substring(0, 10) -ne $today
+                            & $say $a.appName 'health' "In pilot: $($pdl.text)$(if (-not $sure) { ' If it is still gone at the next run, that run replaces it with winget''s newest version.' })"
+                            if ($sure) { $pilotGone[[string]$a.appName] = $true }
+                        }
                     }
                 }
             }
@@ -158,11 +166,20 @@ function Global:Invoke-ManagedUpdateRun {
                     # Its pilot version can no longer be downloaded (2.38.89): new pilot devices can't install it, so the pilot
                     # would wait for ever. Withdrawn, and winget's newest version released to pilot in its place - by itself
                     # even with automatic release off or outside the release window, as for a gone version everyone has.
+                    $byHand = ' Withdraw it, or release another version by hand (More > Release new version).'
+                    # No pilot groups (2.38.96): the replacement would go straight to everyone, untested - a person decides that.
+                    if ($noPilot) { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced by itself: there are no pilot groups, so a new version would go straight to everyone.$byHand"; continue }
+                    # winget asked the way the rest of the run asks it (2.38.96): not reachable is a failure, not "nothing newer".
+                    if (-not ((Get-Command winget.exe -ErrorAction SilentlyContinue) -or (Test-WingetIndexUsable))) { & $say $a.appName 'failed' "$($pilot.version) in pilot can no longer be downloaded, and neither winget.exe nor winget's package index can be asked here - not replaced."; $failed++; continue }
                     $w = Test-WingetPackageId -AppName $a.appName -WingetId $a.wingetId
-                    $latest = [string]$(if ($w.Ok) { $w.Version })
+                    if (-not $w.Ok) { & $say $a.appName 'failed' "$($pilot.version) in pilot can no longer be downloaded - winget couldn't be asked: $($w.Result)"; $failed++; continue }
+                    $latest = [string]$w.Version
                     $gate = if ($null -ne $gateApps) { Get-GateVersion -App $a -GateApps $gateApps } else { $null }
                     $rep = Get-GonePilotReplacement -PilotVersion ([string]$pilot.version) -Latest $latest -Blocked @($a.blockedVersions) -Gate $gate
-                    if (-not $rep.Version) { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced: $($rep.Reason)."; continue }
+                    if (-not $rep.Version) { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced: $($rep.Reason).$byHand"; continue }
+                    # The replacement must be downloadable before the pilot is withdrawn (2.38.96) - else nothing would replace it.
+                    $nd = Test-WebPinnedDownload -WingetId $a.wingetId -Version $rep.Version
+                    if ($nd.status -ne 'ok') { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced: $($rep.Version)'s download couldn't be confirmed either ($($nd.text)).$byHand"; continue }
                     if ($PlanOnly) { & $say $a.appName 'available' "$($pilot.version) in pilot can no longer be downloaded - this run would withdraw it and release $($rep.Version) to pilot."; continue }
                     $w1 = Wait-WebStepJob (Start-WebReleaseFlow @{ name = $a.appName; flow = 'withdraw' })
                     if (-not ($w1.after -and $w1.after.flowDone -and $w1.after.ok -ne $false)) { & $say $a.appName 'failed' "$($pilot.version) in pilot can no longer be downloaded, but withdrawing it failed - nothing else changed: $(if ($w1.after -and $w1.after.error) { $w1.after.error } else { $w1.error })"; $failed++; continue }

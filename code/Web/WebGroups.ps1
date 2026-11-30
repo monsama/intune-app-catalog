@@ -533,11 +533,14 @@ function Global:Read-WebOlderDevices {
     # The inventory's device list has only each device's name and ID (2.38.88: the rest came back empty - no user, a
     # last sync of 0001-01-01, no Entra device ID, so no device could go in a group): each device read on its own.
     $detail = @(for ($i = 0; $i -lt $devices.Count; $i++) { if ([string]$devices[$i].id -match $guid) { @{ id = "d$i"; url = "/deviceManagement/managedDevices/$([string]$devices[$i].id)?`$select=id,deviceName,azureADDeviceId,userPrincipalName,lastSyncDateTime,operatingSystem" } } })
+    $unread = 0
     if ($detail.Count) {
         $got = Invoke-WebGraphBatch -Graph $Graph -Requests $detail
         foreach ($r in $detail) {
             $one = $got[$r.id]; $d = $devices[[int]$r.id.Substring(1)]
-            if ($one.status -ne 200 -or -not $one.body) { if ($one.status -notin 401, 403, 404) { $complete = $false }; continue }
+            # Only a device gone from Intune (404) is left out as known (2.38.96): 401/403 (a token that ran out, a permission
+            # missing) left still-outdated devices without their Entra ID, and the nightly run took them out of the group.
+            if ($one.status -ne 200 -or -not $one.body) { if ($one.status -ne 404) { $complete = $false; $unread++ }; continue }
             $b = $one.body
             if ([string]$b.azureADDeviceId) { $d.entraDeviceId = ([string]$b.azureADDeviceId).Trim() }
             if ([string]$b.userPrincipalName) { $d.user = [string]$b.userPrincipalName }
@@ -552,6 +555,7 @@ function Global:Read-WebOlderDevices {
     foreach ($d in $devices) { $t = [datetime]::MinValue; if ([datetime]::TryParse([string]$d.lastSync, [ref]$t) -and $t.Year -le 2001) { $d.lastSync = '' } }
     $ask = @(for ($i = 0; $i -lt $devices.Count; $i++) { $e = $devices[$i].entraDeviceId; if ($e -match $guid -and $e -ne '00000000-0000-0000-0000-000000000000') { @{ id = "$i"; url = "/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$e'") + '&$select=id' } } })
     $note = ''
+    if ($unread) { $note = "$unread device(s) couldn't be read from Intune just now - nothing is taken out of the group this time." }
     if ($ask.Count) {
         $got = Invoke-WebGraphBatch -Graph $Graph -Requests $ask -Version 'v1.0'
         $denied = 0; $failed = 0
@@ -564,6 +568,8 @@ function Global:Read-WebOlderDevices {
         if ($denied) { $note = "Entra ID's devices couldn't be read (Device.Read.All is missing) - without them no group can be made."; $complete = $false }
         elseif ($failed) { $note = "$failed device(s) couldn't be looked up in Entra ID just now - they are left as they are this time."; $complete = $false }
     }
+    # Never "nothing taken out: ." (2.38.96) - a read cut short says so.
+    if (-not $complete -and -not $note) { $note = "Intune's inventory couldn't be read completely just now - nothing is taken out of the group this time." }
     return @{ Devices = $devices; Note = $note; Complete = $complete }
 }
 

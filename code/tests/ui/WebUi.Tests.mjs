@@ -417,6 +417,24 @@ try {
         return { calls: calls.join(','), loads, keptLog, followUps: followUps.join(',') };
       });
       check(builds.calls === 'ZZ B1,ZZ B2,ZZ B3' && builds.loads === 1 && builds.keptLog && builds.followUps === 'B3:true:1', `${label}: Build clicked while one runs is queued (once per app), built in order, the list reloaded once - the running build's window kept`, JSON.stringify(builds));
+      // 2.38.96: two Builds clicked while another action runs make one loop, not two - the second woke to an empty queue,
+      // emptied the log and said "Packaged: ." for nothing.
+      const waited = await page.evaluate(async () => {
+        const rj = runJob, la = loadApps, tst = toast, calls = [], toasts = [];
+        let loads = 0;
+        loadApps = async () => { loads++; };
+        toast = (m) => toasts.push(m);
+        runJob = async (body, done) => { calls.push(body.names.join('+')); jobRunning = true; await new Promise(r => setTimeout(r, 100)); jobRunning = false; done(true, null, { failed: 0 }); return true; };
+        jobRunning = true;
+        queueBuild(['ZZ W1']); queueBuild(['ZZ W2']);
+        await new Promise(r => setTimeout(r, 300));
+        jobRunning = false;
+        for (let i = 0; i < 40 && (buildLoopRunning || calls.length < 2); i++) await new Promise(r => setTimeout(r, 100));
+        await new Promise(r => setTimeout(r, 1500));
+        runJob = rj; loadApps = la; toast = tst; document.getElementById('dlgRun').close();
+        return { calls: calls.join(','), loads, empty: toasts.some(m => /Packaged: \.$|Built: \.$/.test(m)) };
+      });
+      check(waited.calls === 'ZZ W1,ZZ W2' && waited.loads === 1 && !waited.empty, `${label}: Builds clicked while another action runs wait in one queue - built once each, the list reloaded once`, JSON.stringify(waited));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();

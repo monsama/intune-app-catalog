@@ -159,10 +159,19 @@ async function runJob(body, onDone, opts = {}) {
   const busy = 'Another action is still running - wait for it to finish.';
   // -wait (2.38.42): a step that follows others (each app of a batch send, a check stage) waits its turn - before,
   // a send running meanwhile made every one of them fail ("sent for 0 of N").
-  // Said once (2.38.94): an action that waits shows it does, instead of seeming to do nothing.
-  if (opts.wait && jobRunning && opts.waitNote !== false) toast('Another action is still running - this one starts when it is done.');
+  // The progress window's title for this step (runDialog just before): taken now, put up when it really starts (2.38.96).
+  const head = opts.log === 'runLog' && typeof runHead !== 'undefined' && runHead ? runHead : null;
+  if (head) runHead = null;
+  // Said once (2.38.94), with its name (2.38.96): an action that waits shows it does, instead of seeming to do nothing.
+  if (opts.wait && jobRunning && opts.waitNote !== false) toast(`${head ? head.title : 'This action'} waits for the action running now, then starts by itself. Reloading the page drops it.`);
+  if (opts.onWait && jobRunning) opts.onWait();
   if (opts.wait) while (jobRunning) await new Promise(r => setTimeout(r, 1000));
   if (jobRunning) { toast(busy, true); if (onDone) onDone(false, { error: busy }); return false; }
+  if (opts.onStart) opts.onStart();
+  if (head && head.deferred) {
+    $('runTitle').textContent = head.title; $('runText').textContent = head.text;
+    const log = $('runLog'); if (log.textContent) logAppend(log, `\n---- ${head.title} ----\n`);
+  }
   // Taken before the request: two quick clicks must not start two steps.
   jobRunning = true;
   const start = await api(opts.path || '/api/job-start', opts.path ? body : { ...fields(), ...body });

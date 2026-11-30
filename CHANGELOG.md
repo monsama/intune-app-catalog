@@ -1,5 +1,46 @@
 # Changelog
 
+## 2.38.96
+
+Fixes from a bug, security and usability review of 2.38.86 to 2.38.95.
+
+- **The nightly run replaces a pilot version that winget no longer offers more carefully (2.38.89).**
+  - The pilot is replaced only when its download was gone at an earlier run too. A link that failed once (a vendor's
+    server, a manifest being changed) no longer withdraws a pilot. The first run says it will replace it at the next
+    one if it is still gone.
+  - A download is checked with GET too when HEAD answers "not found". Some servers answer 404 to HEAD and still serve
+    the file.
+  - The new version's download must work before the pilot is withdrawn. Before, a refusal after the withdraw left the
+    app with no pilot.
+  - Without pilot groups nothing is replaced by itself, because the new version would go straight to everyone,
+    untested. The report says so.
+  - If winget can't be asked, that is reported as a failure, not as "nothing newer".
+  - A pilot that isn't replaced now tells you what to do: withdraw it, or release a version by hand.
+- **Deleting old versions never deletes the app's current or pilot release.** An App ID set by hand to one of the
+  app's old releases would otherwise have been deleted from Intune by the nightly run. This matters more now that
+  clean-up is on by default.
+- **Group for devices with an older version: no device is taken out when Intune couldn't be read.** A device read
+  that was refused (401/403: a token that ran out, a missing permission) counted as read. Still-outdated devices lost
+  their Entra ID and the nightly run took them out of the group. Now nothing is taken out that night, and the report
+  says why. A read that is cut short no longer reports an empty reason ("nothing taken out this time: .").
+- **After a rollback, settings sent to the newer version are no longer counted as on the older one.** "Changes to
+  send" could hide a setting that the version rolled back to never got. The groups are recorded as before.
+- **The build queue (2.38.94) no longer starts a second round.** Two Builds clicked while another action ran started
+  two rounds. The second emptied the log and said "Packaged: ." for nothing.
+- **An action that waited for another one now shows its own title in the progress window.** For example, Retire now
+  shows its title instead of "Package", and a line in the log separates the two. The message when an action waits
+  names it, and says that reloading the page drops it.
+- **Devices with an older version:**
+  - The button is off while the job waits or runs. A second click used to queue a second job and a second send.
+  - The log says when it waits.
+  - The dialog is no longer opened again after you closed it.
+  - You get one message, not an error followed by a success.
+- **Send to Intune** shows "Waiting for the action running now" while an app waits, instead of "Running".
+- **The 0x87D1041C advice (2.38.90) is more accurate.** Sign in as the user who has the per-user copy: it shows only
+  in that user's Settings > Apps. Intune retries within about a day; Sync in Company Portal is faster.
+- **Clean-up: a program's own quiet switch replaces the usual ones (2.38.91).** WebAdvisor with "/S /s" could show its
+  survey again.
+
 ## 2.38.95
 
 - **Fixed: More in the side panel did nothing when several apps were selected.** It opened the actions menu and the
