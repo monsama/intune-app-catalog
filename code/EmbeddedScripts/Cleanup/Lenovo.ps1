@@ -5,7 +5,8 @@ function Get-CleanupTargets {
         Name     = 'Lenovo'
         Programs = @(
             # Older versions are "McAfee WebAdvisor", newer ones "WebAdvisor by McAfee" (2.38.80: that one was missed).
-            @{ Name = '*WebAdvisor*'; Publisher = '*McAfee*' }
+            # Its uninstaller takes /s - with /S it shows a survey and waits for ever as SYSTEM (2.38.91).
+            @{ Name = '*WebAdvisor*'; Publisher = '*McAfee*'; Switches = '/s'; Minutes = 5 }
             @{ Name = 'McAfee*'; Publisher = '*McAfee*' }
             @{ Name = 'Lenovo Now*'; Publisher = '*Lenovo*' }
             # Its uninstaller (Electron) hung as SYSTEM (2.38.78): 5 minutes, then removed by hand.

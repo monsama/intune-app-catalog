@@ -3553,6 +3553,13 @@ Assert-True ((@($waGot) -join ',') -eq 'WebAdvisor by McAfee,WebAdvisor by McAfe
 $mcNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike '"C:\Program Files\McAfee\MSC\mcuihost.exe" /body:misp://MSCJsRes.dll::uninstall.html /id:uninstall' $Targets.NoUninstaller), (Test-CleanupLike '"C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe"' $Targets.NoUninstaller)) }
 Assert-True ($mcNo[0] -and -not $mcNo[1]) "Clean-up Lenovo: McAfee's asking suite uninstaller is never started, WebAdvisor's is" ($mcNo -join ',')
+# 2.38.91: WebAdvisor's uninstaller gets its own quiet switch /s (not /S, which shows a survey), on HP's and Lenovo's lists.
+$waRun = foreach ($v in 'HP', 'Lenovo') { & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir "$v.ps1"); . (Join-Path $cleanDir 'Common.ps1')
+    function Stop-CleanupProgramProcesses([string]$Folder) { $null = $Folder }; function Get-CleanupUninstallEntries { @() }
+    function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes) { "$File|$Arguments|$Minutes" }
+    $found = @(Get-CleanupPrograms @([pscustomobject]@{ Name = 'WebAdvisor von McAfee'; Publisher = 'McAfee, LLC'; Key = '{35ED3F83-4BDC-4c44-8EC6-6A8301C7413A}'; Uninstall = 'C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe'; Quiet = ''; Msi = $false }))
+    Remove-CleanupProgram $found[0] } }
+Assert-True (@($waRun).Count -eq 2 -and @($waRun | Where-Object { $_ -cne 'C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe|/s|5' }).Count -eq 0) "Clean-up HP and Lenovo (2.38.91): WebAdvisor's uninstaller runs with its own /s, for 5 minutes" (@($waRun) -join ' / ')
 # 2.38.63: an NSIS Uninstall.exe runs in place (_?=) with /S, after what runs from its folder was stopped.
 $nsis = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     $script:stopped = ''; function Stop-CleanupProgramProcesses([string]$Folder) { $script:stopped = $Folder }
