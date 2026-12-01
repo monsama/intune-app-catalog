@@ -131,6 +131,41 @@ function Global:Get-IntuneLinkFindings {
     return $findings.ToArray()
 }
 
+function Global:Get-IntuneContentFindings {
+    <#
+      Pure (2.38.106): a catalog app (or its pilot release) whose package isn't complete in Intune - its upload didn't
+      finish, so Intune gives devices nothing to download: they fail with 0x87D30065 ("Failed to retrieve content
+      information") before anything is downloaded. -IntuneApps: @{ id; displayName; type; publishingState;
+      committedContentVersion } - committedContentVersion $null when it wasn't read, '' when Intune has none.
+      Only Win32 apps (what this catalog uploads); "processing" is said as being finished by Intune now.
+    #>
+    param($Apps, $IntuneApps)
+    $byId = @{}
+    foreach ($i in @($IntuneApps)) { if ($i -and $i.id) { $byId[([string]$i.id).ToLowerInvariant()] = $i } }
+    $findings = New-Object System.Collections.Generic.List[object]
+    foreach ($a in @($Apps | Where-Object { $_ } | Sort-Object appName)) {
+        $targets = @()
+        if ($a.appId) { $targets += @{ Id = [string]$a.appId; Label = [string]$a.appName } }
+        foreach ($r in @($a.releases)) { if ($r -and $r.appId -and [string]$r.state -eq 'pilot') { $targets += @{ Id = [string]$r.appId; Label = "$($a.appName) $($r.version) (pilot)" } } }
+        foreach ($t in $targets) {
+            $i = $byId[$t.Id.ToLowerInvariant()]
+            if (-not $i -or ([string]$i.type -replace '^#?microsoft\.graph\.', '') -ne 'win32LobApp') { continue }
+            $state = [string]$i.publishingState
+            $noContent = ($null -ne $i.committedContentVersion) -and -not ([string]$i.committedContentVersion).Trim()
+            if ($state -eq 'processing') {
+                $findings.Add((New-CheckFinding -Area 'Package' -App $t.Label -CatalogName ([string]$a.appName) -AppId $t.Id `
+                    -Problem 'Package still being processed in Intune' -Catalog 'Uploaded' -Intune 'Processing - not offered to devices yet' -Actions @('Recheck')))
+            }
+            elseif ($state -eq 'notPublished' -or $noContent) {
+                $findings.Add((New-CheckFinding -Area 'Package' -App $t.Label -CatalogName ([string]$a.appName) -AppId $t.Id `
+                    -Problem 'Package not complete in Intune' -Catalog 'Has a package' -Intune $(if ($noContent) { 'No package committed - the upload didn''t finish' } else { "Not published ($state) - the upload didn't finish" }) `
+                    -Actions @('ReplacePackage', 'Recheck') -Data ([pscustomobject]@{ Release = ($t.Label -ne [string]$a.appName) })))
+            }
+        }
+    }
+    return $findings.ToArray()
+}
+
 function Global:Get-AuditSummaryTexts {
     # The one-line answers of the Last Audit cache, from one app's
     # SyncMetadata result - kept word for word, since Get-LastAuditSummary

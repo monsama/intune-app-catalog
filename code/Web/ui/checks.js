@@ -143,7 +143,7 @@ function fixButtons(f) {
   };
   // One order on every row, so the same fix is always in the same place.
   if (comparable(f)) btn('Compare', () => openCompare([f]), 'See side by side what differs');
-  const order = ['RenameFromIntune', 'SetAppId', 'ChooseAppId', 'ClearAppId', 'AddToCatalog', 'CreateGroup', 'OpenGroup', 'Pull', 'PushMetadata', 'PushGroups', 'FindWingetId', 'EditApp', 'Recheck'];
+  const order = ['RenameFromIntune', 'SetAppId', 'ChooseAppId', 'ClearAppId', 'AddToCatalog', 'CreateGroup', 'OpenGroup', 'Pull', 'PushMetadata', 'PushGroups', 'FindWingetId', 'ReplacePackage', 'EditApp', 'Recheck'];
   for (const a of order.filter(x => (f.actions || []).includes(x))) {
     if (a === 'RenameFromIntune' && f.data && f.data.IntuneName) btn('Use Intune’s name', () => fix(a, f.data.IntuneName), f.data.IntuneName);
     else if (a === 'SetAppId' && f.data && f.data.MatchedId) btn('Link to ' + (f.data.MatchedName || 'match'), () => fix(a, f.data.MatchedId));
@@ -160,6 +160,7 @@ function fixButtons(f) {
     else if (a === 'PushGroups') btn('Send groups', () => openPushGroups([name]), 'The catalog is right: send its groups to Intune');
     else if (a === 'AddToCatalog') btn('Add to catalog', () => addFromIntune([f]));
     else if (a === 'FindWingetId') btn('Find Winget ID', () => openWinget(f.app, async id => { if (await fix('SetWingetId', id)) runChecks([name]); }));
+    else if (a === 'ReplacePackage' && !(f.data && f.data.Release)) btn('Replace package', () => replacePackageNow(name), 'Upload its package again, under the app as it is in Intune - then Re-check');
     else if (a === 'Recheck') btn('Re-check', () => runChecks([name]));
   }
   return el('div', { class: 'fixes' }, ...out);

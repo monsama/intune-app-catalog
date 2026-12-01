@@ -128,7 +128,17 @@ const filters = {
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
 };
+// When its package, settings and groups were last sent to Intune from here (2.38.106): the latest in the list, all three
+// on hover. Sends before 2.38.106 weren't timed - those say "-" until the next one.
+const sentParts = a => a.sentAt ? [['Package', a.sentAt.p], ['Settings', a.sentAt.s], ['Groups', a.sentAt.g]].filter(x => x[1]) : [];
+const sentLatest = a => sentParts(a).sort((x, y) => (x[1] < y[1] ? 1 : -1))[0];
+function sentCell(a) {
+  const parts = sentParts(a), last = sentLatest(a);
+  const tip = !a.appId ? 'Not in Intune yet' : parts.length ? parts.map(([k, v]) => `${k}: ${fmtWhen(v)}`).join('\n') + (parts.length < 3 ? '\n(Not recorded yet: ' + ['Package', 'Settings', 'Groups'].filter(k => !parts.some(p => p[0] === k)).join(', ').toLowerCase() + ' - sent before this was kept, or never from here)' : '') : 'Not recorded yet - sent before this was kept (2.38.106), or never from here';
+  return el('td', { class: 'sentcol', title: tip }, last ? [el('span', { class: 'sentwhat', text: last[0] }), ` ${fmtWhen(last[1])}`] : el('span', { class: 'muted', text: a.appId ? '-' : '' }));
+}
 function sortValue(a, k) {
+  if (k === 'sent') { const l = sentLatest(a); return l ? l[1] : ''; }
   if (k === 'groups') return a.required * 10000 + a.available * 100 + a.uninstall;
   // The stage column sorts by stage (the order an app goes through), not by its status text.
   if (k === 'status') { const order = ['busy', 'tenant', 'scripts', 'look', 'rebuild', 'pkgsend', 'unsent', 'draft', 'msapp', 'retire', 'ready', 'pilot', 'everyone']; const i = order.indexOf(stageOf(a).key); return String(i < 0 ? 9 : i) + (a.name || '').toLowerCase(); }
@@ -163,7 +173,8 @@ function renderApps() {
       el('td', { class: 'num' }, el('span', { class: 'vcell' }, ...versionCell(a))),
       el('td', { title: `Required: ${a.required}, Available: ${a.available}, Uninstall: ${a.uninstall}`, class: a.required + a.available ? '' : 'muted', text: a.required + a.available + a.uninstall ? `${(a.groups || []).length} group${(a.groups || []).length === 1 ? '' : 's'}` : 'nobody yet' }),
       el('td', { class: 'stagecol' }, stageCell(a)),
-      el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }));
+      el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
+      sentCell(a));
     tr.addEventListener('click', e => selectRow(a.name, e));
     tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
@@ -1976,7 +1987,7 @@ async function openStatus(name) {
   let look = { hidden: [], density: 'comfortable' };
   try { look = { ...look, ...JSON.parse(localStorage.getItem('listLook') || '{}') }; } catch (e) { }
   const apply = () => {
-    for (const c of [2, 3, 4, 5]) grid.classList.toggle('hide-' + c, look.hidden.includes(c));
+    for (const c of [2, 3, 4, 5, 7]) grid.classList.toggle('hide-' + c, look.hidden.includes(c));
     // The App ID column is off unless asked for (a list saved before it existed doesn't get it all of a sudden).
     grid.classList.toggle('hide-6', !look.showAppId);
     const idBox = menu.querySelector('[data-col="6"]'); if (idBox) idBox.checked = !!look.showAppId;

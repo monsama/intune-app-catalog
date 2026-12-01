@@ -73,6 +73,8 @@ function Global:Get-WebCatalog {
                 busy         = [string]$busyApps[(Get-SafeFileNameForApp -Name $apps[$i].appName)]
                 # What changed in the catalog since it was last sent (settings / groups) - only known once it was sent with 2.26.4 or later.
                 unsent       = $(if ($apps[$i].appId) { Get-WebUnsent -App $apps[$i] -Sent $sentStamps } else { '' })
+                # When its settings, groups and package were last sent from here (2.38.106) - the list's "Sent to Intune".
+                sentAt       = $(if ($apps[$i].appId) { $st = $sentStamps[(Get-SafeFileNameForApp -Name $apps[$i].appName)]; if ($st) { [ordered]@{ s = [string]$st.st; g = [string]$st.gt; p = [string]$st.pt } } })
                 # A package built since the last upload, from other files than that one (2.38.54) - the next send uploads it.
                 # Only once a package was uploaded with its stamp (else every older app would say so); not managed updates
                 # (a new package goes through Release new version there).
@@ -539,6 +541,8 @@ function Global:Complete-WebJob {
                     $app.metadata = $defaults
                 }
                 if ($After.PackageStamp) { $app.packageStamp = [string]$After.PackageStamp }
+                # The package went up with it (2.38.106) - when, for the Apps list.
+                if ($After.Uploaded -and -not $After.Office -and -not $After.Store) { try { Set-WebSentTime -Name ([string]$After.AppName) -Part p } catch { } }
                 # What the uploaded package was built from (2.38.54) - a rebuild of the same files isn't new.
                 if ($After.PackageSource) { try { $ps = Read-WebPackageSources; $pk = Get-SafeFileNameForApp -Name ([string]$After.AppName); if ($ps.ContainsKey($pk)) { $ps[$pk].sent = [string]$After.PackageSource; Save-WebPackageSources $ps } } catch { Write-Log "[WARN] Couldn't note the uploaded package: $($_.Exception.Message)" } }
                 # A managed app is sent pinned (its commands, detection and return codes written for its version, as they
@@ -1055,9 +1059,27 @@ function Global:Read-WebSentStamps {
     $file = Join-Path (Get-WebIntegrityFolder) 'sent.json'
     $map = @{}
     if (Test-Path -LiteralPath $file) {
-        try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $map[$p.Name] = @{ s = [string]$p.Value.s; g = [string]$p.Value.g; sv = [string]$p.Value.sv; gv = [string]$p.Value.gv; si = [string]$p.Value.si; gi = [string]$p.Value.gi } } } catch { }
+        try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $map[$p.Name] = @{ s = [string]$p.Value.s; g = [string]$p.Value.g; sv = [string]$p.Value.sv; gv = [string]$p.Value.gv; si = [string]$p.Value.si; gi = [string]$p.Value.gi; st = [string]$p.Value.st; gt = [string]$p.Value.gt; pt = [string]$p.Value.pt } } } catch { }
     }
     return $map
+}
+
+function Global:ConvertTo-WebSentStampFile {
+    # sent.json as it is written - with when settings, groups and the package were last sent (st, gt, pt - 2.38.106).
+    param([hashtable]$Map)
+    $o = [ordered]@{}
+    foreach ($k in @($Map.Keys | Sort-Object)) { $m = $Map[$k]; $o[$k] = [ordered]@{ s = [string]$m.s; g = [string]$m.g; sv = [string]$m.sv; gv = [string]$m.gv; si = [string]$m.si; gi = [string]$m.gi; st = [string]$m.st; gt = [string]$m.gt; pt = [string]$m.pt } }
+    return $o
+}
+
+function Global:Set-WebSentTime {
+    # When an app's package was uploaded (-Part p, 2.38.106) - the Apps list's "Sent to Intune" says it.
+    param([string]$Name, [string]$Part)
+    $map = Read-WebSentStamps
+    $key = Get-SafeFileNameForApp -Name $Name
+    if (-not $map.ContainsKey($key)) { $map[$key] = @{ s = ''; g = ''; sv = ''; gv = ''; si = ''; gi = ''; st = ''; gt = ''; pt = '' } }
+    $map[$key]["$($Part)t"] = (Get-Date).ToUniversalTime().ToString('o')
+    [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject (ConvertTo-WebSentStampFile $map) -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Global:Get-WebSentStampFor {
@@ -1091,7 +1113,7 @@ function Global:Remove-WebSentStamp {
     $key = Get-SafeFileNameForApp -Name $Name
     if (-not $map.ContainsKey($key)) { return }
     $map.Remove($key)
-    $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ s = $map[$k].s; g = $map[$k].g; sv = [string]$map[$k].sv; gv = [string]$map[$k].gv; si = [string]$map[$k].si; gi = [string]$map[$k].gi } }
+    $o = ConvertTo-WebSentStampFile $map
     [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
@@ -1108,7 +1130,7 @@ function Global:Move-WebSentStamp {
     if ($map.ContainsKey($key) -and ($map[$key].s -or $ForgetSettings)) {
         if ($ForgetSettings) { $map[$key].s = ''; $map[$key].sv = '' }
         $map[$key].si = ([string]$AppId).Trim().ToLowerInvariant()
-        $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ s = $map[$k].s; g = $map[$k].g; sv = [string]$map[$k].sv; gv = [string]$map[$k].gv; si = [string]$map[$k].si; gi = [string]$map[$k].gi } }
+        $o = ConvertTo-WebSentStampFile $map
         [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
     }
     Set-WebSentStamp -Names @($Name) -Part 'g'
@@ -1141,14 +1163,16 @@ function Global:Set-WebSentStamp {
                 $h = @{ s = $h.s; g = $h.g }; $h[$Part] = (Get-WebTextSha256 (ConvertTo-Json -InputObject $use -Compress -Depth $(if ($Part -eq 'g') { 4 } else { 10 })))
             }
         }
-        if (-not $map.ContainsKey($key)) { $map[$key] = @{ s = ''; g = ''; sv = ''; gv = ''; si = ''; gi = '' } }
+        if (-not $map.ContainsKey($key)) { $map[$key] = @{ s = ''; g = ''; sv = ''; gv = ''; si = ''; gi = ''; st = ''; gt = ''; pt = '' } }
         $map[$key][$Part] = $h[$Part]
+        # When (2.38.106): the Apps list's "Sent to Intune".
+        $map[$key]["$($Part)t"] = (Get-Date).ToUniversalTime().ToString('o')
         # Which Intune app it went to (2.38.83) - see Get-WebSentStampFor.
         $map[$key]["$($Part)i"] = ([string]$a.appId).Trim().ToLowerInvariant()
         # The values too - "Changes to send" shows them next to the catalog's.
         $map[$key]["$($Part)v"] = (ConvertTo-Json -InputObject $v[$Part] -Compress -Depth 10)
     }
-    $o = [ordered]@{}; foreach ($k in @($map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ s = $map[$k].s; g = $map[$k].g; sv = [string]$map[$k].sv; gv = [string]$map[$k].gv; si = [string]$map[$k].si; gi = [string]$map[$k].gi } }
+    $o = ConvertTo-WebSentStampFile $map
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
