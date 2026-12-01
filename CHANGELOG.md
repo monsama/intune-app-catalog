@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.38.107
+
+- **Updates > By device sends the groups of all apps together, at the end.** Before, it sent each app's groups as soon
+  as the device was in that app's group. Every send makes Intune notify the device. A device checked in six times in
+  four minutes, Intune answered "429 - too many requests", and the device's agent gave up on two apps with 0x87D30065.
+  It doesn't try those again for 24 hours. Now the device goes into every group first, then one send covers all the
+  apps, so the device gets one or two notifications instead of one per app.
+- **0x87D30065 is explained correctly.** Most often it is Intune throttling the device (429) after many changes for it
+  within minutes - not a broken or unfinished package, as 2.38.105 and 2.38.106 said first. The explanation now says
+  so, that the next try comes about 24 hours later (a Sync doesn't make it sooner), and how to retry now: delete the
+  app's key under `HKLM\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps` on the device and restart the
+  Microsoft Intune Management Extension service.
+  - The same correction for "not detected after install" with managed updates (0x87D1041C).
+  - Checks' "Package not complete in Intune" (2.38.106) stays: an upload that didn't finish (the app closed during it)
+    gives the same error, but it wasn't the cause here.
+
 ## 2.38.106
 
 - **Checks: a package whose upload didn't finish in Intune.** Intune then gives devices nothing to download: they

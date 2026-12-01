@@ -496,12 +496,18 @@ $('btnDeviceGo').addEventListener('click', async () => {
     if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => yes ? step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res) : res(false));
     else res(!!ok);
   }, { path: '/api/older-group', log: 'dvLog', startText: text, wait: true, waitNote: false, onStartError: s2 => !!s2.confirm }));
-  const done = [], failed = [];
+  const done = [], failed = [], toSend = [];
   for (const j of jobs) {
     // The device added to the group (made when it isn't there), its mode as it is; the group Required for the app first when it isn't.
     const ok = await stepAsk({ name: j.x.app, group: j.group, addIds: [r.device.entraId], assign: j.assign, stay: j.stay }, `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
-    const sent = ok && j.assign && j.x.deployed ? await step({ names: [j.x.app], mode: 'Apply' }, '/api/push-start', `Sending ${j.x.app}'s groups...`) : ok;
-    (ok && sent ? done : failed).push(ok && !sent ? `${j.x.app} (in ${j.group}, but its groups weren't sent - Send groups from the app)` : j.x.app);
+    if (!ok) failed.push(j.x.app); else if (j.assign && j.x.deployed) toSend.push(j.x.app); else done.push(j.x.app);
+  }
+  // The groups of every app that got a new one - sent together at the end (2.38.107). One by one, each send made Intune
+  // notify the device: it checked in again and again within minutes, Intune answered 429 (too many requests) and the
+  // device's agent gave up on those apps with 0x87D30065 - not retried for 24 hours.
+  if (toSend.length) {
+    const sent = await step({ names: toSend, mode: 'Apply' }, '/api/push-start', `Sending the groups of ${toSend.length === 1 ? toSend[0] : nWord(toSend.length, 'app')}...`);
+    for (const a of toSend) (sent ? done : failed).push(sent ? a : `${a} (in its group, but its groups weren't sent - Send groups from the app)`);
   }
   toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}` : `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.`, failed.length > 0);
   // Each row says how it went; the list stays as it is (the inventory shows the new version only after the update).
