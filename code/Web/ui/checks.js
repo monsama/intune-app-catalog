@@ -406,6 +406,7 @@ function hcOpen(b, m) {
   const c = hcCard();
   if (hcFor && hcFor !== b) hcFor.setAttribute('aria-expanded', 'false');
   hcFor = b; b.setAttribute('aria-expanded', 'true');
+  c.className = 'hovercard'; c.setAttribute('aria-label', 'What differs');
   const blank = t => t === '(empty)' || t === '(none)' || t === '(not recorded)';
   c.replaceChildren(
     el('header', {}, el('b', { text: m.title }), el('span', { text: m.sub || '' })),
@@ -424,6 +425,25 @@ function hcOpen(b, m) {
     el('footer', {}, el('span', { class: 'note', text: m.note || 'Long values are shortened here · Esc closes' }), ...(m.buttons || [])));
   c.hidden = false;
   // Below the trigger, inside the window; above it when there's no room below.
+  const r = b.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight;
+  const left = Math.max(16, Math.min(r.left, window.innerWidth - w - 16));
+  let top = r.bottom + 6;
+  if (top + h > window.innerHeight - 8 && r.top - h - 6 >= 8) top = r.top - h - 6;
+  c.style.left = left + 'px'; c.style.top = Math.max(8, top) + 'px';
+}
+
+// The same card with any content (2.38.113: who gets an app) - { title, sub, body, note, buttons, cls }.
+function hcOpenBody(b, m) {
+  const c = hcCard();
+  if (hcFor && hcFor !== b) hcFor.setAttribute('aria-expanded', 'false');
+  hcFor = b; b.setAttribute('aria-expanded', 'true');
+  c.className = 'hovercard' + (m.cls ? ' ' + m.cls : '');
+  c.setAttribute('aria-label', m.title);
+  c.replaceChildren(
+    el('header', {}, el('b', { text: m.title }), el('span', { text: m.sub || '' })),
+    el('div', { class: 'hcbody' }, m.body),
+    el('footer', {}, el('span', { class: 'note', text: m.note || 'Esc closes' }), ...(m.buttons || [])));
+  c.hidden = false;
   const r = b.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight;
   const left = Math.max(16, Math.min(r.left, window.innerWidth - w - 16));
   let top = r.bottom + 6;
