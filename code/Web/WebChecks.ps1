@@ -137,14 +137,19 @@ function Global:Invoke-WebChecks {
                 Where-Object { -not [string]$_.'@odata.type' -or (([string]$_.'@odata.type') -replace '^#?microsoft\.graph\.', '') -match $winTypes } |
                 ForEach-Object { [pscustomobject]@{ id = [string]$_.id; displayName = [string]$_.displayName; type = [string]$_.'@odata.type'; publishingState = [string]$_.publishingState; committedContentVersion = $null } })
             # The Win32 apps' committed package - read on its own: a tenant that refuses it only loses this check.
-            try {
-                $cv = @{}
-                foreach ($w in @(& $pages ("https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?`$filter=" + [Uri]::EscapeDataString("isof('microsoft.graph.win32LobApp')") + '&$select=id,committedContentVersion&$top=999'))) {
-                    if ($w -and $w.id) { $cv[([string]$w.id).ToLowerInvariant()] = [string]$w.committedContentVersion }
+            # Graph's cast to the Win32 type first (2.38.115: a select of a Win32 property on all apps may be refused),
+            # then the filter by type. A tenant that refuses both only loses this check.
+            $cv = $null
+            foreach ($u in @('https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/microsoft.graph.win32LobApp?$select=id,committedContentVersion&$top=999',
+                    ("https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?`$filter=" + [Uri]::EscapeDataString("isof('microsoft.graph.win32LobApp')") + '&$select=id,committedContentVersion&$top=999'))) {
+                try {
+                    $got = @{}
+                    foreach ($w in @(& $pages $u)) { if ($w -and $w.id) { $got[([string]$w.id).ToLowerInvariant()] = [string]$w.committedContentVersion } }
+                    $cv = $got; break
                 }
-                foreach ($i in $intuneApps) { $k = $i.id.ToLowerInvariant(); if ($cv.ContainsKey($k)) { $i.committedContentVersion = $cv[$k] } }
+                catch { }
             }
-            catch { }
+            if ($cv) { foreach ($i in $intuneApps) { $k = $i.id.ToLowerInvariant(); if ($cv.ContainsKey($k)) { $i.committedContentVersion = $cv[$k] } } }
             # Only the groups the catalog names, 15 to a request - not every group
             # and user in the tenant, which in a big one is hundreds of pages.
             # A tenant that refuses the "in" filter gets the full list instead.
@@ -475,7 +480,11 @@ function Global:Invoke-WebCheckFix {
             # Intune's value taken into the catalog as the app's own (2.38.109) - or '' to follow Settings again.
             $v = [string]$Data.value
             if ($v -cnotin 'showAll', 'showReboot', 'hideAll', '') { return @{ ok = $false; error = 'Not a notifications value.' } }
+            # Intune has it already: what was sent stays sent (2.38.115) - unless other group changes were waiting to be sent.
+            $before = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $name }) | Select-Object -First 1
+            $groupsWaited = $before -and ([string](Get-WebUnsent -App $before -Sent (Read-WebSentStamps)) -match 'groups')
             [void](Update-WebCatalogApp -Name $name -Change { param($app) if ($app.PSObject.Properties['notifications']) { $app.notifications = $v } else { $app | Add-Member -NotePropertyName notifications -NotePropertyValue $v } }.GetNewClosure())
+            if ($before -and $before.appId -and -not $groupsWaited) { try { Set-WebSentStamp -Names @($name) -Part 'g' } catch { } }
             Write-Log "[OK] $name's notifications on the device: $(if ($v) { $v } else { 'as in Settings' })."
             return @{ ok = $true }
         }

@@ -204,7 +204,7 @@ async function fillPanel(a) {
       // What the device shows for a Required install (2.38.109).
       fact('Notifications', a.notif ? `${notifWord(a.notif)}${a.notifOwn ? '' : ' (from Settings)'}` : ''),
       // When its package, settings and groups were last sent from here (2.38.106).
-      fact('Sent to Intune', a.hasAppId && typeof sentParts === 'function' ? (sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') || 'not recorded yet (sent before 2.38.106)') : ''),
+      fact('Sent to Intune', a.hasAppId && typeof sentParts === 'function' ? (sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') || 'not recorded yet') : ''),
       // The App ID in full, with Copy and Open in Intune - the app's page in the Intune admin center.
       a.hasAppId && a.appId ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { class: 'pappid' },
         el('span', { text: a.type || 'yes' }), el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' }),
@@ -741,7 +741,7 @@ function sendSettingsNow(names) { queueSend('settings', names); }
 function sendGroupsNow(names) { queueSend('groups', names); }
 async function replacePackageNow(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
-  if (!(await ask(`Upload ${name}'s package to Intune, under the app it is now?\n\nIt replaces the package Intune has - for the same version (its files changed: a script, a setting, the installer rebuilt). Devices that have it already keep what they have; every install from now on gets the new package.${a.managed ? '\n\nA new version goes through Release new version instead - pilot groups first.' : ''}`, { ok: 'Replace package', danger: false }))) return;
+  if (!(await ask(`Upload ${name}'s package to Intune, under the app it is now?\n\nIt replaces the package Intune has - for the same version (its files changed: a script, a setting, the installer rebuilt - or the last upload didn't finish). Devices that have it already keep what they have; every install from now on gets the new package.${a.managed ? '\n\nA new version goes through Release new version instead - pilot groups first.' : ''}`, { ok: 'Replace package', danger: false }))) return;
   queueSend('package', [name]);
 }
 

@@ -1631,6 +1631,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .gcard .grole.av::before { background: var(--info); }
 .gcard .grole.un::before { background: var(--warn); }
 .gcard .grole.ex::before { background: var(--err); }
+.gcard .grole:not(.req):not(.av):not(.un):not(.ex)::before { visibility: hidden; }
 .gcard .gchips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
 .gcard .gchip.all { font-family: var(--ui); font-style: italic; }
@@ -1645,10 +1646,10 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 /* One width each, room for the longest form (Oct 2025), so the three line up row under row (2.38.112). */
 #grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 5px; width: 7.2em; font-variant-numeric: tabular-nums; }
 #grid td.sentcol .sentitem svg { flex: none; opacity: .75; }
-#grid td.sentcol .sentitem.none { opacity: .45; }
+#grid td.sentcol .sentitem.none { opacity: .65; }
 #grid td.sentcol .sentitem.latest { color: var(--fg); }
 #grid td.sentcol .sentitem.latest svg { opacity: 1; }
-@media (max-width: 1100px) { #grid tr > :nth-child(7) { display: none; } }
+@media (max-width: 1400px) { #grid tr > :nth-child(7) { display: none; } }
 body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 #grid td.appidcol { color: var(--muted); white-space: nowrap; }
 .pappid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }

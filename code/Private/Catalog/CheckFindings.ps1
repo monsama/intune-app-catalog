@@ -157,8 +157,9 @@ function Global:Get-IntuneContentFindings {
                     -Problem 'Package still being processed in Intune' -Catalog 'Uploaded' -Intune 'Processing - not offered to devices yet' -Actions @('Recheck')))
             }
             elseif ($state -eq 'notPublished' -or $noContent) {
+                $rel = $t.Label -ne [string]$a.appName
                 $findings.Add((New-CheckFinding -Area 'Package' -App $t.Label -CatalogName ([string]$a.appName) -AppId $t.Id `
-                    -Problem 'Package not complete in Intune' -Catalog 'Has a package' -Intune $(if ($noContent) { 'No package committed - the upload didn''t finish' } else { "Not published ($state) - the upload didn't finish" }) `
+                    -Problem 'Package not complete in Intune' -Catalog 'Has a package' -Intune "$(if ($noContent) { 'No package committed - the upload didn''t finish' } else { "Not published ($state) - the upload didn't finish" })$(if ($rel) { ' - withdraw this pilot and release the version again' })" `
                     -Actions @('ReplacePackage', 'Recheck') -Data ([pscustomobject]@{ Release = ($t.Label -ne [string]$a.appName) })))
             }
         }
@@ -276,8 +277,9 @@ function Global:Get-NotificationFinding {
     param($CatalogApp, $Labels, [string]$Want, [string]$Intune)
     $words = @{ showAll = 'Show all'; showReboot = 'Only restarts'; hideAll = 'Hide all' }
     $name = [string]$CatalogApp.appName
+    $own = [string]$CatalogApp.notifications -cin 'showAll', 'showReboot', 'hideAll'
     return (New-CheckFinding -Area 'Notifications' -App $name -CatalogName $name -AppId ([string]$CatalogApp.appId) `
-        -Problem 'Notifications on the device differ' -Catalog $(if ($words.ContainsKey($Want)) { $words[$Want] } else { $Want }) `
+        -Problem 'Notifications on the device differ' -Catalog "$(if ($words.ContainsKey($Want)) { $words[$Want] } else { $Want })$(if ($own) { " (the app's own)" } else { ' (from Settings)' })" `
         -Intune $(if ($Intune -and $words.ContainsKey($Intune)) { $words[$Intune] } else { (@($Labels) | ForEach-Object { ([string]$_ -replace '^.*\(Intune: (.*)\)$', '$1') } | Select-Object -Unique) -join ' / ' }) `
         -Actions $(if ($Intune) { @('PushGroups', 'SetNotifications') } else { @('PushGroups') }) -Data ([pscustomobject]@{ Intune = $Intune; Labels = @($Labels) }))
 }

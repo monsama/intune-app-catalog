@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.38.115
+
+Fixes from a bug, security and usability review of 2.38.104 to 2.38.114.
+
+- **Fixed: "Sent to Intune" times lost their time zone on the server version (PowerShell 7).** Reading `sent.json`
+  turned them into dates. Written back, they became "12/01/2026 20:30:45": shown hours off, sorted wrong and the latest
+  marked wrong.
+- **The nightly drift fix sends the groups for "Notifications on the device differ" too.** Before, it reported the
+  drift every night but didn't fix it.
+- **"Use Intune's" (notifications) no longer leaves the app under "Changes to send"**, since Intune already has that
+  value. "Changes to send" names the field "Notifications on the device" and shows its value in words.
+- **By device:**
+  - A device Intune already reports as installed is said as such. Before, it showed as put in the group.
+  - A dialog closed and opened again during a run is left alone.
+  - An app that is in its group but whose groups weren't sent shows "In <group> - groups not sent" instead of "Not
+    done".
+  - Close is hidden once Done is offered, and the dialog says to choose the device again for its other apps.
+- **Checks reads a Win32 app's committed package** by Graph's cast to the Win32 type first, then by a filter. Some
+  tenants refuse the plain read. A version in pilot whose upload didn't finish says to withdraw it and release again.
+- **Notifications values are checked case-sensitively.** "HIDEALL" in a catalog file was taken and sent to Intune.
+- **Who gets it:**
+  - The count leaves out excluded groups (an app with only an exclusion said "1 group").
+  - Screen readers hear the count.
+  - **Edit groups** opens the editor at the groups.
+  - The Filter and Notifications rows have no dot, so they don't look like roles.
+- **Sent to Intune:**
+  - Each item has a name for screen readers, and the faint dash has more contrast.
+  - The column hides on windows narrower than 1400 pixels, where it made the list scroll sideways.
+- **Shorter error text for 0x87D30065.** It is one line in the install status table; the retry steps are numbered.
+- **Smaller fixes:**
+  - The older-version dialog's "can be put in a group" count leaves out devices that have the version installed
+    already, and their label is shorter ("installed - inventory behind").
+  - Terms are aligned ("Required installs", "Who gets it"), and version numbers are gone from tooltips.
+
 ## 2.38.114
 
 - **The App ID shows on hover over the app's name only.** It was on the whole row, so it also showed over the groups'

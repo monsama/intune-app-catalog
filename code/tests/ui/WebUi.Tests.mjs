@@ -364,7 +364,7 @@ try {
         const c = document.getElementById('cmpCard'); const r = { text: b.textContent, open: !c.hidden, gcard: c.classList.contains('gcard'), roles: [...c.querySelectorAll('.grole')].map(x => x.textContent).join('|'),
           chips: [...c.querySelectorAll('.gchip')].map(x => x.textContent + (x.classList.contains('upd') ? '*' : '') + (x.classList.contains('all') ? '~' : '')).join('|'), sub: c.querySelector('header span').textContent, btn: c.querySelector('footer button').textContent };
         hcClose(); td.remove(); return r; });
-      check(who.text === '4 groups' && who.open && who.gcard && who.roles === 'Required|Available|Uninstall|Excluded|Filter|Notifications' && who.chips === 'SG-A|zz-who-update*|[All users]~|SG-No' && /3 groups · 1 excluded · filter: Corp laptops/.test(who.sub) && who.btn === 'Edit groups',
+      check(who.text === '3 groups' && who.open && who.gcard && who.roles === 'Required|Available|Uninstall|Excluded|Filter|Notifications' && who.chips === 'SG-A|zz-who-update*|[All users]~|SG-No' && /3 groups · 1 excluded · filter: Corp laptops/.test(who.sub) && who.btn === 'Edit groups',
         `${label}: Who gets it - a card with the groups by role (its update group marked), the filter and the notifications`, JSON.stringify(who));
       // The compare card after it is the compare card again (one card, two kinds).
       await page.click('#checkBody .difs'); await page.click('#cmpCard button');

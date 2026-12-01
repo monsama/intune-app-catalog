@@ -1085,8 +1085,10 @@ function Global:Get-WebAppSentValues {
 function Global:Read-WebSentStamps {
     $file = Join-Path (Get-WebIntegrityFolder) 'sent.json'
     $map = @{}
+    # PowerShell 7 reads an ISO time as a date (2.38.115): written back as text it lost its zone and became 12/01/2026 ...
+    $iso = { param($x) if ($x -is [datetime]) { $x.ToUniversalTime().ToString('o') } else { [string]$x } }
     if (Test-Path -LiteralPath $file) {
-        try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $map[$p.Name] = @{ s = [string]$p.Value.s; g = [string]$p.Value.g; sv = [string]$p.Value.sv; gv = [string]$p.Value.gv; si = [string]$p.Value.si; gi = [string]$p.Value.gi; st = [string]$p.Value.st; gt = [string]$p.Value.gt; pt = [string]$p.Value.pt } } } catch { }
+        try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $map[$p.Name] = @{ s = [string]$p.Value.s; g = [string]$p.Value.g; sv = [string]$p.Value.sv; gv = [string]$p.Value.gv; si = [string]$p.Value.si; gi = [string]$p.Value.gi; st = (& $iso $p.Value.st); gt = (& $iso $p.Value.gt); pt = (& $iso $p.Value.pt) } } } catch { }
     }
     return $map
 }
@@ -1251,7 +1253,7 @@ function Global:Get-WebUnsentDiff {
     $st = Get-WebSentStampFor $a (Read-WebSentStamps)
     $h = Get-WebAppSentHashes $a
     $now = Get-WebAppSentValues $a
-    $labels = @{ r = 'Required for'; a = 'Available for'; u = 'Uninstall for'; x = 'Excluded'; f = 'Assignment filter'; fm = 'Filter mode'; name = 'Name' }
+    $labels = @{ r = 'Required for'; a = 'Available for'; u = 'Uninstall for'; x = 'Excluded'; f = 'Assignment filter'; fm = 'Filter mode'; n = 'Notifications on the device'; name = 'Name' }
     $label = { param($k) if ($labels.ContainsKey($k)) { $labels[$k] } else { $t = ($k -creplace '([a-z0-9])([A-Z])', '$1 $2').ToLowerInvariant(); $t.Substring(0, 1).ToUpperInvariant() + $t.Substring(1) } }
     $text = { param($v) if ($null -eq $v) { '' } elseif ($v -is [string]) { $v } elseif ($v -is [System.Collections.IEnumerable] -and -not ($v -is [System.Collections.IDictionary]) -and -not ($v.PSObject.Properties['PSPath'])) { (@($v | ForEach-Object { if ($_ -is [string] -or $_ -is [ValueType]) { [string]$_ } else { ConvertTo-Json -InputObject $_ -Compress -Depth 8 } })) -join ', ' } elseif ($v -is [ValueType]) { [string]$v } else { ConvertTo-Json -InputObject $v -Compress -Depth 8 } }
     $rows = New-Object System.Collections.Generic.List[object]
@@ -1297,6 +1299,9 @@ function Global:Get-WebUnsentDiff {
             if ($l -cne $r) { $rows.Add([ordered]@{ part = 'history'; field = (& $label $k); sent = $l; now = $r }) }
         }
     }
+    # Notifications in words (2.38.115) - none recorded is Intune's default, Show all.
+    $nw = @{ showAll = 'Show all'; showReboot = 'Only restarts'; hideAll = 'Hide all' }
+    foreach ($r in $rows) { if ($r.field -eq 'Notifications on the device') { foreach ($k in 'sent', 'now') { $v = ([string]$r[$k]).Trim('"'); $r[$k] = $(if ($nw.ContainsKey($v)) { $nw[$v] } else { 'Show all' }) } } }
     return @{ ok = $true; name = $a.appName; rows = $rows.ToArray(); fromHistory = $fromHistory }
 }
 

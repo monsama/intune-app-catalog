@@ -130,9 +130,10 @@ const filters = {
 };
 // Who gets it (2.38.113): "4 groups" opens a card with the groups by role, the filter and the notifications.
 function whoCell(a) {
-  const n = (a.groups || []).length;
-  if (!(a.required + a.available + a.uninstall) && !(a.excludeFor || []).length) return el('td', { class: 'muted', text: 'nobody yet' });
-  const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: who gets it`, text: `${n} group${n === 1 ? '' : 's'}` });
+  // The groups that get it - not the excluded ones (2.38.115: they counted, and an app with only an exclusion said "1 group").
+  const n = (a.requiredFor || []).length + (a.availableFor || []).length + (a.uninstallFor || []).length;
+  if (!n) return el('td', { class: 'muted', text: 'nobody yet' });
+  const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'} - show who gets it`, text: `${n} group${n === 1 ? '' : 's'}` });
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
   return el('td', {}, hoverCardOn(b, still => { if (still()) whoCard(b, a); }));
 }
@@ -150,7 +151,8 @@ function whoCard(b, a) {
       ...(filter ? row('Filter', '', el('span', { class: 'gmeta', text: filter })) : []),
       ...(a.notif ? row('Notifications', '', el('span', { class: 'gmeta', text: `${notifWord(a.notif)} ${a.notifOwn ? '(the app\'s own)' : '(from Settings)'}` })) : [])),
     note: a.updGroup && [...req, ...av].some(g => g.toLowerCase() === a.updGroup.toLowerCase()) ? 'Dashed: its update group · click to keep it open' : 'Click to keep it open · Esc closes',
-    buttons: [el('button', { type: 'button', class: 'btn small', text: 'Edit groups', onclick: async () => { hcClose(); await openEditor(a.name); const g = $('gRequired'); if (g) { g.scrollIntoView({ block: 'center' }); g.focus(); } } })] });
+    buttons: [el('button', { type: 'button', class: 'btn small', text: 'Edit groups', onclick: async () => { hcClose(); await openEditor(a.name); const g = $('gRequired'); if (!g) return; if (typeof edPageFor === 'function') edPageFor(g);
+      const box = $('gRequiredChips'), t = (g.hidden && box && (box.querySelector('input') || box)) || g; t.scrollIntoView({ block: 'center' }); t.focus(); } })] });
 }
 // What the device shows for a Required install (2.38.109), in words.
 const notifWord = v => ({ showAll: 'Show all', showReboot: 'Only restarts', hideAll: 'Hide all' })[v] || 'Show all';
@@ -167,7 +169,7 @@ function sentCell(a) {
     // Another year: month and year (2.38.112) - as wide as the others, the day is in the tooltip.
     return d.getFullYear() === now.getFullYear() ? `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}` : `${d.toLocaleString('en', { month: 'short' })} ${d.getFullYear()}`; };
   const item = (key, label, what, icon) => { const v = s[key];
-    return el('span', { class: 'sentitem' + (v ? '' : ' none') + (last && last[0] === label ? ' latest' : ''), title: v ? `${what}: ${fmtWhen(v)}` : `${what}: not recorded yet - sent before 2.38.106, or never from here` },
+    return el('span', { class: 'sentitem' + (v ? '' : ' none') + (last && last[0] === label ? ' latest' : ''), title: v ? `${what}: ${fmtWhen(v)}` : `${what}: not recorded yet`, 'aria-label': v ? `${what} ${fmtWhen(v)}` : `${what}: not recorded yet` },
       sentIcon(icon), v ? short(v) : '-'); };
   return el('td', { class: 'sentcol' }, el('span', { class: 'sentitems' },
     item('p', 'Package', 'Package uploaded', 'package'), item('s', 'Settings', 'Settings sent', 'settings'), item('g', 'Groups', 'Groups sent', 'groups')));
