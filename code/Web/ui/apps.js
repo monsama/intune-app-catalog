@@ -128,6 +128,30 @@ const filters = {
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
 };
+// Who gets it (2.38.113): "4 groups" opens a card with the groups by role, the filter and the notifications.
+function whoCell(a) {
+  const n = (a.groups || []).length;
+  if (!(a.required + a.available + a.uninstall) && !(a.excludeFor || []).length) return el('td', { class: 'muted', text: 'nobody yet' });
+  const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: who gets it`, text: `${n} group${n === 1 ? '' : 's'}` });
+  b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
+  return el('td', {}, hoverCardOn(b, still => { if (still()) whoCard(b, a); }));
+}
+function whoCard(b, a) {
+  const all = g => /^\[All (users|devices)\]$/i.test(g);
+  const chips = list => list.length ? el('span', { class: 'gchips' }, ...list.map(g => el('span', {
+    class: 'gchip' + (all(g) ? ' all' : '') + (a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase() ? ' upd' : ''), text: g,
+    title: a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase() ? 'Its update group: devices with an older version, kept current by the nightly run' : g }))) : el('span', { class: 'gmeta', text: '-' });
+  const row = (label, cls, node) => [el('span', { class: 'grole ' + cls, text: label }), node];
+  const req = a.requiredFor || [], av = a.availableFor || [], un = a.uninstallFor || [], ex = a.excludeFor || [];
+  const filter = a.assignmentFilter ? `${a.assignmentFilter} (${a.assignmentFilterMode === 'exclude' ? 'these don\'t get it' : 'only these get it'})` : '';
+  const parts = [nWord(req.length + av.length + un.length, 'group'), ex.length ? `${ex.length} excluded` : '', filter ? `filter: ${a.assignmentFilter}` : ''].filter(Boolean);
+  hcOpenBody(b, { cls: 'gcard', title: `${a.name} - who gets it`, sub: parts.join(' · '),
+    body: el('div', { class: 'groles' }, ...row('Required', 'req', chips(req)), ...row('Available', 'av', chips(av)), ...row('Uninstall', 'un', chips(un)), ...row('Excluded', 'ex', chips(ex)),
+      ...(filter ? row('Filter', '', el('span', { class: 'gmeta', text: filter })) : []),
+      ...(a.notif ? row('Notifications', '', el('span', { class: 'gmeta', text: `${notifWord(a.notif)} ${a.notifOwn ? '(the app\'s own)' : '(from Settings)'}` })) : [])),
+    note: a.updGroup && [...req, ...av].some(g => g.toLowerCase() === a.updGroup.toLowerCase()) ? 'Dashed: its update group · click to keep it open' : 'Click to keep it open · Esc closes',
+    buttons: [el('button', { type: 'button', class: 'btn small', text: 'Edit groups', onclick: async () => { hcClose(); await openEditor(a.name); const g = $('gRequired'); if (g) { g.scrollIntoView({ block: 'center' }); g.focus(); } } })] });
+}
 // What the device shows for a Required install (2.38.109), in words.
 const notifWord = v => ({ showAll: 'Show all', showReboot: 'Only restarts', hideAll: 'Hide all' })[v] || 'Show all';
 // When its package, settings and groups were last sent to Intune from here (2.38.106): the latest in the list, all three
@@ -192,7 +216,7 @@ function renderApps() {
       el('td', { class: 'mono src', text: a.office && !a.wingetId ? 'Microsoft 365 Apps' : a.msHint && !a.wingetId ? 'Microsoft (Intune)' : !a.wingetId ? 'custom installer' : isStoreId(a.wingetId) ? `${a.wingetId} (Store)` : a.wingetId,
         title: a.office && !a.wingetId ? `Intune's own Microsoft 365 Apps - ${a.officeText}` : !a.wingetId ? 'Custom installer (Packages folder)' + (a.type ? ` - ${a.type} in Intune` : '') : isStoreId(a.wingetId) ? 'A Microsoft Store app - Intune\'s own Store type: no package, the Store installs and updates it' : `winget package ${a.wingetId}` }),
       el('td', { class: 'num' }, el('span', { class: 'vcell' }, ...versionCell(a))),
-      el('td', { title: `Required: ${a.required}, Available: ${a.available}, Uninstall: ${a.uninstall}`, class: a.required + a.available ? '' : 'muted', text: a.required + a.available + a.uninstall ? `${(a.groups || []).length} group${(a.groups || []).length === 1 ? '' : 's'}` : 'nobody yet' }),
+      whoCell(a),
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
       sentCell(a));

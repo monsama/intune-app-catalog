@@ -357,6 +357,16 @@ try {
       check(await page.evaluate(() => { const c = document.getElementById('cmpCard'); return !c.hidden && c.contains(document.activeElement); }), `${label}: Enter on the chips opens the card and moves into it`);
       await page.keyboard.press('Escape');
       check(await page.evaluate(() => document.getElementById('cmpCard').hidden && document.activeElement.classList.contains('difs') && !document.querySelector('dialog[open]')), `${label}: Esc closes the card and goes back to the chips`);
+      // 2.38.113: Who gets it - the count opens the same card with the groups by role, the filter and the notifications.
+      const who = await page.evaluate(() => { const td = whoCell({ name: 'ZZ Who', groups: ['SG-A', 'zz-who-update', '[All users]', 'SG-No'], required: 2, available: 1, uninstall: 0,
+        requiredFor: ['SG-A', 'zz-who-update'], availableFor: ['[All users]'], uninstallFor: [], excludeFor: ['SG-No'], updGroup: 'zz-who-update', assignmentFilter: 'Corp laptops', assignmentFilterMode: 'include', notif: 'hideAll', notifOwn: true });
+        document.body.append(td); const b = td.querySelector('.whocell'); whoCard(b, { name: 'ZZ Who', requiredFor: ['SG-A', 'zz-who-update'], availableFor: ['[All users]'], uninstallFor: [], excludeFor: ['SG-No'], updGroup: 'zz-who-update', assignmentFilter: 'Corp laptops', assignmentFilterMode: 'include', notif: 'hideAll', notifOwn: true });
+        const c = document.getElementById('cmpCard'); const r = { text: b.textContent, open: !c.hidden, gcard: c.classList.contains('gcard'), roles: [...c.querySelectorAll('.grole')].map(x => x.textContent).join('|'),
+          chips: [...c.querySelectorAll('.gchip')].map(x => x.textContent + (x.classList.contains('upd') ? '*' : '') + (x.classList.contains('all') ? '~' : '')).join('|'), sub: c.querySelector('header span').textContent, btn: c.querySelector('footer button').textContent };
+        hcClose(); td.remove(); return r; });
+      check(who.text === '4 groups' && who.open && who.gcard && who.roles === 'Required|Available|Uninstall|Excluded|Filter|Notifications' && who.chips === 'SG-A|zz-who-update*|[All users]~|SG-No' && /3 groups · 1 excluded · filter: Corp laptops/.test(who.sub) && who.btn === 'Edit groups',
+        `${label}: Who gets it - a card with the groups by role (its update group marked), the filter and the notifications`, JSON.stringify(who));
+      // The compare card after it is the compare card again (one card, two kinds).
       await page.click('#checkBody .difs'); await page.click('#cmpCard button');
       check(await page.evaluate(() => document.getElementById('dlgCompare').open && document.getElementById('cmpCard').hidden), `${label}: Open full compare opens Compare`);
       await page.keyboard.press('Escape');

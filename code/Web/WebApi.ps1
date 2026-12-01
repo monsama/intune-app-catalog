@@ -52,6 +52,8 @@ function Global:Get-WebCatalog {
         $busyApps = Get-WebBusyApps
         $sentStamps = Read-WebSentStamps
         $pkgSources = Read-WebPackageSources
+        # Each app's update group (2.38.113) - Who gets it marks it.
+        $olderLinks = @{}; try { $olderLinks = Get-WebOlderGroupLinks } catch { }
         for ($i = 0; $i -lt $apps.Count; $i++) {
             $row = Get-CatalogRow -App $apps[$i] -Index $i -PackageIndex $index
             # winget's newest version: of its own ID, or (an own package, 2.36.0) of the one it watches.
@@ -126,6 +128,9 @@ function Global:Get-WebCatalog {
                 availableFor = @($apps[$i].availableFor)
                 uninstallFor = @($apps[$i].uninstallFor)
                 excludeFor   = @($apps[$i].excludeFor)
+                # The filter and its update group (2.38.113), for Who gets it's card.
+                assignmentFilter = [string]$apps[$i].assignmentFilter; assignmentFilterMode = [string]$apps[$i].assignmentFilterMode
+                updGroup     = [string]$(if ($olderLinks -and $olderLinks.ContainsKey([string]$apps[$i].appName)) { $olderLinks[[string]$apps[$i].appName].group })
                 status       = [string]$row.Status
                 audit        = [string]$row.IntuneAudit
                 hasAppId     = [bool]$row.HasAppId

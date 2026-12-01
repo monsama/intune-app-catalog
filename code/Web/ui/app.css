@@ -1619,6 +1619,22 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #grid.hide-7 tr > :nth-child(7) { display: none; }
 /* "in the group" next to a device's name (2.38.108: an inline style - blocked by the page's security policy - left it stuck to the name). */
 #olRows .pill.ingroup { margin-left: 10px; }
+/* Who gets it (2.38.113): the count opens a card with the groups by role. */
+#grid .whocell { border-bottom: 1px dotted var(--muted); cursor: default; }
+#grid .whocell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.hovercard.gcard { width: min(460px, calc(100vw - 32px)); }
+.gcard .groles { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px 12px; padding: 4px 14px 12px; font-size: 12.5px; }
+.gcard .grole { color: var(--muted); display: flex; align-items: center; gap: 6px; align-self: start; padding-top: 3px; }
+.gcard .grole::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+.gcard .grole.req::before { background: var(--ok); }
+.gcard .grole.av::before { background: var(--info); }
+.gcard .grole.un::before { background: var(--warn); }
+.gcard .grole.ex::before { background: var(--err); }
+.gcard .gchips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.gcard .gchip.all { font-family: var(--ui); font-style: italic; }
+.gcard .gchip.upd { border-style: dashed; }
+.gcard .gmeta { color: var(--muted); padding-top: 3px; }
 /* Notifications on the device (2.38.109), under the assignment filter. */
 .notifrow { margin-top: 12px; align-items: end; }
 .notifrow .sub { margin: 0 0 6px; }

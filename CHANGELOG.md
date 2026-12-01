@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.38.113
+
+- **Apps: "Who gets it" shows every group on hover.** Pointing at "4 groups" opens a card with the groups by role:
+  Required, Available, Uninstall and Excluded, each with a coloured dot. It also shows the assignment filter and the
+  notifications on the device. Intune's own targets such as [All users] are in italics, and the app's update group has
+  a dashed outline. Click to keep it open, Esc closes it, and Enter opens it from the keyboard. **Edit groups** opens
+  the editor at the groups.
+
 ## 2.38.112
 
 - **Stage labels are all one width in the Apps list**, wide enough for long versions such as "In Intune R7.7 SP00
