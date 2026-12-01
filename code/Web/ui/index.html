@@ -533,7 +533,7 @@
             <label title="Required installs get a deadline this many days after a release reaches a group: users can install it earlier from the Company Portal, and it's forced at the deadline. 0: as soon as possible">Install deadline <span class="muted">(days, 0 = at once)</span><input id="rpDeadline" type="number" min="0" max="30" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
             <label title="When the installer asks for a restart: how long the user may put it off. 0: Intune's default">Restart grace period <span class="muted">(minutes, 0 = default)</span><input id="rpGrace" type="number" min="0" max="20160" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           </div>
-          <label class="inline">Notifications on the device <select id="rpNotif"><option value="showAll">Show all</option><option value="showReboot">Only restarts</option><option value="hideAll">Hide all</option></select></label>
+          <label class="inline" title="What Windows shows when Intune installs an app for a Required group - every app's, not only releases (2.38.109). An app can choose its own in the editor (Groups). Sent with the app's groups.">Notifications on the device <span class="muted">(Required installs)</span> <select id="rpNotif"><option value="showAll">Show all</option><option value="showReboot">Only restarts</option><option value="hideAll">Hide all</option></select></label>
           <h3>Release window <span class="muted">(automatic releases and promotions only)</span></h3>
           <div class="daypick" role="group" aria-label="Days the nightly run may release and promote">
             <label class="chk"><input type="checkbox" data-rday="1">Mon</label><label class="chk"><input type="checkbox" data-rday="2">Tue</label><label class="chk"><input type="checkbox" data-rday="3">Wed</label><label class="chk"><input type="checkbox" data-rday="4">Thu</label><label class="chk"><input type="checkbox" data-rday="5">Fri</label><label class="chk"><input type="checkbox" data-rday="6">Sat</label><label class="chk"><input type="checkbox" data-rday="0">Sun</label>
@@ -1018,6 +1018,11 @@
           </div>
           <p class="sub" id="filterNote"></p>
         </details>
+        <div class="filterrow notifrow">
+          <label title="What Windows shows the user when Intune installs the app for a Required group - installing, installed, failed, restart. Available installs (Company Portal) always show everything.">Notifications on the device (Required)
+            <select id="aNotif"><option value="" id="aNotifDefault">As in Settings</option><option value="showAll">Show all</option><option value="showReboot">Only restarts</option><option value="hideAll">Hide all</option></select></label>
+          <p class="sub">Hide all suits an agent or a script the user never opens. Sent with the app's groups.</p>
+        </div>
         <p class="sub" id="knownGroups" hidden></p>
       </section>
       <section>

@@ -223,6 +223,8 @@ function Global:Start-WebReleaseAssign {
         RequiredGroups = @($g.Required); AvailableGroups = @($g.Available); UninstallGroups = @($g.Uninstall); ExcludeGroups = @($g.Exclude)
         FilterName = [string]$a.assignmentFilter; FilterMode = [string]$a.assignmentFilterMode
         CreateMissingGroups = ($step -in 'pilot', 'advance'); OutputResultPath = $resultPath
+        # What the device shows (2.38.109): the app's own choice over Settings' - on every Required assignment.
+        Notifications = (Get-WebAppNotifications $a)
         # Install deadline, restart grace period, notifications (Settings > Managed updates) on the Required assignments.
         # Promoted (it supersedes the version before): Company Portal installs are updated as well.
         AvailableSettings = $(if ($step -eq 'promote') { Get-ReleaseAvailableSettings } else { $null })

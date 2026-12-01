@@ -204,7 +204,7 @@ try {
         # inherit the functions the step runner dot-sourced here.
         $assignmentHelperText = (@(
             'Get-AllTargetInfo', 'Get-AssignmentKey', 'Get-DesiredAssignmentEntries', 'ConvertTo-CurrentAssignmentEntries',
-            'Format-AssignmentLabel', 'Get-AssignmentDiff', 'New-AppAssignmentBody', 'Get-UnresolvedAssignmentGroups'
+            'Format-AssignmentLabel', 'Get-AssignmentDiff', 'New-AppAssignmentBody', 'Get-AssignmentNotificationDiff', 'Get-UnresolvedAssignmentGroups'
         ) | ForEach-Object { "function global:$_ {`n$((Get-Command $_).ScriptBlock.ToString())`n}" }) -join "`n`n"
         $maxConcurrency = [Math]::Max(1, [Math]::Min(6, $appList.Count))
         Write-Host "  Checking $($appList.Count) app(s), up to $maxConcurrency at a time..." -ForegroundColor Gray
@@ -311,11 +311,16 @@ try {
             $desiredEntries = Get-DesiredAssignmentEntries -RequiredGroups @($App.RequiredGroups) -AvailableGroups @($App.AvailableGroups) `
                 -UninstallGroups @($App.UninstallGroups) -ExcludeGroups @($App.ExcludeGroups) -FilterName ([string]$App.FilterName) -FilterMode ([string]$App.FilterMode)
             $diff = Get-AssignmentDiff -Current $currentEntries -Desired $desiredEntries
+            # What the device shows (2.38.109) - a Required assignment showing something else than the catalog says.
+            $notifDiff = Get-AssignmentNotificationDiff -CurrentAssignments @($currentAssignments.value) -CurrentEntries $currentEntries -DesiredEntries $desiredEntries -Notifications ([string]$App.Notifications)
 
             return [pscustomobject]@{
                 AppName  = $App.AppName
                 AppId    = $App.AppId
                 ToAdd    = @($diff.ToAdd)
+                Settings = @($notifDiff.Labels)
+                IntuneNotifications = [string]$notifDiff.Intune
+                Notifications = [string]$App.Notifications
                 # A target the catalog can't express (All devices, All users)
                 # would be dropped by Apply, so it belongs in the preview.
                 ToRemove = @(@($diff.ToRemove) + @($otherTargets))
@@ -387,11 +392,12 @@ try {
 
                 Write-Step "[$appIndex/$totalApps] $($oneResult.AppName)"
                 foreach ($u in @($oneResult.Unresolved)) { Write-Host "  [!] Couldn't read the name of group $u - it is compared by ID." -ForegroundColor Yellow }
-                if ($oneResult.ToRemove.Count -eq 0 -and $oneResult.ToAdd.Count -eq 0) {
+                if ($oneResult.ToRemove.Count -eq 0 -and $oneResult.ToAdd.Count -eq 0 -and -not @($oneResult.Settings).Count) {
                     Write-Host "  (no change)" -ForegroundColor Gray
                 }
                 foreach ($g in $oneResult.ToRemove) { Write-Host "  - $g" -ForegroundColor Yellow }
                 foreach ($g in $oneResult.ToAdd)    { Write-Host "  + $g" -ForegroundColor Green }
+                foreach ($g in @($oneResult.Settings)) { Write-Host "  ~ $g" -ForegroundColor Cyan }
                 $allResults.Add($oneResult)
             }
         }
@@ -473,19 +479,24 @@ try {
             $diff = Get-AssignmentDiff -Current $currentEntries -Desired $desiredEntries
             $toRemove = @(@($diff.ToRemove) + @($otherTargets))
             $toAdd = @($diff.ToAdd)
+            # What the device shows (2.38.109): a Required assignment showing something else is a change too.
+            $notifDiff = Get-AssignmentNotificationDiff -CurrentAssignments @($currentAssignments.value) -CurrentEntries $currentEntries -DesiredEntries $desiredEntries -Notifications ([string]$app.Notifications)
+            $settingsChanges = @($notifDiff.Labels)
 
             foreach ($u in @($unresolved)) { Write-Host "  [!] Couldn't read the name of group $u - it is compared by ID." -ForegroundColor Yellow }
-            if ($toRemove.Count -eq 0 -and $toAdd.Count -eq 0) {
+            if ($toRemove.Count -eq 0 -and $toAdd.Count -eq 0 -and $settingsChanges.Count -eq 0) {
                 Write-Host "  (no change)" -ForegroundColor Gray
             }
             foreach ($label in $toRemove) { Write-Host "  - $label" -ForegroundColor Yellow }
             foreach ($label in $toAdd)    { Write-Host "  + $label" -ForegroundColor Green }
+            foreach ($label in $settingsChanges) { Write-Host "  ~ $label" -ForegroundColor Cyan }
 
             $allResults.Add([pscustomobject]@{
                 AppName  = $app.AppName
                 AppId    = $app.AppId
                 ToAdd    = @($toAdd)
                 ToRemove = @($toRemove)
+                Settings = @($settingsChanges)
             })
 
             foreach ($gName in @(@($desiredEntries | ForEach-Object { $_.Group }) | Select-Object -Unique)) {
@@ -493,11 +504,11 @@ try {
                 Resolve-GroupId -GroupName $gName -CreateIfMissing ($Config.CreateMissingGroups -ne $false) | Out-Null
             }
             # Nothing differs: nothing is sent (sending replaces every assignment, and would lose their settings for no reason).
-            if ($toRemove.Count -eq 0 -and $toAdd.Count -eq 0) { continue }
+            if ($toRemove.Count -eq 0 -and $toAdd.Count -eq 0 -and $settingsChanges.Count -eq 0) { continue }
             # 2.38.13: never send a list with a group left out - it replaces the whole list and would drop that group.
             $notFound = @(Get-UnresolvedAssignmentGroups -Entries $desiredEntries -GroupIdByName $groupIdCache)
             if ($notFound.Count) { throw "$($app.AppName): these groups couldn't be found in Entra ID: $($notFound -join ', '). Stopped here: its assignments in Intune were left as they are, and the apps after it werent changed (the ones before it were)." }
-            $assignments = @((New-AppAssignmentBody -Entries $desiredEntries -GroupIdByName $groupIdCache -FilterIdByName $filterIdByName -CurrentAssignments @($currentAssignments.value)).mobileAppAssignments)
+            $assignments = @((New-AppAssignmentBody -Entries $desiredEntries -GroupIdByName $groupIdCache -FilterIdByName $filterIdByName -CurrentAssignments @($currentAssignments.value) -Notifications ([string]$app.Notifications)).mobileAppAssignments)
 
             $assignBody = [string](@{ mobileAppAssignments = @($assignments) } | ConvertTo-Json -Depth 10)
             try {

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.38.109
+
+- **Notifications on the device apply to every Required install.** Settings > Updates "Notifications on the device"
+  (Show all / Only restarts / Hide all) was used only for releases (pilot, promote, rollback). Send groups, By device
+  and the older-version groups sent Intune's default. Now every Required assignment of a Win32 app gets it. It stays
+  Show all unless you change it, so nothing changes by itself.
+- **An app can choose its own** in the editor (Groups, under the assignment filter): As in Settings / Show all / Only
+  restarts / Hide all. Hide all suits an agent or a script the user never opens. Available installs (Company Portal)
+  always show everything. The side panel says which applies.
+- **Sent with the groups.** A changed setting shows the app under "Changes to send". Send groups sets it on Intune's
+  Required assignments, also on those that stay as they are, and keeps their other settings (a release's deadline,
+  restart grace period). The preview lists it.
+- **Checks: "Notifications on the device differ"** when Intune's Required assignments show something else than the
+  catalog says, for example after a change in the Intune portal. **Send groups** puts the catalog's on them. **Use
+  Intune's** keeps Intune's as the app's own setting, when Intune has one value on all of them.
+
 ## 2.38.108
 
 - **Devices with an older version: "in the group" has room next to the device's name.** Its spacing was set inline,

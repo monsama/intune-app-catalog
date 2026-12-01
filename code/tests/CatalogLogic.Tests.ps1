@@ -393,6 +393,8 @@ $testableFunctionNames = @(
     "Format-AssignmentLabel",
     "Get-AssignmentDiff",
     "New-AppAssignmentBody",
+    "Get-AssignmentNotificationDiff",
+    "Get-NotificationFinding",
     "Get-UnresolvedAssignmentGroups"
 )
 
@@ -886,6 +888,25 @@ $withSettings = New-AppAssignmentBody -Entries @(Get-DesiredAssignmentEntries -R
 $req = @($withSettings.mobileAppAssignments | Where-Object { $_.intent -eq 'required' -and $_.target.'@odata.type' -like '*groupAssignmentTarget' -and $_.target.'@odata.type' -notlike '*exclusion*' })
 $others = @($withSettings.mobileAppAssignments | Where-Object { $_.ContainsKey('settings') })
 Assert-True ($req.Count -eq 1 -and $others.Count -eq 1 -and $req[0].settings.notifications -eq 'hideAll') "New-AppAssignmentBody: the settings go on the Required inclusions only"
+# 2.38.109: what the device shows, on every Required inclusion - kept settings keep the rest, a new one gets its own.
+$nEntries = @(Get-DesiredAssignmentEntries -RequiredGroups @('SG-All', 'SG-New') -AvailableGroups @('SG-Self') -ExcludeGroups @('SG-No'))
+$nIds = @{ 'SG-All' = 'id-1'; 'SG-Self' = 'id-2'; 'SG-No' = 'id-3'; 'SG-New' = 'id-4' }
+$nCurrent = @([pscustomobject]@{ intent = 'required'; target = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = 'id-1' }; settings = [pscustomobject]@{ '@odata.type' = '#microsoft.graph.win32LobAppAssignmentSettings'; notifications = 'showAll'; restartSettings = [pscustomobject]@{ gracePeriodInMinutes = 60 } } })
+$nBody = @((New-AppAssignmentBody -Entries $nEntries -GroupIdByName $nIds -CurrentAssignments $nCurrent -Notifications 'hideAll').mobileAppAssignments)
+$nAll = $nBody | Where-Object { $_.target.groupId -eq 'id-1' }; $nNew = $nBody | Where-Object { $_.target.groupId -eq 'id-4' }; $nAv = $nBody | Where-Object { $_.target.groupId -eq 'id-2' }; $nEx = $nBody | Where-Object { $_.target.groupId -eq 'id-3' }
+Assert-True ($nAll.settings.notifications -eq 'hideAll' -and $nAll.settings.restartSettings.gracePeriodInMinutes -eq 60 -and $nNew.settings.notifications -eq 'hideAll' -and -not $nAv.ContainsKey('settings') -and @($nEx).Count -eq 2 -and -not @($nEx | Where-Object { $_.ContainsKey('settings') }).Count) "New-AppAssignmentBody (2.38.109): -Notifications on every Required inclusion - a kept one keeps its other settings; not on Available or exclusions"
+$nDefault = @((New-AppAssignmentBody -Entries $nEntries -GroupIdByName $nIds -Notifications 'showAll').mobileAppAssignments)
+Assert-True (-not @($nDefault | Where-Object { $_.ContainsKey('settings') }).Count) "New-AppAssignmentBody (2.38.109): Show all on assignments without settings sends none - Intune's default, as before"
+$nRelease = @((New-AppAssignmentBody -Entries $nEntries -GroupIdByName $nIds -RequiredSettings $set -Notifications 'showReboot').mobileAppAssignments)
+Assert-True (@($nRelease | Where-Object { $_.intent -eq 'required' -and $_.settings }).Count -eq 2 -and -not @($nRelease | Where-Object { $_.settings -and $_.settings.notifications -ne 'showReboot' -and $_.intent -eq 'required' }).Count -and $set.notifications -eq 'hideAll' -and ($nRelease | Where-Object { $_.target.groupId -eq 'id-1' }).settings.restartSettings.gracePeriodInMinutes -eq 90) "New-AppAssignmentBody (2.38.109): a release's settings with the app's own notifications - the release's settings themselves unchanged"
+$nCurEntries = @(ConvertTo-CurrentAssignmentEntries -Assignments $nCurrent -GroupNameById @{ 'id-1' = 'SG-All' })
+$nd = Get-AssignmentNotificationDiff -CurrentAssignments $nCurrent -CurrentEntries $nCurEntries -DesiredEntries $nEntries -Notifications 'hideAll'
+$nSame = Get-AssignmentNotificationDiff -CurrentAssignments $nCurrent -CurrentEntries $nCurEntries -DesiredEntries $nEntries -Notifications 'showAll'
+$nNone = Get-AssignmentNotificationDiff -CurrentAssignments $nCurrent -CurrentEntries $nCurEntries -DesiredEntries $nEntries -Notifications ''
+Assert-True (@($nd.Labels).Count -eq 1 -and $nd.Labels[0] -eq '[required] SG-All: notifications Hide all (Intune: Show all)' -and $nd.Intune -eq 'showAll' -and -not @($nSame.Labels).Count -and -not @($nNone.Labels).Count) "Get-AssignmentNotificationDiff (2.38.109): a Required assignment showing something else is a change; the same, or no choice (not a Win32 app), isn't" (@($nd.Labels) -join '|')
+$nf = Get-NotificationFinding -CatalogApp ([pscustomobject]@{ appName = 'N App'; appId = 'x' }) -Labels @($nd.Labels) -Want 'hideAll' -Intune 'showAll'
+$nfMixed = Get-NotificationFinding -CatalogApp ([pscustomobject]@{ appName = 'N App'; appId = 'x' }) -Labels @('[required] A: notifications Hide all (Intune: Show all)', '[required] B: notifications Hide all (Intune: Only restarts)') -Want 'hideAll' -Intune ''
+Assert-True ($nf.Catalog -eq 'Hide all' -and $nf.Intune -eq 'Show all' -and (@($nf.Actions) -join ',') -eq 'PushGroups,SetNotifications' -and $nfMixed.Intune -eq 'Show all / Only restarts' -and (@($nfMixed.Actions) -join ',') -eq 'PushGroups') "Get-NotificationFinding (2.38.109): Send groups, and Use Intune's only when Intune has one value" "$($nfMixed.Intune)"
 
 # Assignment filters: on every inclusion (Intune takes none on exclusions), part of the identity, sent by id.
 $fDesired = @(Get-DesiredAssignmentEntries -RequiredGroups @('SG-All') -ExcludeGroups @('SG-No') -FilterName 'Corp laptops' -FilterMode 'include')

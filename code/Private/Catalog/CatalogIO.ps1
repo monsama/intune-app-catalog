@@ -141,6 +141,8 @@ function Global:ConvertTo-AppRecord {
         # app, and whether it includes or excludes the devices it matches.
         assignmentFilter     = $(if ([string]$Raw.assignmentFilter -and ([string]$Raw.assignmentFilter).Length -le 200) { ([string]$Raw.assignmentFilter).Trim() } else { '' })
         assignmentFilterMode = $(if ([string]$Raw.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' })
+        # What the device shows for a Required install (2.38.109): showAll, showReboot, hideAll - empty: Settings > Updates'.
+        notifications = $(if ([string]$Raw.notifications -in 'showAll', 'showReboot', 'hideAll') { [string]$Raw.notifications } else { '' })
         # Being retired: its groups were switched to Uninstall on this date
         # (ISO); Finish retirement deletes it from Intune and archives it.
         retiringSince = $(if ([string]$Raw.retiringSince -match '^\d{4}-\d{2}-\d{2}') { [string]$Raw.retiringSince } else { '' })
@@ -406,6 +408,7 @@ function Global:ConvertTo-SingleAppJson {
         $fields.Add("  `"assignmentFilter`": $(ConvertTo-JsonStringLiteral ([string]$App.assignmentFilter))")
         $fields.Add("  `"assignmentFilterMode`": $(ConvertTo-JsonStringLiteral $(if ([string]$App.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' }))")
     }
+    if ([string]$App.notifications -in 'showAll', 'showReboot', 'hideAll') { $fields.Add("  `"notifications`": $(ConvertTo-JsonStringLiteral ([string]$App.notifications))") }
     if ($App.metadata) {
         # Fully hand-rolled now, matching this whole file's style
         # throughout, rather than routing metadata through ConvertTo-Json

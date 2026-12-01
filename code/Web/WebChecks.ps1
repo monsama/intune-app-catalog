@@ -269,7 +269,7 @@ function Global:Start-WebCheckAssign {
     $resultPath = Join-Path $env:TEMP (".intunepkg_checks_result_" + [guid]::NewGuid().ToString('N') + ".json")
     $config = @{ TenantId = $Global:App.GraphTenantId; ClientId = $Global:App.GraphClientId; CertificateThumbprint = $Global:App.GraphCertificateThumbprint
         Mode = 'Preview'; OutputResultPath = $resultPath
-        Apps = @($apps | ForEach-Object { @{ AppName = $_.appName; AppId = $_.appId; RequiredGroups = @($_.requiredFor); AvailableGroups = @($_.availableFor); UninstallGroups = @($_.uninstallFor); ExcludeGroups = @($_.excludeFor); FilterName = [string]$_.assignmentFilter; FilterMode = [string]$_.assignmentFilterMode } }) }
+        Apps = @($apps | ForEach-Object { @{ AppName = $_.appName; AppId = $_.appId; RequiredGroups = @($_.requiredFor); AvailableGroups = @($_.availableFor); UninstallGroups = @($_.uninstallFor); ExcludeGroups = @($_.excludeFor); FilterName = [string]$_.assignmentFilter; FilterMode = [string]$_.assignmentFilterMode; Notifications = (Get-WebAppNotifications $_) } }) }
     return (Start-WebStepJob -ScriptContent $Global:App.EmbeddedBatchAssignScript -Name 'checksassign' -ConfigJson ($config | ConvertTo-Json -Depth 8) -ResultPath $resultPath `
         -Kind "Check $(Format-Count ($apps.Count) 'app')' assignments" -After @{ Kind = 'checkassign'; Names = @($apps | ForEach-Object { [string]$_.appName }) })
 }
@@ -284,10 +284,13 @@ function Global:Complete-WebCheckAssign {
         if (-not $app) { continue }
         $chg = Get-AssignmentChangeFindings -CatalogApp $app -ToAdd @($one.ToAdd) -ToRemove @($one.ToRemove)
         foreach ($f in @($chg.Findings)) { $new.Add($f) }
+        # What the device shows (2.38.109): Intune's Required assignments show something else than the catalog says -
+        # changed in the Intune portal, or sent before the setting existed.
+        if (@($one.Settings).Count) { $new.Add((Get-NotificationFinding -CatalogApp $app -Labels @($one.Settings) -Want ([string]$one.Notifications) -Intune ([string]$one.IntuneNotifications))) }
         Set-LastAuditCacheEntry -AppName ([string]$one.AppName) -Unknown ([string]$chg.Text)
     }
     Save-LastAuditCache
-    return @{ ok = $true; areas = @('Unknown assignments', 'Assignment filter'); names = @($After.Names); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ }) }
+    return @{ ok = $true; areas = @('Unknown assignments', 'Assignment filter', 'Notifications'); names = @($After.Names); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ }) }
 }
 
 function Global:Invoke-WebCheckWinget {
@@ -466,6 +469,14 @@ function Global:Invoke-WebCheckFix {
         'ClearAppId' {
             [void](Update-WebCatalogApp -Name $name -Change { param($app) $app.appId = '' })
             Write-Log "[OK] Cleared $name's App ID (it no longer exists in Intune)."
+            return @{ ok = $true }
+        }
+        'SetNotifications' {
+            # Intune's value taken into the catalog as the app's own (2.38.109) - or '' to follow Settings again.
+            $v = [string]$Data.value
+            if ($v -notin 'showAll', 'showReboot', 'hideAll', '') { return @{ ok = $false; error = 'Not a notifications value.' } }
+            [void](Update-WebCatalogApp -Name $name -Change { param($app) if ($app.PSObject.Properties['notifications']) { $app.notifications = $v } else { $app | Add-Member -NotePropertyName notifications -NotePropertyValue $v } }.GetNewClosure())
+            Write-Log "[OK] $name's notifications on the device: $(if ($v) { $v } else { 'as in Settings' })."
             return @{ ok = $true }
         }
         'SetWingetId' {

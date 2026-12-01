@@ -201,6 +201,8 @@ async function fillPanel(a) {
       fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
       // Whether its installer is packaged, and when (2.38.53) - only for an app that installs from its own package.
       fact('Package', !a.wingetId && !a.office && !a.msHint ? (a.packageMissing ? 'not built yet' : a.packageBuilt ? `built ${fmtWhen(a.packageBuilt)}${a.packageStale ? ' - files changed since, build it again' : a.packageToSend ? ' - newer than the one in Intune, send it' : a.packageReplace ? ' - newer than the one in Intune: More > Replace package' : ''}` : '') : ''),
+      // What the device shows for a Required install (2.38.109).
+      fact('Notifications', a.notif ? `${notifWord(a.notif)}${a.notifOwn ? '' : ' (from Settings)'}` : ''),
       // When its package, settings and groups were last sent from here (2.38.106).
       fact('Sent to Intune', a.hasAppId && typeof sentParts === 'function' ? (sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') || 'not recorded yet (sent before 2.38.106)') : ''),
       // The App ID in full, with Copy and Open in Intune - the app's page in the Intune admin center.
