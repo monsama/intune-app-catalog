@@ -135,9 +135,27 @@ const notifWord = v => ({ showAll: 'Show all', showReboot: 'Only restarts', hide
 const sentParts = a => a.sentAt ? [['Package', a.sentAt.p], ['Settings', a.sentAt.s], ['Groups', a.sentAt.g]].filter(x => x[1]) : [];
 const sentLatest = a => sentParts(a).sort((x, y) => (x[1] < y[1] ? 1 : -1))[0];
 function sentCell(a) {
-  const parts = sentParts(a), last = sentLatest(a);
-  const tip = !a.appId ? 'Not in Intune yet' : parts.length ? parts.map(([k, v]) => `${k}: ${fmtWhen(v)}`).join('\n') + (parts.length < 3 ? '\n(Not recorded yet: ' + ['Package', 'Settings', 'Groups'].filter(k => !parts.some(p => p[0] === k)).join(', ').toLowerCase() + ' - sent before this was kept, or never from here)' : '') : 'Not recorded yet - sent before this was kept (2.38.106), or never from here';
-  return el('td', { class: 'sentcol', title: tip }, last ? [el('span', { class: 'sentwhat', text: last[0] }), ` ${fmtWhen(last[1])}`] : el('span', { class: 'muted', text: a.appId ? '-' : '' }));
+  if (!a.appId) return el('td', { class: 'sentcol', title: 'Not in Intune yet' });
+  // Compact (2.38.111): package, settings and groups each as an icon with its time - the latest stands out.
+  const last = sentLatest(a), s = a.sentAt || {};
+  const short = v => { const d = new Date(v); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'), now = new Date();
+    if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
+    return d.getFullYear() === now.getFullYear() ? `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+  const item = (key, label, what, icon) => { const v = s[key];
+    return el('span', { class: 'sentitem' + (v ? '' : ' none') + (last && last[0] === label ? ' latest' : ''), title: v ? `${what}: ${fmtWhen(v)}` : `${what}: not recorded yet - sent before 2.38.106, or never from here` },
+      sentIcon(icon), v ? short(v) : '-'); };
+  return el('td', { class: 'sentcol' }, el('span', { class: 'sentitems' },
+    item('p', 'Package', 'Package uploaded', 'package'), item('s', 'Settings', 'Settings sent', 'settings'), item('g', 'Groups', 'Groups sent', 'groups')));
+}
+// Small line icons for the Sent to Intune column (2.38.111).
+function sentIcon(kind) {
+  const paths = { package: ['M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z', 'M3 7.5 12 12l9-4.5', 'M12 12v9'],
+    settings: ['M4 6h10', 'M18 6h2', 'M4 12h4', 'M12 12h8', 'M4 18h12', 'M20 18h0', 'M16 4v4', 'M10 10v4', 'M18 16v4'],
+    groups: ['M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6z', 'M3 20a6 6 0 0 1 12 0', 'M16 5a3 3 0 0 1 0 6', 'M18 14a6 6 0 0 1 3 6'] }[kind] || [];
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  for (const [k, v] of Object.entries({ viewBox: '0 0 24 24', width: '13', height: '13', fill: 'none', stroke: 'currentColor', 'stroke-width': '1.9', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' })) svg.setAttribute(k, v);
+  for (const d of paths) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); svg.append(p); }
+  return svg;
 }
 function sortValue(a, k) {
   if (k === 'sent') { const l = sentLatest(a); return l ? l[1] : ''; }

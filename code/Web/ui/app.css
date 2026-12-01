@@ -1622,8 +1622,14 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 /* Notifications on the device (2.38.109), under the assignment filter. */
 .notifrow { margin-top: 12px; align-items: end; }
 .notifrow .sub { margin: 0 0 6px; }
-#grid td.sentcol { white-space: nowrap; color: var(--muted); font-size: 12.5px; }
-#grid td.sentcol .sentwhat { color: var(--text); }
+#grid td.sentcol { white-space: nowrap; color: var(--muted); font-size: 12px; }
+/* Package, settings, groups (2.38.111): an icon each with when it was last sent - hover for the full time. */
+#grid td.sentcol .sentitems { display: inline-flex; gap: 12px; }
+#grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 4px; min-width: 4.6em; }
+#grid td.sentcol .sentitem svg { flex: none; opacity: .75; }
+#grid td.sentcol .sentitem.none { opacity: .45; }
+#grid td.sentcol .sentitem.latest { color: var(--fg); }
+#grid td.sentcol .sentitem.latest svg { opacity: 1; }
 @media (max-width: 1100px) { #grid tr > :nth-child(7) { display: none; } }
 body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 #grid td.appidcol { color: var(--muted); white-space: nowrap; }
@@ -1871,6 +1877,17 @@ dialog.addapps[open] > .asec:not([hidden]) { padding: 3px 3px 0; margin-inline: 
 dialog.addapps .asec ul.notes { font-size: 12px; }
 /* A button in the Stage column doesn't make its row taller. */
 #gridBody td.stagecol .btn { height: 22px; padding-block: 0; margin-block: -2px; }
+/* Calmer stage labels in the list (2.38.111): a quiet outline in the text colour, the state as a dot - a whole column of
+   green and orange blocks was loud. Hover still says why. */
+#gridBody td.stagecol .pill { position: relative; background: transparent; border: 1px solid var(--bd); color: var(--fg); text-align: left; padding-left: 22px; }
+#gridBody td.stagecol .pill::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
+#gridBody td.stagecol .pill.ok::before { background: var(--ok); }
+#gridBody td.stagecol .pill.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--bd)); }
+#gridBody td.stagecol .pill.warn::before { background: var(--warn); }
+#gridBody td.stagecol .pill.info::before { background: var(--info); }
+#gridBody td.stagecol .pill.err::before { background: var(--err); }
+#gridBody td.stagecol .pill.muted { color: var(--muted); }
+#gridBody td.stagecol .pill.pillbtn { cursor: pointer; font: inherit; font-size: 12px; }
 /* Recommended apps: the tick on the app's first line, not in the middle of its two. */
 #alRows tr:not(.grouprow) > td { vertical-align: top; }
 /* Editor: the icon placeholder as high as the buttons beside it. */
