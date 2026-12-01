@@ -91,6 +91,7 @@
         <label class="chk"><input type="checkbox" data-col="4" checked>Who gets it</label>
         <label class="chk"><input type="checkbox" data-col="5" checked>Stage</label>
         <label class="chk"><input type="checkbox" data-col="6">Intune App ID</label>
+        <label class="chk" title="What was last sent to Intune from here, and when"><input type="checkbox" data-col="7" checked>Sent to Intune</label>
         <hr>
         <div class="mhead">Rows</div>
         <label class="chk"><input type="radio" name="density" value="comfortable" checked>Comfortable</label>
@@ -129,6 +130,7 @@
           <th data-sort="groups" title="Who gets it - hover for the groups by role">Who gets it</th>
           <th data-sort="status" title="Where the app is: Draft, Ready to send, In Intune, In pilot, Everyone - or Needs a look, Other tenant, Microsoft app, Retire. The button is its next step.">Stage</th>
           <th data-sort="appId" title="The app's Intune App ID (its first characters - hover for all of it)">App ID</th>
+          <th data-sort="sent" title="What was last sent to Intune from here, and when - the package, its settings or its groups. Hover for all three.">Sent to Intune</th>
         </tr></thead>
         <tbody id="gridBody"></tbody>
       </table>

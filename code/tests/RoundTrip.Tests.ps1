@@ -61,7 +61,7 @@ $answers = [ordered]@{
     "GET beta/deviceAppManagement/mobileApps/$idWdPilot" = (& $win32 $idWdPilot "$nWd 2.0 (pilot)")
     "DELETE beta/deviceAppManagement/mobileApps/$idWdPilot" = $null
     # The tenant's apps (the plan, Checks) and groups.
-    'GET beta/deviceAppManagement/mobileApps?$select=id,displayName&$top=999' = @{ value = @(
+    'GET beta/deviceAppManagement/mobileApps?$select=id,displayName,publishingState&$top=999' = @{ value = @(
             @{ id = $idScript; displayName = $nScript }, @{ id = $idFile; displayName = $nFile }, @{ id = $idOld; displayName = 'ZZ RT Old' }, @{ id = $idWinget; displayName = $nWinget },
             @{ id = $idStore; displayName = $nStore }, @{ id = $idOffice; displayName = $nOffice }, @{ id = $idRelCur; displayName = $nRel }, @{ id = $idRelPilot; displayName = "$nRel 2.0 (pilot)" },
             @{ id = $idWdCur; displayName = $nWd }, @{ id = $idWdPilot; displayName = "$nWd 2.0 (pilot)" }) }

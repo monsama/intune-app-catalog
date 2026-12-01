@@ -132,9 +132,19 @@ function Global:Invoke-WebChecks {
             # Windows apps only (2.38.32): the tenant's iOS, Android and macOS apps were "in Intune, not in the catalog" -
             # with Add to catalog - while the Apps page leaves them out, as this catalog is for Windows.
             $winTypes = '^(win32LobApp|winGetApp|windowsMicrosoftEdgeApp|officeSuiteApp|windowsMobileMSI|windowsUniversalAppX|windowsStoreApp|microsoftStoreForBusinessApp|windowsWebApp|webApp|windowsAppX|win32CatalogApp)$'
-            $intuneApps = @(& $pages 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,displayName&$top=999' |
+            # publishingState (2.38.106): a package whose upload didn't finish - devices get nothing to download (0x87D30065).
+            $intuneApps = @(& $pages 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id,displayName,publishingState&$top=999' |
                 Where-Object { -not [string]$_.'@odata.type' -or (([string]$_.'@odata.type') -replace '^#?microsoft\.graph\.', '') -match $winTypes } |
-                ForEach-Object { [pscustomobject]@{ id = [string]$_.id; displayName = [string]$_.displayName } })
+                ForEach-Object { [pscustomobject]@{ id = [string]$_.id; displayName = [string]$_.displayName; type = [string]$_.'@odata.type'; publishingState = [string]$_.publishingState; committedContentVersion = $null } })
+            # The Win32 apps' committed package - read on its own: a tenant that refuses it only loses this check.
+            try {
+                $cv = @{}
+                foreach ($w in @(& $pages ("https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?`$filter=" + [Uri]::EscapeDataString("isof('microsoft.graph.win32LobApp')") + '&$select=id,committedContentVersion&$top=999'))) {
+                    if ($w -and $w.id) { $cv[([string]$w.id).ToLowerInvariant()] = [string]$w.committedContentVersion }
+                }
+                foreach ($i in $intuneApps) { $k = $i.id.ToLowerInvariant(); if ($cv.ContainsKey($k)) { $i.committedContentVersion = $cv[$k] } }
+            }
+            catch { }
             # Only the groups the catalog names, 15 to a request - not every group
             # and user in the tenant, which in a big one is hundreds of pages.
             # A tenant that refuses the "in" filter gets the full list instead.
@@ -158,6 +168,7 @@ function Global:Invoke-WebChecks {
                 if (-not $names.Count -or -not $f.CatalogName -or $names -contains [string]$f.CatalogName) { $findings.Add($f) }
             }
             foreach ($f in @(Get-EntraGroupFindings -Apps $apps -Directory $read.value.Directory)) { $findings.Add($f) }
+            foreach ($f in @(Get-IntuneContentFindings -Apps $apps -IntuneApps $read.value.IntuneApps)) { $findings.Add($f) }
             # What was compared - not a warning (notes are what was NOT compared). Only the catalog's groups count, also when the tenant was read in full.
             # Each catalog group once (two Entra groups of one name count once), spacing as Get-EntraGroupFindings compares it.
             $norm = { param($t) (([string]$t).Trim() -replace '\s+', ' ').ToLowerInvariant() }

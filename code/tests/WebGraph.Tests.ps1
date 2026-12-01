@@ -52,10 +52,12 @@ $lobOld = 'aaaaaaaa-1111-4000-8000-0000000000b1'; $lobNew = 'aaaaaaaa-1111-4000-
 
 $answers = [ordered]@{
     # Two pages, to check that every page follows @odata.nextLink.
-    'GET beta/deviceAppManagement/mobileApps?$select=id,displayName&$top=999' = @{
-        value = @(@{ id = $appLinked; displayName = "$linkedName (new name)" }, @{ id = $appOnlyIntune; displayName = 'ZZ Graph Only In Intune' })
+    'GET beta/deviceAppManagement/mobileApps?$select=id,displayName,publishingState&$top=999' = @{
+        value = @(@{ id = $appLinked; displayName = "$linkedName (new name)"; '@odata.type' = '#microsoft.graph.win32LobApp'; publishingState = 'published' }, @{ id = $appOnlyIntune; displayName = 'ZZ Graph Only In Intune' })
         '@odata.nextLink' = 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$skiptoken=page2'
     }
+    # 2.38.106: the linked app's upload never finished - no committed package.
+    "GET beta/deviceAppManagement/mobileApps?`$filter=isof('microsoft.graph.win32LobApp')&`$select=id,committedContentVersion&`$top=999" = @{ value = @(@{ id = $appLinked; committedContentVersion = $null }) }
     'GET beta/deviceAppManagement/mobileApps?$skiptoken=page2' = @{ value = @(@{ id = $appSameName; displayName = $sameName }) }
     # Managed updates: renaming the releases on promotion, deleting a withdrawn pilot.
     "PATCH beta/deviceAppManagement/mobileApps/$relPilot" = $null
@@ -185,6 +187,8 @@ $answers = [ordered]@{
     "GET v1.0/users?`$filter=startswith(displayName,'ZZ') or startswith(userPrincipalName,'ZZ')&`$select=id,displayName,userPrincipalName&`$top=25" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges' } } }
 }
 $answersFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::NewGuid().ToString('N') + ".json")
+# The other pages read the app list without publishingState (2.38.106: Checks asks for it) - the same answer.
+$answers['GET beta/deviceAppManagement/mobileApps?$select=id,displayName&$top=999'] = $answers['GET beta/deviceAppManagement/mobileApps?$select=id,displayName,publishingState&$top=999']
 Set-Content -LiteralPath $answersFile -Value ($answers | ConvertTo-Json -Depth 20) -Encoding UTF8
 
 $hostExe = (Get-Process -Id $PID).Path
@@ -281,6 +285,8 @@ try {
     Check ($unlinked.Count -eq 1 -and $unlinked[0].catalogName -eq $sameName -and $unlinked[0].data.MatchedId -eq $appSameName) 'checks: a catalog app with the same name in Intune, to link'
     $group = @(& $by '*SG-ZZ-Missing*')
     Check ($group.Count -eq 1 -and @(& $by '*SG-ZZ-Exists*').Count -eq 0) 'checks: a group missing in Entra ID (and not the one that exists)'
+    $pkgRows = @($rows | Where-Object { $_.problem -eq 'Package not complete in Intune' })
+    Check ($pkgRows.Count -eq 1 -and $pkgRows[0].catalogName -eq $linkedName -and @($pkgRows[0].actions) -contains 'ReplacePackage') 'checks (2.38.106): an app whose package upload didn''t finish in Intune (no committed package) - Replace package' ($pkgRows | ConvertTo-Json -Compress -Depth 4)
     Check (([string]$checks.summary) -like '*1 of the 2 groups the catalog uses found*') 'checks: only the catalog''s groups were looked up, by name (no full group or user listing)' (@($checks.notes) -join ' | ')
 
     # Diagnostics

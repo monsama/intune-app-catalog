@@ -125,6 +125,7 @@ $testableFunctionNames = @(
     "New-CheckFinding",
     "Find-IntuneNameMatches",
     "Get-IntuneLinkFindings",
+    "Get-IntuneContentFindings",
     "Get-AuditSummaryTexts",
     "Get-AppDetailFindings",
     "Get-CheckValueText",
@@ -2824,6 +2825,13 @@ Assert-Equal 'AddToCatalog' $byProblem['In Intune, not in the catalog|Intune Onl
 Assert-True ($byProblem.ContainsKey('Renamed in Intune|Old Name')) "Get-IntuneLinkFindings: a rename in Intune is reported by the catalog name"
 Assert-Equal 'New Name' $byProblem['Renamed in Intune|Old Name'].Data.IntuneName "Get-IntuneLinkFindings: ...and knows Intune's name"
 Assert-True ($byProblem.ContainsKey('App ID not in Intune any more|Deleted App')) "Get-IntuneLinkFindings: a stale App ID is reported"
+$cfApps = @([pscustomobject]@{ appName = 'Half Up'; appId = 'A1'; releases = @([pscustomobject]@{ state = 'pilot'; version = '2.0'; appId = 'A2' }) }, [pscustomobject]@{ appName = 'Fine'; appId = 'B1'; releases = @() }, [pscustomobject]@{ appName = 'Busy'; appId = 'C1'; releases = @() }, [pscustomobject]@{ appName = 'Store'; appId = 'D1'; releases = @() }, [pscustomobject]@{ appName = 'Unread'; appId = 'E1'; releases = @() })
+$cfIntune = @(@{ id = 'a1'; type = '#microsoft.graph.win32LobApp'; publishingState = 'published'; committedContentVersion = '' }, @{ id = 'A2'; type = '#microsoft.graph.win32LobApp'; publishingState = 'notPublished'; committedContentVersion = $null },
+    @{ id = 'B1'; type = '#microsoft.graph.win32LobApp'; publishingState = 'published'; committedContentVersion = '3' }, @{ id = 'C1'; type = '#microsoft.graph.win32LobApp'; publishingState = 'processing'; committedContentVersion = $null },
+    @{ id = 'D1'; type = '#microsoft.graph.winGetApp'; publishingState = 'notPublished'; committedContentVersion = $null }, @{ id = 'E1'; type = '#microsoft.graph.win32LobApp'; publishingState = 'published'; committedContentVersion = $null })
+$cf = @(Get-IntuneContentFindings -Apps $cfApps -IntuneApps $cfIntune)
+$cfText = ($cf | ForEach-Object { "$($_.App)=$($_.Problem)" }) -join '; '
+Assert-True ($cf.Count -eq 3 -and $cfText -like '*Half Up=Package not complete in Intune*' -and $cfText -like '*Half Up 2.0 (pilot)=Package not complete in Intune*' -and $cfText -like '*Busy=Package still being processed*' -and ($cf | Where-Object { $_.App -eq 'Half Up' }).Actions[0] -eq 'ReplacePackage' -and ($cf | Where-Object { $_.App -like '*pilot*' }).Data.Release) "Get-IntuneContentFindings (2.38.106): no committed package or not published is reported (the app and its pilot), processing said as such; a published one, a Store app and an unread state aren't" $cfText
 Assert-Equal 'ClearAppId' $byProblem['App ID not in Intune any more|Deleted App'].Actions[0] "Get-IntuneLinkFindings: ...with Clear App ID"
 Assert-True ($byProblem.ContainsKey('In Intune, App ID not set|Firefox')) "Get-IntuneLinkFindings: an exact name match without App ID is reported"
 Assert-Equal 'id-ff' $byProblem['In Intune, App ID not set|Firefox'].Data.MatchedId "Get-IntuneLinkFindings: ...with the matched App ID to set"

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.38.106
+
+- **Checks: a package whose upload didn't finish in Intune.** Intune then gives devices nothing to download: they
+  fail with 0x87D30065 ("Failed to retrieve content information") before anything is downloaded, while other apps on
+  the same device install fine. Checks reads each Win32 app's state in Intune and reports **Package not complete in
+  Intune**, for the app and for a version in pilot, with **Replace package** to upload it again. A package Intune is
+  still processing is said as such.
+- **0x87D30065 is explained more precisely:** not a broken package. When other apps installed on the same device at
+  the same time, it is this app's package in Intune, not the network.
+- **Apps: a "Sent to Intune" column.** It says what was last sent to Intune from here, and when - the package, its
+  settings or its groups. Hover for all three. The side panel lists them too. Sends before this version weren't timed,
+  so the column fills in as apps are sent. It can be turned off under Columns; it is hidden on narrow windows and next
+  to the side panel.
+
 ## 2.38.105
 
 - **Install errors 0x87D30065 and 0x87D300C9 are explained.** Before, they only said "an error of the Intune Management

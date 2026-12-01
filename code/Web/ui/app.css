@@ -1615,6 +1615,12 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 
 /* The Intune App ID: an optional column, and in full in the side panel with Copy / Open in Intune */
 #grid.hide-6 tr > :nth-child(6) { display: none; }
+/* Sent to Intune (2.38.106): what went last, and when - off on narrow windows and next to the side panel. */
+#grid.hide-7 tr > :nth-child(7) { display: none; }
+#grid td.sentcol { white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+#grid td.sentcol .sentwhat { color: var(--text); }
+@media (max-width: 1100px) { #grid tr > :nth-child(7) { display: none; } }
+body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 #grid td.appidcol { color: var(--muted); white-space: nowrap; }
 .pappid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .pappid code.appid { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; user-select: all; }

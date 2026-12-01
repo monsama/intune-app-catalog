@@ -170,6 +170,7 @@ function Global:Complete-WebRelease {
             # is refused, once promoted it is the one in Intune (2.38.66: the flag stayed on for good).
             if ($stampNow) { $app.packageStamp = $stampNow }
         }.GetNewClosure())
+    try { Set-WebSentTime -Name ([string]$After.AppName) -Part p } catch { }
     Write-Log "[OK] $($After.AppName) $version is in Intune as a pilot release (App ID $newId)."
     return @{ ok = $true; assignPilot = $true; appId = $newId }
 }
