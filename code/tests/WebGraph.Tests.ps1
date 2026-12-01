@@ -529,7 +529,7 @@ try {
     if ($og.ok) {
         $ogDone = Wait-TestJob $og.job
         $ogCalls = @(& $calls | Where-Object { $_.uri -like "*/groups/$olderGroupId/members/*" })
-        Check ($ogDone.Poll.result.success -and @($ogCalls | Where-Object { $_.method -eq 'POST' }).Count -eq 2 -and -not @($ogCalls | Where-Object { $_.method -eq 'DELETE' }).Count) 'older devices: the step adds the devices and takes nothing out that it didn''t add' "$($ogDone.Log) $(($ogCalls | ConvertTo-Json -Compress))"
+        Check ($ogDone.Poll.result.success -and @($ogCalls | Where-Object { $_.method -eq 'POST' }).Count -eq 1 -and ((@($ogCalls | Where-Object { $_.method -eq 'POST' })[0] | ConvertTo-Json -Compress -Depth 5) -like "*$oldEntra3*") -and -not @($ogCalls | Where-Object { $_.method -eq 'DELETE' }).Count) 'older devices: the step adds the devices not in it yet (2.38.104: not one already a member - Graph refused it, red in the log) and takes nothing out that it didn''t add' "$($ogDone.Log) $(($ogCalls | ConvertTo-Json -Compress))"
     }
     $odLinked = Invoke-Api '/api/older-devices' @{ name = $relOldName }
     Check ($odLinked.linked -and $odLinked.complete) 'older devices: the group is remembered (the nightly run keeps it current)' ($odLinked | ConvertTo-Json -Compress -Depth 3)

@@ -680,7 +680,8 @@ function Global:Start-WebOlderGroup {
     $members = @($now.value.Devices)
     $keep = @(@($tracked) + @($want | Where-Object { $members -notcontains $_ }) | Where-Object { $_ -and $remove -notcontains $_ } | Select-Object -Unique)
     if (-not $justAdd) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay }
-    $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = $want; removeIds = $remove
+    # Only the devices not in it yet (2.38.104): one already a member was sent again, and Graph's refusal showed red in the log.
+    $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = @($want | Where-Object { $members -notcontains $_ }); removeIds = $remove
         description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
     if ($r.ok) { $r.added = $want.Count; $r.removed = @($remove).Count; $r.notInEntra = $missing; $r.group = $group; $r.complete = [bool]$list.complete; $r.note = [string]$list.note; $r.only = [bool]$only; $r.left = $old.Count - $want.Count }
     return $r
