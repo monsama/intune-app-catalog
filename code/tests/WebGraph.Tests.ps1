@@ -442,6 +442,9 @@ try {
         Check ($ntUnsent -eq 'groups' -and $ntReq.Count -ge 1 -and -not @($ntReq | Where-Object { $_.settings.notifications -ne 'hideAll' }).Count -and [string](& $rowOf $linkedName).unsent -eq '') 'notifications (2.38.109): the app''s own is a change to send, and goes on its Required assignments' "$ntUnsent $($ntAssign.body)"
         $ntApp = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app; $ntApp.notifications = ''
         [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $ntApp })
+        # Sent once more, so the tests after this start from an app with nothing to send.
+        $push4 = Invoke-Api '/api/push-start' @{ names = @($linkedName); mode = 'Apply' }
+        [void](Wait-TestJob $push4.job)
         $relinked = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app
         $relinked.appId = '0f0f0f0f-1111-2222-3333-444444444444'; $relinked.requiredFor = @()
         [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $relinked })
