@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.38.108
+
+- **Devices with an older version: "in the group" has room next to the device's name.** Its spacing was set inline,
+  which the page's security policy doesn't allow - it sat right against the name.
+
 ## 2.38.107
 
 - **Updates > By device sends the groups of all apps together, at the end.** Before, it sent each app's groups as soon
