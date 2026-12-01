@@ -320,7 +320,7 @@ function olderRows(keep) {
     c.addEventListener('change', olderCount); return c; };
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
     el('td', { class: 'sel' }, tick(d)),
-    el('td', {}, d.name || '(no name)', d.inGroup ? el('span', { class: 'pill info', text: 'in the group', style: 'margin-left:6px' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', {}, d.name || '(no name)', d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.38.108
+
+- **Devices with an older version: "in the group" has room next to the device's name.** Its spacing was set inline,
+  which the page's security policy doesn't allow - it sat right against the name.
+- **The way to retry a failed install now is described exactly** (0x87D30065, 0x87D1041C): under the user's ID in
+  `Win32Apps`, the key `<app ID>_<number>` (the last try) and the key under `GRS` that holds the app's ID (the 24-hour
+  wait). 2.38.107 named only "the app's key", which isn't enough.
+
 ## 2.38.107
 
 - **Updates > By device sends the groups of all apps together, at the end.** Before, it sent each app's groups as soon
