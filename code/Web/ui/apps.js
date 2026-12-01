@@ -140,7 +140,8 @@ function sentCell(a) {
   const last = sentLatest(a), s = a.sentAt || {};
   const short = v => { const d = new Date(v); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'), now = new Date();
     if (d.toDateString() === now.toDateString()) return `${p(d.getHours())}:${p(d.getMinutes())}`;
-    return d.getFullYear() === now.getFullYear() ? `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}` : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; };
+    // Another year: month and year (2.38.112) - as wide as the others, the day is in the tooltip.
+    return d.getFullYear() === now.getFullYear() ? `${d.getDate()} ${d.toLocaleString('en', { month: 'short' })}` : `${d.toLocaleString('en', { month: 'short' })} ${d.getFullYear()}`; };
   const item = (key, label, what, icon) => { const v = s[key];
     return el('span', { class: 'sentitem' + (v ? '' : ' none') + (last && last[0] === label ? ' latest' : ''), title: v ? `${what}: ${fmtWhen(v)}` : `${what}: not recorded yet - sent before 2.38.106, or never from here` },
       sentIcon(icon), v ? short(v) : '-'); };

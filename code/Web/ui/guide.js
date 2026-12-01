@@ -89,7 +89,7 @@ function stageCell(a) {
   // Changes to send (2.38.8): pointing at it shows what changed since the last send, field by field.
   const pill = s.key === 'unsent'
     ? unsentPill(a, s)
-    : el('span', { class: 'pill ' + s.cls, text: s.label, title: [s.why, a.status ? 'Status: ' + a.status : ''].filter(Boolean).join('\n') });
+    : el('span', { class: 'pill ' + s.cls, text: s.label, title: [s.label, s.why, a.status ? 'Status: ' + a.status : ''].filter(Boolean).join('\n') });
   if (!s.next) return pill;
   return el('span', { class: 'stage' }, pill, el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } }));
 }

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.38.112
+
+- **Stage labels are all one width in the Apps list**, wide enough for long versions such as "In Intune R7.7 SP00
+  MS 6". A label that is still longer ends in "..." and shows in full on hover.
+- **"Sent to Intune" lines up row under row.** Package, settings and groups each take the same width. A date from
+  another year shows as month and year ("Oct 2025"); the day is in the tooltip.
+
 ## 2.38.111
 
 - **Calmer stage labels in the Apps list.** Instead of a column of green and orange blocks, each stage is a quiet
