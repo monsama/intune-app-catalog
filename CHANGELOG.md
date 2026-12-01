@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.38.110
+
+- **Update groups empty out a day or two sooner.** A device came out of an app's update group only once Intune's
+  inventory showed the new version, and the inventory is refreshed about once a day, often later. Now Intune's install
+  status counts too: when it says the current version is installed on a device, the nightly run takes the device out
+  of the group, and it isn't put in again.
+  - Only for apps with managed updates. Their detection checks the version, and each version is an Intune app of its
+    own, so "Installed" means the current version. For other apps "Installed" may only mean that the app is there; the
+    inventory still decides.
+  - The older-version dialog shows such devices as **installed - inventory not updated yet**, and they can't be ticked.
+
 ## 2.38.109
 
 - **Notifications on the device apply to every Required install.** Settings > Updates "Notifications on the device"

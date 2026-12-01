@@ -134,8 +134,9 @@ $answers = [ordered]@{
     # Install status: beta refuses, v1.0 answers - the fallback.
     'POST beta/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport' = @{ __status = 400; __body = @{ error = @{ code = 'BadRequest'; message = 'not here' } } }
     'POST v1.0/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport' = @{
-        Schema = @(@{ Column = 'DeviceName' }, @{ Column = 'UserPrincipalName' }, @{ Column = 'AppInstallState_loc' })
-        Values = @(, @('PC-ZZ-1', 'one@example.test', 'Installed')) + @(, @('PC-ZZ-2', 'two@example.test', 'Failed'))
+        # DeviceId (2.38.110): PC-OLD-2 has the current version installed, by this report - its inventory still says 1.5.
+        Schema = @(@{ Column = 'DeviceName' }, @{ Column = 'UserPrincipalName' }, @{ Column = 'AppInstallState_loc' }, @{ Column = 'DeviceId' })
+        Values = @(, @('PC-ZZ-1', 'one@example.test', 'Installed', $md2)) + @(, @('PC-ZZ-2', 'two@example.test', 'Failed', $md3))
     }
 
     # Steps (Windows only - they run in Windows PowerShell): what they send is
@@ -540,6 +541,8 @@ try {
     # 2.38.84: which devices, and a group for them that the app gets assigned to - kept current.
     $od = Invoke-Api '/api/older-devices' @{ name = $relOldName }
     $od1 = @($od.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }
+    # 2.38.110: Intune's install status says PC-OLD-2 has the current version (a managed app) - marked, the others not.
+    Check (((@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).installed) -and -not $od1.installed -and -not ((@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-3' }).installed)) 'older devices (2.38.110): a device Intune says has the current version installed is marked - its inventory hasn''t caught up' ((@($od.devices) | ForEach-Object { "$($_.name)=$($_.installed)" }) -join ' ')
     Check ($od.ok -and @($od.devices).Count -eq 3 -and $od1.version -eq '1.0' -and $od1.entraId -eq $oldEntra1 -and $od1.user -eq 'one@example.test' -and "$($od1.lastSync)" -match '2026' -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).lastSync -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).entraId -and $od.group -eq $olderGroup -and -not $od.linked -and -not $od.assigned) 'older devices: each once (its oldest version), with its Entra ID object; a group name suggested' ($od | ConvertTo-Json -Compress -Depth 4)
     # 2.38.85: a group of that name already in Entra ID is used only when confirmed; only devices added here are ever taken
     # out (the one in it before stays), and only after the inventory was read completely.

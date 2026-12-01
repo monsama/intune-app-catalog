@@ -233,7 +233,9 @@ async function openOlder(name) {
   olderData = r;
   const devs = r.devices || [];
   const inEntra = devs.filter(d => d.entraId).length;
+  const inst = devs.filter(d => d.installed).length;
   $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.` +
+    (inst ? ` ${inst} of them ${inst === 1 ? 'has' : 'have'} ${r.current} installed already, by Intune's install status - the inventory just hasn't caught up.` : '') +
     (devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group (${devs.length - inEntra} ${devs.length - inEntra === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID).` : '');
   document.querySelector('#dlgOlder .olgroup').hidden = false;
   olderRows(null);
@@ -315,12 +317,13 @@ function olderRows(keep) {
   // Some or all (2.38.99): ticked devices go in. Those already in the group stay there (ticked, fixed); a group of
   // only some starts with none of the others ticked - tick them to add them later.
   const tick = d => { const c = el('input', { type: 'checkbox', class: 'olpick', 'aria-label': `Put ${d.name || 'this device'} in the group` });
-    c.dataset.id = d.entraId || ''; c.checked = !!d.entraId && (d.inGroup || (was.size && was.has(d.entraId) ? was.get(d.entraId) : !r.only)); c.disabled = !d.entraId || !!d.inGroup;
-    c.title = !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
+    // Installed already (2.38.110): Intune says the current version is on it - only the inventory is behind. Not put in.
+    c.dataset.id = d.installed ? '' : d.entraId || ''; c.checked = !d.installed && !!d.entraId && (d.inGroup || (was.size && was.has(d.entraId) ? was.get(d.entraId) : !r.only)); c.disabled = !d.entraId || !!d.inGroup || !!d.installed;
+    c.title = d.installed ? 'Intune says the current version is installed - its inventory shows it within about a day' : !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
     c.addEventListener('change', olderCount); return c; };
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
     el('td', { class: 'sel' }, tick(d)),
-    el('td', {}, d.name || '(no name)', d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', {}, d.name || '(no name)', d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory not updated yet', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
