@@ -267,7 +267,7 @@ function Global:Merge-WebAppEdit {
         blockedVersions  = @($(if ($Existing) { @($Existing.blockedVersions) }) | Where-Object { $_ })
         packageStamp     = $(if ($Existing) { [string]$Existing.packageStamp } else { '' })
         # What the device shows for a Required install (2.38.109): what the editor sends ('' = Settings'), else what it had.
-        notifications    = $(if ($null -ne $Edit.notifications) { if ([string]$Edit.notifications -in 'showAll', 'showReboot', 'hideAll') { [string]$Edit.notifications } else { '' } } elseif ($Existing) { [string]$Existing.notifications } else { '' })
+        notifications    = $(if ($null -ne $Edit.notifications) { if ([string]$Edit.notifications -cin 'showAll', 'showReboot', 'hideAll') { [string]$Edit.notifications } else { '' } } elseif ($Existing) { [string]$Existing.notifications } else { '' })
         assignmentFilterMode = $(if ($null -ne $Edit.assignmentFilterMode) { if ([string]$Edit.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' } } elseif ($Existing -and [string]$Existing.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' })
         metadata         = $metadata
     }

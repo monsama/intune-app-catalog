@@ -232,11 +232,11 @@ async function openOlder(name) {
   if (!r.ok) { $('olSub').textContent = `The devices couldn't be read: ${r.error}`; $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: '-' }))); return; }
   olderData = r;
   const devs = r.devices || [];
-  const inEntra = devs.filter(d => d.entraId).length;
+  const inEntra = devs.filter(d => d.entraId && !d.installed).length;
   const inst = devs.filter(d => d.installed).length;
   $('olSub').textContent = `${nWord(devs.length, 'device')} report${devs.length === 1 ? 's' : ''} a version older than ${r.current} in Intune's inventory - installed through Intune or by hand.` +
     (inst ? ` ${inst} of them ${inst === 1 ? 'has' : 'have'} ${r.current} installed already, by Intune's install status - the inventory just hasn't caught up.` : '') +
-    (devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group (${devs.length - inEntra} ${devs.length - inEntra === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID).` : '');
+    ((n => devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group${n ? ` (${n} ${n === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID)` : ''}.` : '')(devs.filter(d => !d.entraId).length));
   document.querySelector('#dlgOlder .olgroup').hidden = false;
   olderRows(null);
   $('olGroup').value = r.group;
@@ -323,7 +323,7 @@ function olderRows(keep) {
     c.addEventListener('change', olderCount); return c; };
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
     el('td', { class: 'sel' }, tick(d)),
-    el('td', {}, d.name || '(no name)', d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory not updated yet', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', {}, d.name || '(no name)', d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory behind', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
@@ -406,8 +406,12 @@ $('btnOlderCsv').addEventListener('click', () => {
 // device in them, one app after another.
 let deviceData = null;
 // The devices to choose from (2.38.102: a list, not a search) - every Windows device in Intune, by name.
+let deviceRun = 0;
 async function openDevice() {
+  // A run still finishing from before (2.38.115) leaves this dialog alone.
+  deviceRun++;
   deviceData = null;
+  { const cb = document.querySelector('#dlgDevice [data-close]'); if (cb) cb.hidden = false; }
   $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
   $('dvTitle').textContent = 'Apps on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   $('dvSub').textContent = 'Choose a device: its catalog apps with an older version, from Intune\'s inventory - then put it in their groups.';
@@ -436,6 +440,7 @@ $('dvPick').addEventListener('change', () => { if ($('dvPick').value) loadDevice
 async function loadDevice(id) {
   // Nothing of the device before while this one is read (2.38.103) - its title, notes and button went on showing.
   deviceData = null; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
+  { const cb = document.querySelector('#dlgDevice [data-close]'); if (cb) cb.hidden = false; }
   $('dvTitle').textContent = 'Apps on a device'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
   $('dvBody').hidden = false;
   $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
@@ -489,6 +494,7 @@ $('btnDeviceGo').addEventListener('click', async () => {
     return { x, group, assign: !assigned, stay: olderShared(x, group.toLowerCase()) };
   });
   if (!jobs.length) return;
+  const run = deviceRun;
   // Nothing to change while it runs (2.38.103): another device chosen meanwhile was read over by the old one at the end.
   const lock = on => { for (const c of [$('dvPick'), $('dvFilter'), $('dvAll'), ...document.querySelectorAll('#dvRows .dvpick, #dvRows .dvgroup')]) c.disabled = on; };
   $('btnDeviceGo').disabled = true; lock(true); $('dvLog').hidden = false; $('dvLog').textContent = '';
@@ -510,16 +516,24 @@ $('btnDeviceGo').addEventListener('click', async () => {
   // device's agent gave up on those apps with 0x87D30065 - not retried for 24 hours.
   if (toSend.length) {
     const sent = await step({ names: toSend, mode: 'Apply' }, '/api/push-start', `Sending the groups of ${toSend.length === 1 ? toSend[0] : nWord(toSend.length, 'app')}...`);
-    for (const a of toSend) (sent ? done : failed).push(sent ? a : `${a} (in its group, but its groups weren't sent - Send groups from the app)`);
+    // One send stops at the first app that fails - the ones before it went (2.38.115: not all said to have failed).
+    for (const a of toSend) (sent ? done : failed).push(sent ? a : `${a} (in its group - sending the groups stopped, maybe before it: the log says which went; Send groups from the app)`);
   }
+  // The dialog was closed (and maybe opened again) meanwhile: only the message - its rows are another run's now.
+  if (run !== deviceRun || !$('dlgDevice').open) { toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')}.` : `${r.device.name} is in the groups of ${done.join(', ')}.`, failed.length > 0); if (typeof loadApps === 'function') loadApps(); return; }
   toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}` : `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.`, failed.length > 0);
   // Each row says how it went; the list stays as it is (the inventory shows the new version only after the update).
   for (const tr of document.querySelectorAll('#dvRows tr')) {
     const c = tr.querySelector('.dvpick'); if (!c || !c.checked) continue;
     const app = c.dataset.app, ok = done.includes(app), cell = tr.querySelector('td:last-child');
-    cell.replaceChildren(el('span', { class: `pill ${ok ? 'ok' : 'err'}`, text: ok ? `In ${tr.querySelector('.dvgroup').value}` : 'Not done - see the log' }));
+    // In its group but the groups not sent (2.38.115): said as that, not as not done.
+    const half = !ok && toSend.includes(app) && !failed.includes(app);
+    cell.replaceChildren(el('span', { class: `pill ${ok ? 'ok' : half ? 'warn' : 'err'}`, text: ok ? `In ${tr.querySelector('.dvgroup').value}` : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log' }));
   }
   $('dvPick').disabled = false; $('dvFilter').disabled = false;
+  // Done closes - Close beside it did the same; the apps not ticked: choose the device again to update them.
+  const closeBtn = document.querySelector('#dlgDevice [data-close]'); if (closeBtn) closeBtn.hidden = true;
+  if ([...document.querySelectorAll('#dvRows .dvpick')].some(x => !x.checked)) $('dvSub').textContent += ' To update its other apps, choose the device again.';
   const b = $('btnDeviceGo'); b.textContent = 'Done'; b.dataset.done = '1'; b.disabled = false; b.focus();
   if (typeof loadApps === 'function') loadApps();
 });

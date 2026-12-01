@@ -1620,7 +1620,8 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 /* "in the group" next to a device's name (2.38.108: an inline style - blocked by the page's security policy - left it stuck to the name). */
 #olRows .pill.ingroup { margin-left: 10px; }
 /* Who gets it (2.38.113): the count opens a card with the groups by role. */
-#grid .whocell { border-bottom: 1px dotted var(--muted); cursor: default; }
+#grid .whocell { cursor: default; }
+#grid .whocell:hover { color: var(--accent); }
 #grid .whocell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .hovercard.gcard { width: min(460px, calc(100vw - 32px)); }
 .gcard .groles { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px 12px; padding: 4px 14px 12px; font-size: 12.5px; }
@@ -1630,6 +1631,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .gcard .grole.av::before { background: var(--info); }
 .gcard .grole.un::before { background: var(--warn); }
 .gcard .grole.ex::before { background: var(--err); }
+.gcard .grole:not(.req):not(.av):not(.un):not(.ex)::before { visibility: hidden; }
 .gcard .gchips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
 .gcard .gchip.all { font-family: var(--ui); font-style: italic; }
@@ -1644,10 +1646,10 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 /* One width each, room for the longest form (Oct 2025), so the three line up row under row (2.38.112). */
 #grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 5px; width: 7.2em; font-variant-numeric: tabular-nums; }
 #grid td.sentcol .sentitem svg { flex: none; opacity: .75; }
-#grid td.sentcol .sentitem.none { opacity: .45; }
+#grid td.sentcol .sentitem.none { opacity: .65; }
 #grid td.sentcol .sentitem.latest { color: var(--fg); }
 #grid td.sentcol .sentitem.latest svg { opacity: 1; }
-@media (max-width: 1100px) { #grid tr > :nth-child(7) { display: none; } }
+@media (max-width: 1400px) { #grid tr > :nth-child(7) { display: none; } }
 body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 #grid td.appidcol { color: var(--muted); white-space: nowrap; }
 .pappid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
@@ -1896,15 +1898,15 @@ dialog.addapps .asec ul.notes { font-size: 12px; }
 #gridBody td.stagecol .btn { height: 22px; padding-block: 0; margin-block: -2px; }
 /* Calmer stage labels in the list (2.38.111): a quiet outline in the text colour, the state as a dot - a whole column of
    green and orange blocks was loud. Hover still says why. */
-#gridBody td.stagecol .pill { position: relative; background: transparent; border: 1px solid var(--bd); color: var(--fg); text-align: left; padding-left: 22px; }
+#gridBody td.stagecol .pill { position: relative; background: color-mix(in srgb, var(--fg) 3%, transparent); border: 1px solid var(--bd2); color: var(--fg); text-align: left; padding-left: 22px; }
 /* One width for every stage label (2.38.112) - a long version ends in ... (the whole text is in the tooltip). */
 #gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 16em; min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #gridBody td.stagecol .pill::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
-#gridBody td.stagecol .pill.ok::before { background: var(--ok); }
-#gridBody td.stagecol .pill.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--bd)); }
-#gridBody td.stagecol .pill.warn::before { background: var(--warn); }
-#gridBody td.stagecol .pill.info::before { background: var(--info); }
-#gridBody td.stagecol .pill.err::before { background: var(--err); }
+/* Softer dots (2.38.114): the state colours toned towards grey, and no coloured outline. */
+#gridBody td.stagecol .pill.ok::before { background: color-mix(in srgb, var(--ok) 70%, var(--muted)); }
+#gridBody td.stagecol .pill.warn::before { background: color-mix(in srgb, var(--warn) 75%, var(--muted)); }
+#gridBody td.stagecol .pill.info::before { background: color-mix(in srgb, var(--info) 75%, var(--muted)); }
+#gridBody td.stagecol .pill.err::before { background: color-mix(in srgb, var(--err) 75%, var(--muted)); }
 #gridBody td.stagecol .pill.muted { color: var(--muted); }
 #gridBody td.stagecol .pill.pillbtn { cursor: pointer; font: inherit; font-size: 12px; }
 /* Recommended apps: the tick on the app's first line, not in the middle of its two. */

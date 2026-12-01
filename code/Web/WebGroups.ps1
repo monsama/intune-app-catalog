@@ -652,6 +652,9 @@ function Global:Start-WebOlderGroup {
         # One device more (2.38.101, Updates > By device): added to what the group holds, its mode as it is - a group
         # made for it holds only the devices chosen (the nightly run doesn't fill it with all the others).
         $picked = @(@($Data.addIds) | ForEach-Object { [string]$_ } | Where-Object { $_ -match $guid })
+        # Intune says it has the current version already (2.38.115): said, not reported as put in the group.
+        $done = @(@($list.devices) | Where-Object { $_.installed -and $_.entraId } | ForEach-Object { [string]$_.entraId })
+        if ($picked.Count -and -not @($picked | Where-Object { $done -notcontains $_ }).Count) { return @{ ok = $false; error = "$($a.appName): Intune says this device has $($list.current) installed already - its inventory just hasn't caught up. Nothing to do." } }
         $base = if ($mine -and -not $link.only) { $old } else { @($old | Where-Object { $tracked -contains $_ }) }
         $want = @(@($base) + @($old | Where-Object { $picked -contains $_ }) | Select-Object -Unique)
         $only = if ($mine) { [bool]$link.only } else { $true }

@@ -349,7 +349,7 @@ try {
     if ($Config.RequiredSettings) {
         $rs = $Config.RequiredSettings
         Write-Host ("  Required installs: " + $(if ($rs.installTimeSettings) { "deadline $($rs.installTimeSettings.deadlineDateTime) (UTC)" } else { 'as soon as possible' }) +
-            $(if ($rs.restartSettings) { ", restart grace period $($rs.restartSettings.gracePeriodInMinutes) min" } else { '' }) + ", notifications: $($rs.notifications)" +
+            $(if ($rs.restartSettings) { ", restart grace period $($rs.restartSettings.gracePeriodInMinutes) min" } else { '' }) + ", notifications: $(if ([string]$Config.Notifications) { [string]$Config.Notifications } else { $rs.notifications })" +
             $(if ($rs.deliveryOptimizationPriority -eq 'foreground') { ', downloaded in the foreground (fast track)' } else { '' })) -ForegroundColor Gray
     }
     $assignments = @($assignBodyObject.mobileAppAssignments)
