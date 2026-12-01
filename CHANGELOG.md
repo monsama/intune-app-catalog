@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.38.114
+
+- **The App ID shows on hover over the app's name only.** It was on the whole row, so it also showed over the groups'
+  card and every other cell.
+- **"Who gets it" without the dotted underline.** The count turns the accent colour on hover instead.
+- **Softer stage labels.** A faint fill instead of an outline, and the state dots are toned towards grey; "needs a
+  look" no longer has an orange outline.
+
 ## 2.38.113
 
 - **Apps: "Who gets it" shows every group on hover.** Pointing at "4 groups" opens a card with the groups by role:
