@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.38.105
+
+- **Install errors 0x87D30065 and 0x87D300C9 are explained.** Before, they only said "an error of the Intune Management
+  Extension".
+  - 0x87D30065 (-2016214939, "Failed to retrieve content information"): the agent couldn't get the package's content
+    information from Intune, so nothing was downloaded or installed. It mostly passes by itself, as Intune can take a
+    while to offer a package that was just uploaded or replaced. If it stays, check that the upload finished and that
+    the device reaches Intune's download addresses.
+  - 0x87D300C9: the downloaded package couldn't be unpacked - usually too little disk space.
+
 ## 2.38.104
 
 - **Updates > By device: the button says Done when it is through.** Before, the list was read again and the button
