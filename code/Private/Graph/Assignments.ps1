@@ -217,7 +217,7 @@ function Global:New-AppAssignmentBody {
         # What the device shows for a Required install (2.38.109): showAll, showReboot or hideAll - set on every Required
         # inclusion, also one kept as it is. Empty: as it is (a new one gets Intune's default, show all).
         [string]$Notifications = '')
-    $notif = if ($Notifications -in 'showAll', 'showReboot', 'hideAll') { $Notifications } else { '' }
+    $notif = if ($Notifications -cin 'showAll', 'showReboot', 'hideAll') { $Notifications } else { '' }
     # A copy of settings as an ordered table, with -Notifications in it (the rest - a deadline, a grace period - as it was).
     $withNotif = {
         param($s)
@@ -289,7 +289,7 @@ function Global:Get-AssignmentNotificationDiff {
     #>
     param($CurrentAssignments, $CurrentEntries, $DesiredEntries, [string]$Notifications)
     $out = @{ Labels = @(); Intune = '' }
-    if ($Notifications -notin 'showAll', 'showReboot', 'hideAll') { return $out }
+    if ($Notifications -cnotin 'showAll', 'showReboot', 'hideAll') { return $out }
     $words = @{ showAll = 'Show all'; showReboot = 'Only restarts'; hideAll = 'Hide all' }
     $wanted = @{}
     foreach ($d in @(@($DesiredEntries) | Where-Object { $_ -and $_.Key -and $_.Intent -eq 'required' -and $_.Mode -ne 'exclude' })) { $wanted[$d.Key] = $true }
@@ -300,7 +300,7 @@ function Global:Get-AssignmentNotificationDiff {
         $gid = if ($cAll) { $cAll.Name } else { [string]$c.target.groupId }
         $entry = @(@($CurrentEntries) | Where-Object { $_ -and $_.Intent -eq 'required' -and $_.Mode -eq 'include' -and [string]$_.GroupId -eq $gid }) | Select-Object -First 1
         if (-not $entry -or -not $wanted.ContainsKey($entry.Key)) { continue }
-        $has = [string]$(if ($c.settings) { $c.settings.notifications }); if ($has -notin 'showAll', 'showReboot', 'hideAll') { $has = 'showAll' }
+        $has = [string]$(if ($c.settings) { $c.settings.notifications }); if ($has -cnotin 'showAll', 'showReboot', 'hideAll') { $has = 'showAll' }
         $seen.Add($has)
         if ($has -ne $Notifications) { $labels.Add("[required] $($entry.Group): notifications $($words[$Notifications]) (Intune: $($words[$has]))") }
     }

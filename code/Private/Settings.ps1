@@ -253,7 +253,7 @@ function Global:ConvertTo-ReleasePolicy {
     if ([string]$Raw.FastTrackHours -match '^\d{1,2}$' -and [int][string]$Raw.FastTrackHours -ge 1 -and [int][string]$Raw.FastTrackHours -le 72) { $p.FastTrackHours = [int][string]$Raw.FastTrackHours }
     if ([string]$Raw.DeadlineDays -match '^\d{1,2}$' -and [int][string]$Raw.DeadlineDays -le 30) { $p.DeadlineDays = [int][string]$Raw.DeadlineDays }
     if ([string]$Raw.RestartGraceMinutes -match '^\d{1,5}$' -and [int][string]$Raw.RestartGraceMinutes -le 20160) { $p.RestartGraceMinutes = [int][string]$Raw.RestartGraceMinutes }
-    if ([string]$Raw.Notifications -in 'showAll', 'showReboot', 'hideAll') { $p.Notifications = [string]$Raw.Notifications }
+    if ([string]$Raw.Notifications -cin 'showAll', 'showReboot', 'hideAll') { $p.Notifications = [string]$Raw.Notifications }
     if ([string]$Raw.Days -match '^\d{1,2}$') { $p.Days = [int][string]$Raw.Days }
     if ([string]$Raw.MaxFailedPercent -match '^\d{1,3}(\.\d+)?$' -and [double][string]$Raw.MaxFailedPercent -le 100) { $p.MaxFailedPercent = [double][string]$Raw.MaxFailedPercent }
     if ([string]$Raw.MinInstalled -match '^\d{1,4}$') { $p.MinInstalled = [int][string]$Raw.MinInstalled }

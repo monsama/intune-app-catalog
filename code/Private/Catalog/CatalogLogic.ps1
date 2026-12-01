@@ -1727,7 +1727,7 @@ function Global:Get-ReleaseAssignmentSettings {
     param($Policy, [bool]$FastTrack, [datetime]$NowUtc)
     $deadlineDays = if ($FastTrack) { 0 } else { [int]$Policy.DeadlineDays }
     $grace = [int]$Policy.RestartGraceMinutes
-    $notif = [string]$Policy.Notifications; if ($notif -notin 'showAll', 'showReboot', 'hideAll') { $notif = 'showAll' }
+    $notif = [string]$Policy.Notifications; if ($notif -cnotin 'showAll', 'showReboot', 'hideAll') { $notif = 'showAll' }
     if (-not $FastTrack -and -not $deadlineDays -and -not $grace -and $notif -eq 'showAll') { return $null }
     $s = [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobAppAssignmentSettings'; notifications = $notif
         deliveryOptimizationPriority = $(if ($FastTrack) { 'foreground' } else { 'notConfigured' }); installTimeSettings = $null; restartSettings = $null }

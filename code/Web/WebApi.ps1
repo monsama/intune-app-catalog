@@ -1051,9 +1051,9 @@ function Global:Get-WebAppNotifications {
     if ($t -and $t -notlike '*Win32*') { return '' }
     if (-not $App.wingetId -and -not $App.metadata -and (Get-NonPackageAppHint $App)) { return '' }
     $own = [string]$App.notifications
-    if ($own -in 'showAll', 'showReboot', 'hideAll') { return $own }
+    if ($own -cin 'showAll', 'showReboot', 'hideAll') { return $own }
     $p = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.Notifications })
-    if ($p -in 'showAll', 'showReboot', 'hideAll') { return $p }
+    if ($p -cin 'showAll', 'showReboot', 'hideAll') { return $p }
     return 'showAll'
 }
 

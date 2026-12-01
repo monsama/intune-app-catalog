@@ -474,7 +474,7 @@ function Global:Invoke-WebCheckFix {
         'SetNotifications' {
             # Intune's value taken into the catalog as the app's own (2.38.109) - or '' to follow Settings again.
             $v = [string]$Data.value
-            if ($v -notin 'showAll', 'showReboot', 'hideAll', '') { return @{ ok = $false; error = 'Not a notifications value.' } }
+            if ($v -cnotin 'showAll', 'showReboot', 'hideAll', '') { return @{ ok = $false; error = 'Not a notifications value.' } }
             [void](Update-WebCatalogApp -Name $name -Change { param($app) if ($app.PSObject.Properties['notifications']) { $app.notifications = $v } else { $app | Add-Member -NotePropertyName notifications -NotePropertyValue $v } }.GetNewClosure())
             Write-Log "[OK] $name's notifications on the device: $(if ($v) { $v } else { 'as in Settings' })."
             return @{ ok = $true }
