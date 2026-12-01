@@ -1882,7 +1882,7 @@ dialog.addapps .asec ul.notes { font-size: 12px; }
    green and orange blocks was loud. Hover still says why. */
 #gridBody td.stagecol .pill { position: relative; background: transparent; border: 1px solid var(--bd); color: var(--fg); text-align: left; padding-left: 22px; }
 /* One width for every stage label (2.38.112) - a long version ends in ... (the whole text is in the tooltip). */
-#gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 13.5em; min-width: 0; max-width: 13.5em; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+#gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 16em; min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #gridBody td.stagecol .pill::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
 #gridBody td.stagecol .pill.ok::before { background: var(--ok); }
 #gridBody td.stagecol .pill.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--bd)); }
@@ -2008,8 +2008,8 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
 /* One width for the stage labels in narrower windows and with the side panel open too (2.38.99, replacing 2.38.66) -
    before, each was as wide as its words; the padding is smaller there so Pin newest still fits beside them. */
-@media (max-width: 1600px) { #gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 12em; max-width: 12em; padding-right: 8px; } }
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 12em; max-width: 12em; padding-right: 8px; }
+@media (max-width: 1600px) { #gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 15.5em; max-width: 15.5em; padding-right: 8px; } }
+body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 15.5em; max-width: 15.5em; padding-right: 8px; }
 /* Add apps on a narrow window: the tab strip scrolls - its ends fade instead of cutting a tab's name. */
 @media (max-width: 900px) { dialog.addapps .subtabs { mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); scroll-padding-inline: 16px; } }
 /* Side panel: a label beside group chips on the chips' line (2.38.66: it sat 4px high). */
