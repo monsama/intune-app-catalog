@@ -1624,8 +1624,9 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .notifrow .sub { margin: 0 0 6px; }
 #grid td.sentcol { white-space: nowrap; color: var(--muted); font-size: 12px; }
 /* Package, settings, groups (2.38.111): an icon each with when it was last sent - hover for the full time. */
-#grid td.sentcol .sentitems { display: inline-flex; gap: 12px; }
-#grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 4px; min-width: 4.6em; }
+#grid td.sentcol .sentitems { display: inline-flex; gap: 10px; }
+/* One width each, room for the longest form (Oct 2025), so the three line up row under row (2.38.112). */
+#grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 5px; width: 7.2em; font-variant-numeric: tabular-nums; }
 #grid td.sentcol .sentitem svg { flex: none; opacity: .75; }
 #grid td.sentcol .sentitem.none { opacity: .45; }
 #grid td.sentcol .sentitem.latest { color: var(--fg); }
@@ -1880,6 +1881,8 @@ dialog.addapps .asec ul.notes { font-size: 12px; }
 /* Calmer stage labels in the list (2.38.111): a quiet outline in the text colour, the state as a dot - a whole column of
    green and orange blocks was loud. Hover still says why. */
 #gridBody td.stagecol .pill { position: relative; background: transparent; border: 1px solid var(--bd); color: var(--fg); text-align: left; padding-left: 22px; }
+/* One width for every stage label (2.38.112) - a long version ends in ... (the whole text is in the tooltip). */
+#gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 13.5em; min-width: 0; max-width: 13.5em; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #gridBody td.stagecol .pill::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
 #gridBody td.stagecol .pill.ok::before { background: var(--ok); }
 #gridBody td.stagecol .pill.warn { border-color: color-mix(in srgb, var(--warn) 45%, var(--bd)); }
@@ -2005,8 +2008,8 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
 /* One width for the stage labels in narrower windows and with the side panel open too (2.38.99, replacing 2.38.66) -
    before, each was as wide as its words; the padding is smaller there so Pin newest still fits beside them. */
-@media (max-width: 1600px) { #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; } }
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill { min-width: 10.5em; padding-inline: 8px; }
+@media (max-width: 1600px) { #gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 12em; max-width: 12em; padding-right: 8px; } }
+body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 12em; max-width: 12em; padding-right: 8px; }
 /* Add apps on a narrow window: the tab strip scrolls - its ends fade instead of cutting a tab's name. */
 @media (max-width: 900px) { dialog.addapps .subtabs { mask-image: linear-gradient(90deg, transparent 0, #000 16px, #000 calc(100% - 16px), transparent); scroll-padding-inline: 16px; } }
 /* Side panel: a label beside group chips on the chips' line (2.38.66: it sat 4px high). */
