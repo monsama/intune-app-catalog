@@ -129,6 +129,8 @@ function Global:ConvertTo-InstallStatusRow {
     if ($detail -match '^\d+$') { $detail = "Detail $detail" }
     return [pscustomobject]@{
         DeviceName = Get-ReportColumnValue $Row @('DeviceName', 'deviceName', 'DeviceName_loc')
+        # Intune's device ID (2.38.110) - the devices with an older version are matched by it, not by name.
+        DeviceId   = Get-ReportColumnValue $Row @('DeviceId', 'deviceId', 'IntuneDeviceId')
         UserName   = Get-ReportColumnValue $Row @('UserPrincipalName', 'userPrincipalName', 'UserName', 'userName', 'UserEmail')
         State      = $state
         Detail     = $detail

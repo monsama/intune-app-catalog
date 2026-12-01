@@ -577,6 +577,19 @@ function Global:Read-WebOlderDevices {
     return @{ Devices = $devices; Note = $note; Complete = $complete }
 }
 
+function Global:Get-WebInstalledDeviceIds {
+    # The Intune device IDs (lower case, as keys) whose install status for the app's current version is Installed -
+    # $null when it isn't a managed-updates app in Intune, or the report couldn't be read (then the inventory alone counts).
+    param($App)
+    if (-not $App -or -not $App.managedUpdates -or -not $App.appId) { return $null }
+    $id = [string]$App.appId
+    $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }.GetNewClosure()
+    if (-not $r.ok) { return $null }
+    $set = @{}
+    foreach ($row in @($r.value.Rows)) { if ($row -and [string]$row.DeviceId -and [string]$row.State -eq 'Installed') { $set[([string]$row.DeviceId).ToLowerInvariant()] = $true } }
+    return $set
+}
+
 function Global:Get-WebOlderDevices {
     # The Updates page's "devices with an older version", one app: the devices, the group they're kept in, a suggestion.
     param($Data)
@@ -590,7 +603,12 @@ function Global:Get-WebOlderDevices {
     $assigned = @(@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count -gt 0
     # Which of them this put in the group already (2.38.99) - the page shows them, and adds the others it is asked to.
     $tracked = if ($link) { @($link.ids) } else { @() }
-    $devices = @(@($read.value.Devices) | ForEach-Object { $_.inGroup = [bool]($_.entraId -and $tracked -contains [string]$_.entraId); $_ })
+    # Installed already (2.38.110): Intune's install status says the current version is on the device, while its inventory
+    # (refreshed about once a day) still lists the old one. Only for managed updates: their detection checks the version,
+    # and each version is an Intune app of its own - "Installed" for the current app means the current version. Other
+    # apps' detection may only check that it is there, so their "Installed" proves nothing - the inventory decides.
+    $installed = Get-WebInstalledDeviceIds -App $a
+    $devices = @(@($read.value.Devices) | ForEach-Object { $_.inGroup = [bool]($_.entraId -and $tracked -contains [string]$_.entraId); $_.installed = [bool]($installed -and $installed.ContainsKey(([string]$_.id).ToLowerInvariant())); $_ })
     return @{ ok = $true; app = [string]$a.appName; current = [string]$a.metadata.appVersion; devices = $devices; note = [string]$read.value.Note
         complete = [bool]$read.value.Complete; group = $group; linked = [bool]$link; only = [bool]($link -and $link.only); assigned = $assigned; deployed = [bool]$a.appId
         # The groups it is Required for (2.38.100) - devices can go in one of those instead of a group of their own.
@@ -622,8 +640,9 @@ function Global:Start-WebOlderGroup {
     $justAdd = ($null -ne $Data.addIds) -and $link -and -not $mine
     $list = Get-WebOlderDevices @{ name = $a.appName }
     if (-not $list.ok) { return $list }
-    # Every device with an older version - none of these is ever taken out.
-    $old = @(@($list.devices) | ForEach-Object { [string]$_.entraId } | Where-Object { $_ } | Select-Object -Unique)
+    # Every device with an older version - none of these is ever taken out. Not one Intune says has the current
+    # version installed already (2.38.110) - its inventory just hasn't caught up: taken out, not put in.
+    $old = @(@($list.devices) | Where-Object { -not $_.installed } | ForEach-Object { [string]$_.entraId } | Where-Object { $_ } | Select-Object -Unique)
     $missing = @(@($list.devices) | Where-Object { -not $_.entraId }).Count
     # Only some of them (2.38.99), for a test: -ids, the devices ticked. Those already put in it stay; the group is then
     # "only these" - the nightly run takes out the ones up to date but adds no others - until every device is ticked.
