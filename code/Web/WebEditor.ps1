@@ -44,6 +44,7 @@ function Global:Get-WebAppEditable {
         excludeFor   = @($App.excludeFor | ForEach-Object { [string]$_ })
         assignmentFilter     = [string]$App.assignmentFilter
         assignmentFilterMode = $(if ([string]$App.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' })
+        notifications = [string]$App.notifications
         retiringSince = [string]$App.retiringSince
         lobToRetire = [string]$App.lobToRetire
         setupFile = [string]$App.setupFile
@@ -265,6 +266,8 @@ function Global:Merge-WebAppEdit {
         # Kept as they were - releases and Send to Intune change them, not the editor.
         blockedVersions  = @($(if ($Existing) { @($Existing.blockedVersions) }) | Where-Object { $_ })
         packageStamp     = $(if ($Existing) { [string]$Existing.packageStamp } else { '' })
+        # What the device shows for a Required install (2.38.109): what the editor sends ('' = Settings'), else what it had.
+        notifications    = $(if ($null -ne $Edit.notifications) { if ([string]$Edit.notifications -in 'showAll', 'showReboot', 'hideAll') { [string]$Edit.notifications } else { '' } } elseif ($Existing) { [string]$Existing.notifications } else { '' })
         assignmentFilterMode = $(if ($null -ne $Edit.assignmentFilterMode) { if ([string]$Edit.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' } } elseif ($Existing -and [string]$Existing.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' })
         metadata         = $metadata
     }
@@ -329,7 +332,7 @@ function Global:Copy-WebApp {
     if ($why) { return @{ ok = $false; error = $why } }
     $edit = [pscustomobject]@{ appName = $newName; wingetId = [string]$a.wingetId; appId = ''; managedUpdates = [bool]$a.managedUpdates
         requiredFor = @($a.requiredFor); availableFor = @($a.availableFor); uninstallFor = @($a.uninstallFor); excludeFor = @($a.excludeFor)
-        assignmentFilter = [string]$a.assignmentFilter; assignmentFilterMode = [string]$a.assignmentFilterMode; watchWinget = [string]$a.watchWinget
+        assignmentFilter = [string]$a.assignmentFilter; assignmentFilterMode = [string]$a.assignmentFilterMode; notifications = [string]$a.notifications; watchWinget = [string]$a.watchWinget
         # The release settings come along (2.38.0), and the name Windows lists it under: the copy's own name ("Chrome (2)")
         # is no name Windows lists, so a detection by it would never find the app.
         detectedName = $(if ([string]$a.detectedName) { [string]$a.detectedName } else { [string]$a.appName }); autoRelease = [bool]$a.autoRelease; downloadUrl = [string]$a.downloadUrl
@@ -521,7 +524,7 @@ function Global:Get-WebAppBackups {
                 $changed = @()
                 try {
                     $old = ConvertTo-AppRecord (Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 | ConvertFrom-Json)
-                    foreach ($k in 'appName', 'appId', 'wingetId', 'requiredFor', 'availableFor', 'uninstallFor', 'excludeFor', 'assignmentFilter', 'assignmentFilterMode', 'retiringSince') {
+                    foreach ($k in 'appName', 'appId', 'wingetId', 'requiredFor', 'availableFor', 'uninstallFor', 'excludeFor', 'assignmentFilter', 'assignmentFilterMode', 'notifications', 'retiringSince') {
                         if ((@($old.$k) -join '|') -ne (@($app.$k) -join '|')) { $changed += $k }
                     }
                     $oldMeta = if ($old.metadata) { $old.metadata | ConvertTo-Json -Depth 8 -Compress } else { '' }

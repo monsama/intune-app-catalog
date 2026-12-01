@@ -213,7 +213,21 @@ function Global:New-AppAssignmentBody {
         # a release's install deadline, restart grace period or Company Portal auto-update - instead of losing them.
         $CurrentAssignments = $null,
         # Assignment filter name -> id, for entries with a filter (one whose id isn't known is sent without it - the caller checks first).
-        $FilterIdByName = $null)
+        $FilterIdByName = $null,
+        # What the device shows for a Required install (2.38.109): showAll, showReboot or hideAll - set on every Required
+        # inclusion, also one kept as it is. Empty: as it is (a new one gets Intune's default, show all).
+        [string]$Notifications = '')
+    $notif = if ($Notifications -in 'showAll', 'showReboot', 'hideAll') { $Notifications } else { '' }
+    # A copy of settings as an ordered table, with -Notifications in it (the rest - a deadline, a grace period - as it was).
+    $withNotif = {
+        param($s)
+        $o = [ordered]@{}
+        if ($s -is [System.Collections.IDictionary]) { foreach ($k in @($s.Keys)) { $o[[string]$k] = $s[$k] } }
+        elseif ($s) { foreach ($p in @($s.PSObject.Properties)) { $o[$p.Name] = $p.Value } }
+        if (-not $o.Contains('@odata.type')) { $o['@odata.type'] = '#microsoft.graph.win32LobAppAssignmentSettings' }
+        $o['notifications'] = $notif
+        $o
+    }
     $keep = @{}
     foreach ($c in @($CurrentAssignments)) {
         if (-not $c -or -not $c.target -or -not $c.settings) { continue }
@@ -256,9 +270,43 @@ function Global:New-AppAssignmentBody {
         if ($RequiredSettings -and $_.Intent -eq 'required' -and $_.Mode -ne 'exclude') { $one.settings = $RequiredSettings }
         if ($AvailableSettings -and $_.Intent -eq 'available' -and $_.Mode -ne 'exclude') { $one.settings = $AvailableSettings }
         if (-not $one.Contains('settings') -and $_.Mode -ne 'exclude') { $k = "$($_.Intent)|$groupId".ToLowerInvariant(); if ($keep.ContainsKey($k)) { $one.settings = $keep[$k] } }
+        if ($notif -and $_.Intent -eq 'required' -and $_.Mode -ne 'exclude') {
+            if ($one.Contains('settings')) { $one.settings = & $withNotif $one.settings }
+            # None kept and the default wanted: none sent - as before.
+            elseif ($notif -ne 'showAll') { $one.settings = [ordered]@{ '@odata.type' = '#microsoft.graph.win32LobAppAssignmentSettings'; notifications = $notif; deliveryOptimizationPriority = 'notConfigured'; installTimeSettings = $null; restartSettings = $null } }
+        }
         $one
     })
     return @{ mobileAppAssignments = @($assignments) }
+}
+
+function Global:Get-AssignmentNotificationDiff {
+    <#
+      Pure (2.38.109): the Required inclusions in Intune (-CurrentAssignments, as Graph gives them) that stay and show
+      something else on the device than -Notifications - as labels "[required] SG-X: notifications Show all (Intune:
+      Hide all)". An assignment without settings shows all (Intune's default). Also @{ Labels; Intune } - Intune: the one
+      value Intune has on all of them, or '' when they differ.
+    #>
+    param($CurrentAssignments, $CurrentEntries, $DesiredEntries, [string]$Notifications)
+    $out = @{ Labels = @(); Intune = '' }
+    if ($Notifications -notin 'showAll', 'showReboot', 'hideAll') { return $out }
+    $words = @{ showAll = 'Show all'; showReboot = 'Only restarts'; hideAll = 'Hide all' }
+    $wanted = @{}
+    foreach ($d in @(@($DesiredEntries) | Where-Object { $_ -and $_.Key -and $_.Intent -eq 'required' -and $_.Mode -ne 'exclude' })) { $wanted[$d.Key] = $true }
+    $labels = New-Object System.Collections.Generic.List[string]; $seen = New-Object System.Collections.Generic.List[string]
+    foreach ($c in @($CurrentAssignments)) {
+        if (-not $c -or -not $c.target -or [string]$c.intent -ne 'required' -or [string]$c.target.'@odata.type' -like '*exclusion*') { continue }
+        $cAll = Get-AllTargetInfo ([string]$c.target.'@odata.type') -Type
+        $gid = if ($cAll) { $cAll.Name } else { [string]$c.target.groupId }
+        $entry = @(@($CurrentEntries) | Where-Object { $_ -and $_.Intent -eq 'required' -and $_.Mode -eq 'include' -and [string]$_.GroupId -eq $gid }) | Select-Object -First 1
+        if (-not $entry -or -not $wanted.ContainsKey($entry.Key)) { continue }
+        $has = [string]$(if ($c.settings) { $c.settings.notifications }); if ($has -notin 'showAll', 'showReboot', 'hideAll') { $has = 'showAll' }
+        $seen.Add($has)
+        if ($has -ne $Notifications) { $labels.Add("[required] $($entry.Group): notifications $($words[$Notifications]) (Intune: $($words[$has]))") }
+    }
+    $u = @($seen | Select-Object -Unique)
+    $out.Labels = @($labels | Sort-Object); $out.Intune = $(if ($u.Count -eq 1) { [string]$u[0] } else { '' })
+    return $out
 }
 
 function Global:Get-UnresolvedAssignmentGroups {
@@ -278,7 +326,7 @@ function Global:Get-AssignmentScriptHelpers {
     # runs - same approach as Get-GraphLogScriptHelpers.
     $names = @(
         'Get-AllTargetInfo', 'Get-AssignmentKey', 'Get-DesiredAssignmentEntries', 'ConvertTo-CurrentAssignmentEntries',
-        'Format-AssignmentLabel', 'Get-AssignmentDiff', 'New-AppAssignmentBody', 'Get-UnresolvedAssignmentGroups'
+        'Format-AssignmentLabel', 'Get-AssignmentDiff', 'New-AppAssignmentBody', 'Get-AssignmentNotificationDiff', 'Get-UnresolvedAssignmentGroups'
     )
     $parts = New-Object System.Collections.Generic.List[string]
     foreach ($name in $names) {

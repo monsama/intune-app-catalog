@@ -982,6 +982,15 @@ try {
     [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $flName; wingetId = 'Contoso.Filter'; appId = ''; requiredFor = @('SG-A'); assignmentFilter = ' Corp laptops '; assignmentFilterMode = 'exclude'; metadata = @{ description = 'f' } } })
     $flApp = (Invoke-Api '/api/app-get' @{ name = $flName }).app
     Check ($flApp.assignmentFilter -eq 'Corp laptops' -and $flApp.assignmentFilterMode -eq 'exclude') 'filter: saved by name (trimmed) with its mode, read back in the editor'
+    # 2.38.109: notifications on the device - the app's own, read back; the list says it (and Settings' when it has none).
+    $ntName = "ZZ Notif $(Get-Random)"
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $ntName; wingetId = 'Contoso.Notif'; appId = ''; requiredFor = @('SG-A'); notifications = 'hideAll'; metadata = @{ description = 'n' } } })
+    $ntApp = (Invoke-Api '/api/app-get' @{ name = $ntName }).app
+    $ntRow = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $ntName })[0]
+    [void](Invoke-Api '/api/app-save' @{ originalName = $ntName; version = (Invoke-Api '/api/app-get' @{ name = $ntName }).version; app = @{ appName = $ntName; wingetId = 'Contoso.Notif'; appId = ''; requiredFor = @('SG-A'); notifications = 'nonsense'; metadata = @{ description = 'n' } } })
+    $ntRow2 = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $ntName })[0]
+    Check ($ntApp.notifications -eq 'hideAll' -and $ntRow.notif -eq 'hideAll' -and $ntRow.notifOwn -and $ntRow2.notif -eq 'showAll' -and -not $ntRow2.notifOwn) 'notifications (2.38.109): the app''s own saved and listed; an unknown value means Settings'' (Show all)' (@{ app = $ntApp.notifications; row = $ntRow.notif; row2 = $ntRow2.notif } | ConvertTo-Json -Compress)
+    [void](Invoke-Api '/api/app-remove' @{ name = $ntName })
     [void](Invoke-Api '/api/app-remove' @{ name = $flName })
     $fl = Invoke-Api '/api/filters'
     Check ($fl.ok -and @($fl.filters).Count -eq 0 -and $fl.note) 'filters: not connected - an empty list and a note, so the name can still be typed'

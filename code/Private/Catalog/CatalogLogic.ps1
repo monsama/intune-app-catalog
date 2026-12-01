@@ -919,6 +919,7 @@ function Global:ConvertTo-TemplateAppRecord {
         excludeFor       = @($App.excludeFor)
         assignmentFilter     = [string]$App.assignmentFilter
         assignmentFilterMode = [string]$App.assignmentFilterMode
+        notifications    = [string]$App.notifications
         icon             = $App.icon
         # Managed stays; its releases are this tenant's apps - dropped.
         managedUpdates   = [bool]$App.managedUpdates

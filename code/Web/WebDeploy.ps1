@@ -378,6 +378,7 @@ function Global:Start-WebPushGroups {
             AppId = $a.appId; AppName = $a.appName
             RequiredGroups = @($a.requiredFor); AvailableGroups = @($a.availableFor); UninstallGroups = @($a.uninstallFor); ExcludeGroups = @($a.excludeFor)
             FilterName = [string]$a.assignmentFilter; FilterMode = [string]$a.assignmentFilterMode
+            Notifications = (Get-WebAppNotifications $a)
             CreateMissingGroups = $false; OutputResultPath = $resultPath
         }
         $gid = Add-WebGroupIdsToConfig $config; if ($gid) { return @{ ok = $false; error = $gid } }
@@ -389,7 +390,7 @@ function Global:Start-WebPushGroups {
     $config = @{
         TenantId = $creds.TenantId; ClientId = $creds.ClientId; CertificateThumbprint = $creds.CertificateThumbprint
         Mode = $mode
-        Apps = @($apps | ForEach-Object { @{ AppName = $_.appName; AppId = $_.appId; RequiredGroups = @($_.requiredFor); AvailableGroups = @($_.availableFor); UninstallGroups = @($_.uninstallFor); ExcludeGroups = @($_.excludeFor); FilterName = [string]$_.assignmentFilter; FilterMode = [string]$_.assignmentFilterMode } })
+        Apps = @($apps | ForEach-Object { @{ AppName = $_.appName; AppId = $_.appId; RequiredGroups = @($_.requiredFor); AvailableGroups = @($_.availableFor); UninstallGroups = @($_.uninstallFor); ExcludeGroups = @($_.excludeFor); FilterName = [string]$_.assignmentFilter; FilterMode = [string]$_.assignmentFilterMode; Notifications = (Get-WebAppNotifications $_) } })
         CreateMissingGroups = $(if ($null -ne $Data.createMissing) { [bool]$Data.createMissing } else { $true })
         OutputResultPath = $resultPath
     }

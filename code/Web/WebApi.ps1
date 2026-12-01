@@ -73,6 +73,8 @@ function Global:Get-WebCatalog {
                 busy         = [string]$busyApps[(Get-SafeFileNameForApp -Name $apps[$i].appName)]
                 # What changed in the catalog since it was last sent (settings / groups) - only known once it was sent with 2.26.4 or later.
                 unsent       = $(if ($apps[$i].appId) { Get-WebUnsent -App $apps[$i] -Sent $sentStamps } else { '' })
+                # What the device shows for a Required install (2.38.109) - '' for an app that isn't Win32 - and whether it is the app's own.
+                notif        = (Get-WebAppNotifications $apps[$i]); notifOwn = [bool]([string]$apps[$i].notifications)
                 # When its settings, groups and package were last sent from here (2.38.106) - the list's "Sent to Intune".
                 sentAt       = $(if ($apps[$i].appId) { $st = $sentStamps[(Get-SafeFileNameForApp -Name $apps[$i].appName)]; if ($st) { [ordered]@{ s = [string]$st.st; g = [string]$st.gt; p = [string]$st.pt } } })
                 # A package built since the last upload, from other files than that one (2.38.54) - the next send uploads it.
@@ -1032,6 +1034,24 @@ function Global:Get-WebAppSentHashes {
     return @{ s = (Get-WebTextSha256 (ConvertTo-Json -InputObject $v.s -Compress -Depth 10)); g = (Get-WebTextSha256 (ConvertTo-Json -InputObject $v.g -Compress -Depth 4)) }
 }
 
+function Global:Get-WebAppNotifications {
+    <#
+      What the device shows for the app's Required installs (2.38.109): the app's own choice, else Settings > Updates'
+      (Show all by default). '' for an app that isn't a Win32 app in Intune (Microsoft 365 Apps, a Store app, one
+      Microsoft made in Intune) - its assignments are sent as they were.
+    #>
+    param($App)
+    if (-not $App -or $App.office -or (Test-StoreProductId ([string]$App.wingetId))) { return '' }
+    $t = [string]$App.intuneAppType
+    if ($t -and $t -notlike '*Win32*') { return '' }
+    if (-not $App.wingetId -and -not $App.metadata -and (Get-NonPackageAppHint $App)) { return '' }
+    $own = [string]$App.notifications
+    if ($own -in 'showAll', 'showReboot', 'hideAll') { return $own }
+    $p = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.Notifications })
+    if ($p -in 'showAll', 'showReboot', 'hideAll') { return $p }
+    return 'showAll'
+}
+
 function Global:Get-WebAppSentValues {
     # What Intune gets from an app, as values: s = settings, g = groups and filter - fingerprinted above, and kept
     # beside the fingerprint after a send (2.38.8) so "Changes to send" can say what changed.
@@ -1052,6 +1072,8 @@ function Global:Get-WebAppSentValues {
     if ($App.office) { $o['office'] = [string](Get-OfficeSettingsSummary $App.office) }
     $sort = { param($l) @(@($l) | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { $_ } | Sort-Object -Unique) }
     $g = [ordered]@{ r = (& $sort $App.requiredFor); a = (& $sort $App.availableFor); u = (& $sort $App.uninstallFor); x = (& $sort $App.excludeFor); f = [string]$App.assignmentFilter; fm = [string]$App.assignmentFilterMode }
+    # What the device shows (2.38.109) - only when it isn't Intune's default, so what was sent before stays the same.
+    $nt = Get-WebAppNotifications $App; if ($nt -and $nt -ne 'showAll') { $g['n'] = $nt }
     return @{ s = $o; g = $g }
 }
 
@@ -1256,7 +1278,7 @@ function Global:Get-WebUnsentDiff {
             }
         }
         # Only what Intune gets (settings, groups, filter); the history keeps each value as compact JSON.
-        $groupFields = @{ requiredFor = 'r'; availableFor = 'a'; uninstallFor = 'u'; excludeFor = 'x'; assignmentFilter = 'f'; assignmentFilterMode = 'fm'; appName = 'name' }
+        $groupFields = @{ requiredFor = 'r'; availableFor = 'a'; uninstallFor = 'u'; excludeFor = 'x'; assignmentFilter = 'f'; assignmentFilterMode = 'fm'; notifications = 'n'; appName = 'name' }
         $decode = { param($j) $t = ([string]$j).Trim(); if (-not $t -or $t -eq 'null') { '' } else { try { & $text (ConvertFrom-Json -InputObject $t) } catch { $t } } }
         # Only the part whose sent values aren't kept (the other came from them above), and not what a managed app's
         # releases own (version, commands, detection, return codes - never in its settings fingerprint).

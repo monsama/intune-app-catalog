@@ -128,6 +128,8 @@ const filters = {
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
 };
+// What the device shows for a Required install (2.38.109), in words.
+const notifWord = v => ({ showAll: 'Show all', showReboot: 'Only restarts', hideAll: 'Hide all' })[v] || 'Show all';
 // When its package, settings and groups were last sent to Intune from here (2.38.106): the latest in the list, all three
 // on hover. Sends before 2.38.106 weren't timed - those say "-" until the next one.
 const sentParts = a => a.sentAt ? [['Package', a.sentAt.p], ['Settings', a.sentAt.s], ['Groups', a.sentAt.g]].filter(x => x[1]) : [];
@@ -243,6 +245,9 @@ function fillEditor(a) {
   $('gUninstall').value = (a.uninstallFor || []).join('\n'); $('gExclude').value = (a.excludeFor || []).join('\n');
   $('aFilter').value = a.assignmentFilter || ''; $('aFilterMode').value = a.assignmentFilterMode === 'exclude' ? 'exclude' : 'include'; $('filterNote').textContent = '';
   $('aFilterFold').open = !!a.assignmentFilter; if (typeof filterSummary === 'function') filterSummary();
+  // Notifications on the device (2.38.109): the app's own, else Settings' - the option says which that is.
+  $('aNotif').value = ['showAll', 'showReboot', 'hideAll'].includes(a.notifications) ? a.notifications : '';
+  $('aNotifDefault').textContent = `As in Settings (${notifWord(typeof prefs !== 'undefined' && prefs && prefs.releasePolicy ? prefs.releasePolicy.Notifications : '')})`;
   for (const [k, id] of Object.entries(metaIds)) $(id).value = (a.metadata && a.metadata[k]) || '';
   $('metaNote').textContent = a.hasMetadata ? '' : '(not set yet - the defaults are used when it is deployed)';
   fillDeploy(a.deploy);
@@ -808,7 +813,7 @@ $('appForm').addEventListener('submit', async e => {
   const app = {
     appName: $('aName').value, wingetId: $('aWinget').value, appId: $('aAppId').value,
     requiredFor: lines('gRequired'), availableFor: lines('gAvailable'), uninstallFor: lines('gUninstall'), excludeFor: lines('gExclude'),
-    assignmentFilter: $('aFilter').value.trim(), assignmentFilterMode: $('aFilterMode').value,
+    assignmentFilter: $('aFilter').value.trim(), assignmentFilterMode: $('aFilterMode').value, notifications: $('aNotif').value,
     metadata: Object.fromEntries(Object.entries(metaIds).map(([k, id]) => [k, $(id).value])),
   };
   if (deployTouched) app.deploy = readDeploy();
@@ -867,7 +872,7 @@ $('btnAppHistory').addEventListener('click', async () => {
 // The change history: one line per change, newest first.
 const histField = f => f.startsWith('metadata.') ? (({ description: 'Description', publisher: 'Publisher', appVersion: 'App version', owner: 'Owner', developer: 'Developer', informationUrl: 'Information URL', privacyUrl: 'Privacy URL',
   installCommand: 'Install command', uninstallCommand: 'Uninstall command', notes: 'Notes', detectionRule: 'Detection rule', returnCodes: 'Return codes', dependencies: 'Dependencies', supersedes: 'Supersedence', isFeatured: 'Featured' })[f.slice(9)] || f.slice(9))
-  : (f === 'appName' ? 'Name' : fieldLabel[f] || ({ assignmentFilter: 'Assignment filter', assignmentFilterMode: 'Filter mode', managedUpdates: 'Managed updates', releases: 'Releases', releaseRule: 'Release rule', icon: 'Icon', autoRelease: 'Release by itself', downloadUrl: 'Download URL', retiringSince: 'Retiring since' })[f] || f);
+  : (f === 'appName' ? 'Name' : fieldLabel[f] || ({ assignmentFilter: 'Assignment filter', assignmentFilterMode: 'Filter mode', notifications: 'Notifications on the device', managedUpdates: 'Managed updates', releases: 'Releases', releaseRule: 'Release rule', icon: 'Icon', autoRelease: 'Release by itself', downloadUrl: 'Download URL', retiringSince: 'Retiring since' })[f] || f);
 // A backup's time in the viewer's time (the server sends it with its offset), and which copy of that second it is.
 const backupWhen = b => (b.at ? fmtWhen(b.at) : b.when) + (b.seq > 1 ? ` (${b.seq})` : '');
 async function loadChanges(name) {
@@ -1419,7 +1424,8 @@ async function openPushGroups(names) {
     const data = (result && result.data) || [];
     let changes = 0;
     $('pushRows').replaceChildren(...data.map(d => {
-      const add = d.ToAdd || [], rem = d.ToRemove || [];
+      // Notifications that change (2.38.109) count as a change, shown with what gets added.
+      const add = [...(d.ToAdd || []), ...(d.Settings || [])], rem = d.ToRemove || [];
       changes += add.length + rem.length;
       return el('tr', {}, el('td', { text: d.AppName }),
         el('td', { class: 'chg add' }, add.length ? add.join('\n') : el('span', { class: 'muted', text: '-' })),

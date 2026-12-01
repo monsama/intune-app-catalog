@@ -1619,6 +1619,9 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #grid.hide-7 tr > :nth-child(7) { display: none; }
 /* "in the group" next to a device's name (2.38.108: an inline style - blocked by the page's security policy - left it stuck to the name). */
 #olRows .pill.ingroup { margin-left: 10px; }
+/* Notifications on the device (2.38.109), under the assignment filter. */
+.notifrow { margin-top: 12px; align-items: end; }
+.notifrow .sub { margin: 0 0 6px; }
 #grid td.sentcol { white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 #grid td.sentcol .sentwhat { color: var(--text); }
 @media (max-width: 1100px) { #grid tr > :nth-child(7) { display: none; } }

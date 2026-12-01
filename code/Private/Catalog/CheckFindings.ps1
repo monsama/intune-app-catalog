@@ -267,6 +267,21 @@ function Global:Get-UnknownAssignmentFindings {
         -Problem (Get-UnknownAssignmentText $items) -Catalog "(not in the catalog)" -Intune ($items -join ", ") -Actions @("PushGroups", "Pull"))
 }
 
+function Global:Get-NotificationFinding {
+    <#
+      Pure (2.38.109): one finding for an app whose Required assignments in Intune show something else on the device
+      than the catalog says. Send groups puts the catalog's on them; when Intune has one value on all of them, Use
+      Intune's takes it into the catalog as the app's own.
+    #>
+    param($CatalogApp, $Labels, [string]$Want, [string]$Intune)
+    $words = @{ showAll = 'Show all'; showReboot = 'Only restarts'; hideAll = 'Hide all' }
+    $name = [string]$CatalogApp.appName
+    return (New-CheckFinding -Area 'Notifications' -App $name -CatalogName $name -AppId ([string]$CatalogApp.appId) `
+        -Problem 'Notifications on the device differ' -Catalog $(if ($words.ContainsKey($Want)) { $words[$Want] } else { $Want }) `
+        -Intune $(if ($Intune -and $words.ContainsKey($Intune)) { $words[$Intune] } else { (@($Labels) | ForEach-Object { ([string]$_ -replace '^.*\(Intune: (.*)\)$', '$1') } | Select-Object -Unique) -join ' / ' }) `
+        -Actions $(if ($Intune) { @('PushGroups', 'SetNotifications') } else { @('PushGroups') }) -Data ([pscustomobject]@{ Intune = $Intune; Labels = @($Labels) }))
+}
+
 function Global:Get-AssignmentChangeFindings {
     <#
       The whole assignment preview of one app as findings (2.38.33). Before, only what Intune had extra was shown
