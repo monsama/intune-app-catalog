@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.38.111
+
+- **Calmer stage labels in the Apps list.** Instead of a column of green and orange blocks, each stage is a quiet
+  outline in the text colour, with its state as a small dot: green in Intune, orange to look at, blue in pilot, grey a
+  draft. Hovering still says why.
+- **"Sent to Intune" shows all three at once, compactly.** The package, settings and groups each have a small icon
+  with when they were last sent (a time for today, otherwise the date). The latest stands out, and one not recorded yet
+  shows a faint dash. Hover for the full time.
+
 ## 2.38.110
 
 - **Update groups empty out a day or two sooner.** A device came out of an app's update group only once Intune's
