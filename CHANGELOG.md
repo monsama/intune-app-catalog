@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.38.104
+
+- **Updates > By device: the button says Done when it is through.** Before, the list was read again and the button
+  offered the same run once more ("Put PC-0042 in 7 groups"), as the inventory shows the new version only after the
+  update. Now each app's row says how it went - **In <group>** or **Not done - see the log** - and **Done** closes the
+  dialog. Choosing another device starts over.
+- **No red error for a device that is in the group already.** It was added again, and Graph's refusal ("One or more
+  added object references already exist") showed in the log as a failure. Only devices not in the group yet are added.
+
 ## 2.38.103
 
 Fixes from a bug, security and usability review of 2.38.97 to 2.38.102.

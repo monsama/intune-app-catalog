@@ -406,7 +406,7 @@ let deviceData = null;
 async function openDevice() {
   deviceData = null;
   $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
-  $('dvTitle').textContent = 'Apps on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups';
+  $('dvTitle').textContent = 'Apps on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   $('dvSub').textContent = 'Choose a device: its catalog apps with an older version, from Intune\'s inventory - then put it in their groups.';
   $('dvPick').replaceChildren(el('option', { value: '', text: 'Reading the devices...' })); $('dvPick').disabled = true;
   if (!$('dlgDevice').open) $('dlgDevice').showModal();
@@ -432,7 +432,7 @@ $('btnUpdDevice').addEventListener('click', openDevice);
 $('dvPick').addEventListener('change', () => { if ($('dvPick').value) loadDevice($('dvPick').value); else { $('dvBody').hidden = true; deviceData = null; $('btnDeviceGo').disabled = true; } });
 async function loadDevice(id) {
   // Nothing of the device before while this one is read (2.38.103) - its title, notes and button went on showing.
-  deviceData = null; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups';
+  deviceData = null; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   $('dvTitle').textContent = 'Apps on a device'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
   $('dvBody').hidden = false;
   $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
@@ -477,6 +477,8 @@ function deviceCount() {
 }
 $('dvAll').addEventListener('change', () => { for (const c of document.querySelectorAll('#dvRows .dvpick')) if (!c.disabled) c.checked = $('dvAll').checked; deviceCount(); });
 $('btnDeviceGo').addEventListener('click', async () => {
+  // Done (2.38.104): once the run is through, the button closes the dialog - it no longer offers the same run again.
+  if ($('btnDeviceGo').dataset.done) { $('dlgDevice').close(); return; }
   const r = deviceData; if (!r || !r.device.entraId) return;
   const jobs = [...document.querySelectorAll('#dvRows tr')].filter(tr => tr.querySelector('.dvpick')?.checked).map(tr => {
     const x = r.older.find(o => o.app === tr.querySelector('.dvpick').dataset.app), group = tr.querySelector('.dvgroup').value;
@@ -502,7 +504,13 @@ $('btnDeviceGo').addEventListener('click', async () => {
     (ok && sent ? done : failed).push(ok && !sent ? `${j.x.app} (in ${j.group}, but its groups weren't sent - Send groups from the app)` : j.x.app);
   }
   toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}` : `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.`, failed.length > 0);
+  // Each row says how it went; the list stays as it is (the inventory shows the new version only after the update).
+  for (const tr of document.querySelectorAll('#dvRows tr')) {
+    const c = tr.querySelector('.dvpick'); if (!c || !c.checked) continue;
+    const app = c.dataset.app, ok = done.includes(app), cell = tr.querySelector('td:last-child');
+    cell.replaceChildren(el('span', { class: `pill ${ok ? 'ok' : 'err'}`, text: ok ? `In ${tr.querySelector('.dvgroup').value}` : 'Not done - see the log' }));
+  }
   $('dvPick').disabled = false; $('dvFilter').disabled = false;
-  if ($('dlgDevice').open) loadDevice(r.device.id); else lock(false);
+  const b = $('btnDeviceGo'); b.textContent = 'Done'; b.dataset.done = '1'; b.disabled = false; b.focus();
   if (typeof loadApps === 'function') loadApps();
 });
