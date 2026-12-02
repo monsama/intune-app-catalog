@@ -676,7 +676,11 @@ function Global:Start-WebOlderGroup {
         $done = @(@($list.devices) | Where-Object { $_.installed -and $_.entraId } | ForEach-Object { [string]$_.entraId })
         if ($picked.Count -and -not @($picked | Where-Object { $done -notcontains $_ }).Count) { return @{ ok = $false; error = "$($a.appName): Intune says this device has $($list.current) installed already - its inventory just hasn't caught up. Nothing to do." } }
         $base = if ($mine -and -not $link.only) { $old } else { @($old | Where-Object { $tracked -contains $_ }) }
-        $want = @(@($base) + @($old | Where-Object { $picked -contains $_ }) | Select-Object -Unique)
+        # The device chosen in By device was found older in its own inventory - the app's list of devices with an older
+        # version is refreshed apart and can lag behind (2.38.117: the device was refused, "none among the ones chosen").
+        # Not one Intune says has the current version installed.
+        $own = @($picked | Where-Object { $done -notcontains $_ })
+        $want = @(@($base) + @($old | Where-Object { $picked -contains $_ }) + $own | Select-Object -Unique)
         $only = if ($mine) { [bool]$link.only } else { $true }
     }
     elseif ($null -ne $Data.ids) {
