@@ -12,6 +12,8 @@ async function loadUpdates(force) {
   $('updNote').textContent = 'Reading Intune\'s install counts...';
   // The placeholder rows under the real header, with its number of columns - the columns don't jump when the rows come.
   if (!updRows.length) { skeleton($('updBody'), $('updGrid').tHead.rows[0].cells.length, 4); tileSkeleton($('updTiles'), 5); }
+  // Slow (2.38.116): Intune throttling - said, so it doesn't look stuck.
+  const slow = setTimeout(() => { if (updLoading) $('updNote').textContent = 'Intune answers slowly right now (it may be throttling requests) - still reading...'; }, 20000);
   try {
     const r = await api('/api/updates-overview');
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
@@ -34,6 +36,7 @@ async function loadUpdates(force) {
     renderUpdates();
     loadTrend();
   } finally {
+    clearTimeout(slow);
     updLoading = false;
     if (updAgain) { updAgain = false; loadUpdates(true); }
   }

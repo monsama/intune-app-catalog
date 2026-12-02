@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.38.116
+
+Intune throttles its app inventory (HTTP 429 "TooManyRequests"). The Updates page then waited for minutes, and the
+nightly run left an update group as it was ("Too many retries performed").
+
+- **The inventory is read less often.** One app's devices with an older version, and its install status, are read
+  at most every 10 minutes. The older-version dialog, putting devices in a group and the nightly run share that read.
+  Before, each read it again.
+- **The nightly run paces itself.** It waits a few seconds between the apps' update groups. When Intune throttles, it
+  waits 45 seconds and tries once more. If Intune still throttles, the report says **Intune busy** and the next run
+  tries again; it no longer counts as failed.
+- **Batched Graph calls wait when Intune asks them to (Retry-After)** before trying a throttled request again.
+- **The Updates page while Intune throttles:** after 20 seconds it says that Intune answers slowly instead of looking
+  stuck. When the counts or the inventory can't be read because of throttling, it shows the ones read last, with their
+  time.
+
 ## 2.38.115
 
 Fixes from a bug, security and usability review of 2.38.104 to 2.38.114.

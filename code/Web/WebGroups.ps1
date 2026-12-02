@@ -577,16 +577,27 @@ function Global:Read-WebOlderDevices {
     return @{ Devices = $devices; Note = $note; Complete = $complete }
 }
 
+function Global:Copy-WebOlderRead {
+    # A copy of an inventory read - the devices are changed by whoever uses them (inGroup, installed).
+    param($Value)
+    return @{ Devices = @(@($Value.Devices) | ForEach-Object { $c = [ordered]@{}; foreach ($k in @($_.Keys)) { $c[$k] = $_[$k] }; $c }); Note = [string]$Value.Note; Complete = [bool]$Value.Complete }
+}
+
 function Global:Get-WebInstalledDeviceIds {
     # The Intune device IDs (lower case, as keys) whose install status for the app's current version is Installed -
     # $null when it isn't a managed-updates app in Intune, or the report couldn't be read (then the inventory alone counts).
     param($App)
     if (-not $App -or -not $App.managedUpdates -or -not $App.appId) { return $null }
     $id = [string]$App.appId
+    # Read at most every 10 minutes per app (2.38.116) - see Get-WebOlderDevices.
+    if (-not $Global:App.InstalledCache) { $Global:App.InstalledCache = [hashtable]::Synchronized(@{}) }
+    $hit = $Global:App.InstalledCache[$id.ToLowerInvariant()]
+    if ($hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 10) { return $hit.Set.Clone() }
     $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }.GetNewClosure()
     if (-not $r.ok) { return $null }
     $set = @{}
     foreach ($row in @($r.value.Rows)) { if ($row -and [string]$row.DeviceId -and [string]$row.State -eq 'Installed') { $set[([string]$row.DeviceId).ToLowerInvariant()] = $true } }
+    $Global:App.InstalledCache[$id.ToLowerInvariant()] = @{ At = (Get-Date); Set = $set.Clone() }
     return $set
 }
 
@@ -596,8 +607,17 @@ function Global:Get-WebOlderDevices {
     $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
     if (-not ($a.metadata -and [string]$a.metadata.appVersion)) { return @{ ok = $false; error = "$($a.appName) has no version in the catalog to compare with." } }
-    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Read-WebOlderDevices -Graph $Graph -App $a }.GetNewClosure()
-    if (-not $read.ok) { return $read }
+    # Read at most every 10 minutes per app and version (2.38.116): the dialog, putting devices in its group and the
+    # nightly run read the same inventory - each read is several Graph calls, and Intune throttles its inventory (429).
+    $ck = "$($a.appName)|$($a.metadata.appVersion)|$($a.appId)".ToLowerInvariant()
+    if (-not $Global:App.OlderReadCache) { $Global:App.OlderReadCache = [hashtable]::Synchronized(@{}) }
+    $hit = $Global:App.OlderReadCache[$ck]
+    if ($hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 10 -and -not $Data.fresh) { $read = @{ ok = $true; value = (Copy-WebOlderRead $hit.Value) } }
+    else {
+        $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Read-WebOlderDevices -Graph $Graph -App $a }.GetNewClosure()
+        if (-not $read.ok) { return $read }
+        if ($read.value.Complete) { $Global:App.OlderReadCache[$ck] = @{ At = (Get-Date); Value = (Copy-WebOlderRead $read.value) } }
+    }
     $link = (Get-WebOlderGroupLinks)[[string]$a.appName]
     $group = if ($link) { $link.group } else { Get-WebOlderGroupSuggestion $a.appName }
     $assigned = @(@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count -gt 0
@@ -840,7 +860,13 @@ function Global:Update-WebOlderGroups {
         $g = [string]$links[$app].group
         $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $app }) | Select-Object -First 1
         if (-not $a) { Set-WebOlderGroupLink -App $app -Group ''; $out.Add(@{ app = $app; outcome = 'failed'; text = "Not in the catalog any more - $g is no longer kept current (the group itself stays in Entra ID)." }); continue }
+        # A few seconds between apps, and Intune's throttling (429) waited out once (2.38.116): the inventory reads of
+        # one app after the other ran into it, and the group stayed as it was.
+        Start-Sleep -Seconds 3
+        $throttled = { param($t) [string]$t -match '429|TooManyRequests|Too many retries' }
         $started = Start-WebOlderGroup @{ name = $app; group = $g }
+        if (-not $started.ok -and (& $throttled $started.error)) { Start-Sleep -Seconds 45; $started = Start-WebOlderGroup @{ name = $app; group = $g } }
+        if (-not $started.ok -and (& $throttled $started.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune is throttling its inventory right now (too many requests) - left as it is; the next run tries again." }); continue }
         if (-not $started.ok) {
             if ([string]$started.error -like '*among the ones chosen*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): the devices chosen for it are up to date - others with an older version are added only when ticked on the Updates page." }) }
             elseif ([string]$started.error -like 'No device has an older version*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): no device has an older version." }) }
