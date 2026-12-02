@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.38.117
+
+- **Fixed: By device refused a device "No device has an older version ... among the ones chosen".** Intune keeps two
+  views of its inventory. By device reads the device's own (PDF24 Creator 11.35.0 on it); the update group checked the
+  app's list of devices with an older version, which Intune refreshes apart and later. A device chosen in By device is
+  now put in the group even when that list doesn't have it yet. A device Intune says already has the current version
+  installed is still left out.
+- **By device says why an app wasn't done:** in the log under the table, and on the row's "Not done" label on hover.
+  Before, a refused app had nothing in the log.
+- **By device: the apps that are up to date have a green tick.**
+
 ## 2.38.116
 
 Intune throttles its app inventory (HTTP 429 "TooManyRequests"). The Updates page then waited for minutes, and the

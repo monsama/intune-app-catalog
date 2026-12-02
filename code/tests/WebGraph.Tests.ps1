@@ -605,6 +605,11 @@ try {
     if ($dvOther.ok) { [void](Wait-TestJob $dvOther.job) }
     $lkOther = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
     Check ($dvOther.ok -and $lkOther.group -eq $olderGroup -and (@($lkOther.ids) -join ',') -eq $oldEntra3 -and -not $lkOther.stay) 'by device (2.38.103): a device put in another group of the app - its own update group and the devices kept in it stay as they are' (@{ r = $dvOther; link = $lkOther } | ConvertTo-Json -Compress -Depth 4)
+    # 2.38.117: a device By device found older in its own inventory, but not (yet) in the app's list - put in, not refused.
+    $dvLag = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; addIds = @('e1e1e1e1-0000-4000-8000-000000000077'); confirmExisting = $true }
+    if ($dvLag.ok) { [void](Wait-TestJob $dvLag.job) }
+    $lkLag = (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName
+    Check ($dvLag.ok -and @($lkLag.ids) -contains 'e1e1e1e1-0000-4000-8000-000000000077') 'by device (2.38.117): a device the app''s inventory list doesn''t have yet is put in the group, not refused' ($dvLag | ConvertTo-Json -Compress)
     $rmOld = Invoke-Api '/api/older-group-remove' @{ name = $relOldName }
     Check (-not $rmOld.ok -and $rmOld.error -like '*still report an older version*' -and (Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName) 'older devices (2.38.100): Remove the group is refused while a device still has an older version - nothing forgotten' ($rmOld | ConvertTo-Json -Compress)
     # A group the devices belong in (stay, 2.38.103): Remove only stops keeping it current - not taken off the app, not deleted.

@@ -503,10 +503,12 @@ $('btnDeviceGo').addEventListener('click', async () => {
   $('btnDeviceGo').disabled = true; lock(true); $('dvLog').hidden = false; $('dvLog').textContent = '';
   const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'dvLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
   // A group of that name in Entra ID already, not the app's yet (2.38.103): asked first, as in the older-version dialog.
+  // Why an app wasn't done (2.38.117): in the log under the table and on its row - a refusal never got into the log.
+  const why = {};
   const stepAsk = (body, text) => new Promise(res => runJob(body, (ok, info) => {
     const s = info && info.refused;
     if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => yes ? step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res) : res(false));
-    else res(!!ok);
+    else { if (!ok && info && info.error) { why[body.name] = info.error; logAppend($('dvLog'), `${body.name}: ${info.error}\n`); } res(!!ok); }
   }, { path: '/api/older-group', log: 'dvLog', startText: text, wait: true, waitNote: false, onStartError: s2 => !!s2.confirm }));
   const done = [], failed = [], toSend = [];
   for (const j of jobs) {
@@ -531,7 +533,7 @@ $('btnDeviceGo').addEventListener('click', async () => {
     const app = c.dataset.app, ok = done.includes(app), cell = tr.querySelector('td:last-child');
     // In its group but the groups not sent (2.38.115): said as that, not as not done.
     const half = !ok && toSend.includes(app) && !failed.includes(app);
-    cell.replaceChildren(el('span', { class: `pill ${ok ? 'ok' : half ? 'warn' : 'err'}`, text: ok ? `In ${tr.querySelector('.dvgroup').value}` : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log' }));
+    cell.replaceChildren(el('span', { class: `pill ${ok ? 'ok' : half ? 'warn' : 'err'}`, title: why[app] || '', text: ok ? `In ${tr.querySelector('.dvgroup').value}` : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log' }));
   }
   $('dvPick').disabled = false; $('dvFilter').disabled = false;
   // Done closes - Close beside it did the same; the apps not ticked: choose the device again to update them.
