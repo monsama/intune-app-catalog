@@ -314,6 +314,14 @@ try {
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('updNote').textContent));
       check(await page.isVisible('#updEmpty') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Updates explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');
+      // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
+      // Drawn while the page is hidden, it waits and draws once the plot has a width.
+      await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewUpdates').hidden = true;
+        trendPoints = [{ day: '2026-11-30', percent: 90, devices: 10 }, { day: '2026-12-01', percent: 100, devices: 12 }]; drawTrend(); $('viewUpdates').hidden = false; });
+      await page.waitForFunction(() => !!document.querySelector('#updTrendPlot svg'), null, { timeout: 5000 }).catch(() => {});
+      const tr = await page.evaluate(() => { const s = document.querySelector('#updTrendPlot svg'), p = $('updTrendPlot'); return s ? { w: +s.getAttribute('width'), pw: p.clientWidth, h: s.getBoundingClientRect().height } : null; });
+      check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118)`, JSON.stringify(tr));
+      await page.evaluate(() => { $('updTrend').hidden = true; trendPoints = []; });
 
       // Checks: runs, and says Intune wasn't checked.
       await page.click('#tabChecks');
