@@ -210,10 +210,14 @@ function Global:Invoke-WebGraphBatch {
         $chunk = @($list[$i..([Math]::Min($i + 19, $list.Count - 1))])
         $body = @{ requests = @($chunk | ForEach-Object { @{ id = [string]$_.id; method = 'GET'; url = [string]$_.url } }) }
         $res = & $Graph "https://graph.microsoft.com/$Version/`$batch" 'POST' $body
+        $wait = 0
         foreach ($r in @($res.responses)) {
             $rid = [string]$r.id
             $out[$rid] = @{ status = [int]$r.status; body = $r.body }
+            # Throttled (2.38.116): how long Intune asks to wait - the single tries below come after it, not at once.
+            if ([int]$r.status -eq 429) { $ra = 0; try { $ra = [int]$r.headers.'Retry-After' } catch { }; $wait = [Math]::Max($wait, $(if ($ra -gt 0) { $ra } else { 5 })) }
         }
+        if ($wait) { Start-Sleep -Seconds ([Math]::Min($wait, 30)) }
         foreach ($c in $chunk) {
             $cid = [string]$c.id
             if (-not $out.ContainsKey($cid) -or $out[$cid].status -eq 429) {
