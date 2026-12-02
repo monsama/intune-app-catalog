@@ -451,7 +451,12 @@ function Global:Get-WebOlderGroupLinks {
                 $v = $p.Value
                 if ($v -is [string]) { if ($v) { $map[$p.Name] = @{ group = $v; ids = @(); only = $false } } }
                 # -only (2.38.99): just the devices chosen were put in it - the nightly run adds no others.
-                elseif ($v -and [string]$v.group) { $map[$p.Name] = @{ group = [string]$v.group; ids = @(@($v.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ }); only = [bool]$v.only; stay = [bool]$v.stay } }
+                elseif ($v -and [string]$v.group) {
+                    # -fresh (2.38.120): devices By device put in before the app's inventory list had them - id -> the day.
+                    $fresh = @{}
+                    if ($v.fresh) { foreach ($q in @($v.fresh.PSObject.Properties)) { $day = [string]$q.Value; if ($q.Value -is [datetime]) { $day = $q.Value.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }; if ($day -match '^\d{4}-\d{2}-\d{2}') { $fresh[[string]$q.Name] = $day.Substring(0, 10) } } }
+                    $map[$p.Name] = @{ group = [string]$v.group; ids = @(@($v.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ }); only = [bool]$v.only; stay = [bool]$v.stay; fresh = $fresh }
+                }
             }
         }
         catch { }
@@ -461,15 +466,16 @@ function Global:Get-WebOlderGroupLinks {
 
 function Global:Save-WebOlderGroupLinks {
     param([hashtable]$Map)
-    $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids); only = [bool]$Map[$k].only; stay = [bool]$Map[$k].stay } }
+    $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids); only = [bool]$Map[$k].only; stay = [bool]$Map[$k].stay }
+        if ($Map[$k].fresh -and $Map[$k].fresh.Count) { $f = [ordered]@{}; foreach ($i in @($Map[$k].fresh.Keys | Sort-Object)) { $f[[string]$i] = [string]$Map[$k].fresh[$i] }; $o[$k].fresh = $f } }
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'older-groups.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Global:Set-WebOlderGroupLink {
     # -Group '' forgets the app's group (the group itself stays in Entra ID). -Ids: the devices this put in it.
-    param([string]$App, [string]$Group, [string[]]$Ids, [switch]$Only, [switch]$Stay)
+    param([string]$App, [string]$Group, [string[]]$Ids, [switch]$Only, [switch]$Stay, [hashtable]$Fresh = @{})
     $map = Get-WebOlderGroupLinks
-    if ($Group) { $map[$App] = @{ group = $Group; ids = @($Ids | Where-Object { $_ } | Select-Object -Unique); only = [bool]$Only; stay = [bool]$Stay } } else { [void]$map.Remove($App) }
+    if ($Group) { $map[$App] = @{ group = $Group; ids = @($Ids | Where-Object { $_ } | Select-Object -Unique); only = [bool]$Only; stay = [bool]$Stay; fresh = $Fresh } } else { [void]$map.Remove($App) }
     Save-WebOlderGroupLinks $map
 }
 
@@ -668,18 +674,31 @@ function Global:Start-WebOlderGroup {
     # "only these" - the nightly run takes out the ones up to date but adds no others - until every device is ticked.
     # Without -ids (the nightly run, Update the group): such a group keeps to its own devices.
     $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    # Devices By device put in before the app's list had them (2.38.120): not taken out as "no longer older" for a few days -
+    # the list catches up meanwhile (then they are in it), else the next run took them out before Intune updated them.
+    $today = (Get-Date).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $since = (Get-Date).AddDays(-3).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture)
+    $fresh = @{}
+    if ($mine -and $link.fresh) { foreach ($k in @($link.fresh.Keys)) { if ([string]$link.fresh[$k] -ge $since -and $old -notcontains $k) { $fresh[$k] = [string]$link.fresh[$k] } } }
     if ($null -ne $Data.addIds) {
         # One device more (2.38.101, Updates > By device): added to what the group holds, its mode as it is - a group
         # made for it holds only the devices chosen (the nightly run doesn't fill it with all the others).
         $picked = @(@($Data.addIds) | ForEach-Object { [string]$_ } | Where-Object { $_ -match $guid })
         # Intune says it has the current version already (2.38.115): said, not reported as put in the group.
         $done = @(@($list.devices) | Where-Object { $_.installed -and $_.entraId } | ForEach-Object { [string]$_.entraId })
+        # By device names its Intune device too (2.38.120): one the app's list doesn't have yet is looked up in the install
+        # status as well - the list lagging is why it is missing.
+        if ([string]$Data.deviceId -match $guid -and $picked.Count -eq 1 -and $done -notcontains $picked[0]) {
+            $inst = $null; try { $inst = Get-WebInstalledDeviceIds -App $a } catch { }
+            if ($inst -and $inst.ContainsKey(([string]$Data.deviceId).ToLowerInvariant())) { $done = @($done) + $picked[0] }
+        }
         if ($picked.Count -and -not @($picked | Where-Object { $done -notcontains $_ }).Count) { return @{ ok = $false; error = "$($a.appName): Intune says this device has $($list.current) installed already - its inventory just hasn't caught up. Nothing to do." } }
         $base = if ($mine -and -not $link.only) { $old } else { @($old | Where-Object { $tracked -contains $_ }) }
         # The device chosen in By device was found older in its own inventory - the app's list of devices with an older
         # version is refreshed apart and can lag behind (2.38.117: the device was refused, "none among the ones chosen").
         # Not one Intune says has the current version installed.
         $own = @($picked | Where-Object { $done -notcontains $_ })
+        foreach ($i in $own) { if ($old -notcontains $i) { $fresh[$i] = $today } }
         $want = @(@($base) + @($old | Where-Object { $picked -contains $_ }) + $own | Select-Object -Unique)
         $only = if ($mine) { [bool]$link.only } else { $true }
     }
@@ -712,7 +731,7 @@ function Global:Start-WebOlderGroup {
     # it stay, and nothing came out of it again.
     $stay = if ($mine -and $null -ne $Data.addIds) { [bool]$link.stay } elseif ($null -ne $Data.stay) { [bool]$Data.stay } elseif ($mine) { [bool]$link.stay } else { $false }
     $remove = @()
-    if ($list.complete -and -not $stay) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and $tracked -contains $_ -and $old -notcontains $_ }) }
+    if ($list.complete -and -not $stay) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and $tracked -contains $_ -and $old -notcontains $_ -and -not $fresh.ContainsKey($_) }) }
     if (-not $want.Count -and -not $remove.Count) { return @{ ok = $false; error = $(if ($null -ne $Data.ids -and $old.Count) { "None of the devices chosen can go in $group - tick at least one that is in Entra ID." } elseif ($old.Count) { "No device has an older version of $($a.appName) among the ones chosen for $group - the others aren't added by themselves (tick them on the Updates page)." } else { "No device has an older version of $($a.appName) - nothing to put in $group." }) } }
     if ($Data.assign) {
         $req = @(@($a.requiredFor) | ForEach-Object { [string]$_ })
@@ -725,7 +744,7 @@ function Global:Start-WebOlderGroup {
     # those were counted as added here, and taken out once up to date - out of a group they belonged to).
     $members = @($now.value.Devices)
     $keep = @(@($tracked) + @($want | Where-Object { $members -notcontains $_ }) | Where-Object { $_ -and $remove -notcontains $_ } | Select-Object -Unique)
-    if (-not $justAdd) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay }
+    if (-not $justAdd) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay -Fresh $fresh }
     # Only the devices not in it yet (2.38.104): one already a member was sent again, and Graph's refusal showed red in the log.
     $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = @($want | Where-Object { $members -notcontains $_ }); removeIds = $remove
         description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
@@ -870,7 +889,7 @@ function Global:Update-WebOlderGroups {
         $throttled = { param($t) [string]$t -match '429|TooManyRequests|Too many retries' }
         $started = Start-WebOlderGroup @{ name = $app; group = $g }
         if (-not $started.ok -and (& $throttled $started.error)) { Start-Sleep -Seconds 45; $started = Start-WebOlderGroup @{ name = $app; group = $g } }
-        if (-not $started.ok -and (& $throttled $started.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune is throttling its inventory right now (too many requests) - left as it is; the next run tries again." }); continue }
+        if (-not $started.ok -and (& $throttled $started.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune asked to slow down (too many requests) - left as it is; the next run tries again." }); continue }
         if (-not $started.ok) {
             if ([string]$started.error -like '*among the ones chosen*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): the devices chosen for it are up to date - others with an older version are added only when ticked on the Updates page." }) }
             elseif ([string]$started.error -like 'No device has an older version*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): no device has an older version." }) }

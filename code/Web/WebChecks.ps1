@@ -302,23 +302,38 @@ function Global:Save-WebWingetLatest {
     <#
       winget's newest versions (2.38.119), kept in the catalog's .integrity
       folder: the nightly run is a process of its own, and a restarted
-      server had none - the Updates page then said nothing was newer. Merged
-      with what the file has, so a run that asked about a few apps keeps
-      the others; 'at' is when winget was last asked.
+      server had none - the Updates page then said nothing was newer.
+      -Ids: the packages just asked - only those are written over the file
+      (2.38.120: every version this process had once read went back over
+      newer ones the nightly run had written meanwhile). -Full: winget was
+      asked about every app, which is the time the Updates page shows.
     #>
-    if (-not $Global:App.WingetLatest -or -not $Global:App.WingetLatest.Count) { return }
+    param([string[]]$Ids, [switch]$Full)
+    if (-not $Global:App.WingetLatest) { return }
     try {
         $file = Join-Path (Get-WebIntegrityFolder -Create) 'winget-latest.json'
-        $map = [ordered]@{}
-        if (Test-Path -LiteralPath $file) {
-            $old = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ($old -and $old.versions) { foreach ($p in @($old.versions.PSObject.Properties)) { $map[[string]$p.Name] = [string]$p.Value } }
+        $map = [ordered]@{}; $at = ''
+        # A file that can't be read (half-written, edited by hand) is started again - not kept as it is for ever.
+        try {
+            if (Test-Path -LiteralPath $file) {
+                $old = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($old -and $old.versions) { foreach ($p in @($old.versions.PSObject.Properties)) { $map[[string]$p.Name] = [string]$p.Value } }
+                $at = $old.at; if ($at -is [datetime]) { $at = $at.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
+            }
         }
-        foreach ($k in @($Global:App.WingetLatest.Keys)) { $map[([string]$k).ToLowerInvariant()] = [string]$Global:App.WingetLatest[$k] }
-        $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
-        [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject ([ordered]@{ at = $at; versions = $map }) -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
-        $Global:App.WingetCheckedAt = $at
-        $Global:App.WingetFileStamp = (Get-Item -LiteralPath $file).LastWriteTimeUtc.Ticks
+        catch { $map = [ordered]@{}; $at = '' }
+        foreach ($k in @($Ids | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Select-Object -Unique)) {
+            $v = [string]$Global:App.WingetLatest[$k]
+            if ($v) { $map[$k] = $v }
+        }
+        if ($Full) { $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
+        # Written aside, then swapped in: the server and the nightly run may write it at the same moment.
+        $tmp = "$file.$PID.tmp"
+        [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject ([ordered]@{ at = [string]$at; versions = $map }) -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $tmp -Destination $file -Force
+        # This process has the file's versions as well now - the ones another wrote meanwhile included.
+        $Global:App.WingetFileStamp = $null
+        Sync-WebWingetLatest
     }
     catch { Write-Log "[WARN] winget's versions couldn't be kept: $($_.Exception.Message)" }
 }
@@ -331,6 +346,8 @@ function Global:Sync-WebWingetLatest {
         if (-not (Test-Path -LiteralPath $file)) { return }
         $stamp = (Get-Item -LiteralPath $file).LastWriteTimeUtc.Ticks
         if ($Global:App.WingetFileStamp -eq $stamp) { return }
+        # Noted before it is read: a file that can't be read is said once, not at every page load.
+        $Global:App.WingetFileStamp = $stamp
         $o = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
         if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
         if ($o -and $o.versions) {
@@ -363,7 +380,7 @@ function Global:Invoke-WebCheckWinget {
     # The newest version winget offers, kept for the Apps list ("Newer on winget") until the app restarts.
     if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
     foreach ($r in @($results) + @($watched)) { if ($r.Ok -and $r.Version) { $Global:App.WingetLatest[([string]$r.WingetId).ToLowerInvariant()] = [string]$r.Version } }
-    Save-WebWingetLatest
+    Save-WebWingetLatest -Ids @(@($results) + @($watched) | ForEach-Object { [string]$_.WingetId }) -Full:(-not @($Data.names | Where-Object { $_ }).Count)
     $new = @(Get-WingetFindings -Results $results -Apps @((Read-WebCatalogRecords).Apps))
     Write-Log "[INFO] winget: asked about $(Format-Count ($apps.Count) 'Winget ID'), $(Format-Count ($new.Count) 'problem')."
     return @{ ok = $true; areas = @('Winget ID'); names = @($apps | ForEach-Object { [string]$_.appName }); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ })
