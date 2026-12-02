@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.38.119
+
+- winget's newest versions are kept (in the catalog's `.integrity` folder, `winget-latest.json`). The nightly run and Run now are processes of their own: what they asked of winget never reached the Updates page or the Apps list, and a restarted server had no winget versions at all, so nothing looked newer until someone clicked Check winget for new versions.
+- The nightly run asks winget about every app's package now (Winget apps and the packages own ones watch), not only the managed ones with nothing in release - the lists show the morning's versions. Only the managed ones still count as failed when winget can't be asked.
+- Updates says when winget was last asked ("winget checked 03:02").
+
 ## 2.38.118
 
 - Updates: the trend chart no longer turns huge now and then. It was drawn at a guessed width while the page was still hidden and then stretched to the full width, text and height with it. It now waits until the page shows, draws at the real width, redraws when the window changes size and is never stretched up.

@@ -19,7 +19,7 @@ async function loadUpdates(force) {
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
     updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name);
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
-    $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${rings}${r.note ? ' ' + r.note : ''}`;
+    $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${wingetAtText(r.wingetAt)}${rings}${r.note ? ' ' + r.note : ''}`;
     const s = r.summary;
     const tile = (n, label, cls, title) => el('div', { class: 'stat ' + (cls || ''), title: title || '' }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: label }));
     $('updTiles').replaceChildren(
@@ -85,6 +85,13 @@ async function advanceRelease(name, p) {
   loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
 }
 
+// When winget was last asked (2.38.119) - by Check winget or the nightly run: today as a time, else with its day.
+function wingetAtText(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d)) return ' winget not asked yet - Check winget for new versions.';
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return ` winget checked ${d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString() + ' ' + t}.`;
+}
 // ---- the trend: one line, the share of devices on the current version per day (the nightly runs' reports)
 let trendPoints = [];
 async function loadTrend() {

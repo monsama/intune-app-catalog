@@ -377,6 +377,22 @@ try {
     Check ($tr.ok -and @($tr.points).Count -eq 0) 'updates trend: no nightly run yet - no points'
     $uoff = Invoke-Api '/api/updates-overview'
     Check ($uoff.ok -and -not $uoff.connected -and $null -ne $uoff.summary -and @($uoff.rows | Where-Object { $null -ne $_.installed }).Count -eq 0) 'updates page: without a connection, the catalog''s side only - no counts' ($uoff | ConvertTo-Json -Compress -Depth 4)
+    # winget's versions kept in a file (2.38.119): what the nightly run (a process of its own) asked shows in the lists;
+    # an entry that isn't a winget ID and a version is left out.
+    $wkName = 'ZZ Winget Kept'
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $wkName; wingetId = 'Vendor.ZZKept'; appId = ''; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ description = 'd'; appVersion = '1.0' } } })
+    $wkFile = Join-Path (Join-Path (Invoke-Api '/api/catalog').path '.integrity') 'winget-latest.json'
+    $wkBefore = if (Test-Path -LiteralPath $wkFile) { Get-Content -LiteralPath $wkFile -Raw } else { $null }
+    [void](New-Item -ItemType Directory -Path (Split-Path $wkFile) -Force)
+    [System.IO.File]::WriteAllText($wkFile, '{"at":"2026-01-02T03:04:05Z","versions":{"vendor.zzkept":"2.5","bad id $(x)":"9","vendor.zzother":"1 & 2"}}')
+    $wkRow = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $wkName })[0]
+    Check ($wkRow -and $wkRow.wingetVersion -eq '2.5' -and $wkRow.newerOnWinget) 'winget versions kept: what the nightly run asked shows in the Apps list (2.38.119)' ($wkRow | ConvertTo-Json -Compress -Depth 3)
+    $wkUo = Invoke-Api '/api/updates-overview'
+    Check ($wkUo.ok -and $wkUo.wingetAt -eq '2026-01-02T03:04:05Z') 'winget versions kept: the Updates page says when winget was last asked' ([string]$wkUo.wingetAt)
+    $wkAll = Invoke-Api '/api/catalog'
+    Check (-not @($wkAll.apps | Where-Object { $_.wingetVersion -in '9', '1 & 2' }).Count) 'winget versions kept: entries that are not an ID and a version are left out'
+    [void](Invoke-Api '/api/app-remove' @{ name = $wkName })
+    if ($null -ne $wkBefore) { [System.IO.File]::WriteAllText($wkFile, $wkBefore) } else { Remove-Item -LiteralPath $wkFile -Force -ErrorAction SilentlyContinue }
     # Groups (no tenant in CI): what the catalog uses, and the refusals
     $gl = Invoke-Api '/api/groups'
     $sga = @($gl.groups) | Where-Object { $_.name -eq 'SG-A' }

@@ -121,9 +121,18 @@ function Global:Invoke-ManagedUpdateRun {
             $managed = @($catalog.Apps | Where-Object { $_.managedUpdates -and $_.appId -and -not $_.retiringSince })
             if ($FastTrackOnly) { $managed = @($managed | Where-Object { $p = Get-WebAppRelease $_; $p -and $p.fastTrack }) }
             if (-not $managed.Count -and -not $FastTrackOnly) { & $say '(all)' 'none' 'No deployed app has managed updates.' }
-            # The newest winget versions, for the Winget apps with nothing in pilot.
+            # The newest winget versions, for the Winget apps with nothing in pilot - and (2.38.119) every other app's winget
+            # package as well, so the Updates page and the Apps list show the morning's versions without Check winget.
+            # Only the first ones count when winget can't be asked; the others are for the lists.
             $askWinget = @($managed | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) -and -not (Get-WebAppRelease $_) -and -not $FastTrackOnly })
-            if ($askWinget.Count) {
+            $askAlso = @()
+            if (-not $FastTrackOnly) {
+                $asked = @($askWinget | ForEach-Object { ([string]$_.wingetId).ToLowerInvariant() })
+                $askAlso = @($catalog.Apps | Where-Object { -not $_.retiringSince } | ForEach-Object { [string]$(if ($_.wingetId) { $_.wingetId } else { $_.watchWinget }) } |
+                    Where-Object { $_ -and -not (Test-StoreProductId $_) -and $asked -notcontains $_.ToLowerInvariant() } | Sort-Object -Unique)
+            }
+            if ($askWinget.Count -or $askAlso.Count) {
+                Sync-WebWingetLatest
                 if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
                 # winget.exe on Windows; on the server winget's package index (Test-WingetPackageId uses either).
                 if ((Get-Command winget.exe -ErrorAction SilentlyContinue) -or (Test-WingetIndexUsable)) {
@@ -132,8 +141,13 @@ function Global:Invoke-ManagedUpdateRun {
                         if ($w.Ok -and $w.Version) { $Global:App.WingetLatest[([string]$a.wingetId).ToLowerInvariant()] = [string]$w.Version }
                         elseif (-not $w.Ok) { & $say $a.appName 'failed' "winget couldn't be asked: $($w.Result)"; $failed++ }
                     }
+                    foreach ($id in $askAlso) {
+                        $w = Test-WingetPackageId -AppName $id -WingetId $id
+                        if ($w.Ok -and $w.Version) { $Global:App.WingetLatest[$id.ToLowerInvariant()] = [string]$w.Version }
+                    }
+                    Save-WebWingetLatest
                 }
-                else { & $say '(winget)' 'failed' 'Neither winget.exe nor winget''s package index can be asked here, so new Winget versions weren''t looked for.'; $failed++ }
+                elseif ($askWinget.Count) { & $say '(winget)' 'failed' 'Neither winget.exe nor winget''s package index can be asked here, so new Winget versions weren''t looked for.'; $failed++ }
             }
             # No pilot groups (2.38.40, every path since 2.38.42): a release goes straight to everyone - a pilot assigned
             # to nobody would wait for ever. Dot-sourced, so $failed counts here.
@@ -264,6 +278,7 @@ function Global:Invoke-ManagedUpdateRun {
                     if ($ww.Ok -and $ww.Version) {
                         if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
                         $Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] = [string]$ww.Version
+                        Save-WebWingetLatest
                         $ahead = if ($inst.version) { $inst.version } else { $current }
                         if ((Compare-AppVersionText $ahead $ww.Version) -eq 1) { $watchNote = " winget ($($a.watchWinget)) has $($ww.Version) - Get new installer (the app's menu) puts it in its folder." }
                     }
@@ -661,6 +676,7 @@ function Global:Get-WebWatchedUpdate {
     if (-not $v.Ok -or -not $v.Version) { return @{ ok = $false; error = "winget couldn't tell $($a.watchWinget)'s newest version: $($v.Result)" } }
     if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
     $Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] = [string]$v.Version
+    Save-WebWingetLatest
     $current = [string]$(if ($a.metadata) { $a.metadata.appVersion })
     $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile)
     $ahead = if ($inst.version) { $inst.version } else { $current }

@@ -128,6 +128,7 @@ function Global:Get-WebUpdatesOverview {
       run's trend needs only the counts).
     #>
     param([switch]$NoInventory)
+    Sync-WebWingetLatest
     $all = @((Read-WebCatalogRecords).Apps)
     $managed = @($all | Where-Object { $_.managedUpdates })
     $connected = [bool](Test-GraphCredentialsConfigured -Quiet)
@@ -196,6 +197,7 @@ function Global:Get-WebUpdatesOverview {
     $total = ($withCounts | ForEach-Object { [int]$_.installed + [int]$_.failed + [int]$_.pending + [int]$_.notInstalled } | Measure-Object -Sum).Sum
     $olderDevices = (@($rows | Where-Object { $_.older } | ForEach-Object { [int]$_.older.devices }) | Measure-Object -Sum).Sum
     return @{ ok = $true; connected = $connected; note = (@($note, $invNote) | Where-Object { $_ }) -join ' '; at = (Get-Date).ToString('HH:mm'); rows = $rows
+        wingetAt = [string]$Global:App.WingetCheckedAt
         rings = @(Get-WebReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } }); inventory = [bool]($connected -and -not $NoInventory -and -not $invNote)
         notManaged = @($all | Where-Object { -not $_.managedUpdates }).Count
         summary = [ordered]@{ managed = $rows.Count; inPilot = @($rows | Where-Object { $_.pilot }).Count
