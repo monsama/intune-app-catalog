@@ -95,8 +95,14 @@ async function loadTrend() {
   $('updTrendTable').tBodies[0].replaceChildren(...trendPoints.slice().reverse().map(p => el('tr', {}, el('td', { text: p.day }), el('td', { class: 'num', text: p.percent + ' %' }), el('td', { class: 'num', text: String(p.devices) }))));
   drawTrend();
 }
+// 2.38.118: drawn at the plot's real width; while the page is hidden (no width yet) it waits for the resize below,
+// and the SVG is never stretched past the size it was drawn at (that scaled the text and the height up).
+let trendDrawnAt = 0;
 function drawTrend() {
-  const plot = $('updTrendPlot'), w = Math.max(plot.clientWidth || 600, 280), h = 160, m = { l: 40, r: 12, t: 10, b: 24 };
+  const plot = $('updTrendPlot');
+  if (!plot.clientWidth) return;
+  trendDrawnAt = plot.clientWidth;
+  const w = Math.max(plot.clientWidth, 280), h = 160, m = { l: 40, r: 12, t: 10, b: 24 };
   const n = trendPoints.length, x = i => m.l + (n === 1 ? 0 : i * (w - m.l - m.r) / (n - 1)), y = v => m.t + (100 - v) * (h - m.t - m.b) / 100;
   const ns = 'http://www.w3.org/2000/svg', mk = (t, a) => { const e = document.createElementNS(ns, t); for (const [k, v] of Object.entries(a)) e.setAttribute(k, v); return e; };
   const svg = mk('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, role: 'img', 'aria-label': `Devices on the current version: ${trendPoints[0].percent} % on ${trendPoints[0].day}, ${trendPoints[n - 1].percent} % on ${trendPoints[n - 1].day}` });
@@ -124,7 +130,7 @@ function drawTrend() {
   svg.append(hit);
   plot.replaceChildren(svg, tip);
 }
-window.addEventListener('resize', () => { if (!$('viewUpdates').hidden && trendPoints.length > 1) drawTrend(); });
+new ResizeObserver(() => { const pw = $('updTrendPlot').clientWidth; if (pw && pw !== trendDrawnAt && trendPoints.length > 1) drawTrend(); }).observe($('updTrendPlot'));
 
 $('btnUpdReload').addEventListener('click', () => loadUpdates(true));
 $('btnUpdWinget').addEventListener('click', async () => {

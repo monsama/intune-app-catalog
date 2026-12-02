@@ -532,7 +532,7 @@ label.full input { margin-top: 4px; }
 #updTrend h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
 #updTrend details { margin-top: 6px; font-size: 12px; }
 .trendplot { position: relative; }
-.trendplot svg { display: block; width: 100%; height: auto; }
+.trendplot svg { display: block; max-width: 100%; height: auto; }
 .trendplot .grid { stroke: var(--bd2); stroke-width: 1; }
 .trendplot .axis { fill: var(--muted); font-size: 11px; }
 .trendplot .line { fill: none; stroke: var(--info); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }

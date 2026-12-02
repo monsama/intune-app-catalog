@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.118
+
+- Updates: the trend chart no longer turns huge now and then. It was drawn at a guessed width while the page was still hidden and then stretched to the full width, text and height with it. It now waits until the page shows, draws at the real width, redraws when the window changes size and is never stretched up.
+
 ## 2.38.117
 
 - **Fixed: By device refused a device "No device has an older version ... among the ones chosen".** Intune keeps two
