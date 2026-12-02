@@ -298,6 +298,74 @@ function Global:Complete-WebCheckAssign {
     return @{ ok = $true; areas = @('Unknown assignments', 'Assignment filter', 'Notifications'); names = @($After.Names); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ }) }
 }
 
+function Global:Save-WebWingetLatest {
+    <#
+      winget's newest versions (2.38.119), kept in the catalog's .integrity
+      folder: the nightly run is a process of its own, and a restarted
+      server had none - the Updates page then said nothing was newer.
+      -Ids: the packages just asked - only those are written over the file
+      (2.38.120: every version this process had once read went back over
+      newer ones the nightly run had written meanwhile). -Full: winget was
+      asked about every app, which is the time the Updates page shows.
+    #>
+    param([string[]]$Ids, [switch]$Full)
+    if (-not $Global:App.WingetLatest) { return }
+    try {
+        $file = Join-Path (Get-WebIntegrityFolder -Create) 'winget-latest.json'
+        $map = [ordered]@{}; $at = ''
+        # A file that can't be read (half-written, edited by hand) is started again - not kept as it is for ever.
+        try {
+            if (Test-Path -LiteralPath $file) {
+                $old = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ($old -and $old.versions) { foreach ($p in @($old.versions.PSObject.Properties)) { $map[[string]$p.Name] = [string]$p.Value } }
+                $at = $old.at; if ($at -is [datetime]) { $at = $at.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
+            }
+        }
+        catch { $map = [ordered]@{}; $at = '' }
+        foreach ($k in @($Ids | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() } | Select-Object -Unique)) {
+            $v = [string]$Global:App.WingetLatest[$k]
+            if ($v) { $map[$k] = $v }
+        }
+        if ($Full) { $at = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
+        # Written aside, then swapped in: the server and the nightly run may write it at the same moment.
+        $tmp = "$file.$PID.tmp"
+        [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject ([ordered]@{ at = [string]$at; versions = $map }) -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
+        Move-Item -LiteralPath $tmp -Destination $file -Force
+        # This process has the file's versions as well now - the ones another wrote meanwhile included.
+        $Global:App.WingetFileStamp = $null
+        Sync-WebWingetLatest
+    }
+    catch { Write-Log "[WARN] winget's versions couldn't be kept: $($_.Exception.Message)" }
+}
+
+function Global:Sync-WebWingetLatest {
+    # What another process (the nightly run, Run now) or this server before a restart asked of winget (2.38.119) - read
+    # again only when the file changed. Its versions are the newer ones: every ask here writes the file as well.
+    try {
+        $file = Join-Path (Get-WebIntegrityFolder) 'winget-latest.json'
+        if (-not (Test-Path -LiteralPath $file)) { return }
+        $stamp = (Get-Item -LiteralPath $file).LastWriteTimeUtc.Ticks
+        if ($Global:App.WingetFileStamp -eq $stamp) { return }
+        # Noted before it is read: a file that can't be read is said once, not at every page load.
+        $Global:App.WingetFileStamp = $stamp
+        $o = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+        if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
+        if ($o -and $o.versions) {
+            foreach ($p in @($o.versions.PSObject.Properties)) {
+                $id = ([string]$p.Name).Trim().ToLowerInvariant(); $v = ([string]$p.Value).Trim()
+                # Only what a winget ID and a version can look like - the file is data, not trusted to be well-formed.
+                if ($id -match '^[a-z0-9][a-z0-9._+-]{0,127}$' -and $v -match '^[0-9A-Za-z][0-9A-Za-z._+-]{0,63}$') { $Global:App.WingetLatest[$id] = $v }
+            }
+        }
+        # ConvertFrom-Json on PowerShell 7 turns an ISO time into a DateTime - back to the same text.
+        $at = $o.at
+        if ($at -is [datetime]) { $at = $at.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) }
+        $Global:App.WingetCheckedAt = [string]$at
+        $Global:App.WingetFileStamp = $stamp
+    }
+    catch { Write-Log "[WARN] winget's kept versions couldn't be read: $($_.Exception.Message)" }
+}
+
 function Global:Invoke-WebCheckWinget {
     # Asks winget about each Winget ID (or -names'). One at a time: winget is a process each time, and they share one source cache.
     param($Data)
@@ -312,6 +380,7 @@ function Global:Invoke-WebCheckWinget {
     # The newest version winget offers, kept for the Apps list ("Newer on winget") until the app restarts.
     if (-not $Global:App.WingetLatest) { $Global:App.WingetLatest = [hashtable]::Synchronized(@{}) }
     foreach ($r in @($results) + @($watched)) { if ($r.Ok -and $r.Version) { $Global:App.WingetLatest[([string]$r.WingetId).ToLowerInvariant()] = [string]$r.Version } }
+    Save-WebWingetLatest -Ids @(@($results) + @($watched) | ForEach-Object { [string]$_.WingetId }) -Full:(-not @($Data.names | Where-Object { $_ }).Count)
     $new = @(Get-WingetFindings -Results $results -Apps @((Read-WebCatalogRecords).Apps))
     Write-Log "[INFO] winget: asked about $(Format-Count ($apps.Count) 'Winget ID'), $(Format-Count ($new.Count) 'problem')."
     return @{ ok = $true; areas = @('Winget ID'); names = @($apps | ForEach-Object { [string]$_.appName }); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ })
@@ -328,6 +397,7 @@ function Global:Set-WebWingetVersions {
     param($Data)
     $names = @($Data.names | Where-Object { $_ } | ForEach-Object { [string]$_ })
     if (-not $names.Count) { return @{ ok = $false; error = 'Choose one or more apps first.' } }
+    Sync-WebWingetLatest
     $latest = $Global:App.WingetLatest
     $undo = New-WebUndo "Take winget's version"
     $changed = New-Object System.Collections.Generic.List[string]

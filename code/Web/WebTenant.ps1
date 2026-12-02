@@ -128,17 +128,18 @@ function Global:Get-WebUpdatesOverview {
       run's trend needs only the counts).
     #>
     param([switch]$NoInventory)
+    Sync-WebWingetLatest
     $all = @((Read-WebCatalogRecords).Apps)
     $managed = @($all | Where-Object { $_.managedUpdates })
     $connected = [bool](Test-GraphCredentialsConfigured -Quiet)
-    $counts = @{}; $note = ''; $older = @{}; $invNote = ''
+    $counts = @{}; $note = ''; $older = @{}; $invNote = ''; $countsAt = Get-Date
     if ($connected -and $managed.Count) {
         $ids = @($managed | ForEach-Object { $_.appId; (Get-WebAppRelease $_).appId } | Where-Object { $_ })
         if ($ids.Count) {
             $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-WebInstallCounts -Graph $Graph -Ids $ids }
             if ($read.ok) { $counts = $read.value.Counts; $note = [string]$read.value.Note; $Global:App.LastCounts = @{ At = (Get-Date); Counts = $counts } }
             # Throttled (2.38.116): the counts read last, said as such - not an empty page.
-            elseif ([string]$read.error -match '429|TooManyRequests|Too many retries' -and $Global:App.LastCounts) { $counts = $Global:App.LastCounts.Counts; $note = "Intune is throttling requests right now (too many) - these counts are from $($Global:App.LastCounts.At.ToString('HH:mm')). Reload in a few minutes." }
+            elseif ([string]$read.error -match '429|TooManyRequests|Too many retries' -and $Global:App.LastCounts) { $counts = $Global:App.LastCounts.Counts; $countsAt = $Global:App.LastCounts.At; $note = "Intune is throttling requests right now (too many) - these counts are from $($Global:App.LastCounts.At.ToString('HH:mm')). Reload in a few minutes." }
             else { $note = "Install counts couldn't be read: $($read.error)" }
         }
         if (-not $NoInventory) {
@@ -195,7 +196,8 @@ function Global:Get-WebUpdatesOverview {
     $installed = ($withCounts | ForEach-Object { [int]$_.installed } | Measure-Object -Sum).Sum
     $total = ($withCounts | ForEach-Object { [int]$_.installed + [int]$_.failed + [int]$_.pending + [int]$_.notInstalled } | Measure-Object -Sum).Sum
     $olderDevices = (@($rows | Where-Object { $_.older } | ForEach-Object { [int]$_.older.devices }) | Measure-Object -Sum).Sum
-    return @{ ok = $true; connected = $connected; note = (@($note, $invNote) | Where-Object { $_ }) -join ' '; at = (Get-Date).ToString('HH:mm'); rows = $rows
+    return @{ ok = $true; connected = $connected; note = (@($note, $invNote) | Where-Object { $_ }) -join ' '; at = $countsAt.ToString('HH:mm'); rows = $rows
+        wingetAt = [string]$Global:App.WingetCheckedAt
         rings = @(Get-WebReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } }); inventory = [bool]($connected -and -not $NoInventory -and -not $invNote)
         notManaged = @($all | Where-Object { -not $_.managedUpdates }).Count
         summary = [ordered]@{ managed = $rows.Count; inPilot = @($rows | Where-Object { $_.pilot }).Count

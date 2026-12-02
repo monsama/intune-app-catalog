@@ -168,7 +168,7 @@
   <!-- ============ Updates ============ -->
   <section class="view" id="viewUpdates" hidden>
     <div class="toolbar">
-      <p class="sub" id="updNote">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</p>
+      <p class="sub" id="updNote" role="status">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</p>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="Updates actions">
         <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
@@ -1368,7 +1368,7 @@
     <ul class="notes" id="dvNotes" hidden></ul>
     <details class="dvcurrent" id="dvCurrentBox"><summary id="dvCurrentSum">Up to date</summary><ul id="dvCurrent"></ul></details>
   </div>
-  <pre class="log" id="dvLog" hidden></pre>
+  <pre class="log" id="dvLog" tabindex="0" role="log" aria-live="polite" hidden></pre>
   <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnDeviceGo" disabled>Put it in the groups</button></div>
 </dialog>
 <dialog id="dlgOlder" class="wide" aria-labelledby="olTitle">

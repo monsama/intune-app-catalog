@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.38.120
+
+Fixes from a bug, security and usability sweep of 2.38.116-2.38.119.
+
+- By device: a device put in an update group before the app's list of older devices had it isn't taken out again by the next nightly run (or Update the group) as "no longer older" - it is kept for three days while the list catches up. Before, the run could take it out before Intune had updated it.
+- By device: a device Intune's install status already reports as up to date is left out even when the app's list doesn't have it yet. Declining "Use it" for an existing group now says so in the log; a step that ran isn't written to the log twice. The log is announced to screen readers; the ticks aren't read out.
+- winget's kept versions: writing only the packages just asked over the file - a Check winget on a few apps put this server's older versions back over the nightly run's newer ones. "Winget last checked" is the time every app was asked, not one package. A file that can't be read is started again (it stopped every later save) and said once. Written aside and swapped in, so the server and the nightly run can't half-write it.
+- The nightly run releases only a version winget gave on that run - not one kept from an earlier ask when winget can't be asked now.
+- Updates: the counts' time is the time they were read (while Intune throttles, the earlier one - not now). "Winget last checked at 03:02" in 24-hour time like the counts, and only when an app uses winget. The page note is announced to screen readers.
+- The trend chart redraws with new points that came while its page was hidden.
+
+## 2.38.119
+
+- winget's newest versions are kept (in the catalog's `.integrity` folder, `winget-latest.json`). The nightly run and Run now are processes of their own: what they asked of winget never reached the Updates page or the Apps list, and a restarted server had no winget versions at all, so nothing looked newer until someone clicked Check winget for new versions.
+- The nightly run asks winget about every app's package now (Winget apps and the packages own ones watch), not only the managed ones with nothing in release - the lists show the morning's versions. Only the managed ones still count as failed when winget can't be asked.
+- Updates says when winget was last asked ("winget checked 03:02").
+
 ## 2.38.118
 
 - Updates: the trend chart no longer turns huge now and then. It was drawn at a guessed width while the page was still hidden and then stretched to the full width, text and height with it. It now waits until the page shows, draws at the real width, redraws when the window changes size and is never stretched up.

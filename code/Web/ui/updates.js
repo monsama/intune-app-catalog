@@ -19,7 +19,7 @@ async function loadUpdates(force) {
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
     updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name);
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
-    $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${rings}${r.note ? ' ' + r.note : ''}`;
+    $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
     const s = r.summary;
     const tile = (n, label, cls, title) => el('div', { class: 'stat ' + (cls || ''), title: title || '' }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: label }));
     $('updTiles').replaceChildren(
@@ -85,6 +85,14 @@ async function advanceRelease(name, p) {
   loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
 }
 
+// When winget was last asked (2.38.119) - by Check winget or the nightly run: today as a time, else with its day.
+function wingetAtText(iso) {
+  const d = iso ? new Date(iso) : null;
+  if (!d || isNaN(d)) return ' Winget not checked yet - "Check winget for new versions" asks it.';
+  // 24-hour, as the counts' time beside it (the server's HH:mm).
+  const t = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return ` Winget last checked at ${d.toDateString() === new Date().toDateString() ? t : d.toLocaleDateString() + ' ' + t}.`;
+}
 // ---- the trend: one line, the share of devices on the current version per day (the nightly runs' reports)
 let trendPoints = [];
 async function loadTrend() {
@@ -100,7 +108,8 @@ async function loadTrend() {
 let trendDrawnAt = 0;
 function drawTrend() {
   const plot = $('updTrendPlot');
-  if (!plot.clientWidth) return;
+  // Hidden: drawn when it shows again - at any width (new points may have come meanwhile).
+  if (!plot.clientWidth) { trendDrawnAt = 0; return; }
   trendDrawnAt = plot.clientWidth;
   const w = Math.max(plot.clientWidth, 280), h = 160, m = { l: 40, r: 12, t: 10, b: 24 };
   const n = trendPoints.length, x = i => m.l + (n === 1 ? 0 : i * (w - m.l - m.r) / (n - 1)), y = v => m.t + (100 - v) * (h - m.t - m.b) / 100;
@@ -513,13 +522,15 @@ $('btnDeviceGo').addEventListener('click', async () => {
   const why = {};
   const stepAsk = (body, text) => new Promise(res => runJob(body, (ok, info) => {
     const s = info && info.refused;
-    if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => yes ? step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res) : res(false));
-    else { if (!ok && info && info.error) { why[body.name] = info.error; logAppend($('dvLog'), `${body.name}: ${info.error}\n`); } res(!!ok); }
+    const say = t => { why[body.name] = t; logAppend($('dvLog'), `${body.name}: ${t}\n`); };
+    if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res); else { say('Not done - you chose not to use the existing group.'); res(false); } });
+    // A refusal never reached the log; a job that ran wrote its own failure there already (said on the row only).
+    else { if (!ok && info && info.error) { if (s) say(info.error); else why[body.name] = info.error; } res(!!ok); }
   }, { path: '/api/older-group', log: 'dvLog', startText: text, wait: true, waitNote: false, onStartError: s2 => !!s2.confirm }));
   const done = [], failed = [], toSend = [];
   for (const j of jobs) {
     // The device added to the group (made when it isn't there), its mode as it is; the group Required for the app first when it isn't.
-    const ok = await stepAsk({ name: j.x.app, group: j.group, addIds: [r.device.entraId], assign: j.assign, stay: j.stay }, `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
+    const ok = await stepAsk({ name: j.x.app, group: j.group, addIds: [r.device.entraId], deviceId: r.device.id, assign: j.assign, stay: j.stay }, `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
     if (!ok) failed.push(j.x.app); else if (j.assign && j.x.deployed) toSend.push(j.x.app); else done.push(j.x.app);
   }
   // The groups of every app that got a new one - sent together at the end (2.38.107). One by one, each send made Intune

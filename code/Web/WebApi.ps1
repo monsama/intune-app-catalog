@@ -41,6 +41,7 @@ function Global:Get-WebCatalog {
       else (or git) may change the folder, and a copy kept here would go
       stale.
     #>
+    Sync-WebWingetLatest
     $catalog = Read-WebCatalogRecords
     $path = $catalog.Path
     $apps = $catalog.Apps

@@ -2247,4 +2247,4 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #dlgDevice .dvcurrent ul { margin: 6px 0 0; padding-left: 0; list-style: none; columns: 2; }
 /* Up to date (2.38.117): a green tick each - they read as done, not as a plain list. */
 #dlgDevice .dvcurrent li { padding: 2px 0 2px 20px; position: relative; break-inside: avoid; }
-#dlgDevice .dvcurrent li::before { content: '\2713'; position: absolute; left: 2px; color: var(--ok); font-weight: 700; }
+#dlgDevice .dvcurrent li::before { content: '\2713'; content: '\2713' / ''; position: absolute; left: 2px; color: var(--ok); font-weight: 700; }
