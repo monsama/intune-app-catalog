@@ -3,6 +3,7 @@
 ## 2.38.122
 
 - By device: the result labels are left-aligned, like the rest of the table.
+- Diagnostics (Settings): its report has the Copy button as well, like every other log.
 
 ## 2.38.121
 
