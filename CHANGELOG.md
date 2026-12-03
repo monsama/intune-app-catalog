@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.121
+
+- Putting a device in a group that was only just made: Entra ID can show a new group a while before it takes members into it. The tries waited 3 seconds each, three times - too short, and the device was left out while the step said "Group ready" (By device showed the app as done and sent its group). The tries now wait longer each time (5, 10, 15, 20, 30 seconds - about 1.5 minutes in all), and a device that still couldn't be put in fails the step: By device says the app wasn't done and why, and its group isn't sent.
+
 ## 2.38.120
 
 Fixes from a bug, security and usability sweep of 2.38.116-2.38.119.

@@ -104,6 +104,8 @@ $answers = [ordered]@{
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Exists'&`$select=id" = @{ value = @(@{ id = $groupId }) }
     "GET v1.0/groups/$groupId/members/microsoft.graph.device" = @{ value = @() }
+    # 2.38.121: a member Entra ID refuses - the step fails, not "Group ready".
+    "POST v1.0/groups/$groupId/members/`$ref" = @{ __status = 400; __body = @{ error = @{ code = 'Request_BadRequest'; message = 'Invalid object identifier.' } } }
     "GET v1.0/groups/$olderGroupId/members/microsoft.graph.device" = @{ value = @(@{ id = $oldEntra1 }, @{ id = $oldEntraDone }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id,displayName,description" = @{ value = @(@{ id = $olderGroupId; displayName = $olderGroup; description = '' }) }
     "PATCH v1.0/groups/$olderGroupId" = $null
@@ -482,10 +484,13 @@ try {
         Check ($blk.ok -and -not $blkDone.Poll.result.success -and ([string]$blkDone.Poll.result.error) -like "*dependency*$sameName*") 'step: a delete blocked by a dependency names the app that depends on it' "$($blkDone.Poll.result | ConvertTo-Json -Compress)"
         Check ((Invoke-Api '/api/app-get' @{ name = $blockedName }).app.appId -eq $appBlocked) 'step: ... and the catalog keeps its App ID'
 
+        $gsv = Invoke-Api '/api/group-job' @{ mode = 'Save'; name = 'SG-ZZ-Exists'; memberIds = @('e1e1e1e1-0000-4000-8000-0000000000aa') }
+        $gsvDone = if ($gsv.ok) { Wait-TestJob $gsv.job }
+        Check ($gsv.ok -and -not $gsvDone.Poll.result.success -and ([string]$gsvDone.Poll.result.error) -like '*couldn''t be put in SG-ZZ-Exists*') 'step (2.38.121): a device Entra ID didn''t take into the group fails the step - not "Group ready"' "$($gsv | ConvertTo-Json -Compress) $($gsvDone.Poll.result | ConvertTo-Json -Compress)"
         $ren = Invoke-Api '/api/group-job' @{ mode = 'Rename'; name = 'SG-ZZ-Exists'; groupId = $groupId; newName = 'SG-ZZ-Renamed' }
         $renDone = Wait-TestJob $ren.job
-        $patch = @(& $calls | Where-Object { $_.method -eq 'PATCH' -and $_.uri -like "*/groups/$groupId" }) | Select-Object -First 1
-        Check ($ren.ok -and $renDone.Poll.result.success -and $patch -and ($patch.body | ConvertFrom-Json).displayName -eq 'SG-ZZ-Renamed') 'step: Rename sends the new name to Entra ID' "$($ren | ConvertTo-Json -Compress) $($renDone.Log)"
+        $patch = @(& $calls | Where-Object { $_.method -eq 'PATCH' -and $_.uri -like "*/groups/$groupId" }) | Select-Object -Last 1
+        Check ($ren.ok -and $renDone.Poll.result.success -and $patch -and ($patch.body | ConvertFrom-Json).displayName -eq 'SG-ZZ-Renamed') 'step: Rename sends the new name to Entra ID' "$($ren | ConvertTo-Json -Compress) $($renDone.Poll | ConvertTo-Json -Compress -Depth 4) $($renDone.Log)"
         Check (@((Invoke-Api '/api/app-get' @{ name = $linkedName }).app.requiredFor) -contains 'SG-ZZ-Renamed') 'step: ... and the catalog apps that used the group follow'
         Remove-Item -LiteralPath $callsFile -Force -ErrorAction SilentlyContinue
     }
