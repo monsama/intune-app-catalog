@@ -519,19 +519,21 @@ $('btnDeviceGo').addEventListener('click', async () => {
   const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'dvLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
   // A group of that name in Entra ID already, not the app's yet (2.38.103): asked first, as in the older-version dialog.
   // Why an app wasn't done (2.38.117): in the log under the table and on its row - a refusal never got into the log.
-  const why = {};
+  const why = {}, upToDate = [];
   const stepAsk = (body, text) => new Promise(res => runJob(body, (ok, info) => {
     const s = info && info.refused;
     const say = t => { why[body.name] = t; logAppend($('dvLog'), `${body.name}: ${t}\n`); };
     if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res); else { say('Not done - you chose not to use the existing group.'); res(false); } });
     // A refusal never reached the log; a job that ran wrote its own failure there already (said on the row only).
+    // Installed already (2.38.121): not a failure - shown as up to date.
+    else if (!ok && s && s.upToDate) { upToDate.push(body.name); logAppend($('dvLog'), `${body.name}: ${s.error}\n`); res(false); }
     else { if (!ok && info && info.error) { if (s) say(info.error); else why[body.name] = info.error; } res(!!ok); }
   }, { path: '/api/older-group', log: 'dvLog', startText: text, wait: true, waitNote: false, onStartError: s2 => !!s2.confirm }));
   const done = [], failed = [], toSend = [];
   for (const j of jobs) {
     // The device added to the group (made when it isn't there), its mode as it is; the group Required for the app first when it isn't.
     const ok = await stepAsk({ name: j.x.app, group: j.group, addIds: [r.device.entraId], deviceId: r.device.id, assign: j.assign, stay: j.stay }, `${j.x.app}: putting ${r.device.name} in ${j.group}...`);
-    if (!ok) failed.push(j.x.app); else if (j.assign && j.x.deployed) toSend.push(j.x.app); else done.push(j.x.app);
+    if (!ok) { if (!upToDate.includes(j.x.app)) failed.push(j.x.app); } else if (j.assign && j.x.deployed) toSend.push(j.x.app); else done.push(j.x.app);
   }
   // The groups of every app that got a new one - sent together at the end (2.38.107). One by one, each send made Intune
   // notify the device: it checked in again and again within minutes, Intune answered 429 (too many requests) and the
@@ -543,14 +545,18 @@ $('btnDeviceGo').addEventListener('click', async () => {
   }
   // The dialog was closed (and maybe opened again) meanwhile: only the message - its rows are another run's now.
   if (run !== deviceRun || !$('dlgDevice').open) { toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')}.` : `${r.device.name} is in the groups of ${done.join(', ')}.`, failed.length > 0); if (typeof loadApps === 'function') loadApps(); return; }
-  toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}` : `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.`, failed.length > 0);
+  const curText = upToDate.length ? ` Up to date already: ${upToDate.join(', ')}.` : '';
+  toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')} - see the log.${done.length ? ` Done: ${done.join(', ')}.` : ''}${curText}`
+    : done.length ? `${r.device.name} is in the groups of ${done.join(', ')} - it updates at its next check-in.${curText}` : `${r.device.name}:${curText}`, failed.length > 0);
   // Each row says how it went; the list stays as it is (the inventory shows the new version only after the update).
   for (const tr of document.querySelectorAll('#dvRows tr')) {
     const c = tr.querySelector('.dvpick'); if (!c || !c.checked) continue;
     const app = c.dataset.app, ok = done.includes(app), cell = tr.querySelector('td:last-child');
     // In its group but the groups not sent (2.38.115): said as that, not as not done.
-    const half = !ok && toSend.includes(app) && !failed.includes(app);
-    cell.replaceChildren(el('span', { class: `pill ${ok ? 'ok' : half ? 'warn' : 'err'}`, title: why[app] || '', text: ok ? `In ${tr.querySelector('.dvgroup').value}` : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log' }));
+    const half = !ok && toSend.includes(app) && !failed.includes(app), cur = !ok && upToDate.includes(app);
+    const text = ok ? `In ${tr.querySelector('.dvgroup').value}` : cur ? 'Up to date already' : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log';
+    // One width for all (2.38.121): the whole text on hover when it doesn't fit.
+    cell.replaceChildren(el('span', { class: `pill dvresult ${ok ? 'ok' : cur ? 'muted' : half ? 'warn' : 'err'}`, title: why[app] ? `${text}: ${why[app]}` : text, text }));
   }
   $('dvPick').disabled = false; $('dvFilter').disabled = false;
   // Done closes - Close beside it did the same; the apps not ticked: choose the device again to update them.

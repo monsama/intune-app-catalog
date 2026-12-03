@@ -180,6 +180,7 @@ $answers = [ordered]@{
     "GET v1.0/groups/$groupId/transitiveMembers?`$select=id,displayName,userPrincipalName&`$top=999" = @{ value = @(
             @{ '@odata.type' = '#microsoft.graph.device'; id = 'd1'; displayName = 'PC-ZZ-1' }, @{ '@odata.type' = '#microsoft.graph.device'; id = 'd9'; displayName = 'PC-ZZ-9' },
             @{ '@odata.type' = '#microsoft.graph.user'; id = 'u9'; displayName = 'Nine User'; userPrincipalName = 'nine@example.test' }, @{ '@odata.type' = '#microsoft.graph.group'; id = 'g9'; displayName = 'Nested' }) }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Busy'&`$select=id,displayName,description" = @{ __status = 429; __body = @{ error = @{ code = 'TooManyRequests'; message = '{"_version": 3, "Message": "An error has occurred"}' } } }
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Forbidden'&`$select=id,displayName,description" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges to complete the operation.' } } }
     # Search all of Entra ID (Groups page): every name read once, matched in the app.
     "GET v1.0/groups?`$select=id,displayName,description,securityEnabled,mailEnabled,groupTypes&`$top=999" = @{ value = @(
@@ -368,6 +369,9 @@ try {
     Check (@(@($g.uses) | ForEach-Object { $_.app }) -contains $linkedName) 'groups: which catalog apps use it' ($g.uses | ConvertTo-Json -Compress -Depth 4)
     $nf = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Missing' }
     Check ($nf.ok -and -not $nf.found) 'groups: a name with no group in Entra ID says so' ($nf | ConvertTo-Json -Compress -Depth 4)
+    # 2.38.121: Intune throttling said in a sentence, not its JSON.
+    $busy = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Busy' }
+    Check (-not $busy.ok -and $busy.error -eq 'Intune is busy right now (too many requests) - try again in a few minutes.') 'throttled (2.38.121): said in a sentence - Intune''s answer only in the log' ($busy | ConvertTo-Json -Compress)
     $denied = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Forbidden' }
     Check (-not $denied.ok -and $denied.error -like '*Group.ReadWrite.All*' -and $denied.error -notlike '*DeviceManagementScripts*') 'groups: a refused request names the permission this page needs' ($denied | ConvertTo-Json -Compress)
     $gs = Invoke-Api '/api/groups-status'

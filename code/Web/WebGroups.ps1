@@ -620,7 +620,7 @@ function Global:Get-WebOlderDevices {
     $hit = $Global:App.OlderReadCache[$ck]
     if ($hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 10 -and -not $Data.fresh) { $read = @{ ok = $true; value = (Copy-WebOlderRead $hit.Value) } }
     else {
-        $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Read-WebOlderDevices -Graph $Graph -App $a }.GetNewClosure()
+        $read = Invoke-WebGraph -Patient:([bool]$Data.patient) -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Read-WebOlderDevices -Graph $Graph -App $a }.GetNewClosure()
         if (-not $read.ok) { return $read }
         if ($read.value.Complete) { $Global:App.OlderReadCache[$ck] = @{ At = (Get-Date); Value = (Copy-WebOlderRead $read.value) } }
     }
@@ -664,7 +664,8 @@ function Global:Start-WebOlderGroup {
     # One device put in a group that isn't the one kept for the app (2.38.103, By device: a group it is Required for): only
     # added - the app's own group and the devices it keeps stay as they are (before, they were forgotten).
     $justAdd = ($null -ne $Data.addIds) -and $link -and -not $mine
-    $list = Get-WebOlderDevices @{ name = $a.appName }
+    # Someone waits for this (2.38.121): a read Intune throttles is tried again for a while, not given up after seconds.
+    $list = Get-WebOlderDevices @{ name = $a.appName; patient = $true }
     if (-not $list.ok) { return $list }
     # Every device with an older version - none of these is ever taken out. Not one Intune says has the current
     # version installed already (2.38.110) - its inventory just hasn't caught up: taken out, not put in.
@@ -692,7 +693,7 @@ function Global:Start-WebOlderGroup {
             $inst = $null; try { $inst = Get-WebInstalledDeviceIds -App $a } catch { }
             if ($inst -and $inst.ContainsKey(([string]$Data.deviceId).ToLowerInvariant())) { $done = @($done) + $picked[0] }
         }
-        if ($picked.Count -and -not @($picked | Where-Object { $done -notcontains $_ }).Count) { return @{ ok = $false; error = "$($a.appName): Intune says this device has $($list.current) installed already - its inventory just hasn't caught up. Nothing to do." } }
+        if ($picked.Count -and -not @($picked | Where-Object { $done -notcontains $_ }).Count) { return @{ ok = $false; upToDate = $true; error = "Intune says this device has $($list.current) installed already - its inventory just hasn't caught up. Nothing to do." } }
         $base = if ($mine -and -not $link.only) { $old } else { @($old | Where-Object { $tracked -contains $_ }) }
         # The device chosen in By device was found older in its own inventory - the app's list of devices with an older
         # version is refreshed apart and can lag behind (2.38.117: the device was refused, "none among the ones chosen").
