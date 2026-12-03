@@ -104,6 +104,8 @@ $answers = [ordered]@{
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Exists'&`$select=id" = @{ value = @(@{ id = $groupId }) }
     "GET v1.0/groups/$groupId/members/microsoft.graph.device" = @{ value = @() }
+    # 2.38.121: a member Entra ID refuses - the step fails, not "Group ready".
+    "POST v1.0/groups/$groupId/members/`$ref" = @{ __status = 400; __body = @{ error = @{ code = 'Request_BadRequest'; message = 'Invalid object identifier.' } } }
     "GET v1.0/groups/$olderGroupId/members/microsoft.graph.device" = @{ value = @(@{ id = $oldEntra1 }, @{ id = $oldEntraDone }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id,displayName,description" = @{ value = @(@{ id = $olderGroupId; displayName = $olderGroup; description = '' }) }
     "PATCH v1.0/groups/$olderGroupId" = $null
@@ -178,6 +180,7 @@ $answers = [ordered]@{
     "GET v1.0/groups/$groupId/transitiveMembers?`$select=id,displayName,userPrincipalName&`$top=999" = @{ value = @(
             @{ '@odata.type' = '#microsoft.graph.device'; id = 'd1'; displayName = 'PC-ZZ-1' }, @{ '@odata.type' = '#microsoft.graph.device'; id = 'd9'; displayName = 'PC-ZZ-9' },
             @{ '@odata.type' = '#microsoft.graph.user'; id = 'u9'; displayName = 'Nine User'; userPrincipalName = 'nine@example.test' }, @{ '@odata.type' = '#microsoft.graph.group'; id = 'g9'; displayName = 'Nested' }) }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Busy'&`$select=id,displayName,description" = @{ __status = 429; __body = @{ error = @{ code = 'TooManyRequests'; message = '{"_version": 3, "Message": "An error has occurred"}' } } }
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Forbidden'&`$select=id,displayName,description" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges to complete the operation.' } } }
     # Search all of Entra ID (Groups page): every name read once, matched in the app.
     "GET v1.0/groups?`$select=id,displayName,description,securityEnabled,mailEnabled,groupTypes&`$top=999" = @{ value = @(
@@ -366,6 +369,9 @@ try {
     Check (@(@($g.uses) | ForEach-Object { $_.app }) -contains $linkedName) 'groups: which catalog apps use it' ($g.uses | ConvertTo-Json -Compress -Depth 4)
     $nf = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Missing' }
     Check ($nf.ok -and -not $nf.found) 'groups: a name with no group in Entra ID says so' ($nf | ConvertTo-Json -Compress -Depth 4)
+    # 2.38.121: Intune throttling said in a sentence, not its JSON.
+    $busy = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Busy' }
+    Check (-not $busy.ok -and $busy.error -eq 'Intune is busy right now (too many requests) - try again in a few minutes.') 'throttled (2.38.121): said in a sentence - Intune''s answer only in the log' ($busy | ConvertTo-Json -Compress)
     $denied = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Forbidden' }
     Check (-not $denied.ok -and $denied.error -like '*Group.ReadWrite.All*' -and $denied.error -notlike '*DeviceManagementScripts*') 'groups: a refused request names the permission this page needs' ($denied | ConvertTo-Json -Compress)
     $gs = Invoke-Api '/api/groups-status'
@@ -482,10 +488,13 @@ try {
         Check ($blk.ok -and -not $blkDone.Poll.result.success -and ([string]$blkDone.Poll.result.error) -like "*dependency*$sameName*") 'step: a delete blocked by a dependency names the app that depends on it' "$($blkDone.Poll.result | ConvertTo-Json -Compress)"
         Check ((Invoke-Api '/api/app-get' @{ name = $blockedName }).app.appId -eq $appBlocked) 'step: ... and the catalog keeps its App ID'
 
+        $gsv = Invoke-Api '/api/group-job' @{ mode = 'Save'; name = 'SG-ZZ-Exists'; memberIds = @('e1e1e1e1-0000-4000-8000-0000000000aa') }
+        $gsvDone = if ($gsv.ok) { Wait-TestJob $gsv.job }
+        Check ($gsv.ok -and -not $gsvDone.Poll.result.success -and ([string]$gsvDone.Poll.result.error) -like '*couldn''t be put in SG-ZZ-Exists*') 'step (2.38.121): a device Entra ID didn''t take into the group fails the step - not "Group ready"' "$($gsv | ConvertTo-Json -Compress) $($gsvDone.Poll.result | ConvertTo-Json -Compress)"
         $ren = Invoke-Api '/api/group-job' @{ mode = 'Rename'; name = 'SG-ZZ-Exists'; groupId = $groupId; newName = 'SG-ZZ-Renamed' }
         $renDone = Wait-TestJob $ren.job
-        $patch = @(& $calls | Where-Object { $_.method -eq 'PATCH' -and $_.uri -like "*/groups/$groupId" }) | Select-Object -First 1
-        Check ($ren.ok -and $renDone.Poll.result.success -and $patch -and ($patch.body | ConvertFrom-Json).displayName -eq 'SG-ZZ-Renamed') 'step: Rename sends the new name to Entra ID' "$($ren | ConvertTo-Json -Compress) $($renDone.Log)"
+        $patch = @(& $calls | Where-Object { $_.method -eq 'PATCH' -and $_.uri -like "*/groups/$groupId" }) | Select-Object -Last 1
+        Check ($ren.ok -and $renDone.Poll.result.success -and $patch -and ($patch.body | ConvertFrom-Json).displayName -eq 'SG-ZZ-Renamed') 'step: Rename sends the new name to Entra ID' "$($ren | ConvertTo-Json -Compress) $($renDone.Poll | ConvertTo-Json -Compress -Depth 4) $($renDone.Log)"
         Check (@((Invoke-Api '/api/app-get' @{ name = $linkedName }).app.requiredFor) -contains 'SG-ZZ-Renamed') 'step: ... and the catalog apps that used the group follow'
         Remove-Item -LiteralPath $callsFile -Force -ErrorAction SilentlyContinue
     }

@@ -317,13 +317,17 @@ try {
     }
 
     $memberIds = @($Config.MemberIds)
+    $addFailed = 0
     if ($memberIds.Count -gt 0) {
         Write-Step "Adding members"
+        # Waits that grow (2.38.121): a group just made can be readable already but not yet writable - three tries 3 seconds
+        # apart weren't enough, and the device was left out (while the step said the group was ready). About 1.5 minutes in all.
+        $waits = @(5, 10, 15, 20, 30)
         foreach ($memberId in $memberIds) {
             # Per-member retry as a second line of defense against the same
             # propagation-delay issue, in case the wait above wasn't enough
             # or this specific call gets routed to a different replica.
-            for ($attempt = 1; $attempt -le 3; $attempt++) {
+            for ($attempt = 1; $attempt -le ($waits.Count + 1); $attempt++) {
                 try {
                     $refBody = @{ "@odata.id" = "https://graph.microsoft.com/v1.0/directoryObjects/$memberId" } | ConvertTo-Json
                     Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups/$groupId/members/`$ref" -Method POST -Body $refBody -StepDescription "Add member $memberId" | Out-Null
@@ -335,12 +339,14 @@ try {
                         Write-Host "  [=] Already a member: $memberId" -ForegroundColor Gray
                         break
                     }
-                    elseif ($_.Exception.Message -match 'does not exist' -and $attempt -lt 3) {
-                        Write-Host "  ... group not yet visible for this call, retrying ($attempt/3)..." -ForegroundColor DarkGray
-                        Start-Sleep -Seconds 3
+                    elseif ($_.Exception.Message -match 'does not exist' -and $attempt -le $waits.Count) {
+                        $w = $waits[$attempt - 1]
+                        Write-Host "  ... Entra ID is still copying the group - trying again in $w s ($attempt/$($waits.Count))..." -ForegroundColor DarkGray
+                        Start-Sleep -Seconds $w
                     }
                     else {
                         Write-Host "  [WARN] Could not add $memberId : $($_.Exception.Message)" -ForegroundColor Yellow
+                        $addFailed++
                         break
                     }
                 }
@@ -366,6 +372,9 @@ try {
         # Said as a failure (2.38.85): before, the step - and the nightly report - said they were taken out.
         if ($removeFailed) { throw "The members were added, but $removeFailed of $($removeIds.Count) couldn't be taken out of $($Config.GroupName) - see above." }
     }
+
+    # Said as a failure (2.38.121): the step said the group was ready, and the device was never in it.
+    if ($addFailed) { throw "$addFailed of $($memberIds.Count) couldn't be put in $($Config.GroupName) - see above. The group is there now: try again in a minute." }
 
     Write-Step "Done"
     Write-Host "[OK] Group ready: $($Config.GroupName) ($groupId)" -ForegroundColor Green

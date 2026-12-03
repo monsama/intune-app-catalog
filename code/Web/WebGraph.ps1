@@ -136,8 +136,11 @@ function Global:Invoke-WebGraph {
 
       Throttling (429) and brief outages (503/504) are retried inside the
       Graph module itself (its retry handler honours Retry-After).
+      -Patient (2.38.121): reads Intune throttled even so are tried again
+      after 20, 40 and 60 seconds - for a step someone waits for (By
+      device), not for a page loading (that shows what it read last).
     #>
-    param([scriptblock]$Action, [string]$Permission)
+    param([scriptblock]$Action, [string]$Permission, [switch]$Patient)
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection in Settings first.' } }
     try {
         $test = $Global:App.TestGraph
@@ -170,7 +173,16 @@ function Global:Invoke-WebGraph {
                 param([string]$Uri, [string]$Method = 'GET', $Body = $null)
                 $p = @{ Uri = $Uri; Method = $Method; OutputType = 'HttpResponseMessage'; ErrorAction = 'Stop' }
                 if ($null -ne $Body) { $p.Body = $Body; $p.ContentType = 'application/json' }
-                $response = Invoke-MgGraphRequest @p
+                # Only reads ($batch is GETs too): a change tried again could be made twice.
+                $waits = if ($Patient -and ($Method -eq 'GET' -or $Uri -match '/\$batch$')) { @(20, 40, 60) } else { @() }
+                for ($try = 0; ; $try++) {
+                    try { $response = Invoke-MgGraphRequest @p; break }
+                    catch {
+                        if ($try -ge $waits.Count -or "$($_.Exception.Message)" -notmatch '429|TooManyRequests|Too many retries') { throw }
+                        Write-Log "[INFO] Intune is throttling requests - trying again in $($waits[$try]) s."
+                        Start-Sleep -Seconds $waits[$try]
+                    }
+                }
                 $text = if ($response.Content) { $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() } else { '' }
                 if (-not $response.IsSuccessStatusCode) { throw "$([int]$response.StatusCode) $($response.ReasonPhrase): $text" }
                 if ($text) { $text | ConvertFrom-Json } else { $null }
@@ -190,6 +202,11 @@ function Global:Invoke-WebGraph {
             if (-not $Global:App.MissingPermissions) { $Global:App.MissingPermissions = [hashtable]::Synchronized(@{}) }
             $Global:App.MissingPermissions[$Permission] = (Get-Date).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)
             return @{ ok = $false; permission = $Permission; error = "the app registration is missing the API permission $Permission ($kind, with admin consent) - Settings > Connection, In Entra ID: Add required permissions... (on the server: Entra setup script...) adds it." }
+        }
+        # Throttled (2.38.121): said in a sentence - Intune's answer (several JSON blocks) only in the log.
+        if ("$msg" -match '\b429\b|TooManyRequests|Too many retries') {
+            Write-Log "[WARN] Intune throttled a request: $(Protect-LogText $msg)"
+            return @{ ok = $false; throttled = $true; error = 'Intune is busy right now (too many requests) - try again in a few minutes.' }
         }
         return @{ ok = $false; error = (Protect-LogText $friendly) }
     }

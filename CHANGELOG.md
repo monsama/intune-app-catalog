@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.38.121
+
+- Putting a device in a group that was only just made: Entra ID can show a new group a while before it takes members into it. The tries waited 3 seconds each, three times - too short, and the device was left out while the step said "Group ready" (By device showed the app as done and sent its group). The tries now wait longer each time (5, 10, 15, 20, 30 seconds - about 1.5 minutes in all), and a device that still couldn't be put in fails the step: By device says the app wasn't done and why, and its group isn't sent.
+- Intune throttling while By device reads an app's inventory: tried again after 20, 40 and 60 seconds before it gives up (the Graph module's own tries were over within seconds). Throttled reads say "Intune is busy right now (too many requests) - try again in a few minutes." instead of Intune's answer in several JSON blocks (that goes to the app's log).
+- By device: an app Intune already reports as up to date on the device shows "Up to date already" in grey, not "Not done" in red. The result labels are all one width; a long group name is cut short with ... (the whole text on hover).
+
 ## 2.38.120
 
 Fixes from a bug, security and usability sweep of 2.38.116-2.38.119.
