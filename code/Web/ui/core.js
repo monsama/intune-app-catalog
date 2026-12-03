@@ -235,7 +235,8 @@ function colourLog(pre) {
 }
 // Copy (2.38.70): the log as the step wrote it, rules and brackets included - for a ticket, or for whoever helps.
 function logCopyFor(pre) {
-  if (pre._copy || pre.classList.contains('diag')) return;
+  // The diagnostics report too (2.38.122): it is what gets sent when asking for help.
+  if (pre._copy) return;
   pre._copy = true;
   const wrap = el('div', { class: 'logwrap' });
   pre.before(wrap); wrap.append(pre);

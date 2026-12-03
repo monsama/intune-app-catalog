@@ -2250,4 +2250,4 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #dlgDevice .dvcurrent li::before { content: '\2713'; content: '\2713' / ''; position: absolute; left: 2px; color: var(--ok); font-weight: 700; }
 
 /* By device's results (2.38.121): one width each, cut short with ... when the group's name is long (the whole text on hover). */
-#dlgDevice .pill.dvresult { display: block; width: 100%; box-sizing: border-box; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dlgDevice .pill.dvresult { display: block; width: 100%; box-sizing: border-box; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
