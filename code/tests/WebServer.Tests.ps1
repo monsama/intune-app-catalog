@@ -426,6 +426,9 @@ try {
     Check (-not $gg.ok -and $gg.error -like '*connection*') 'groups: reading Entra ID says the connection is missing' ($gg | ConvertTo-Json -Compress)
     Check (-not (Invoke-Api '/api/directory-search' @{ q = 'a' }).ok) 'groups: a one-letter search is refused'
     Check (-not (Invoke-Api '/api/group-job' @{ mode = 'Save'; name = 'SG-A' }).ok) 'groups: changes refused without a connection'
+    $stdg = Invoke-Api '/api/standard-groups' @{ apps = @('PDF24 Creator') }
+    Check ($stdg.ok -and -not $stdg.checked -and $stdg.pattern -eq '{app}-{role}' -and @($stdg.apps)[0].requiredFor -eq 'pdf24-creator-install' -and @($stdg.apps)[0].availableFor -eq 'pdf24-creator-available') 'standard groups (2.38.131): named by the default pattern, not checked without a connection' ($stdg | ConvertTo-Json -Compress -Depth 4)
+    Check (-not (Invoke-Api '/api/standard-groups' @{ apps = @() }).ok) 'standard groups: no app is refused'
     # 3c: checks stages, fixes and batch actions (no tenant in CI)
     $cr = Invoke-Api '/api/checks-run' @{ names = @($rn) }
     Check ($cr.ok -and -not $cr.connected -and @($cr.findings | Where-Object { $_.catalogName -and $_.catalogName -ne $rn }).Count -eq 0) 'checks: narrowed to the named apps' ($cr | ConvertTo-Json -Compress -Depth 5)

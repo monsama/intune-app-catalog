@@ -188,7 +188,8 @@ $answers = [ordered]@{
         @{ id = 'bbbbbbbb-0000-4000-8000-0000000000a1'; displayName = 'Intune Pilot'; securityEnabled = $true; mailEnabled = $false; groupTypes = @('DynamicMembership') },
         @{ id = 'bbbbbbbb-0000-4000-8000-0000000000a2'; displayName = 'Team Intune'; securityEnabled = $false; mailEnabled = $true; groupTypes = @('Unified') }) }
     "GET v1.0/groups?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName&`$top=25" = @{ value = @(@{ id = $groupId; displayName = 'ZZ Group' }) }
-    "GET v1.0/users?`$filter=startswith(displayName,'ZZ') or startswith(userPrincipalName,'ZZ')&`$select=id,displayName,userPrincipalName&`$top=25" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges' } } }
+    "GET v1.0/users?`$filter=startswith(displayName,'ZZ') or startswith(userPrincipalName,'ZZ') or startswith(mail,'ZZ') or startswith(givenName,'ZZ') or startswith(surname,'ZZ')&`$select=id,displayName,userPrincipalName&`$top=25" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges' } } }
+    "GET v1.0/devices?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName,operatingSystem&`$top=25" = @{ value = @(@{ id = $oldEntra1; displayName = 'ZZ-PC1'; operatingSystem = 'Windows' }) }
 }
 $answersFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::NewGuid().ToString('N') + ".json")
 # The other pages read the app list without publishingState (2.38.106: Checks asks for it) - the same answer.
@@ -386,7 +387,8 @@ try {
     $egz = @($ega.groups) | Where-Object { $_.name -eq 'SG-ZZ-Exists' }
     Check ($ega.ok -and @($ega.groups).Count -eq 3 -and $egz.apps -ge 1) 'group search: empty text lists every group, with how many catalog apps use each' ($ega | ConvertTo-Json -Compress -Depth 4)
     $search = Invoke-Api '/api/directory-search' @{ q = 'ZZ' }
-    Check ($search.ok -and @($search.hits).Count -eq 1 -and (@($search.notes) -join ' ') -like '*Users couldn''t be searched*') 'directory search: groups found, users refused with a note' ($search | ConvertTo-Json -Compress -Depth 4)
+    Check ($search.ok -and @($search.hits).Count -eq 2 -and (@($search.notes) -join ' ') -like '*Users couldn''t be searched*') 'directory search: groups found, users refused with a note' ($search | ConvertTo-Json -Compress -Depth 4)
+    Check (@($search.hits)[0].type -eq 'Device' -and @($search.hits)[0].name -eq 'ZZ-PC1' -and @($search.hits)[1].type -eq 'Group') 'directory search (2.38.131): devices found too, before groups' ($search | ConvertTo-Json -Compress -Depth 4)
 
     # The steps that change Intune, against the same stored answers - they run
     # in Windows PowerShell, so only on Windows.

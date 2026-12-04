@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.38.131
+
+- Standard groups: an app's own groups in one go - install (Required), uninstall (Uninstall), available (Available). The editor's Assignments has "Standard groups...", the More menu has it for several apps, and "Ready - no groups" / "In Intune - no groups" offer it beside "Who gets it...". The groups Entra ID doesn't have yet are made (as security groups, the Required one with the members you pick), then added to the app; for apps in Intune, their groups are sent after. Their names come from Settings > Updates, "Name of standard groups": {app}, {role} (install, uninstall, available) and {target} (device, user) - e.g. intune-win-{target}-{app}-{role} gives intune-win-device-pdf24-creator-install. The default is {app}-{role}.
+- Groups, Add members: searched while you type, and a user is found by the start of the name, first or last name, sign-in name or mail - also "first last" either way round. Devices are found too (a device group's members are devices). It says how many were found, or how a user is found when nothing was.
+- Groups: after Save (or Remove), the log stays - the page was read again and the log was hidden. The members are read again until Entra ID shows the change (it lags a few seconds), instead of the list without the new member.
+- Groups: a group created a moment ago no longer shows "Members couldn't be read: NotFound" - Entra ID still copies it; the page says so and looks again.
+
 ## 2.38.130
 
 - Groups: an app assigned to the group but not in Intune yet has "Send to Intune..." in its row (its package is built first when it needs one).

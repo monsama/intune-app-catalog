@@ -448,6 +448,7 @@ async function loadPrefs() {
   $('alFrom').value = al.mailFrom || ''; $('alTo').value = (al.mailTo || []).join(', ');
   $('rpAutoRelease').checked = !!rp.AutoRelease; $('rpAutoPromote').checked = !!rp.AutoPromote; $('rpCleanup').checked = !!rp.CleanupOld;
   $('rpOlderName').value = rp.OlderGroupName || '{app}-update'; olderNameExample();
+  $('rpStdName').value = rp.StandardGroupName || '{app}-{role}'; stdNameExample();
   $('rpAutoOlder').checked = !!rp.AutoOlderGroups;
 }
 // Settings cards with changes not saved yet: saving one card reloads the settings, but leaves what's typed in the others.
@@ -482,7 +483,7 @@ const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), rele
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
   DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, GatePath: $('rpGate').value.trim(), DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
-  AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
+  AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', StandardGroupName: $('rpStdName').value.trim() || '{app}-{role}', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 $('btnSavePilot').addEventListener('click', () => savePolicy('Managed updates saved.'));
 $('btnSaveNightly').addEventListener('click', () => savePolicy('Nightly run saved.'));
 const alertPart = () => ({ alerts: { level: $('alLevel').value, webhookUrl: $('alWebhook').value.trim(), clearWebhook: $('alClearHook').checked, mailFrom: $('alFrom').value.trim(), mailTo: $('alTo').value.split(/[,;\s]+/).filter(Boolean) } });
@@ -708,3 +709,13 @@ function olderNameExample() {
   $('rpOlderName').setAttribute('aria-invalid', String(!ok));
 }
 $('rpOlderName').addEventListener('input', olderNameExample);
+// The standard groups' name (2.38.131), as Test-StandardGroupNamePattern: {app} and {role} once, {target} at most once.
+function stdNameExample() {
+  const v = $('rpStdName').value.trim() || '{app}-{role}';
+  const n = t => v.split(t).length - 1;
+  const ok = v.length <= 100 && n('{app}') === 1 && n('{role}') === 1 && n('{target}') <= 1 && /^[A-Za-z0-9._-]*$/.test(v.replace(/\{(app|role|target)\}/g, ''));
+  $('rpStdNameEx').textContent = ok ? v.replace('{app}', '7-zip').replace('{role}', 'install').replace('{target}', 'device')
+    : n('{app}') === 1 && n('{role}') === 1 ? '(only letters, digits, dots, dashes and underscores - each placeholder once)' : '(put {app} and {role} in it)';
+  $('rpStdName').setAttribute('aria-invalid', String(!ok));
+}
+$('rpStdName').addEventListener('input', stdNameExample);

@@ -1014,6 +1014,7 @@ function Global:Invoke-WebApi {
         '/api/groups'           { return (Get-WebGroups) }
         '/api/groups-status'    { return (Get-WebGroupsStatus) }
         '/api/group-get'        { return (Get-WebGroupDetail $Data) }
+        '/api/standard-groups'  { return (Get-WebStandardGroups $Data) }
         '/api/group-search'     { return (Find-WebEntraGroups $Data) }
         '/api/directory-search' { return (Find-WebDirectory $Data) }
         '/api/group-job'        { return (Start-WebGroupJob $Data) }

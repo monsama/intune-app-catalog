@@ -467,6 +467,8 @@ function Global:Save-WebPrefs {
         # The update groups' name pattern (2.38.102): said when it's wrong, not quietly kept as it was.
         $ogn = ([string]$Data.releasePolicy.OlderGroupName).Trim()
         if ($ogn -and -not (Test-OlderGroupNamePattern $ogn)) { return @{ ok = $false; error = 'Name of new update groups: put {app} in it once - otherwise only letters, digits, dots, dashes and underscores.' } }
+        $sgn = ([string]$Data.releasePolicy.StandardGroupName).Trim()
+        if ($sgn -and -not (Test-StandardGroupNamePattern $sgn)) { return @{ ok = $false; error = 'Name of standard groups: put {app} and {role} in it once each ({target} at most once) - otherwise only letters, digits, dots, dashes and underscores.' } }
         $rp = ConvertTo-ReleasePolicy $Data.releasePolicy
         # The schedule (on/off, the time) is set by Schedule only (/api/update-schedule): a page that loaded the
         # settings before it was changed would otherwise put the old time back, or turn the server's run off.
