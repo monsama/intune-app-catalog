@@ -314,6 +314,14 @@ try {
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('updNote').textContent));
       check(await page.isVisible('#updEmpty') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Updates explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');
+      // 2.38.127: an action in a row's "⋯" menu runs - the menu taken away closed itself a second time, which threw, and
+      // the action (Withdraw..., and every other one in such a menu) never ran.
+      await page.evaluate(() => { window.__wdRan = ''; updRows = [{ name: 'ZZ Menu', current: '1.0', deployed: true, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'promote', reason: 'x' }, previous: [], available: '', older: null, download: null }];
+        window.__wdOrig = withdrawRelease; withdrawRelease = n => { window.__wdRan = n; }; renderUpdates(); });
+      await page.click('#updBody .moreacts');
+      await page.click('.rowmenu button:has-text("Withdraw...")');
+      const wdRan = await page.evaluate(() => { const r = window.__wdRan; withdrawRelease = window.__wdOrig; updRows = []; renderUpdates(); return r; });
+      check(wdRan === 'ZZ Menu', `${label}: an action chosen in a row's ⋯ menu runs (2.38.127)`, wdRan);
       // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
       // Drawn while the page is hidden, it waits and draws once the plot has a width.
       await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewUpdates').hidden = true;

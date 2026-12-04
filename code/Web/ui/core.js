@@ -449,7 +449,9 @@ async function loadState() {
 let rowMenuEl = null, rowMenuAnchor = null;
 function closeRowMenu(refocus) {
   if (!rowMenuEl) return;
-  rowMenuEl.remove(); rowMenuEl = null;
+  // Forgotten before it is taken away (2.38.127): taking the focused menu away fires its focusout, which closed it
+  // again - the second remove threw, and the action chosen in it never ran (Withdraw... did nothing).
+  const m = rowMenuEl; rowMenuEl = null; m.remove();
   if (rowMenuAnchor) { rowMenuAnchor.setAttribute('aria-expanded', 'false'); if (refocus) rowMenuAnchor.focus(); }
   rowMenuAnchor = null;
 }

@@ -2,6 +2,7 @@
 
 ## 2.38.127
 
+- An action chosen in a row's "⋯" menu (Withdraw..., Roll back..., Next ring..., and every other one in such a menu) did nothing: taking the menu away fired its "focus left" event, which closed it a second time - that threw, and the action never ran.
 - Renaming an app that is in Intune but was never sent from here (added from Intune, or last sent by an older version - nothing was known of what Intune has): the new name now shows as Changes to send ("Name: old -> new"). Intune still has the old name, so that much is known; the app's other settings count as Intune's.
 - A package file saved in the code editor (Install.ps1, ...): the editor's file list behind it shows the new time and "Not built yet" at once - only reopening the app showed it.
 
