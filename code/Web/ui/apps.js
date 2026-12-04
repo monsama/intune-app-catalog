@@ -132,6 +132,8 @@ const filters = {
 function whoCell(a) {
   // The groups that get it - not the excluded ones (2.38.115: they counted, and an app with only an exclusion said "1 group").
   const n = (a.requiredFor || []).length + (a.availableFor || []).length + (a.uninstallFor || []).length;
+  // A dependency (2.38.133): it goes with the apps that need it - not "nobody", which the stage contradicted.
+  if (!n && (a.neededBy || []).length) return el('td', { class: 'muted', text: `with ${a.neededBy.length === 1 ? a.neededBy[0] : nWord(a.neededBy.length, 'app')}`, title: `Installed with ${a.neededBy.join(' · ')} - a dependency needs no group of its own` });
   if (!n) return el('td', { class: 'muted', text: 'nobody yet' });
   const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'} - show who gets it`, text: `${n} group${n === 1 ? '' : 's'}` });
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });

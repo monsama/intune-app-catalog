@@ -227,6 +227,20 @@ function Global:Test-StandardGroupNamePattern {
         ([regex]::Matches($Pattern, '\{target\}')).Count -le 1 -and $rest -cmatch '^[A-Za-z0-9._-]*\z')
 }
 
+function Global:ConvertTo-GroupNameSlug {
+    <#
+      Pure (2.38.133): an app's name for group names - lower case, letters and digits joined by "-", at most 40
+      characters. A longer one keeps its first 33 and a short hash of the whole name: cut at 40, "...Redistributable
+      (x64)" and "(x86)" were the same - one group for both apps, and an uninstall for one uninstalled the other.
+    #>
+    param([string]$Name)
+    $slug = (([string]$Name).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    if ($slug.Length -le 40) { return $slug }
+    $sha = [System.Security.Cryptography.SHA1]::Create()
+    try { $h = -join ($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($slug))[0..2] | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+    return $slug.Substring(0, 33).Trim('-') + '-' + $h
+}
+
 function Global:Get-StandardGroupNames {
     <#
       Pure (2.38.131): an app's standard groups by the pattern - one per role: requiredFor "install", uninstallFor
@@ -236,8 +250,7 @@ function Global:Get-StandardGroupNames {
     #>
     param([string]$AppName, [string]$Pattern)
     if (-not $Pattern -or -not (Test-StandardGroupNamePattern $Pattern)) { $Pattern = '{app}-{role}' }
-    $slug = (([string]$AppName).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-    if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
+    $slug = ConvertTo-GroupNameSlug $AppName
     $out = [ordered]@{}
     foreach ($r in @(@('requiredFor', 'install', 'device'), @('uninstallFor', 'uninstall', 'device'), @('availableFor', 'available', 'user'))) {
         $out[$r[0]] = $Pattern.Replace('{app}', $slug).Replace('{role}', $r[1]).Replace('{target}', $r[2])

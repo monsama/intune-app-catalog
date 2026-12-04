@@ -2,7 +2,7 @@
 function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([name]); }); }
 // No group gets it (2.38.130): the next step is choosing who - the editor at Who gets it; sending would change nothing.
 // 2.38.131: the app's own groups in one go - made in Entra ID and added to it (Settings: Name of standard groups).
-const stdGroupsStep = a => ({ label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
+const stdGroupsStep = a => ({ cls: 'wideonly', label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
 const whoGetsItStep = a => ({ label: 'Who gets it...', title: 'Choose its groups (the editor, Who gets it) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
 const buildSendStep = a => ({ label: 'Build and send', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
 // Intune App Catalog - web interface: finding the way. Each app's stage and next step, the
@@ -104,7 +104,7 @@ function stageCell(a) {
     : el('span', { class: 'pill ' + s.cls, text: s.label, title: [s.label, s.why, a.status ? 'Status: ' + a.status : ''].filter(Boolean).join('\n') });
   if (!s.next) return pill;
   return el('span', { class: 'stage' }, pill, el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } }),
-    s.also ? el('button', { class: 'btn small next also', text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); } }) : '');
+    s.also ? el('button', { class: 'btn small next also' + (s.also.cls ? ' ' + s.also.cls : ''), text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); } }) : '');
 }
 
 function unsentPill(a, s) {

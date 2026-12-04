@@ -422,13 +422,27 @@ const memberDrops = {};
 function memberDrop(p) {
   if (memberDrops[p]) return memberDrops[p];
   const input = $(p + 'Find'), drop = $(p + 'Drop'), list = $(p + 'Hits'), noteEl = $(p + 'FindNote');
-  const open = on => { drop.hidden = !on; input.setAttribute('aria-expanded', String(on)); };
+  // Placed over the page (2.38.133): in a scrolling panel it was cut off, or made the panel scroll. In a dialog it takes
+  // its room in the dialog instead (CSS) - fixed there, the dialog's own scrolling cut it off.
+  const inDialog = !!drop.closest('dialog');
+  if (!inDialog) drop.classList.add('fixed');
+  const place = () => {
+    if (inDialog || drop.hidden) return;
+    const r = drop.parentElement.getBoundingClientRect(), below = window.innerHeight - r.bottom - 16, up = below < 220 && r.top - 16 > below;
+    const h = Math.max(140, Math.min(380, up ? r.top - 16 : below));
+    drop.style.setProperty('left', r.left + 'px'); drop.style.setProperty('width', r.width + 'px'); drop.style.setProperty('max-height', h + 'px');
+    drop.style.setProperty('top', up ? 'auto' : (r.bottom + 4) + 'px'); drop.style.setProperty('bottom', up ? (window.innerHeight - r.top + 4) + 'px' : 'auto');
+  };
+  window.addEventListener('resize', place);
+  document.addEventListener('scroll', e => { if (!drop.hidden && !drop.contains(e.target)) place(); }, true);
+  const open = on => { drop.hidden = !on; input.setAttribute('aria-expanded', String(on)); place(); };
   const rows = () => [...list.querySelectorAll('li:not(.done)')];
   const sub = h => {
     if (h.type === 'User') return [h.upn || 'User'];
     if (h.type === 'Device') {
-      const user = h.user || h.userUpn ? el('span', {}, 'Primary user ', el('b', { text: h.user || h.userUpn }), h.user && h.userUpn ? ` (${h.userUpn})` : '') : (h.intune ? 'No primary user in Intune' : 'Not in Intune');
-      return [h.os || 'Device', ' · ', user, ...(h.seen ? [' · ', `last seen ${fmtWhen(h.seen)}`] : [])];
+      // intune null (2.38.133): Intune couldn't be read - nothing said about it, rather than "Not in Intune".
+      const user = h.user || h.userUpn ? el('span', {}, 'Primary user ', el('b', { text: h.user || h.userUpn }), h.user && h.userUpn ? ` (${h.userUpn})` : '') : h.intune == null ? '' : (h.intune ? 'No primary user in Intune' : 'Not in Intune');
+      return [h.os || 'Device', ...(user ? [' · ', user] : []), ...(h.seen ? [' · ', `last seen ${fmtWhen(h.seen)}`] : [])];
     }
     return ['Group - its members become members'];
   };
@@ -436,10 +450,11 @@ function memberDrop(p) {
     note(t) { noteEl.textContent = t; if (t === 'Searching...' && !list.children.length) list.replaceChildren(); open(true); },
     close() { list.replaceChildren(); noteEl.textContent = ''; open(false); },
     show(r, state, add) {
-      noteEl.textContent = (r.hits.length ? `${r.hits.length} found${r.hits.length >= 25 ? ' - type more to narrow it down' : ''}` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail; a device by the start of its name.') + ((r.notes || []).length ? ' ' + r.notes.join(' ') : '');
+      noteEl.textContent = (r.hits.length ? `${r.hits.length} found${r.hits.length >= 25 ? ' - type more to narrow it down' : ''}.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail; a device by the start of its name.') + ((r.notes || []).length ? ' ' + r.notes.join(' ') : '');
       list.replaceChildren(...r.hits.map(h => {
         const st = state(h);
-        const b = el('button', { type: 'button', class: 'btn small', text: st || 'Add', tabindex: '-1', 'aria-label': `${st || 'Add'} ${h.name}` }); b.disabled = !!st;
+        // The row is the option (click, Enter); its button only shows it - hidden from screen readers (no control in a control).
+        const b = el('button', { type: 'button', class: 'btn small', text: st || 'Add', tabindex: '-1', 'aria-hidden': 'true' }); b.disabled = !!st;
         const li = el('li', { class: st ? 'done' : '', role: 'option', tabindex: '-1', 'aria-disabled': String(!!st), title: st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}` },
           el('span', { class: 'pill fixw mtype ' + (h.type === 'User' ? 'info' : h.type === 'Device' ? 'ok' : 'muted'), text: h.type }),
           el('span', { class: 'mmain' }, el('span', { class: 'mname', text: h.name }), el('span', { class: 'msub' }, ...sub(h))), b);
@@ -462,6 +477,8 @@ function memberDrop(p) {
     else if (e.key === 'Escape' && !drop.hidden) { e.preventDefault(); e.stopPropagation(); open(false); }
   });
   input.addEventListener('focus', () => { if (list.children.length || noteEl.textContent) open(true); });
+  // Tabbing out of the search and its list closes it (2.38.133).
+  drop.parentElement.addEventListener('focusout', e => { if (!drop.parentElement.contains(e.relatedTarget)) open(false); });
   // A click anywhere else closes it (what was found stays: focus on the search shows it again).
   document.addEventListener('pointerdown', e => { if (!drop.hidden && !drop.parentElement.contains(e.target)) open(false); });
   return (memberDrops[p] = api_);
@@ -589,10 +606,13 @@ $('btnStdGo').addEventListener('click', async () => {
   $('btnStdGo').disabled = true;
   const { rows, fromEditor } = sg, members = $('stdMembersBox').hidden ? [] : [...sgAdd.keys()], push = !$('stdPushRow').hidden && $('stdPush').checked;
   const label = Object.fromEntries(SG_ROLES.map(([f, l]) => [f, l]));
+  // Kept before the wait (2.38.133): the dialog may be opened again for another app, and the editor closed or opened on
+  // another app while the groups are made - what it held then is what this is about.
+  const exists = sg.exists, edName = fromEditor ? editingName : '';
   // What each group needs: made (with its members), members added to one that's there, or nothing.
   const jobs = new Map();
   for (const a of rows) for (const f of fields) {
-    const n = a[f], there = sg.exists.has(lc(n)), m = f === 'requiredFor' ? members : [];
+    const n = a[f], there = exists.has(lc(n)), m = f === 'requiredFor' ? members : [];
     if (!there) jobs.set(n, { mode: 'Save', name: n, description: `${a.app} - ${label[f]}`, memberIds: m });
     else if (m.length) jobs.set(n, { mode: 'Save', name: n, keepDescription: true, memberIds: m });
   }
@@ -601,11 +621,18 @@ $('btnStdGo').addEventListener('click', async () => {
   if (jobs.size) {
     runDialog('Standard groups', [...jobs.keys()].join(', '));
     const done = await runEach([...jobs.keys()], n => jobs.get(n), { path: '/api/group-job', log: 'runLog', startText: 'Creating/updating ' });
-    failed = [...jobs.keys()].filter(n => !done.includes(n) && !sg.exists.has(lc(n)));
+    failed = [...jobs.keys()].filter(n => !done.includes(n) && !exists.has(lc(n)));
   }
   // A group that couldn't be made isn't added to the app - it would reach nobody.
   const pick = a => Object.fromEntries(fields.map(f => [f, failed.includes(a[f]) ? [] : [a[f]]]).filter(([, v]) => v.length));
-  if (fromEditor) {
+  // Still the same editor: its boxes are filled and it is saved. Closed, or on another app meanwhile: the catalog's
+  // record gets them (as for several apps) - the form held something else, or edits the user threw away.
+  const sameEditor = fromEditor && $('dlgApp').open && editingName === edName;
+  if (fromEditor && !sameEditor && edName) rows[0].app = edName;
+  if (fromEditor && !sameEditor && !edName) {
+    toast(`The groups are made - the editor was closed before the new app was saved, so add them to it there (Standard groups... again finds them).`, failed.length > 0);
+  }
+  else if (sameEditor) {
     const ids = { requiredFor: 'gRequired', availableFor: 'gAvailable', uninstallFor: 'gUninstall' };
     for (const [f, v] of Object.entries(pick(rows[0]))) {
       const have = lines(ids[f]);
@@ -639,7 +666,8 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
 // Dragged, or the arrow keys: the group list's width, kept in this browser. Double-click: the default again.
 {
   const bar = $('groupSplitter'), split = bar.parentElement, DEF = 300, MIN = 220;
-  const max = () => Math.max(MIN, Math.round(split.clientWidth * 0.6));
+  // Room left for the group (2.38.133): at most what keeps it 520 px wide - 60 % squeezed it to 324 px on a narrower window.
+  const max = () => Math.max(MIN, Math.round(split.clientWidth - 532));
   const setW = (w, keep) => {
     w = Math.round(Math.min(max(), Math.max(MIN, w)));
     split.style.setProperty('--gside', w + 'px');
@@ -648,6 +676,9 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
   };
   let saved = 0; try { saved = parseInt(localStorage.getItem('ica.groupListWidth') || '', 10) || 0; } catch (e) { saved = 0; }
   if (saved) split.style.setProperty('--gside', Math.max(MIN, saved) + 'px');
+  // Its values for screen readers from the start, and again when the window changes (2.38.133: only after a drag).
+  const aria = () => { const side = split.querySelector('.panel.side').getBoundingClientRect().width; bar.setAttribute('aria-valuemin', String(MIN)); bar.setAttribute('aria-valuemax', String(max())); bar.setAttribute('aria-valuenow', String(Math.round(side || saved || DEF))); };
+  aria(); window.addEventListener('resize', aria); bar.addEventListener('focus', aria);
   bar.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');
