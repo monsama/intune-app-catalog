@@ -377,6 +377,21 @@ try {
     Check ($tr.ok -and @($tr.points).Count -eq 0) 'updates trend: no nightly run yet - no points'
     $uoff = Invoke-Api '/api/updates-overview'
     Check ($uoff.ok -and -not $uoff.connected -and $null -ne $uoff.summary -and @($uoff.rows | Where-Object { $null -ne $_.installed }).Count -eq 0) 'updates page: without a connection, the catalog''s side only - no counts' ($uoff | ConvertTo-Json -Compress -Depth 4)
+    # 2.38.126: renamed, what was last sent of it follows the app (it was lost, and the new name wasn't a change to send).
+    $snOld = 'ZZ Sent Old'; $snNew = 'ZZ Sent New'
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $snOld; wingetId = 'Vendor.ZZSent'; appId = ''; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ description = 'd' } } })
+    $snFile = Join-Path (Join-Path (Invoke-Api '/api/catalog').path '.integrity') 'sent.json'
+    $snBefore = if (Test-Path -LiteralPath $snFile) { Get-Content -LiteralPath $snFile -Raw } else { $null }
+    [void](New-Item -ItemType Directory -Path (Split-Path $snFile) -Force)
+    $snMap = if ($snBefore) { $snBefore | ConvertFrom-Json } else { [pscustomobject]@{} }
+    $snMap | Add-Member -NotePropertyName 'ZZ-Sent-Old' -NotePropertyValue ([pscustomobject]@{ s = 'abc'; g = 'def'; sv = '{"name":"ZZ Sent Old"}'; gv = ''; si = ''; gi = ''; st = ''; gt = ''; pt = '' }) -Force
+    [System.IO.File]::WriteAllText($snFile, ($snMap | ConvertTo-Json -Depth 4))
+    $snApp = (Invoke-Api '/api/app-get' @{ name = $snOld }).app; $snApp.appName = $snNew
+    $snRen = Invoke-Api '/api/app-save' @{ originalName = $snOld; version = (Invoke-Api '/api/app-get' @{ name = $snOld }).version; app = $snApp }
+    $snAfter = Get-Content -LiteralPath $snFile -Raw | ConvertFrom-Json
+    Check ($snRen.ok -and $snAfter.'ZZ-Sent-New' -and $snAfter.'ZZ-Sent-New'.s -eq 'abc' -and -not $snAfter.'ZZ-Sent-Old') 'rename (2.38.126): what was last sent of the app goes with it to its new name' (($snAfter | ConvertTo-Json -Compress -Depth 3) + ' / ' + ($snRen | ConvertTo-Json -Compress))
+    [void](Invoke-Api '/api/app-remove' @{ name = $snNew })
+    if ($null -ne $snBefore) { [System.IO.File]::WriteAllText($snFile, $snBefore) } else { Remove-Item -LiteralPath $snFile -Force -ErrorAction SilentlyContinue }
     # winget's versions kept in a file (2.38.119): what the nightly run (a process of its own) asked shows in the lists;
     # an entry that isn't a winget ID and a version is left out.
     $wkName = 'ZZ Winget Kept'
@@ -735,6 +750,20 @@ try {
     $add = Invoke-Api '/api/app-installer' @{ name = $fName; uploadId = $z.id; mode = 'add' }
     $after = @((Invoke-Api '/api/package-files' @{ name = $fName }).files | ForEach-Object { $_.path })
     Check ($add.ok -and ($after -contains 'readme.txt') -and ($after -contains 'extra.cfg')) 'zip upload: added - the files there stay, the new ones join them' ($after -join ', ')
+    # 2.38.126: a script package - Uninstall.ps1 and Detect.ps1 beside Install.ps1 taken whatever their case, the user's
+    # profile seen in Install.ps1 (installed as the user), and the folder's real size.
+    $sp = & $sendZip 'ZZ Script Pkg.zip' (& $zipBytes ([ordered]@{ 'Install.ps1' = 'Copy-Item x "$env:APPDATA\Microsoft\Templates"'; 'Uninstall.ps1' = 'exit 0'; 'Detect.ps1' = "if (Test-Path x) { 'Installed' }"; 'Templates/Normal.dotm' = ('x' * 3000) }))
+    $sp2n = (& $sendZip 'ZZ Machine Pkg.zip' (& $zipBytes ([ordered]@{ 'Install.ps1' = 'Copy-Item x "$env:windir\Fonts"' }))).fin
+    $spAdd = Invoke-Api '/api/add-installer' @{ uploadId = $sp.id; name = 'ZZ Script Pkg'; version = '1.0'; requiredFor = @(); availableFor = @() }
+    $spApp = (Invoke-Api '/api/app-get' @{ name = 'ZZ Script Pkg' }).app
+    Check ($sp.fin.ok -and $sp.fin.size -ge 3000 -and $sp.fin.detectionFrom -eq 'Detect.ps1' -and $spAdd.ok -and $spApp.metadata.uninstallCommand -like '*.\Uninstall.ps1' -and $spApp.deploy.detection.type -eq 'Script' -and $spApp.deploy.installContext -eq 'User' -and (@($sp.fin.notes) -join ' ') -like '*installs as the user*' -and (@($sp2n.notes) -join ' ') -like '*installs as SYSTEM*') 'folder upload (2.38.126): Uninstall.ps1 and Detect.ps1 beside Install.ps1 are used, a script into the user''s profile installs as the user, and the size is the files'' size' "$($sp.fin | ConvertTo-Json -Compress -Depth 3) / $($spApp | ConvertTo-Json -Compress -Depth 4)"
+    [void](Invoke-Api '/api/app-remove' @{ name = 'ZZ Script Pkg' })
+    # Detected by in the dialog: a script and an MSI product code as well.
+    $sp2 = & $sendZip 'ZZ Script Pkg2.zip' (& $zipBytes ([ordered]@{ 'install.ps1' = 'exit 0' }))
+    $spAdd2 = Invoke-Api '/api/add-installer' @{ uploadId = $sp2.id; name = 'ZZ Script Pkg2'; version = '1.0'; requiredFor = @(); availableFor = @(); detection = @{ Type = 'Msi'; Msi_ProductCode = '12345678-90ab-cdef-1234-567890abcdef'; Msi_Version = '' } }
+    $spApp2 = (Invoke-Api '/api/app-get' @{ name = 'ZZ Script Pkg2' }).app
+    Check ($spAdd2.ok -and $spApp2.deploy.detection.type -eq 'Msi' ) 'add apps (2.38.126): Detected by can be an MSI product code (and a script) as in Intune' ($spApp2.deploy | ConvertTo-Json -Compress -Depth 4)
+    [void](Invoke-Api '/api/app-remove' @{ name = 'ZZ Script Pkg2' })
     $z2 = & $sendZip 'only.zip' (& $zipBytes ([ordered]@{ 'only.cfg' = 'x' }))
     $rep = Invoke-Api '/api/app-installer' @{ name = $fName; uploadId = $z2.id; mode = 'replace' }
     $after2 = @((Invoke-Api '/api/package-files' @{ name = $fName }).files | ForEach-Object { $_.path })

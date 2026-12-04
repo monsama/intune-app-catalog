@@ -1242,7 +1242,7 @@
         <label>Name<input id="aiName" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         <label>Publisher<input id="aiPublisher" list="pubList" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         <label>Version<input id="aiVersion" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-        <label title="How Intune tells it is installed - the app's proposal, or a file or a registry value of your own (all of them, and more, also on the editor's Detection tab later)">Detected by<select id="aiDetType"><option value="proposed" id="aiDetProposed">The proposal</option><option value="file">A file</option><option value="registry">A registry value</option></select></label>
+        <label title="How Intune tells it is installed - the app's proposal, or a file or a registry value of your own (all of them, and more, also on the editor's Detection tab later)">Detected by<select id="aiDetType"><option value="proposed" id="aiDetProposed">The proposal</option><option value="script">A script</option><option value="msi">An MSI product code</option><option value="file">A file</option><option value="registry">A registry value</option></select></label>
       </div>
       <div class="detbox" id="aiDetBox" hidden>
         <div class="formgrid two" id="aiDetFile" hidden>
@@ -1253,7 +1253,11 @@
           <label>Key<input id="aiDetKey" class="mono" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{AppId}_is1"></label>
           <label>Value <span class="muted">(empty: the key exists)</span><input id="aiDetValue" class="mono" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="DisplayVersion"></label>
         </div>
-        <div class="detcheck">
+        <div class="formgrid two" id="aiDetMsi" hidden>
+          <label>Product code<input id="aiDetCode" class="mono" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="{12345678-90AB-CDEF-1234-567890ABCDEF}"></label>
+        </div>
+        <label class="full" id="aiDetScriptRow" hidden>Detection script <span class="muted">(installed: it writes something and ends with exit 0)</span><textarea id="aiDetScript" class="mono" rows="7" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="if (Test-Path 'C:\Program Files\Vendor\app.exe') { Write-Output 'Installed' }"></textarea></label>
+        <div class="detcheck" id="aiDetCheckRow">
           <label class="inline">Check<select id="aiDetCheck"><option value="exists">It exists</option><option value="version">Version is at least</option></select></label>
           <input id="aiDetVersion" class="mono" aria-label="Version" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="2.1">
           <label class="chk" title="A 32-bit app on 64-bit Windows: Intune looks in Program Files (x86) and the WOW6432Node part of the registry"><input type="checkbox" id="aiDet32">32-bit app</label>

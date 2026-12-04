@@ -509,10 +509,29 @@ function Global:Set-WebUploadProposal {
     }
     if ($leaf -ieq 'install.ps1') {
         $dir = Split-Path -Parent $rel
-        $un = if ($dir) { "$dir\uninstall.ps1" } else { 'uninstall.ps1' }
         $none.InstallCommand = "$ps $(& $quote ".\$rel")"
-        if (Test-Path -LiteralPath (Join-Path $u.Root ($un -replace '\\', [System.IO.Path]::DirectorySeparatorChar))) { $none.UninstallCommand = "$ps $(& $quote ".\$un")" }
-        $none.Notes = @('A script package - set its detection rule in the editor (Detection).')
+        # Its uninstall and detection scripts beside it (2.38.126), whatever their case - the server's file system tells
+        # Uninstall.ps1 from uninstall.ps1, and only the second was found. Detect.ps1 / Detection.ps1 becomes the
+        # detection rule (Intune runs it on its own, so it is read in now - it goes into the package too, unused there).
+        $here = Join-Path $u.Root ($dir -replace '\\', [System.IO.Path]::DirectorySeparatorChar)
+        $sib = @(Get-ChildItem -LiteralPath $here -File -Filter '*.ps1' -ErrorAction SilentlyContinue)
+        $unFile = $sib | Where-Object { $_.Name -ieq 'uninstall.ps1' } | Select-Object -First 1
+        if ($unFile) { $un = if ($dir) { "$dir\$($unFile.Name)" } else { $unFile.Name }; $none.UninstallCommand = "$ps $(& $quote ".\$un")" }
+        $detFile = $sib | Where-Object { $_.Name -match '^(?i)detect(ion)?\.ps1$' } | Select-Object -First 1
+        $notes = @()
+        if ($detFile -and $detFile.Length -le 65536) {
+            $text = [System.IO.File]::ReadAllText($detFile.FullName)
+            if ($text.Trim()) { $none.Detection = [ordered]@{ Type = 'Script'; Script_Content = (ConvertTo-CanonicalLineEndings $text).TrimEnd() }; $none.DetectionFrom = [string]$detFile.Name }
+        }
+        if (-not $none.Detection) { $notes += 'A script package - set its detection rule in the editor (Detection), or put a Detect.ps1 beside Install.ps1.' }
+        if (-not $unFile) { $notes += 'No Uninstall.ps1 beside it - write the uninstall command in the editor, or put one in the folder.' }
+        # Into the user's profile only (%APPDATA%, HKCU): installed as the signed-in user - as SYSTEM it went into SYSTEM's own.
+        $inst = ''; try { $inst = [System.IO.File]::ReadAllText((Join-Path $u.Root ($rel -replace '\\', [System.IO.Path]::DirectorySeparatorChar))) } catch { }
+        $userish = $inst -match '(?i)\$env:(APPDATA|LOCALAPPDATA|USERPROFILE)|HKCU:|HKEY_CURRENT_USER'
+        $machine = $inst -match '(?i)HKLM:|HKEY_LOCAL_MACHINE|\$env:(windir|SystemRoot|ProgramData|ProgramFiles)|Program Files'
+        if ($userish -and -not $machine) { $none.InstallContext = 'User'; $notes += 'It writes into the signed-in user''s profile - it installs as the user (Install context User; the editor''s Program tab changes it).' }
+        else { $notes += 'It installs as SYSTEM (the editor''s Program tab: Install context User for what goes into the signed-in user''s profile).' }
+        $none.Notes = $notes
         $u.Proposal = $none; return
     }
     $u.Info = Get-WebInstallerFacts (Join-Path $u.Root ($rel -replace '\\', [System.IO.Path]::DirectorySeparatorChar))
@@ -529,11 +548,13 @@ function Global:Get-WebUploadAnswer {
     $apps = @((Read-WebCatalogRecords).Apps)
     $out = [ordered]@{ ok = $true; fileName = $u.FileName; size = $u.Size; kind = $(if ($i) { $i.Kind } else { '' }); exeKind = $(if ($i) { $i.ExeKind } else { '' }); signer = $(if ($i) { $i.Signer } else { '' }); productCode = $(if ($i) { $i.ProductCode } else { '' })
         name = $p.Name; publisher = $p.Publisher; version = $p.Version; installCommand = $p.InstallCommand; uninstallCommand = $p.UninstallCommand
-        detection = $(if ($p.Detection) { $p.Detection.Type } else { '' }); managedOk = [bool]$p.ManagedOk; notes = @($p.Notes); nameProblem = (Test-WebAddName $p.Name $apps); folder = ($u.Kind -ne 'file') }
+        detection = $(if ($p.Detection) { $p.Detection.Type } else { '' }); detectionFrom = [string]$p.DetectionFrom; managedOk = [bool]$p.ManagedOk; notes = @($p.Notes); nameProblem = (Test-WebAddName $p.Name $apps); folder = ($u.Kind -ne 'file') }
     if ($u.Kind -ne 'file') {
         $files = @(Get-PackageFolderFiles $u.Root)
         $out.fileCount = $files.Count
-        $out.size = [long](($files | Measure-Object size -Sum).Sum)
+        # Summed by hand (2.38.126): Measure-Object reads no property of a hashtable - every folder was "1 KB".
+        $sum = [long]0; foreach ($f in $files) { $sum += [long]$f.size }
+        $out.size = $sum
         $out.files = @($files | Select-Object -First 300)
         $out.candidates = @(Get-SetupFileCandidates $files | ForEach-Object { $_.path })
         $out.setup = [string]$u.Setup
@@ -652,7 +673,21 @@ function Global:ConvertTo-WebAddDetection {
             return [ordered]@{ Type = 'Registry'; Reg_KeyPath = $key; Reg_ValueName = $name; Reg_Check32Bit = [bool]$D.Reg_Check32Bit
                 Reg_DetectionType = $(if ($ver) { 'version' } else { 'exists' }); Reg_Operator = $(if ($ver) { 'greaterThanOrEqual' } else { 'notConfigured' }); Reg_DetectionValue = $(if ($ver) { $value } else { '' }) }
         }
-        default { return 'Detected by: a file or a registry value.' }
+        # A script and an MSI product code too (2.38.126) - every kind Intune has, as on the editor's Detection tab.
+        'Script' {
+            $text = [string]$D.Script_Content
+            if (-not $text.Trim()) { return 'Write the detection script.' }
+            if ($text.Length -gt 65536) { return 'The detection script is too long (at most 64 KB).' }
+            return [ordered]@{ Type = 'Script'; Script_Content = (ConvertTo-CanonicalLineEndings $text).TrimEnd() }
+        }
+        'Msi' {
+            $code = ([string]$D.Msi_ProductCode).Trim().Trim('{', '}')
+            if ($code -notmatch '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$') { return 'Give the MSI product code, e.g. {12345678-90AB-CDEF-1234-567890ABCDEF}.' }
+            $v = ([string]$D.Msi_Version).Trim()
+            if ($v -and -not (Test-ReleaseVersionText $v)) { return "'$v' isn't a version (digits and dots, e.g. 2.1)." }
+            return [ordered]@{ Type = 'Msi'; Msi_ProductCode = "{$($code.ToUpperInvariant())}"; Msi_VersionOperator = $(if ($v) { 'greaterThanOrEqual' } else { 'notConfigured' }); Msi_Version = $v }
+        }
+        default { return 'Detected by: a script, an MSI product code, a file or a registry value.' }
     }
 }
 
@@ -718,6 +753,7 @@ function Global:Add-WebInstallerApp {
             param($app)
             if ($setup) { $app.setupFile = $setup }
             if ($rule) { $app.metadata.detectionRule = [pscustomobject]$rule }
+            if ([string]$p.InstallContext -eq 'User') { if ($app.metadata.PSObject.Properties.Name -contains 'installContext') { $app.metadata.installContext = 'User' } else { $app.metadata | Add-Member -NotePropertyName installContext -NotePropertyValue 'User' } }
             if ($managed) { $app.managedUpdates = $true; [void](Set-ManagedAppPin $app -ProductCode ([string]$u.Info.ProductCode)) }
         }.GetNewClosure())
     Remove-Item -LiteralPath (Split-Path $u.Path -Parent) -Recurse -Force -ErrorAction SilentlyContinue
