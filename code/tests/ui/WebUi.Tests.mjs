@@ -347,6 +347,20 @@ try {
         return { devOk, bell, after, cell, none };
       });
       check(v39.devOk, `${label}: the Devices page opens from its tab (2.39.0)`);
+      // 2.40.0: an app's page - its head, tabs, back to the list.
+      const v40 = await page.evaluate(async () => {
+        const was = apps;
+        apps = [{ name: 'ZZ Page', hasAppId: false, groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+        openAppPage('ZZ Page', 'devices');
+        const shown = !$('viewApp').hidden && $('viewApps').hidden && $('apTitle').textContent === 'ZZ Page';
+        await new Promise(r => setTimeout(r, 100));
+        const notSent = /Not in Intune yet/.test($('apBody').textContent);
+        const tabSel = document.querySelector('.aptab[data-tab="devices"]').getAttribute('aria-selected');
+        $('btnApBack').click(); const back = $('viewApp').hidden && !$('viewApps').hidden;
+        apps = was; renderApps();
+        return { shown, notSent, tabSel, back };
+      });
+      check(v40.shown && v40.notSent && v40.tabSel === 'true' && v40.back, `${label}: an app's page opens on a tab, says what isn't there yet, and goes back to the list (2.40.0)`, JSON.stringify(v40));
       check(v39.bell.n === 2 && v39.bell.badge === '2' && v39.bell.shown && v39.after, `${label}: the bell counts what failed and releases - not the rest - and clears when read (2.39.0)`, JSON.stringify(v39.bell));
       check(v39.cell === '12 · 2 failed', `${label}: Installed in the list shows the count and the failed (2.39.0)`, v39.cell);
       check(v39.none, `${label}: a search that matches nothing offers Show all apps (2.39.0)`);

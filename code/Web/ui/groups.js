@@ -831,12 +831,27 @@ async function openDevicePage(id) {
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app} in the editor`, onclick: () => openEditor(x.app) })),
     el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why', text: 'via ' + x.via.join(', ') })),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
-    el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] }))); })
-    : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: r.groupsRead ? 'None of its groups has a catalog app - Put in a group... gives it one.' : 'Not known - its groups couldn\'t be read.' }))]));
+    el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })),
+    el('td', { class: 'devstate', 'data-app': x.app }, x.inIntune && x.role !== 'Excluded' ? el('span', { class: 'muted', text: '…' }) : el('span', { class: 'muted', text: '-' }))); })
+    : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: r.groupsRead ? 'None of its groups has a catalog app - Put in a group... gives it one.' : 'Not known - its groups couldn\'t be read.' }))]));
+  devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
   const mine = new Set(rows.map(x => x.app));
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
   $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', { text: x.app }), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version }), el('td', { class: 'mono', text: x.current || '-' })))
     : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
+}
+// Intune's own state of each of them on this device (2.40.0) - read after the table is drawn (one report each).
+async function devStates(id, seq, names) {
+  if (!names.length) return;
+  const r = await api('/api/device-app-states', { id, apps: [...new Set(names)] });
+  if (seq !== devOpenSeq) return;
+  for (const td of $('devApps').querySelectorAll('td.devstate[data-app]')) {
+    const s = r.ok ? (r.states || {})[td.dataset.app] : null;
+    if (!s) { if (!r.ok && td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'not read', title: r.error })); continue; }
+    const cls = /^installed/i.test(s.state) ? 'ok' : /fail|error/i.test(s.state) ? 'err' : /pending|progress|download/i.test(s.state) ? 'info' : 'muted';
+    td.replaceChildren(el('span', { class: 'pill ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
+      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: s.fix || '' }) : '');
+  }
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
 $('btnDevGroup').addEventListener('click', async () => {
@@ -855,4 +870,45 @@ $('btnDevGroup').addEventListener('click', async () => {
   runJob({ mode: 'Save', name: g, keepDescription: true, memberIds: [devCur.entraId] }, ok => {
     if (ok) { toast(`${name} is in ${g}. Intune installs its apps at the next sync.`); setTimeout(() => { if (devCur && devCur.id === id) openDevicePage(id); }, 4000); }
   }, { path: '/api/group-job', log: 'runLog', startText: `Adding ${name} to ${g}...` });
+});
+
+// ---------------------------------------------------------------- Test on a device (2.40.0)
+// A real install on one PC before anyone else gets it - through Intune, as everyone will get it: the PC goes into the
+// app's test group (Settings' standard group name with "test"), that group is Required for the app, and its groups are
+// sent (or the app is sent with them when it isn't in Intune yet). The app's Test tab and the Devices page show how it went.
+async function testOnDevice(appName, deviceId) {
+  if (!devConnected()) { toast('Set up the connection first (Settings > Connection).', true); return; }
+  let id = deviceId;
+  if (!id) {
+    const q = ((await askText(`Test ${appName} on which PC?\n\nIts name in Intune (the start is enough when only one starts with it).`, '', 'Find')) || '').trim();
+    if (!q) return;
+    const f = await api('/api/device-find', { query: q });
+    if (!f.ok) { toast(f.error, true); return; }
+    const exact = f.devices.filter(d => d.name.toLowerCase() === q.toLowerCase());
+    const pick = exact.length === 1 ? exact[0] : f.devices.length === 1 ? f.devices[0] : null;
+    if (!pick) { toast(f.devices.length ? `${f.devices.length} PCs start with "${q}" - type its whole name.` : `No PC in Intune starts with "${q}".`, true); return; }
+    id = pick.id;
+  }
+  const t = await api('/api/test-device', { name: appName, deviceId: id });
+  if (!t.ok) { toast(t.error, true); return; }
+  const what = t.inIntune ? `its groups are sent to Intune` : `${appName} is sent to Intune (it isn't there yet), with the test group as its group`;
+  if (!(await ask(`Test ${appName} on ${t.device}?\n\n${t.device} goes into ${t.group}, which ${t.already ? 'is already' : 'becomes'} a Required group of ${appName}; then ${what}. Intune installs it there at the next check-in (Company Portal > Sync speeds it up).\n\nThe Test tab of the app shows how it went.`, { ok: 'Test it', danger: false }))) return;
+  runDialog(`Test ${appName} on ${t.device}`, t.group);
+  const added = await runEach([t.group], g => ({ mode: 'Save', name: g, keepDescription: true, memberIds: [t.entraId] }), { path: '/api/group-job', log: 'runLog', startText: `Adding ${t.device} to ` });
+  if (!added.length) { toast(`${t.device} couldn't be put in ${t.group} - see the log.`, true); return; }
+  if (!t.already) {
+    const r = await api('/api/batch-groups', { mode: 'add', names: [appName], roles: { requiredFor: [t.group] } });
+    if (!r.ok) { toast(r.error, true); return; }
+  }
+  await loadApps();
+  if (t.inIntune) sendGroupsNow([appName]); else { $('dpGroups').checked = true; openDeploy([appName], { autostart: true }); }
+  toast(`${t.device} is in ${t.group} - Intune installs ${appName} there at its next check-in.`, false, [{ label: 'Open the Test tab', run: () => openAppPage(appName, 'test') }]);
+}
+$('btnDevTest').addEventListener('click', async () => {
+  if (!devCur) return;
+  const n = ((await askText(`Test which app on ${devCur.name}?\n\nIts name in the catalog.`, '', 'Next')) || '').trim();
+  if (!n) return;
+  const a = apps.find(x => x.name.toLowerCase() === n.toLowerCase());
+  if (!a) { toast(`No app called "${n}" in the catalog.`, true); return; }
+  testOnDevice(a.name, devCur.id);
 });

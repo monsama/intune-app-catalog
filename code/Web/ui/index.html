@@ -329,18 +329,38 @@
       <section class="panel" id="devPane">
         <div class="empty" id="devEmpty"><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
         <div id="devDetail" hidden>
-          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
+          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
           <h3>Catalog apps for it <span class="muted" id="devAppCount"></span></h3>
-          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th>State</th></tr></thead><tbody id="devApps"></tbody></table></div>
+          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th>State</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody></table></div>
           <h3>Other catalog apps found on it</h3>
           <p class="muted small">Found by Intune's inventory, but none of its groups gives it - installed by hand, or by an older assignment.</p>
           <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>On the device</th><th>Catalog</th></tr></thead><tbody id="devOther"></tbody></table></div>
         </div>
       </section>
     </div>
+  </section>
+
+  <!-- ============ One app's page (2.40.0) ============ -->
+  <section class="view" id="viewApp" hidden aria-labelledby="apTitle">
+    <div class="aphead">
+      <button class="btn ghost" id="btnApBack" title="Back to the list of apps">← Apps</button>
+      <span id="apIcon"></span><h2 id="apTitle"></h2><span id="apStage"></span>
+      <span class="spacer"></span>
+      <button class="btn" id="btnApEdit" title="Open it in the editor">Edit</button>
+      <button class="btn" id="btnApTest" title="Install it on one PC first, through Intune - the PC goes into its test group">Test on a device...</button>
+      <button class="btn" id="btnApReady" title="What it still needs: its standard groups, then Send to Intune">Make ready...</button>
+      <button class="btn" id="btnApMore" title="Every action for this app">More ▾</button>
+    </div>
+    <div class="aptabs" role="tablist" aria-label="Parts of the app's page">
+      <button class="aptab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
+      <button class="aptab" role="tab" data-tab="devices" aria-selected="false">Devices</button>
+      <button class="aptab" role="tab" data-tab="versions" aria-selected="false">Versions</button>
+      <button class="aptab" role="tab" data-tab="test" aria-selected="false">Test</button>
+    </div>
+    <section class="panel apbody" id="apBody" role="tabpanel"></section>
   </section>
 
   <section class="view" id="viewScripts" hidden>
@@ -784,6 +804,8 @@
   <hr>
   <div class="mhead" role="presentation">Groups</div>
   <button role="menuitem" data-act="addgroups" title="Add groups to all selected apps in the catalog">Add groups...</button>
+  <button role="menuitem" data-act="details" title="Its page: overview, the devices that have it, versions and its test">Details...</button>
+  <button role="menuitem" data-act="testdevice" title="Install it on one PC first, through Intune: the PC goes into its test group, which is Required for it">Test on a device...</button>
   <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Make ready...</button>
   <button role="menuitem" data-act="stdgroups" title="Give each selected app its own groups - install, uninstall, available - named as in Settings">Standard groups...</button>
   <button role="menuitem" data-act="removegroups" title="Remove groups from all selected apps in the catalog">Remove groups...</button>

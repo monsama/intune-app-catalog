@@ -194,12 +194,86 @@ function Global:Get-WebStandardGroups {
     $names = @(@($Data.apps) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique -First 50)
     if (-not $names.Count) { return @{ ok = $false; error = 'No app chosen.' } }
     $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
-    $rows = foreach ($n in $names) { $g = Get-StandardGroupNames -AppName $n -Pattern $pattern; [ordered]@{ app = $n; requiredFor = $g.requiredFor; uninstallFor = $g.uninstallFor; availableFor = $g.availableFor } }
-    $all = @($rows | ForEach-Object { $_.requiredFor; $_.uninstallFor; $_.availableFor })
+    $rows = foreach ($n in $names) { $g = Get-StandardGroupNames -AppName $n -Pattern $pattern; [ordered]@{ app = $n; requiredFor = $g.requiredFor; uninstallFor = $g.uninstallFor; availableFor = $g.availableFor; testFor = $g.testFor } }
+    $all = @($rows | ForEach-Object { $_.requiredFor; $_.uninstallFor; $_.availableFor; $_.testFor })
     $check = Test-WebGroupNames @{ names = $all }
     $missing = @($check.missing | ForEach-Object { ([string]$_).ToLowerInvariant() })
     $exists = @($all | Where-Object { $check.checked -and $missing -notcontains $_.ToLowerInvariant() })
     return @{ ok = $true; pattern = $(if ($pattern -and (Test-StandardGroupNamePattern $pattern)) { $pattern } else { '{app}-{role}' }); apps = @($rows); checked = [bool]$check.checked; exists = $exists; note = [string]$check.note }
+}
+
+function Global:Get-WebDeviceAppStates {
+    <#
+      The Devices page (2.40.0): Intune's own install state of catalog apps on one device - installed, failed (with its
+      error explained), pending, not applicable - from the install status report, asked for this device only. A tenant
+      whose report can't be filtered by device is read whole for the app and the device's row picked out.
+    #>
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Choose a device.' } }
+    $names = @(@($Data.apps) | ForEach-Object { [string]$_ } | Where-Object { $_ } | Select-Object -Unique -First 25)
+    $catalog = Read-WebCatalogRecords
+    $want = @($catalog.Apps | Where-Object { $names -contains $_.appName -and $_.appId })
+    if (-not $want.Count) { return @{ ok = $true; states = @{} } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+        param($Graph)
+        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName"
+        $out = @{}
+        foreach ($a in $want) {
+            $appId = [string]$a.appId
+            $row = $null
+            try {
+                $body = @{ filter = "(ApplicationId eq '$appId') and (DeviceId eq '$id')"; orderBy = @(); skip = 0; top = 5 }
+                $page = & $Graph 'https://graph.microsoft.com/beta/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport' 'POST' $body
+                $row = @(ConvertFrom-GraphReportTable $page | ForEach-Object { ConvertTo-InstallStatusRow $_ }) | Select-Object -First 1
+            }
+            catch {
+                # Not filterable by device here: the app's whole report, this device's row.
+                try { $all = Get-AppInstallStatusRows -AppId $appId -Invoke $Graph; $row = @($all.Rows | Where-Object { [string]$_.DeviceId -eq $id -or ([string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName) }) | Select-Object -First 1 } catch { $row = $null }
+            }
+            $out[[string]$a.appName] = $row
+        }
+        $out
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $states = [ordered]@{}
+    foreach ($a in $want) {
+        $r = $read.value[[string]$a.appName]
+        $mw = [bool]($a.managedUpdates -and $a.wingetId -and -not (Test-StoreProductId ([string]$a.wingetId)))
+        $why = if ($r -and [string]$r.ErrorCode) { Get-InstallErrorInfo $r.ErrorCode -ManagedWinget:$mw } else { $null }
+        $states[[string]$a.appName] = $(if ($r) { [ordered]@{ state = [string]$r.State; detail = [string]$r.Detail; error = [string]$r.ErrorCode; version = [string]$r.Version; lastSeen = [string]$r.LastSeen
+                meaning = $(if ($why) { [string]$why.meaning } else { '' }); fix = $(if ($why) { [string]$why.fix } else { '' }) } } else { [ordered]@{ state = 'Not reported'; detail = 'Intune has no state for it on this device yet - it reports after the device checks in.' } })
+    }
+    return @{ ok = $true; states = $states }
+}
+
+function Global:Get-WebTestDevice {
+    <#
+      Test on a device (2.40.0): the app's test group (Settings' standard group name with "test", e.g. 7-zip-test) and
+      the device's Entra ID object - the page puts it in the group, makes the group Required for the app and sends.
+    #>
+    param($Data)
+    $id = [string]$Data.deviceId
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Choose a device.' } }
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
+    if ((Get-NonPackageAppHint $a) -and -not $a.wingetId) { return @{ ok = $false; error = "$($a.appName) is Microsoft's own app in Intune - test it through its groups there." } }
+    $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
+    $group = (Get-StandardGroupNames -AppName $a.appName -Pattern $pattern).testFor
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName,azureADDeviceId"
+        $entra = ''
+        $dev = ([string]$d.azureADDeviceId).Trim()
+        if ($dev -match '^[0-9a-fA-F-]{36}$' -and $dev -ne '00000000-0000-0000-0000-000000000000') {
+            $hit = @((& $Graph ("https://graph.microsoft.com/v1.0/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$dev'") + '&$select=id')).value) | Select-Object -First 1
+            if ($hit) { $entra = [string]$hit.id }
+        }
+        @{ Name = [string]$d.deviceName; Entra = $entra }
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    if (-not $read.value.Entra) { return @{ ok = $false; error = "$($read.value.Name) has no Entra ID object - it can't be put in a group." } }
+    return @{ ok = $true; app = [string]$a.appName; group = $group; device = $read.value.Name; entraId = $read.value.Entra; inIntune = [bool]$a.appId; already = (@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count -gt 0 }
 }
 
 function Global:Find-WebDirectory {

@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.40.0
+
+- **An app's page**: everything about one app on one page, opened from the side panel (Details), More > Details..., or the command palette (an app's name; "Edit <app>" opens the editor). It has four tabs:
+  - **Overview**: the side panel's facts and quick edits.
+  - **Devices**: every device's install state from Intune, with errors explained, the most common errors and a filter.
+  - **Versions**: its releases and the catalog's earlier versions, with History and restore.
+  - **Test**: its test group and how the install went on each PC in it.
+
+  Edit, Test on a device, Make ready and More are in its head.
+- **Test on a device**: install an app on one PC first, through Intune, exactly as everyone will get it. No sandbox, so the server version (Docker) can do it too.
+  - The PC goes into the app's test group, named by Settings' standard group name with "test" (e.g. intune-win-device-7-zip-test). That group becomes a Required group of the app, and its groups are sent. An app not in Intune yet is sent with it.
+  - Its Test tab shows each PC in the group with Intune's state and error. "End the test" takes the group off the app again; the PCs keep what was installed.
+  - Find it in the More menu, on the app's page, and on the Devices page ("Test an app here...").
+- **Devices**: the catalog apps for a device now also show what Intune itself reports for each on it: installed, failed with its error explained, pending, or not reported yet. The inventory says only whether the app was found.
+
 ## 2.39.0
 
 Usability and modernising:
