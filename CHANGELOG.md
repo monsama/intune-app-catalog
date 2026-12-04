@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.125
+
+- Release new version: when the new version is in Intune but giving it its groups (or the pilot groups) fails, the reason stays in the dialog as well - the red message alone went after 8 seconds, before it could be read. Red messages stay 20 seconds now (or until closed); every one is in Settings > Activity too.
+
 ## 2.38.124
 
 - Status labels in table columns are one width per column, whatever their text: Send to Intune (Waiting, Building package..., Done), New installers from winget, By device, Platform scripts and their run status, a group's apps (assignment, Intune), the install status and Checks. A status that changes no longer makes the column jump, and the labels line up; a longer text is cut short with ... and shown whole on hover. The same for the labels at the start of a list line - Home's to-do list, Health, the PowerShell modules, and the nightly run's report, whose label now comes first so they line up (it sat after each app's name). "Waiting for the action running now, then building its package..." is "Waiting its turn", the why under it. Small tags after a name ("Store", "in Intune", "pilot 1.2") stay as wide as their text.

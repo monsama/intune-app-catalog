@@ -284,11 +284,11 @@ function toast(msg, isErr, actions) {
   if (!isErr && !(actions || []).filter(Boolean).length && !t.hidden && t.classList.contains('err')) return;
   placeToast();
   const acts = (actions || []).filter(Boolean);
-  // A close button: an error toast (8 s) mustn't sit over the buttons you need now.
+  // A close button: an error toast (20 s since 2.38.125 - 8 s went before it could be read) mustn't sit over the buttons you need now.
   t.replaceChildren(el('span', { text: msg }), ...acts.map(a => el('button', { class: 'btn small', text: a.label, onclick: () => { t.hidden = true; a.run(); } })),
     el('button', { type: 'button', class: 'tclose', text: '×', 'aria-label': 'Close the message', title: 'Close', onclick: () => { t.hidden = true; clearTimeout(toastTimer); } }));
   t.className = 'toast' + (isErr ? ' err' : '') + (acts.length ? ' withacts' : ''); t.hidden = false;
-  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, acts.length ? 12000 : isErr ? 8000 : 4000);
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, acts.length ? 12000 : isErr ? 20000 : 4000);
 }
 
 // ---------------------------------------------------------------- liveness
