@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.38.126
+
+- Add apps > Installer or package, a folder or .zip whose setup is Install.ps1: Uninstall.ps1 beside it becomes the uninstall command whatever its case (the server's file system tells Uninstall.ps1 from uninstall.ps1, and only the second was found), and Detect.ps1 / Detection.ps1 beside it becomes the detection rule ("The script Detect.ps1 from the folder"). An Install.ps1 that writes only into the signed-in user's profile (%APPDATA%, HKCU) installs as the user (Install context User) - as SYSTEM it went into SYSTEM's own profile.
+- Add apps: Detected by offers every kind Intune has, as the editor's Detection tab - a script and an MSI product code as well as a file and a registry value.
+- Renaming an app: what was last sent to Intune goes with it to its new name. It was kept under the old name, so nothing was known of the app any more - the new name (its name in Intune) didn't show as a change to send.
+- Add apps: a folder's size was always "1 KB" (the files' sizes weren't added up).
+
 ## 2.38.125
 
 - Release new version: an app with no Required or Available groups, and no pilot groups set, is refused before anything is made in Intune - the new version would have gone to nobody. It was made, superseding the current one, and then "giving it the app's groups" failed. The dialog says so as it opens.

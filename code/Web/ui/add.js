@@ -306,10 +306,11 @@ function showUploadReview(f) {
   $('aiPublisher').value = f.publisher; $('aiVersion').value = f.version;
   $('aiInstall').value = f.installCommand; $('aiUninstall').value = f.uninstallCommand;
   // Detected by (2.38.18): the proposal - or a file or registry value of your own, right here.
-  aiProposal = f.detection === 'Msi' ? `MSI product code ${f.productCode}${f.version ? ', version ' + f.version + ' or newer' : ''}` : f.detection === 'Script' ? 'A script: the name and version Windows lists' : '';
+  aiProposal = f.detection === 'Msi' ? `MSI product code ${f.productCode}${f.version ? ', version ' + f.version + ' or newer' : ''}` : f.detection === 'Script' ? (f.detectionFrom ? `The script ${f.detectionFrom} from the folder` : 'A script: the name and version Windows lists') : '';
   $('aiDetProposed').textContent = aiProposal ? `Proposed: ${aiProposal}` : 'Nothing proposed - choose a file or a registry value';
   $('aiDetType').value = aiProposal ? 'proposed' : (f.exeKind === 'inno' ? 'registry' : 'file');
-  for (const id of ['aiDetFolder', 'aiDetFileName', 'aiDetKey', 'aiDetVersion']) $(id).value = '';
+  for (const id of ['aiDetFolder', 'aiDetFileName', 'aiDetKey', 'aiDetVersion', 'aiDetCode', 'aiDetScript']) $(id).value = '';
+  if (f.productCode) $('aiDetCode').value = f.productCode;
   $('aiDetValue').value = 'DisplayVersion'; $('aiDetCheck').value = f.version ? 'version' : 'exists'; $('aiDetVersion').value = f.version || ''; $('aiDet32').checked = false;
   // Inno Setup lists itself under Uninstall\<its AppId>_is1 - the key to fill in (the AppId is in the registry after a test install).
   if (f.exeKind === 'inno') $('aiDetKey').value = 'HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{AppId}_is1';
@@ -328,18 +329,30 @@ $('aiName').addEventListener('input', () => { $('aiName').dataset.touched = '1';
 let aiProposal = '';
 function aiDetShow() {
   const t = $('aiDetType').value;
+  // Every kind Intune has (2.38.126): a script and an MSI product code too, as on the editor's Detection tab.
   $('aiDetBox').hidden = t === 'proposed'; $('aiDetFile').hidden = t !== 'file'; $('aiDetReg').hidden = t !== 'registry';
+  $('aiDetMsi').hidden = t !== 'msi'; $('aiDetScriptRow').hidden = t !== 'script'; $('aiDetCheckRow').hidden = t === 'script';
+  $('aiDet32').closest('label').hidden = t === 'msi';
   $('aiDetVersion').hidden = $('aiDetCheck').value !== 'version';
   $('aiDetHint').textContent = t === 'registry' ? (aiInfo && aiInfo.exeKind === 'inno' ? 'Inno Setup: replace {AppId} with the key name a test install made (HKLM\\...\\Uninstall, ends in _is1) and tick 32-bit if it is under WOW6432Node.' : 'Tick 32-bit for a key under WOW6432Node - write it without that part.')
-    : t === 'file' ? 'The program file the setup puts there. For a 32-bit app in Program Files (x86), tick 32-bit.' : '';
+    : t === 'file' ? 'The program file the setup puts there. For a 32-bit app in Program Files (x86), tick 32-bit.'
+    : t === 'msi' ? 'The product code of the MSI - with a version, Intune also checks it is at least that one.'
+    : t === 'script' ? 'Intune runs it as 64-bit PowerShell: installed when it writes something to the output and ends with exit 0.' : '';
   updateAddButton();
 }
 for (const id of ['aiDetType', 'aiDetCheck']) $(id).addEventListener('change', aiDetShow);
-for (const id of ['aiDetFolder', 'aiDetFileName', 'aiDetKey', 'aiDetValue', 'aiDetVersion']) $(id).addEventListener('input', updateAddButton);
+for (const id of ['aiDetFolder', 'aiDetFileName', 'aiDetKey', 'aiDetValue', 'aiDetVersion', 'aiDetCode', 'aiDetScript']) $(id).addEventListener('input', updateAddButton);
 // The detection rule chosen here, as the catalog keeps it - null for the proposal; { error } when something is missing.
 function aiDetection() {
   const t = $('aiDetType').value; if (t === 'proposed') return null;
+  if (t === 'script') { const s = $('aiDetScript').value; return s.trim() ? { Type: 'Script', Script_Content: s } : { error: 'Write the detection script.' }; }
   const ver = $('aiDetCheck').value === 'version', v = $('aiDetVersion').value.trim(), b32 = $('aiDet32').checked;
+  if (t === 'msi') {
+    const code = $('aiDetCode').value.trim();
+    if (!/^\{?[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}?$/.test(code)) return { error: 'Give the MSI product code, e.g. {12345678-90AB-CDEF-1234-567890ABCDEF}.' };
+    if (ver && !v) return { error: 'Give the version to check against.' };
+    return { Type: 'Msi', Msi_ProductCode: code, Msi_Version: ver ? v : '' };
+  }
   if (ver && !v) return { error: 'Give the version to check against.' };
   if (t === 'file') {
     const folder = $('aiDetFolder').value.trim(), file = $('aiDetFileName').value.trim();

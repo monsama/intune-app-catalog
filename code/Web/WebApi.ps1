@@ -1147,6 +1147,18 @@ function Global:Remove-WebSentStamp {
     [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
+function Global:Rename-WebSentStamp {
+    # An app renamed (2.38.126): what was last sent of it follows - the name it had then stays in it, so the new one shows
+    # as a change to send ("Name": old -> new), as every other changed field does.
+    param([string]$Old, [string]$New)
+    $map = Read-WebSentStamps
+    $from = Get-SafeFileNameForApp -Name $Old; $to = Get-SafeFileNameForApp -Name $New
+    if ($from -eq $to -or -not $map.ContainsKey($from)) { return }
+    $map[$to] = $map[$from]; [void]$map.Remove($from)
+    $o = ConvertTo-WebSentStampFile $map
+    [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function Global:Move-WebSentStamp {
     <#
       After a promotion or rollback (2.38.93): the app is another Intune app (-AppId) now. Its groups are the catalog's

@@ -811,6 +811,9 @@ function Global:Rename-WebAppReferences {
     $folder = Get-AppFolder -Kind Catalog
     # Its group for devices with an older version (2.38.85) - kept under its name, it stopped being kept current.
     try { Rename-WebOlderGroupLinks -OldApp $Old -NewApp $New } catch { Write-Log "[WARN] $($New)'s older-version group link still names $($Old): $($_.Exception.Message)" }
+    # What was last sent to Intune (2.38.126) - kept under the app's name: renamed, nothing was known of it, and the new
+    # name (the app's name in Intune) didn't show as a change to send.
+    try { Rename-WebSentStamp -Old $Old -New $New } catch { Write-Log "[WARN] What was sent of $New is still kept under $($Old): $($_.Exception.Message)" }
     foreach ($o in @((Read-WebCatalogRecords).Apps | Where-Object { $_.metadata -and @($_.metadata.dependencies) -contains $Old })) {
         $o.metadata.dependencies = @(@($o.metadata.dependencies) | ForEach-Object { if ([string]$_ -eq $Old) { $New } else { [string]$_ } })
         $file = Join-Path $folder ((Get-SafeFileNameForApp -Name $o.appName) + '.json')
