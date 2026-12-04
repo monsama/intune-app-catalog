@@ -1150,11 +1150,20 @@ function Global:Remove-WebSentStamp {
 function Global:Rename-WebSentStamp {
     # An app renamed (2.38.126): what was last sent of it follows - the name it had then stays in it, so the new one shows
     # as a change to send ("Name": old -> new), as every other changed field does.
-    param([string]$Old, [string]$New)
+    param([string]$Old, [string]$New, $App)
     $map = Read-WebSentStamps
     $from = Get-SafeFileNameForApp -Name $Old; $to = Get-SafeFileNameForApp -Name $New
-    if ($from -eq $to -or -not $map.ContainsKey($from)) { return }
-    $map[$to] = $map[$from]; [void]$map.Remove($from)
+    if ($from -ne $to -and $map.ContainsKey($from)) { $map[$to] = $map[$from]; [void]$map.Remove($from) }
+    # Nothing known of what its settings in Intune are (2.38.127: never sent from here - added from Intune, or sent by an
+    # older version): Intune still has the old name, so that much is known - its settings as they are now, under the old
+    # name, become what was sent. Changes to send then shows the name, and only it.
+    $id = if ($App) { ([string]$App.appId).Trim().ToLowerInvariant() } else { '' }
+    if ($id -and -not ($map.ContainsKey($to) -and $map[$to].s)) {
+        $v = (Get-WebAppSentValues $App).s; $v['name'] = $Old
+        if (-not $map.ContainsKey($to)) { $map[$to] = @{ s = ''; g = ''; sv = ''; gv = ''; si = ''; gi = ''; st = ''; gt = ''; pt = '' } }
+        $map[$to].s = 'renamed'; $map[$to].sv = (ConvertTo-Json -InputObject $v -Compress -Depth 10); $map[$to].si = $id
+    }
+    elseif ($from -eq $to -or -not $map.ContainsKey($to)) { return }
     $o = ConvertTo-WebSentStampFile $map
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }

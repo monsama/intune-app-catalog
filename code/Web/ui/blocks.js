@@ -485,6 +485,8 @@ async function saveScript() {
     return;
   }
   se.hash = r.hash; se.original = text; se.want = lockedText(text);
+  // The editor's file list behind it (2.38.127): the new time and "Not built yet" right away - not only when reopened.
+  if (typeof loadPkgFiles === 'function' && editingName === se.name) loadPkgFiles();
   status(`Saved. The earlier ${se.file} is in Backups - build the package so devices get it.`);
   $('seBuild').hidden = false;
   paintScript();
