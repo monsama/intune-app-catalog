@@ -454,7 +454,7 @@ async function doAdd(send) {
       aiUpload.added = true;
       const build = $('aiBuild').checked;
       $('dlgAdd').close(); await afterAdd([r.name]); done = [r.name];
-      toast(`${r.name} added - its installer is in ${r.folder}.`, false, build || publish ? [] : [{ label: 'Build', run: () => buildAdded(r.name) }]);
+      toast(`${r.name} added - its installer is in ${r.folder}.`, false, build || publish ? [] : [{ label: 'Build', run: () => buildAdded(r.name) }, { label: 'Build and send', run: () => buildAndSend(r.name) }]);
       if (build || publish) await buildAdded(r.name, publish);
     }
     else if (addSrc === 'office') {
@@ -479,7 +479,7 @@ async function doAdd(send) {
         install: $('asInstall').value, uninstall: $('asUninstall').value, detectScript: custom ? $('asDetectScript').value : '', ...groups });
       if (!r.ok) { showAddError(r.error); return; }
       $('dlgAdd').close(); await afterAdd([r.name]); done = [r.name];
-      toast(`${r.name} added - Install.ps1 and Uninstall.ps1 are in ${r.folder}.`, false, publish ? [] : [{ label: 'Build', run: () => buildAdded(r.name) }]);
+      toast(`${r.name} added - Install.ps1 and Uninstall.ps1 are in ${r.folder}.`, false, publish ? [] : [{ label: 'Build', run: () => buildAdded(r.name) }, { label: 'Build and send', run: () => buildAndSend(r.name) }]);
       if (publish) await buildAdded(r.name, true);
     }
   } finally { updateAddButton(); }

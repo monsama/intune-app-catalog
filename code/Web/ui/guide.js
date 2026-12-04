@@ -1,3 +1,6 @@
+// Build and send (2.38.128): the package built, then Send to Intune opened for it - one step instead of two.
+function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([name]); }); }
+const buildSendStep = a => ({ label: 'Build and send', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
 // Intune App Catalog - web interface: finding the way. Each app's stage and next step, the
 // side panel, "Ready to deploy?" in the editor, getting started, the "?" explanations, the
 // release timeline, and the job tray. Loaded last but one (before app.js starts the page).
@@ -39,9 +42,9 @@ function stageOf(a) {
   if (/issue|Check failed/.test(a.audit || '')) return { key: 'look', label: 'Needs a look', cls: 'warn', why: 'Intune differs from the catalog (last check).', next: { label: 'Checks', title: 'See what differs and fix it', run: () => showChecksFor(a.name) } };
   if (own && !a.hasAppId && !a.hasInstall) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'It needs an install command (editor: Install).', next: { label: 'Edit', title: 'Set its install command', run: () => openEditor(a.name) } };
   if (own && !a.hasAppId && !a.hasDetection) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'It needs a detection rule - Send to Intune refuses a custom package without one.', next: { label: 'Edit', title: 'Set its detection rule (Detection)', run: () => openEditor(a.name) } };
-  if (own && a.packageMissing) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'Its installer isn\'t packaged yet - Build it now, or Send to Intune builds it (2.38.76).', next: { label: 'Build', title: 'Build the .intunewin from its packages folder', run: () => onApp(a, 'package') } };
+  if (own && a.packageMissing) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'Its installer isn\'t packaged yet - Build it now, or Send to Intune builds it (2.38.76).', next: { label: 'Build', title: 'Build the .intunewin from its packages folder', run: () => onApp(a, 'package') }, also: buildSendStep(a) };
   // Built, but a file in its packages folder changed since (2.38.53): Intune gets the old package until it is built again.
-  if (own && a.packageStale && !a.packageMissing) return { key: 'rebuild', label: 'Rebuild package', cls: 'warn', why: `Files in its packages folder changed after its package was built (${fmtWhen(a.packageBuilt)})${(a.packageChanges || []).length ? ` - ${a.packageChanges.join('; ')}` : ''} - ${a.hasAppId ? 'Intune still has the old one' : 'the package still holds the old ones'}.`, next: { label: 'Build', title: 'Build the .intunewin again from its packages folder', run: () => onApp(a, 'package') } };
+  if (own && a.packageStale && !a.packageMissing) return { key: 'rebuild', label: 'Rebuild package', cls: 'warn', why: `Files in its packages folder changed after its package was built (${fmtWhen(a.packageBuilt)})${(a.packageChanges || []).length ? ` - ${a.packageChanges.join('; ')}` : ''} - ${a.hasAppId ? 'Intune still has the old one' : 'the package still holds the old ones'}.`, also: buildSendStep(a), next: { label: 'Build', title: 'Build the .intunewin again from its packages folder', run: () => onApp(a, 'package') } };
   if (needsAttention(a)) return { key: 'look', label: 'Needs a look', cls: 'warn', why: (a.status || '').split('; ').map(p => statusLabel[p] || p).join('; '), next: { label: 'Edit', title: 'Open it in the editor', run: () => openEditor(a.name) } };
   // A package built from other files than the one in Intune (2.38.54): Send to Intune uploads it - a rebuild of the
   // same files isn't one (the server compares what they were built from).
@@ -91,7 +94,8 @@ function stageCell(a) {
     ? unsentPill(a, s)
     : el('span', { class: 'pill ' + s.cls, text: s.label, title: [s.label, s.why, a.status ? 'Status: ' + a.status : ''].filter(Boolean).join('\n') });
   if (!s.next) return pill;
-  return el('span', { class: 'stage' }, pill, el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } }));
+  return el('span', { class: 'stage' }, pill, el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } }),
+    s.also ? el('button', { class: 'btn small next also', text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); } }) : '');
 }
 
 function unsentPill(a, s) {
@@ -137,7 +141,7 @@ async function fillPanel(a) {
   // Quick edits right here: a group added or taken off, the version - saved at once (the editor isn't needed).
   const quick = async (body, refocus) => { const x = await api('/api/app-quick', { name: a.name, ...body }); if (!x.ok) { toast(x.error, true); return false; }
     // A script app's marker follows the version: its package has to be built again before it's sent.
-    if ((x.scripts || []).length) toast(`Saved. ${x.scripts.join(', ')} now ${x.scripts.length === 1 ? 'writes' : 'write'} the new version - build the package again before sending it.`, false, [{ label: 'Build', run: () => onApp(a, 'package') }]); else toast('Saved.'); panelRefocus = refocus || ''; await loadApps(); return true; };
+    if ((x.scripts || []).length) toast(`Saved. ${x.scripts.join(', ')} now ${x.scripts.length === 1 ? 'writes' : 'write'} the new version - build the package again before sending it.`, false, [{ label: 'Build', run: () => onApp(a, 'package') }, { label: 'Build and send', run: () => buildAndSend(a.name) }]); else toast('Saved.'); panelRefocus = refocus || ''; await loadApps(); return true; };
   const inline = (btn, label, value, save) => {
     const inp = el('input', { class: 'qedit', value: value || '', 'aria-label': label, placeholder: label, list: 'qGroupList',
       onkeydown: async e => { if (e.key === 'Enter') { e.preventDefault(); if (await save(inp.value.trim())) return; } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.replaceWith(btn); btn.focus(); } } });
@@ -154,7 +158,7 @@ async function fillPanel(a) {
   p.replaceChildren(
     el('div', { class: 'phead' }, iconFor(a), el('h2', { text: a.name }), el('button', { class: 'btn small ghost', text: 'Close', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
     el('div', { class: 'pstage' }, el('span', { class: 'pill ' + s.cls, text: s.label }), el('span', { class: 'muted', text: ' ' + (s.why || '') })),
-    s.next ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(s.next.label, s.next.title, s.next.run, true)) : '',
+    s.next ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(s.next.label, s.next.title, s.next.run, true), s.also ? btn(s.also.label, s.also.title, s.also.run) : '') : '',
     // 2.33.0: it replaced an MSI line-of-business app as Win32 - that one is still in Intune until it is retired.
     a.lobToRetire ? el('div', { class: 'plob' }, el('span', { text: 'The MSI line-of-business app this one replaces is still in Intune. Once this Win32 app has its groups, retire it: devices keep the software - this app finds it by the same MSI product code.' }),
       btn('Retire the MSI app...', 'Delete the old MSI line-of-business app from Intune', () => retireLobApp(a.name))) : '',

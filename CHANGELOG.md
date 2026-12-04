@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.38.129
+
+- Send to Intune (and the export and import dialogs): the progress bar's room is kept from the start - shown when sending began, it pushed the table and the buttons down.
+- The dialogs' logs (Release new version, By device, Put in group, Groups, Batch edit, CSV import, Platform scripts) have their room from the start, at one height, with a grey line until they run - shown when the action began, each pushed the buttons down and grew with every line. Buttons that end as "Done" keep their width.
+- Withdraw: the pilot's own supersedence of the current version is taken off before it is deleted - Intune refuses to delete an app that has one (400 Bad Request), so it stayed in Intune, without groups, and Withdraw said it couldn't be deleted. Delete old versions takes such a left-behind release off the same way.
+
+## 2.38.128
+
+- Build and send: wherever a Build button is shown - the Apps list's next step, the side panel, the messages after adding an app or changing its version, the code editor - "Build and send" is beside it: the package is built, then Send to Intune opens for it. One step instead of two.
+
 ## 2.38.127
 
 - An action chosen in a row's "⋯" menu (Withdraw..., Roll back..., Next ring..., and every other one in such a menu) did nothing: taking the menu away fired its "focus left" event, which closed it a second time - that threw, and the action never ran.

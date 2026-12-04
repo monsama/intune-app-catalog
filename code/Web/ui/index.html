@@ -304,7 +304,7 @@
               <div class="actions end"><button class="btn primary" id="btnGroupSave" title="Create the group, or update its description and members, in Entra ID">Create / update group</button></div>
             </section>
           </div>
-          <pre class="log" id="groupLog" tabindex="0" role="log" hidden></pre>
+          <pre class="log reserve" id="groupLog" tabindex="0" role="log" hidden></pre>
         </div>
       </section>
     </div>
@@ -1181,7 +1181,7 @@
     </section>
   </div>
   <p class="formerror" id="scriptErr" hidden></p>
-  <pre class="log" id="scriptLog" tabindex="0" role="log" hidden></pre>
+  <pre class="log reserve" id="scriptLog" tabindex="0" role="log" hidden></pre>
   <div class="actions end">
     <button class="btn" data-close>Close</button>
     <button class="btn" id="btnScriptLocal" title="Only the local folder - nothing is sent to Intune">Save locally</button>
@@ -1373,7 +1373,7 @@
     <ul class="notes" id="dvNotes" hidden></ul>
     <details class="dvcurrent" id="dvCurrentBox"><summary id="dvCurrentSum">Up to date</summary><ul id="dvCurrent"></ul></details>
   </div>
-  <pre class="log" id="dvLog" tabindex="0" role="log" aria-live="polite" hidden></pre>
+  <pre class="log reserve" id="dvLog" tabindex="0" role="log" aria-live="polite" hidden></pre>
   <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnDeviceGo" disabled>Put it in the groups</button></div>
 </dialog>
 <dialog id="dlgOlder" class="wide" aria-labelledby="olTitle">
@@ -1392,7 +1392,7 @@
     <label class="chk"><input type="checkbox" id="olAssign" checked><span id="olAssignText">Assign the app to this group as Required, and send the groups</span></label>
     <p class="muted small" id="olKeep">The group is kept current: the nightly run adds devices that report an older version and takes out the ones that are up to date. Users and devices added to it by hand stay.</p>
   </fieldset>
-  <pre class="log" id="olLog" hidden></pre>
+  <pre class="log reserve" id="olLog" hidden></pre>
   <div class="actions end"><button class="btn" id="btnOlderCsv" disabled>Export CSV</button><button class="btn danger" id="btnOlderRemove" hidden title="Every device is up to date: take the group off the app, send its groups and delete the group in Entra ID">Remove the group</button><span class="spacer"></span><button class="btn" data-close>Close</button><button class="btn primary" id="btnOlderGo" disabled>Put them in the group</button></div>
 </dialog>
 
@@ -1450,7 +1450,7 @@
   <label class="chk" title="For an urgent fix: judged after a few hours instead of days, downloaded in the foreground, then given to everyone - the release rings are skipped, and the nightly task promotes it even with automatic promotion off"><input type="checkbox" id="relFast">Fast track (a security fix) <span class="muted" id="relFastNote"></span></label>
   <p class="muted note" id="relGroups"></p>
   <p class="formerror" id="relErr" hidden></p>
-  <pre class="log" id="relLog" tabindex="0" role="log" hidden></pre>
+  <pre class="log reserve" id="relLog" tabindex="0" role="log" hidden></pre>
   <div class="actions end"><button class="btn" data-close id="btnRelClose">Cancel</button><button class="btn primary" id="btnRelGo" title="Create the new version in Intune, superseding the current one, and assign it to the pilot groups">Release to pilot</button></div>
 </dialog>
 
@@ -1498,7 +1498,7 @@
   <p class="muted note" id="csvNote" aria-live="polite"></p>
   <label class="chk" id="csvPushRow" hidden><input type="checkbox" id="csvPush" checked>Then send the settings of the changed apps already in Intune</label>
   <p class="formerror" id="csvErr" hidden></p>
-  <pre class="log" id="csvLog" tabindex="0" role="log" hidden></pre>
+  <pre class="log reserve" id="csvLog" tabindex="0" role="log" hidden></pre>
   <div class="actions end"><button class="btn" data-close id="btnCsvClose">Cancel</button><button class="btn primary" id="btnCsvGo" disabled title="Apply the changes shown above to the catalog">Apply</button></div>
 </dialog>
 
@@ -1549,7 +1549,7 @@
   <div class="preview" id="batchPreview" hidden></div>
   <label class="chk"><input type="checkbox" id="bPush" checked>Then send the settings of the apps already in Intune</label>
   <p class="formerror" id="batchErr" hidden></p>
-  <pre class="log" id="batchLog" tabindex="0" role="log" hidden></pre>
+  <pre class="log reserve" id="batchLog" tabindex="0" role="log" hidden></pre>
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnBatchGo" title="Shows what changes on each app first; a second click applies it">Preview changes</button></div>
 </dialog>
 

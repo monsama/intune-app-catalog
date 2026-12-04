@@ -562,6 +562,6 @@ $('btnDeviceGo').addEventListener('click', async () => {
   // Done closes - Close beside it did the same; the apps not ticked: choose the device again to update them.
   const closeBtn = document.querySelector('#dlgDevice [data-close]'); if (closeBtn) closeBtn.hidden = true;
   if ([...document.querySelectorAll('#dvRows .dvpick')].some(x => !x.checked)) $('dvSub').textContent += ' To update its other apps, choose the device again.';
-  const b = $('btnDeviceGo'); b.textContent = 'Done'; b.dataset.done = '1'; b.disabled = false; b.focus();
+  const b = $('btnDeviceGo'); keepWidth(b); b.textContent = 'Done'; b.dataset.done = '1'; b.disabled = false; b.focus();
   if (typeof loadApps === 'function') loadApps();
 });

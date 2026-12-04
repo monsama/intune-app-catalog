@@ -399,7 +399,12 @@ function Global:Complete-WebWithdrawal {
     $pilot = Get-WebAppRelease $a
     if (-not $pilot) { return @{ ok = $false; error = "$($a.appName) has no pilot release." } }
     $id = [string]$pilot.appId
-    $del = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id" 'DELETE'); $true }
+    # Its own relationships first (2.38.129): the pilot supersedes the current version, and Intune refuses to delete an
+    # app with a supersedence of its own (400 Bad Request) - it stayed, without groups, and "withdrawn" showed an error.
+    $del = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+        param($Graph)
+        try { [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id/updateRelationships" 'POST' @{ relationships = @() }) } catch { }
+        [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id" 'DELETE'); $true }
     # Deleted from Intune: forgotten. Not deleted (2.38.33): kept as a withdrawn ('rolledback') release without groups - forgetting it made
     # it "In Intune, not in the catalog", and Add to catalog a second entry; Delete old versions removes it later.
     if ($del.ok) { $a.releases = @(@($a.releases) | Where-Object { $_.state -ne 'pilot' }); Remove-WebSupersedesIds -App $a -Ids @($id) }
@@ -624,6 +629,9 @@ function Global:Remove-WebOldReleases {
                     })
                 [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$parent/updateRelationships" 'POST' @{ relationships = @($keep) })
             }
+            # Its own supersedence too (2.38.129): a withdrawn pilot left behind supersedes the current version, and
+            # Intune refuses to delete an app that has one (400 Bad Request).
+            try { [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$target/updateRelationships" 'POST' @{ relationships = @() }) } catch { }
             [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$target" 'DELETE')
             $true
         }.GetNewClosure()

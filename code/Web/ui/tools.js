@@ -101,7 +101,7 @@ $('btnCsvGo').addEventListener('click', async () => {
     const done = await runEach(meta, name => ({ name, metadataOnly: true }), { path: '/api/deploy-start', log: 'csvLog', startText: 'Sending settings for ' });
     toast(`Settings sent for ${done.length} of ${nWord(meta.length, 'app')}.`, done.length < meta.length);
   }
-  $('btnCsvGo').textContent = 'Done'; $('btnCsvGo').disabled = false; $('btnCsvClose').hidden = true;
+  keepWidth($('btnCsvGo')); $('btnCsvGo').textContent = 'Done'; $('btnCsvGo').disabled = false; $('btnCsvClose').hidden = true;
   if (grp.length && await ask(`Send groups for the ${nWord(grp.length, 'deployed app')} whose groups changed?\n\n${grp.join('\n')}`, { ok: 'Send groups', danger: false })) { $('dlgCsv').close(); openPushGroups(grp); }
 });
 
@@ -189,7 +189,7 @@ $('btnLxGo').addEventListener('click', async () => {
   lxDone(myId);
   say('', 1); $('lxProgress').hidden = true;
   $('lxSummary').textContent = `${fileName} saved (${fmtMB(s.size)}): ${nWord(st.apps, 'app')}, ${nWord(st.files, 'package file')}.${(st.skipped || []).length ? ` Left out (links): ${st.skipped.length}.` : ''}`;
-  $('btnLxGo').textContent = 'Done'; $('btnLxGo').disabled = false; $('btnLxClose').hidden = true;
+  keepWidth($('btnLxGo')); $('btnLxGo').textContent = 'Done'; $('btnLxGo').disabled = false; $('btnLxClose').hidden = true;
   toast(`Exported ${nWord(st.apps, 'app')} to ${fileName}. On the other instance: Catalog > Import library.`);
 });
 
@@ -302,7 +302,7 @@ $('btnLiGo').addEventListener('click', async () => {
   $('liNote').textContent = lines.join(' ');
   if (r.skipped.length) { $('liErr').textContent = `${nWord(r.skipped.length, 'app')} not imported - see above.`; $('liErr').hidden = false; }
   $('liPreview').hidden = true; $('liModeRow').hidden = true;
-  $('btnLiGo').textContent = 'Done'; $('btnLiGo').disabled = false; $('btnLiClose').hidden = true;
+  keepWidth($('btnLiGo')); $('btnLiGo').textContent = 'Done'; $('btnLiGo').disabled = false; $('btnLiClose').hidden = true;
   toast(`Imported ${nWord(r.added.length + r.replaced.length, 'app')} into the catalog. Send to Intune sends them.`, !!r.skipped.length);
   await loadApps();
   if (typeof groupsLoaded !== 'undefined' && groupsLoaded) loadGroups();
@@ -464,7 +464,7 @@ $('btnRelGo').addEventListener('click', async () => {
   const a = made.after || {};
   const created = made.ok || !!a.flow || !!a.nextError || !!a.chainedSteps;
   if (!created) { $('relErr').textContent = made.error || 'The release failed - see the log.'; $('relErr').hidden = false; $('btnRelGo').disabled = false; loadApps(); return; }
-  $('btnRelClose').textContent = 'Close'; $('btnRelClose').hidden = true; $('btnRelGo').textContent = 'Done'; $('btnRelGo').disabled = false;
+  $('btnRelClose').textContent = 'Close'; $('btnRelClose').hidden = true; keepWidth($('btnRelGo')); $('btnRelGo').textContent = 'Done'; $('btnRelGo').disabled = false;
   const fine = made.ok && !a.nextError && a.flowDone;
   // What went wrong stays in the dialog too (2.38.125) - the red message went after 8 seconds, before it could be read.
   if (!fine) { $('relErr').textContent = `${name} ${version} is in Intune, but ${noPilot ? "giving it the app's groups" : 'assigning it to pilot'} failed: ${a.nextError || made.error || 'see the log above'} - use Promote to try again, or Withdraw.`; $('relErr').hidden = false; }

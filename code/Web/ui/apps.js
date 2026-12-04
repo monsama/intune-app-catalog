@@ -1434,7 +1434,7 @@ async function runDeployQueue(names) {
   $('btnDeployRetry').textContent = retry.length ? `Retry ${retry.length}` : 'Retry failed';
   // Done closes the dialog (2.38.8 - it was a switched-off label: it looked like a button and did nothing). Set after
   // the job runner gives its buttons back, so it isn't switched off again.
-  const done = () => { const b = $('btnDeployGo'); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; b.title = 'Close - the results stay in the list and in Recent changes'; };
+  const done = () => { const b = $('btnDeployGo'); keepWidth(b); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; b.title = 'Close - the results stay in the list and in Recent changes'; };
   done(); setTimeout(done, 0);
   // One way out (Done), and the send's own option isn't offered again once it's over (Retry keeps it as it was).
   $('btnDeployClose').hidden = true; $('dpGroups').disabled = !retry.length;
@@ -1488,7 +1488,7 @@ $('btnPushGo').addEventListener('click', async () => {
   $('btnPushGo').disabled = true;
   await runJob({ names: pushNames, mode: 'Apply' }, ok => {
     toast(ok ? 'Groups sent to Intune.' : 'Send groups failed - see the log.', !ok);
-    if (ok) { const done = () => { const b = $('btnPushGo'); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; }; done(); setTimeout(done, 0); $('btnPushClose').hidden = true; $('btnPushGo').focus(); loadApps(); if (typeof checksRefresh === 'function') checksRefresh(pushNames); }
+    if (ok) { const done = () => { const b = $('btnPushGo'); keepWidth(b); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; }; done(); setTimeout(done, 0); $('btnPushClose').hidden = true; $('btnPushGo').focus(); loadApps(); if (typeof checksRefresh === 'function') checksRefresh(pushNames); }
   }, { path: '/api/push-start', log: 'pushLog', startText: 'Applying...' });
 });
 

@@ -277,7 +277,8 @@ function codeDialog() {
     el('ul', { class: 'seerrors', id: 'seErrors' }),
     el('div', { class: 'actions split' },
       el('div', {}, el('button', { type: 'button', class: 'btn', id: 'sePrev', text: 'Previous version', title: 'Load the copy kept in Backups at the last save (nothing is saved until you save)' }),
-        el('button', { type: 'button', class: 'btn', id: 'seBuild', text: 'Build package', hidden: true, title: "Build the app's .intunewin again with the saved scripts" })),
+        el('button', { type: 'button', class: 'btn', id: 'seBuild', text: 'Build package', hidden: true, title: "Build the app's .intunewin again with the saved scripts" }),
+        el('button', { type: 'button', class: 'btn', id: 'seBuildSend', text: 'Build and send', hidden: true, title: 'Build the package, then send it to Intune' })),
       el('div', {}, el('span', { class: 'muted sehint', text: 'Tab indents · Shift+Tab moves on · Ctrl+S saves · Ctrl+F finds' }),
         el('button', { type: 'button', class: 'btn', id: 'seClose', text: 'Close' }), el('button', { type: 'button', class: 'btn primary', id: 'seSave', text: 'Save', title: 'Ctrl+S' }))));
   document.body.append(d);
@@ -347,7 +348,13 @@ function codeDialog() {
     if ($('seText').value !== se.original && !(await ask("Build with the saved scripts? What you typed since isn't saved - it won't be in the package, and the editor closes for the build.", { ok: 'Build' }))) return;
     // The progress window is under this one otherwise: the editor closes (everything in it is saved).
     se.original = $('seText').value; $('dlgCode').close();
-    queueBuild([name], ok => { if (ok && se.name === name) $('seBuild').hidden = true; });
+    queueBuild([name], ok => { if (ok && se.name === name) { $('seBuild').hidden = true; $('seBuildSend').hidden = true; } });
+  });
+  $('seBuildSend').addEventListener('click', async () => {
+    const name = se.name;
+    if ($('seText').value !== se.original && !(await ask("Build and send with the saved scripts? What you typed since isn't saved - it won't be in the package, and the editor closes for the build.", { ok: 'Build and send' }))) return;
+    se.original = $('seText').value; $('dlgCode').close();
+    queueBuild([name], ok => { if (ok) { if (se.name === name) { $('seBuild').hidden = true; $('seBuildSend').hidden = true; } openDeploy([name]); } });
   });
   return d;
 }
@@ -411,7 +418,7 @@ async function openScriptEditor({ name, file, detection, command }) {
   Object.assign(se, { detection: !!detection, command: command || '', errors: [], conflict: false, lastStatus: '', plain: !detection && !command && !!file && !/\.ps1$/i.test(file) });
   d.classList.toggle('cmdmode', !!command);
   $('seText').setAttribute('wrap', command ? 'soft' : 'off');
-  $('seBuild').hidden = true;
+  $('seBuild').hidden = true; $('seBuildSend').hidden = true;
   $('sePrev').hidden = se.detection || !!se.command;
   $('seSave').textContent = se.detection || se.command ? 'Apply' : 'Save';
   if (se.command) {
@@ -488,7 +495,7 @@ async function saveScript() {
   // The editor's file list behind it (2.38.127): the new time and "Not built yet" right away - not only when reopened.
   if (typeof loadPkgFiles === 'function' && editingName === se.name) loadPkgFiles();
   status(`Saved. The earlier ${se.file} is in Backups - build the package so devices get it.`);
-  $('seBuild').hidden = false;
+  $('seBuild').hidden = false; $('seBuildSend').hidden = false;
   paintScript();
 }
 
