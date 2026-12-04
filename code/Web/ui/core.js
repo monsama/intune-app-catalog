@@ -342,8 +342,9 @@ function bellMarkRead() {
   bellBadge();
 }
 {
-  const menu = el('div', { class: 'menu bellmenu', id: 'bellMenu', role: 'region', 'aria-label': 'Notifications', hidden: true });
-  document.body.append(menu);
+  // Its own panel (not .menu: that styles every button in it as a menu row), right after the bell in the tab order.
+  const menu = el('div', { class: 'bellmenu', id: 'bellMenu', role: 'dialog', 'aria-label': 'Notifications', tabindex: '-1', hidden: true });
+  $('btnBell').after(menu);
   const close = () => { menu.hidden = true; $('btnBell').setAttribute('aria-expanded', 'false'); };
   const render = () => {
     const fresh = new Set(bellItems.filter(x => !bellSeen.has(x.key)).map(x => x.key));
@@ -360,6 +361,7 @@ function bellMarkRead() {
     const r = $('btnBell').getBoundingClientRect();
     menu.style.setProperty('top', (r.bottom + 6) + 'px'); menu.style.setProperty('right', Math.max(8, innerWidth - r.right) + 'px');
     menu.hidden = false; $('btnBell').setAttribute('aria-expanded', 'true');
+    (menu.querySelector('button:not([disabled])') || menu).focus();
   });
   document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !$('btnBell').contains(e.target)) { close(); bellMarkRead(); } });
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); bellMarkRead(); $('btnBell').focus(); } });

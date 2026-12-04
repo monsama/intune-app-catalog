@@ -14,6 +14,29 @@ Usability and modernising:
 - **Send to Intune**: a new app has "What Intune gets" folded under it: version, publisher, commands, detection, groups and dependencies, before anything is sent.
 - **Add apps**: "Make standard groups for apps added without a group". New apps get their own groups right away (kept as you left it).
 - The side panel shows the app's devices (installed, failed, pending; click for the status) and which apps need it.
+- Sweep fixes in this release:
+  - Clicking a device opened the old "apps on a device" dialog: both had the same function name, and the later script won. Two older clashes of the same kind are fixed too. The editor's command blocks wrote into the connection form's fields instead of the install and uninstall commands, and Ctrl+S in the code editor ran the Platform scripts page's save. A test now finds a function declared twice.
+  - Undo:
+    - It takes only the copy from that very save, never an older one.
+    - It no longer says "changed nothing" for a change to managed updates and the like.
+    - A script app's package scripts go back to the old version too.
+  - Make ready: an app whose group couldn't be made is no longer sent, and it says which one.
+  - Devices:
+    - Opened after a reload, its search works.
+    - Not connected, it says so in the middle of the page, with Set up the connection.
+    - A device clicked after another shows that one, not the slower answer.
+    - Only groups are listed, not directory roles.
+    - "Put in a group" asks before it makes a new group for a name Entra ID doesn't have, and offers the closest one.
+  - Installed:
+    - Not readable, it says why instead of "…", and isn't asked again on every reload.
+    - Turned back on, it loads.
+    - It is left out below 1440 px, where the list scrolled sideways.
+    - The counts are kept per tenant.
+  - The bell's list is its own panel: Mark all read is a button again, focus moves into it, and the count is readable in dark mode.
+  - The version field keeps focus on its row and saves once.
+  - Add apps' standard-groups box spans the row, and the folded summary says it is on.
+  - The palette lists Make ready and Standard groups only for apps that still need them.
+  - Screen readers no longer read whole tables on the Devices page.
 - Empty states with a way on: a search that matches nothing has "Show all apps", and a group without members has "Find people or devices".
 
 ## 2.38.133

@@ -44,7 +44,7 @@
 </header>
 <!-- Above every page: its name, and (top right, as in our other apps) the theme and the coffee button. -->
 <div class="pagebar"><span class="pagetitle" id="pageTitle" aria-hidden="true"></span><div class="pagebtns" id="pageBtns">
-    <button class="btn ghost iconbtn bell" id="btnBell" aria-label="Notifications" aria-haspopup="true" aria-expanded="false" aria-controls="bellMenu" title="Notifications - releases, promotions and what failed"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="bellcount" id="bellCount" hidden></span></button>
+    <button class="btn ghost iconbtn bell" id="btnBell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" aria-controls="bellMenu" title="Notifications - releases, promotions and what failed"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="bellcount" id="bellCount" hidden></span></button>
     <button class="btn ghost iconbtn" id="btnCoffee" aria-label="Buy me a coffee" title="Buy me a coffee, if Intune App Catalog saved you some time"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3v3M12 3v3"/></svg></button>
     <button class="btn ghost iconbtn" id="btnTheme" aria-label="Theme" title="Theme">Theme</button>
 </div></div>
@@ -326,7 +326,7 @@
         <ul class="glist" id="devFound" role="listbox" aria-label="Devices found"></ul>
       </div>
       <div></div>
-      <section class="panel" id="devPane" aria-live="polite">
+      <section class="panel" id="devPane">
         <div class="empty" id="devEmpty"><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
         <div id="devDetail" hidden>
           <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
@@ -1101,7 +1101,7 @@
           <h3>Dependencies <span class="muted">(installed first)</span></h3>
           <div class="depbox" id="xDeps"></div>
           <p class="note warntext" id="xDepsNote" role="status" hidden></p>
-          <div class="deptree" id="xDepsTree" aria-live="polite"></div>
+          <div class="deptree" id="xDepsTree"></div>
           <h3>Supersedence <span class="muted">(older apps this one replaces)</span> <button type="button" class="help" data-help="supersedence" aria-label="What is supersedence?">?</button></h3>
           <label class="chk" title="Unticked, the catalog leaves whatever Intune has for this app alone"><input type="checkbox" id="xSupSet">Set supersedence from the catalog</label>
           <div class="suplist" id="xSup"></div>
@@ -1385,7 +1385,7 @@
     <label>Required for<textarea id="adRequired" rows="2" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
     <label>Available for<textarea id="adAvailable" rows="2" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
     <div class="favchips" id="adFavs" role="group" aria-label="Favourite groups"></div>
-    <label class="chk full" title="Each new app without a group gets its own install and uninstall groups, named as in Settings > Updates (Name of standard groups) - made in Entra ID, then added to it"><input type="checkbox" id="adStd">Make standard groups for apps added without a group</label>
+    <label class="chk addstd" title="Each new app without a group gets its own install and uninstall groups, named as in Settings > Updates (Name of standard groups) - made in Entra ID, then added to it"><input type="checkbox" id="adStd">Make standard groups for apps added without a group</label>
   </div>
   <p class="formerror" id="addError" hidden></p>
   <div class="actions end"><span class="spacer"></span><button class="btn" id="btnAddCancel">Cancel</button><button class="btn" id="btnAddSend" disabled title="Add it, build its package if it has one, then show what is ready - and send that to Intune with its groups">Add and send...</button><button class="btn primary" id="btnAddGo" disabled>Add</button></div>

@@ -733,7 +733,7 @@ async function makeReady(names) {
   const toSend = list.filter(a => !a.hasAppId).map(a => a.name);
   const unsent = list.filter(a => a.hasAppId && a.unsent);
   const lines_ = [
-    noGroups.length ? `• Standard groups (install, uninstall) for ${noGroups.map(a => a.name).join(', ')}` : '',
+    noGroups.length ? `• Standard groups (install, uninstall) for ${noGroups.map(a => a.name).join(', ')}${noGroups.some(a => a.hasAppId) ? ' - then their groups sent to Intune for those already there' : ''}` : '',
     toSend.length ? `• Send to Intune: ${toSend.join(', ')} - packages built first where needed, with their groups` : '',
     unsent.length ? `• Send what Intune doesn't have yet: ${unsent.map(a => `${a.name} (${a.unsent.replace(',', ' and ')})`).join(', ')}` : ''].filter(Boolean);
   if (!lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
@@ -767,7 +767,16 @@ let devSeq = 0, devTimer = 0, devCur = null;
 function devConnected() { return !!(typeof state !== 'undefined' && state && (state.configured || state.testMode)); }
 // Whether it is connected is asked when searching (2.39.0 sweep: opened as the first page after a reload, the state
 // wasn't read yet, and the search stayed off).
-function devShown() { if (!devCur) $('devFind').focus(); }
+function devShown() {
+  // Known to be not connected: the page says so in its middle, with the way to set it up (as Groups does).
+  const off = typeof state !== 'undefined' && state && !state.configured && !state.testMode;
+  $('devEmpty').querySelector('h2').textContent = off ? 'Devices needs the connection' : 'Pick a device';
+  const p = $('devEmpty').querySelector('p');
+  p.textContent = off ? 'Devices, their groups and their apps are read from Intune and Entra ID - set up the connection first.' : 'Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune\'s inventory finds of them on it: up to date, older, or not there.';
+  let b = $('btnDevSetup'); if (!b) { b = el('button', { type: 'button', class: 'btn primary', id: 'btnDevSetup', text: 'Set up the connection', onclick: () => $('connBadge').click() }); p.after(b); }
+  b.hidden = !off;
+  if (!devCur && !off) $('devFind').focus();
+}
 async function devSearch() {
   const q = $('devFind').value.trim(), seq = ++devSeq;
   if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; return; }
@@ -779,9 +788,9 @@ async function devSearch() {
   if (!r.ok) { $('devNote').textContent = r.error; $('devFound').replaceChildren(); return; }
   $('devNote').textContent = r.devices.length ? `${r.devices.length} found${r.devices.length >= 20 ? ' - type more to narrow it down' : ''}.` : 'No device in Intune starts with that.';
   $('devFound').replaceChildren(...r.devices.map(d => {
-    const li = el('li', { role: 'option', tabindex: '0', 'aria-selected': String(!!devCur && devCur.id === d.id), class: devCur && devCur.id === d.id ? 'sel' : '' },
+    const li = el('li', { role: 'option', tabindex: '-1', 'aria-selected': String(!!devCur && devCur.id === d.id), class: devCur && devCur.id === d.id ? 'sel' : '' },
       el('span', { class: 'gn' }, el('span', { class: 'n', text: d.name }), el('span', { class: 'muted small', text: [d.user, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · ') })));
-    const go = () => { for (const x of $('devFound').children) { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); } li.classList.add('sel'); li.setAttribute('aria-selected', 'true'); openDevice(d.id); };
+    const go = () => { for (const x of $('devFound').children) { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); } li.classList.add('sel'); li.setAttribute('aria-selected', 'true'); openDevicePage(d.id); };
     li.addEventListener('click', go);
     li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (li.nextElementSibling || li).focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling || $('devFind')).focus(); } });
     return li;
@@ -793,7 +802,7 @@ $('devFind').addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') { const f = $('devFound').firstElementChild; if (f) { e.preventDefault(); f.focus(); } }
 });
 let devOpenSeq = 0;
-async function openDevice(id) {
+async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false;
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 5); $('devOther').replaceChildren();
@@ -829,7 +838,7 @@ async function openDevice(id) {
   $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', { text: x.app }), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version }), el('td', { class: 'mono', text: x.current || '-' })))
     : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
 }
-$('btnDevReload').addEventListener('click', () => { if (devCur) openDevice(devCur.id); });
+$('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
 $('btnDevGroup').addEventListener('click', async () => {
   if (!devCur || !devCur.entraId) return;
   const known = [...new Set(apps.flatMap(a => [...(a.requiredFor || []), ...(a.availableFor || [])]))].filter(g => !/^\[All /.test(g)).sort();
@@ -844,6 +853,6 @@ $('btnDevGroup').addEventListener('click', async () => {
   const name = devCur.name, id = devCur.id;
   runDialog(`Put ${name} in a group`, g);
   runJob({ mode: 'Save', name: g, keepDescription: true, memberIds: [devCur.entraId] }, ok => {
-    if (ok) { toast(`${name} is in ${g}. Intune installs its apps at the next sync.`); setTimeout(() => { if (devCur && devCur.id === id) openDevice(id); }, 4000); }
+    if (ok) { toast(`${name} is in ${g}. Intune installs its apps at the next sync.`); setTimeout(() => { if (devCur && devCur.id === id) openDevicePage(id); }, 4000); }
   }, { path: '/api/group-job', log: 'runLog', startText: `Adding ${name} to ${g}...` });
 });

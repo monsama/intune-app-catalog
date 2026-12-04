@@ -1394,7 +1394,7 @@ function depsTree(ticked) {
   const down = ticked.map(t => branch(t, 1));
   const up = me ? apps.filter(a => a.name !== me && (apps.find(x => x.name === me) || {}).neededBy?.includes(a.name)).map(a => a.name) : [];
   box.replaceChildren(
-    ...(down.length ? [el('div', { class: 'muted small', text: 'Installed first, in this order from the bottom up:' }), el('ul', {}, ...down)] : []),
+    ...(down.length ? [el('div', { class: 'muted small', text: 'What gets installed before it (and what that needs in turn):' }), el('ul', {}, ...down)] : []),
     ...(up.length ? [el('div', { class: 'muted small', text: `Needed by: ${up.join(', ')} - Intune installs this app with ${up.length === 1 ? 'it' : 'them'}.` })] : []));
   box.hidden = !down.length && !up.length;
 }
@@ -2210,10 +2210,11 @@ function versionEditInline(td, a) {
       if (!r.ok) { busy = false; toast(r.error, true); input.focus(); return; }
       if ((r.scripts || []).length) toast(`${a.name}: version ${v}. ${r.scripts.join(', ')} now ${r.scripts.length === 1 ? 'writes' : 'write'} it - build the package again before sending.`, false, [{ label: 'Build and send', run: () => buildAndSend(a.name) }]);
       else toast(`${a.name}: version ${v}.${a.hasAppId ? ' Intune still has the old one - send its settings.' : ''}`, false, a.hasAppId ? [{ label: 'Send settings now', run: () => sendSettingsNow([a.name]) }] : []);
-      await loadApps(); return;
+      await loadApps(); focusVedit(); return;
     }
-    renderApps();
+    renderApps(); focusVedit();
   };
+  const focusVedit = () => { const b = document.querySelector(`#gridBody tr[data-name="${CSS.escape(a.name)}"] .vedit`); if (b) b.focus(); };
   input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
   input.addEventListener('click', e => e.stopPropagation()); input.addEventListener('dblclick', e => e.stopPropagation());
   input.addEventListener('blur', () => setTimeout(() => { if (input.isConnected) done(true); }, 150));

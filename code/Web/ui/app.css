@@ -2324,7 +2324,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .ovbar.mini { width: 56px; height: 6px; }
 .insttext { font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .insttext .err { color: var(--err); }
-@media (max-width: 1200px) { #grid tr > :nth-child(8) { display: none; } }
+@media (max-width: 1440px) { #grid tr > :nth-child(8) { display: none; } }
 /* Devices (2.39.0): the list's two lines per device, the groups as chips that open the group, the gap the splitter has elsewhere. */
 #devFound li .gn { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 #devFound li.sel { border-left-color: var(--accent); }
@@ -2338,8 +2338,9 @@ input[aria-invalid="true"] { border-color: var(--err); }
 
 /* Notifications (2.39.0): the bell with its count, and its list under it. */
 .iconbtn.bell { position: relative; }
-.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--err); color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; text-align: center; }
-.bellmenu { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto; padding: 6px; }
+.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #c62828; color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; text-align: center; }
+.bellmenu { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto; padding: 6px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow); }
+.bellmenu:focus { outline: none; }
 .bellmenu .bellhead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; border-bottom: 1px solid var(--bd2); margin-bottom: 4px; }
 .bellmenu .bellitem { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: baseline; padding: 7px 8px; border-radius: var(--r-s); font-size: 13px; }
 .bellmenu .bellitem.new { background: var(--accent-soft); }
@@ -2350,7 +2351,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 
 /* The version changed in the list (2.39.0): a pencil that shows on the row's hover or focus, and the field in its place. */
 .vedit { margin-left: 6px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 3px; opacity: 0; border-radius: var(--r-s); }
-#grid tr:hover .vedit, .vedit:focus-visible { opacity: 1; }
+#grid tr:hover .vedit, #grid tr:focus-within .vedit, .vedit:focus-visible { opacity: 1; }
 .vedit:hover { color: var(--accent); background: var(--hover); }
 .vinput { width: 9em; padding: 3px 6px; font-size: 12.5px; }
 
@@ -2367,3 +2368,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .sendsum summary { cursor: pointer; color: var(--accent); }
 .sendsum .sumrow { display: grid; grid-template-columns: 8.5em 1fr; gap: 8px; padding: 2px 0; }
 .sendsum .sumrow .mono { overflow-wrap: anywhere; font-size: 12px; }
+
+/* 2.39.0 sweep: links that look like links; the Add apps checkbox across the row. */
+#devApps .linkbtn, .pfacts .linkbtn { color: var(--accent); }
+#dlgAdd .addgroups .addstd { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }

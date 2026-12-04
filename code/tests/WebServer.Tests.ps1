@@ -100,6 +100,12 @@ try {
         Check ((Invoke-Raw -Path "/$js").Status -eq 200 -and $page.Body -like "*<script src=`"$js`" defer>*") "$js is served and loaded by the page"
     }
     Check ((Invoke-Raw -Path '/app.css').Status -eq 200) 'app.css is served'
+    # 2.39.0 sweep: the page's scripts share one scope - a function declared in two of them is the later one everywhere
+    # (Devices opened the old device dialog; the command blocks wrote into the connection form).
+    $uiDir = Join-Path $PSScriptRoot '..\Web\ui'
+    $fnNames = @(Get-ChildItem -LiteralPath $uiDir -Filter *.js | ForEach-Object { [regex]::Matches((Get-Content -LiteralPath $_.FullName -Raw), '(?m)^(?:async )?function ([A-Za-z0-9_$]+)') | ForEach-Object { $_.Groups[1].Value } })
+    $fnDup = @($fnNames | Group-Object -CaseSensitive | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    Check ($fnNames.Count -gt 100 -and $fnDup.Count -eq 0) 'no function is declared in two of the page''s scripts' ($fnDup -join ', ')
     Check ((Invoke-Raw -Path '/../IntuneDeployment.ps1').Status -eq 404) 'nothing outside the fixed file list'
     Check ((Invoke-Raw -Path '/code/Web/WebApi.ps1').Status -eq 404) 'not even the app''s own files'
 
