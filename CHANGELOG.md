@@ -3,6 +3,7 @@
 ## 2.38.127
 
 - Renaming an app that is in Intune but was never sent from here (added from Intune, or last sent by an older version - nothing was known of what Intune has): the new name now shows as Changes to send ("Name: old -> new"). Intune still has the old name, so that much is known; the app's other settings count as Intune's.
+- A package file saved in the code editor (Install.ps1, ...): the editor's file list behind it shows the new time and "Not built yet" at once - only reopening the app showed it.
 
 ## 2.38.126
 
