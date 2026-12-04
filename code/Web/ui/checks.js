@@ -210,7 +210,7 @@ function renderChecks() {
     box.addEventListener('change', () => { if (box.checked) checkSel.add(k); else checkSel.delete(k); updateCheckActions(); });
     return el('tr', { 'aria-selected': String(checkSel.has(k)) },
       el('td', { class: 'sel' }, box),
-      el('td', {}, el('span', { class: 'pill ' + (f.failed ? 'err' : 'warn'), text: f.area })),
+      el('td', {}, el('span', { class: 'pill fixw ' + (f.failed ? 'err' : 'warn'), text: f.area, title: f.area })),
       el('td', { class: 'name', text: f.app }),
       el('td', {}, f.problem, f.cached ? el('span', { class: 'muted', text: ` (last audit${f.checkedAt ? ', ' + f.checkedAt : ''})` }) : ''),
       el('td', { class: 'dif' }, diffCell(f)),

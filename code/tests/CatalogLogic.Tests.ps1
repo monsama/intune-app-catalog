@@ -826,6 +826,7 @@ $badPol = ConvertTo-ReleasePolicy ([pscustomobject]@{ Days = 'x'; MaxFailedPerce
 Assert-True ($badPol.Days -eq 3 -and $badPol.MaxFailedPercent -eq 5 -and $badPol.RunAt -eq '03:00' -and $badPol.AutoPromote) "ConvertTo-ReleasePolicy: wrong values fall back to the defaults, good ones are kept"
 Assert-True ((ConvertTo-ReleasePolicy $null).CleanupOld -and -not (ConvertTo-ReleasePolicy ([pscustomobject]@{ CleanupOld = $false })).CleanupOld -and -not (ConvertTo-ReleasePolicy $null).AutoRelease) "ConvertTo-ReleasePolicy (2.38.92): clean-up of superseded releases is on by default, a saved 'off' stays off; automatic release stays off"
 Assert-True ((Test-OlderGroupNamePattern '{app}-update') -and (Test-OlderGroupNamePattern 'sg_{app}.update-asg') -and -not (Test-OlderGroupNamePattern '{app}{APP}') -and -not (Test-OlderGroupNamePattern "a{app}`n") -and -not (Test-OlderGroupNamePattern 'sg {app}') -and -not (Test-OlderGroupNamePattern '{app}-{app}') -and -not (Test-OlderGroupNamePattern 'update') -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ OlderGroupName = '{APP}{app}' })).OlderGroupName -eq '{app}-update' -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ OlderGroupName = 'sg-{app}' })).OlderGroupName -eq 'sg-{app}') "Test-OlderGroupNamePattern (2.38.103): {app} once and in lower case, letters, digits . - _ otherwise, no trailing line break; a bad saved one falls back to {app}-update"
+Assert-True (-not (ConvertTo-ReleasePolicy $null).AutoOlderGroups -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ AutoOlderGroups = $true })).AutoOlderGroups -and -not (ConvertTo-ReleasePolicy ([pscustomobject]@{ Days = 2 })).AutoOlderGroups) "ConvertTo-ReleasePolicy (2.38.123): an update group for every app is off unless switched on"
 Assert-True (-not (Test-InventoryVersionOlder '4.8.1' '4.8.1.610') -and -not (Test-InventoryVersionOlder '4.8.1.610' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.0' '4.8.1.610') -and (Test-InventoryVersionOlder '4.8.1.500' '4.8.1.610') -and (Test-InventoryVersionOlder '4.7' '4.8.1.610') -and -not (Test-InventoryVersionOlder '' '4.8.1') -and -not (Test-InventoryVersionOlder '4.9' '4.8.1.610')) "Test-InventoryVersionOlder (2.38.97): Windows' shorter version of the same release (4.8.1 for 4.8.1.610) isn't older; a lower one is"
 $ldOld = (1..20 | ForEach-Object { "line $_" }) -join "`r`n"
 $ldNew = ((1..20 | ForEach-Object { if ($_ -eq 10) { 'line ten' } else { "line $_" } }) + 'line 21') -join "`n"
@@ -3693,6 +3694,25 @@ Assert-True ((ConvertTo-WebJsonText -Object $withPath -Desktop) -eq (ConvertTo-J
 # Report
 # =================================================================
 Write-Host ""
+# =================================================================
+# winget's index on the server (2.38.123): a search that finds nothing is an empty list, not an error
+# =================================================================
+& {
+    . (Join-Path $repoRoot "code\Private\Winget.ps1")
+    . (Join-Path $repoRoot "code\Private\WingetIndex.ps1")
+    $script:idxRows = @()
+    function Global:Invoke-WingetIndexQuery { param($Sql) return $script:idxRows }
+    function Global:Test-WingetIndexUsable { $true }
+    function Global:Test-WingetClientModule { $true }
+    $none = Find-WingetClientPackage -Query 'nothing-like-this'
+    Assert-True ($null -ne $none -and @($none).Count -eq 0) "winget index: a search that finds nothing is an empty list - not `$null (that went on to winget.exe)"
+    $s = Invoke-WingetIndex -Arguments @('search', '--query', 'nothing-like-this')
+    Assert-Equal -1978335212 $s.ExitCode "winget index: winget search finding nothing says No package found (not a null-valued expression)"
+    $script:idxRows = @([pscustomobject]@{ id = 'Vendor.One'; name = 'One'; version = '1.0' })
+    $one = @(Find-WingetClientPackage -Query 'one')
+    Assert-True ($one.Count -eq 1 -and $one[0].Id -eq 'Vendor.One') "winget index: one package found is one row"
+}
+
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green
     exit 0

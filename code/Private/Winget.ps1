@@ -164,7 +164,8 @@ function Global:Find-WingetClientPackage {
     # Find-WinGetPackage as plain rows @{ Name; Id; Version; Source; Versions } ($null when the module can't answer - the caller then asks winget.exe).
     param([string]$Query, [string]$Id)
     if (-not (Test-WingetClientModule)) { return $null }
-    if (Test-WingetIndexUsable) { try { return (Find-WingetIndexPackage -Query $Query -Id $Id) } catch { return $null } }
+    # Found nothing is an empty list, not $null (2.38.123: that sent the search on to winget.exe, which the server hasn't).
+    if (Test-WingetIndexUsable) { try { $r = @(Find-WingetIndexPackage -Query $Query -Id $Id); return , $r } catch { return $null } }
     try {
         $found = if ($Id) { @(Find-WinGetPackage -Id $Id -MatchOption EqualsCaseInsensitive -ErrorAction Stop) } else { @(Find-WinGetPackage -Query $Query -ErrorAction Stop) }
         $rows = New-Object System.Collections.Generic.List[object]

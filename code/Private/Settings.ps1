@@ -231,6 +231,9 @@ function Global:ConvertTo-ReleasePolicy {
         # The name a new group for devices with an older version gets (2.38.102): {app} is the app's name in lower case,
         # letters and digits joined by "-". Your own naming scheme here, e.g. "sg-{app}-update".
         OlderGroupName = '{app}-update'
+        # Every managed app gets its update group by itself (2.38.123): the nightly run makes it, Required, and puts every
+        # device with an older version in it - devices that have the app without being in one of its groups included.
+        AutoOlderGroups = $false
         # The server version (the container): its own schedule instead of Windows' scheduled tasks.
         ServerSchedule = $false }
     if (-not $Raw) { return $p }
@@ -246,6 +249,7 @@ function Global:ConvertTo-ReleasePolicy {
     if ($null -ne $Raw.BackupGit) { $p.BackupGit = [bool]$Raw.BackupGit }
     if ($null -ne $Raw.MonthlyReport) { $p.MonthlyReport = [bool]$Raw.MonthlyReport }
     if ($null -ne $Raw.ServerSchedule) { $p.ServerSchedule = [bool]$Raw.ServerSchedule }
+    if ($null -ne $Raw.AutoOlderGroups) { $p.AutoOlderGroups = [bool]$Raw.AutoOlderGroups }
     $ogn = ([string]$Raw.OlderGroupName).Trim()
     if ($ogn -and (Test-OlderGroupNamePattern $ogn)) { $p.OlderGroupName = $ogn }
     $gate = ([string]$Raw.GatePath).Trim()

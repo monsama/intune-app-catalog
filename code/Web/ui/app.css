@@ -2249,5 +2249,22 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #dlgDevice .dvcurrent li { padding: 2px 0 2px 20px; position: relative; break-inside: avoid; }
 #dlgDevice .dvcurrent li::before { content: '\2713'; content: '\2713' / ''; position: absolute; left: 2px; color: var(--ok); font-weight: 700; }
 
-/* By device's results (2.38.121): one width each, cut short with ... when the group's name is long (the whole text on hover). */
-#dlgDevice .pill.dvresult { display: block; width: 100%; box-sizing: border-box; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Status labels in a table column (2.38.124): one width per column, whatever the text - a status that changes (Waiting,
+   Running..., Done) no longer makes the column jump, and the labels line up. A longer text is cut short with ... and
+   shown whole on hover. By device's results fill their column (2.38.121). */
+.pill.fixw { display: inline-block; width: var(--pillw, 11em); max-width: 100%; box-sizing: border-box; text-align: left; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+#dlgDevice .pill.dvresult { display: block; width: 100%; }
+#deployRows .pill.fixw { --pillw: 17em; }
+#wtRows .pill.fixw { --pillw: 13em; }
+#scriptBody .pill.fixw { --pillw: 11em; }
+#sStatusRows .pill.fixw { --pillw: 7em; }
+#statusRows .pill.fixw { --pillw: 10em; }
+.gtable .pill.fixw { --pillw: 9.5em; }
+#checkGrid .pill.fixw { --pillw: 12.5em; }
+#adDoneRows .pill.fixw { --pillw: 10em; }
+#healthList .pill.fixw { --pillw: 5.5em; }
+.runitems .pill.fixw { --pillw: 10.5em; }
+.runitems { list-style: none; padding-left: 4px; }
+.runitems li { margin: 3px 0; }
+#prereqRows .pill.fixw { --pillw: 6em; }
+#homeList .pill.fixw { --pillw: 6.5em; }
