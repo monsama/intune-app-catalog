@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.128
+
+- Build and send: wherever a Build button is shown - the Apps list's next step, the side panel, the messages after adding an app or changing its version, the code editor - "Build and send" is beside it: the package is built, then Send to Intune opens for it. One step instead of two.
+
 ## 2.38.127
 
 - An action chosen in a row's "⋯" menu (Withdraw..., Roll back..., Next ring..., and every other one in such a menu) did nothing: taking the menu away fired its "focus left" event, which closed it a second time - that threw, and the action never ran.
