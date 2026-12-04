@@ -257,6 +257,7 @@ try {
     # Names aren't unique in Entra ID: with two of the same name, which one is meant can't be told - nothing is changed.
     if (@($existing.value).Count -gt 1) { throw "There are $(@($existing.value).Count) groups named '$($Config.GroupName)' in Entra ID - rename one of them first (Entra admin center), so the right one is changed." }
 
+    $script:boundAtCreate = @()
     if ($existing.value -and @($existing.value).Count -gt 0) {
         $groupId = @($existing.value)[0].id
         Write-Host "  [=] Using existing group: $($Config.GroupName)" -ForegroundColor Gray
@@ -282,10 +283,22 @@ try {
             "@odata.type"   = "#microsoft.graph.group"
         }
         if ($Config.Description) { $groupBody.description = $Config.Description }
-        $groupBody = $groupBody | ConvertTo-Json -Depth 5
-        $newGroup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups" -Method POST -Body $groupBody -StepDescription "Create group"
+        # Its members in the same call (2.38.130, at most 20): a group just made took members only after Entra ID had copied
+        # it - each one failed first ("does not exist") and was tried again. Refused (a member Graph won't take), the group
+        # is made without them and they are added one by one below, as before.
+        $bindIds = @(@($Config.MemberIds) | Where-Object { [string]$_ -match '^[0-9a-fA-F]{8}-([0-9a-fA-F]{4}-){3}[0-9a-fA-F]{12}$' } | Select-Object -Unique -First 20)
+        $newGroup = $null
+        if ($bindIds.Count) {
+            $withMembers = $groupBody.Clone()
+            $withMembers['members@odata.bind'] = @($bindIds | ForEach-Object { "https://graph.microsoft.com/v1.0/directoryObjects/$_" })
+            try { $newGroup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups" -Method POST -Body ($withMembers | ConvertTo-Json -Depth 5) -StepDescription "Create group with its members" }
+            catch { Write-Host "  ... the group couldn't be made with its members ($($_.Exception.Message)) - made first, then they are added." -ForegroundColor DarkGray; $bindIds = @() }
+        }
+        if (-not $newGroup) { $newGroup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups" -Method POST -Body ($groupBody | ConvertTo-Json -Depth 5) -StepDescription "Create group" }
         $groupId = $newGroup.id
-        Write-Host "  [+] Created new group: $($Config.GroupName)" -ForegroundColor Green
+        Write-Host "  [+] Created new group: $($Config.GroupName)$(if ($bindIds.Count) { " with $($bindIds.Count) member(s)" })" -ForegroundColor Green
+        foreach ($b in $bindIds) { Write-Host "  [+] Added: $b" -ForegroundColor Green }
+        $script:boundAtCreate = @($bindIds)
 
         # Newly created Entra ID objects aren't always immediately queryable
         # across every Graph replica - the group demonstrably exists (the
@@ -316,7 +329,8 @@ try {
         }
     }
 
-    $memberIds = @($Config.MemberIds)
+    # The ones the group was made with (2.38.130) are in it already.
+    $memberIds = @(@($Config.MemberIds) | Where-Object { @($script:boundAtCreate) -notcontains $_ })
     $addFailed = 0
     if ($memberIds.Count -gt 0) {
         Write-Step "Adding members"

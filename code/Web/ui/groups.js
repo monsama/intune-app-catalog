@@ -339,7 +339,10 @@ function renderUses(uses) {
   $('gUses').replaceChildren(...(rows.length ? rows.map(u => {
     const open = el('button', { class: 'linkbtn', text: u.app, title: `Open ${u.app} in the editor` }); open.addEventListener('click', () => openEditor(u.app));
     const rm = el('button', { class: 'btn small', text: 'Unassign', title: `Take this group off ${u.app}'s ${u.role} list in the catalog (Send groups applies it in Intune)` }); rm.addEventListener('click', () => unassignOne(u));
-    return el('tr', {}, el('td', {}, open), el('td', {}, el('span', { class: 'pill fixw ' + (u.role === 'Excluded' || u.role === 'Uninstall' ? 'muted' : 'info'), text: u.role })), el('td', {}, tenant(u)), el('td', { class: 'act' }, rm));
+    // Not in Intune yet (2.38.130): sent from here - its package built first when it needs one, then its groups with it.
+    const a = typeof apps !== 'undefined' ? apps.find(x => x.name === u.app) : null;
+    const send = a && !a.hasAppId ? el('button', { class: 'btn small', text: 'Send to Intune...', title: `Create ${u.app} in Intune, with its groups - its package is built first when it needs one`, onclick: () => openDeploy([u.app]) }) : '';
+    return el('tr', {}, el('td', {}, open), el('td', {}, el('span', { class: 'pill fixw ' + (u.role === 'Excluded' || u.role === 'Uninstall' ? 'muted' : 'info'), text: u.role })), el('td', {}, tenant(u)), el('td', { class: 'act' }, send, send ? ' ' : '', rm));
   }) : [el('tr', {}, el('td', { class: 'muted', colspan: '4', text: uses.length ? 'No app matches the filter.' : 'No app in the catalog is assigned to this group. Assign apps... adds some.' }))]));
   const deployed = [...new Set(uses.map(u => apps.find(x => x.name === u.app)).filter(a => a && tenantState(a) === 'present').map(a => a.name))];
   $('gPushNote').textContent = !uses.length ? '' : deployed.length ? `Changes here are in the catalog; ${deployed.length} of these apps are in Intune.` : 'Changes here are in the catalog. None of these apps is in Intune yet - they get the group when deployed.';
