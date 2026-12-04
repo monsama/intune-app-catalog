@@ -161,6 +161,7 @@ main { flex: 1; min-height: 0; display: flex; }
 pre.log.reserve { height: 220px; min-height: 0; max-height: none; }
 pre.log.reserve[hidden] { display: block !important; }
 pre.log.reserve[hidden] > * { display: none; }
+pre.log.reserve[hidden].hasfail { box-shadow: none; }
 pre.log.reserve[hidden]::before { content: 'The log appears here when it runs.'; color: #8b94a3; }
 .logwrap:has(> pre.log.reserve[hidden]) { display: block; }
 .logwrap:has(> pre.log.reserve[hidden]) > .logcopy { display: none; }

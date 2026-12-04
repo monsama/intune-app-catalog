@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.38.130
+
+- Groups: an app assigned to the group but not in Intune yet has "Send to Intune..." in its row (its package is built first when it needs one).
+- Apps: "In Intune - no groups" and "Ready - no groups" have their next step too: "Who gets it..." opens the editor there. Sending would change nothing - there are no groups to send.
+- A dialog's empty log no longer shows the red edge of a run that failed before.
+- A new group is made with its members in the same call (up to 20) - By device, Put in group, the group manager. They went in one by one after it, and each first failed while Entra ID was still copying the new group ("does not exist", tried again 5 s later). Should Entra ID refuse the group with them, it is made without, and they are added one by one as before.
+
 ## 2.38.129
 
 - Send to Intune (and the export and import dialogs): the progress bar's room is kept from the start - shown when sending began, it pushed the table and the buttons down.
