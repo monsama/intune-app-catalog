@@ -241,17 +241,23 @@ function Global:Find-WebDirectory {
             $f = [Uri]::EscapeDataString("startswith(displayName,'$e')")
             $devs = @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id,displayName,operatingSystem,deviceId,approximateLastSignInDateTime&`$top=25").value)
             # Its primary user in Intune (2.38.132), to tell PCs apart - read together ($batch), and left out when it can't be.
-            $users = @{}
+            $users = @{}; $unknown = @{}
             $ask = @(for ($i = 0; $i -lt $devs.Count; $i++) {
                 $did = [string]$devs[$i].deviceId
                 if ($did -match '^[0-9a-fA-F-]{36}$') { @{ id = "u$i"; url = '/deviceManagement/managedDevices?$filter=' + [Uri]::EscapeDataString("azureADDeviceId eq '$did'") + '&$select=userPrincipalName,userDisplayName,lastSyncDateTime' } }
             })
             if ($ask.Count) {
+                # Not read (2.38.133: no permission, throttled, Intune down): not known - not "Not in Intune" for every PC.
                 try {
                     $res = Invoke-WebGraphBatch -Graph $Graph -Requests $ask
-                    foreach ($k in @($res.Keys)) { if ($res[$k].status -eq 200) { $m = @($res[$k].body.value) | Select-Object -First 1; if ($m) { $users[$k] = $m } } }
+                    foreach ($q in $ask) {
+                        $k = [string]$q.id
+                        if ($res.ContainsKey($k) -and $res[$k].status -eq 200) { $m = @($res[$k].body.value) | Select-Object -First 1; if ($m) { $users[$k] = $m } }
+                        else { $unknown[$k] = $true }
+                    }
                 }
-                catch { }
+                catch { foreach ($q in $ask) { $unknown[[string]$q.id] = $true } }
+                if ($unknown.Count) { $notes.Add("The devices' primary users couldn't be read from Intune (needs DeviceManagementManagedDevices.Read.All) - shown without them.") }
             }
             for ($i = 0; $i -lt $devs.Count; $i++) {
                 $d = $devs[$i]; $m = $users["u$i"]
@@ -259,7 +265,7 @@ function Global:Find-WebDirectory {
                 $t = if ($m -and $m.lastSyncDateTime) { $m.lastSyncDateTime } else { $d.approximateLastSignInDateTime }
                 $seen = if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t }
                 $hits.Add([ordered]@{ id = [string]$d.id; name = [string]$d.displayName; upn = ''; type = 'Device'; os = [string]$d.operatingSystem
-                    user = [string]$(if ($m) { $m.userDisplayName }); userUpn = [string]$(if ($m) { $m.userPrincipalName }); seen = $seen; intune = [bool]$m })
+                    user = [string]$(if ($m) { $m.userDisplayName }); userUpn = [string]$(if ($m) { $m.userPrincipalName }); seen = $seen; intune = $(if ($unknown["u$i"]) { $null } else { [bool]$m }) })
             }
         }
         catch { $notes.Add("Devices couldn't be searched (needs Device.Read.All or Directory.Read.All): $(Get-InnermostErrorMessage $_.Exception)") }
@@ -558,8 +564,7 @@ function Global:Get-WebOlderGroupSuggestion {
     # A group name for an app's older-version devices: Settings > Updates "Name of new update groups" with {app} as the
     # app's name in lower case (2.38.102 - before, one tenant's own naming was built in), "7-zip-update" by default.
     param([string]$AppName, [string]$Pattern)
-    $slug = (([string]$AppName).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
-    if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
+    $slug = ConvertTo-GroupNameSlug $AppName
     if (-not $Pattern) { $Pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.OlderGroupName }) }
     if (-not $Pattern -or -not (Test-OlderGroupNamePattern $Pattern)) { $Pattern = '{app}-update' }
     return $Pattern.Replace('{app}', $slug)

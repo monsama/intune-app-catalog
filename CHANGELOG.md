@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.38.133
+
+Sweep after 2.38.132:
+- Standard groups and update groups: an app name longer than 40 characters is shortened with a short hash of the whole name. Cut at 40, "Microsoft Visual C++ 2015-2022 Redistributable (x64)" and "(x86)" got the same groups - one group for both apps, and an uninstall for one uninstalled the other.
+- Standard groups from the editor: closed (or opened on another app) while the groups were made, the editor isn't saved any more - it saved edits that were thrown away, or put the groups on the other app. The groups go to the app's record in the catalog instead.
+- Renamed and changed in the same save (an app never sent from here): the other changes show as changes to send too - only the name did.
+- Add members: when Intune can't be read (permission, throttled), devices no longer all say "Not in Intune" - the primary user is left out, and a note says why.
+- A dependency with managed updates and no groups of its own: Release says how to update it (managed updates off, then Replace package) - a release would be a new Intune app, and the apps that depend on it would still name the old one. The nightly run holds it with that reason instead of failing every night.
+
 ## 2.38.132
 
 - Send to Intune: a dependency that isn't in Intune yet is sent with the app, first ("Sent first - X depends on it"). It was left out - the app went to Intune without it, and Intune installed the app with nothing it needs. An app already sent that way gets it once the dependency is in Intune and its settings are sent again.

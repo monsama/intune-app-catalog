@@ -260,6 +260,8 @@ function Global:Invoke-ManagedUpdateRun {
                     }
                     $urgent = $dlGone.ContainsKey([string]$a.appName)
                     if ($PlanOnly) { & $say $a.appName 'available' "winget offers $latest (now $current).$(if ($urgent) { " $current can no longer be downloaded - this run would release $latest to pilot." })"; continue }
+                    # Nowhere to go (2.38.133): held with why - it failed with the same refusal every night.
+                    if (Test-WebReleaseHasNoGroups $a) { & $say $a.appName 'available' "winget offers $latest (now $current) - not released: $(Get-WebReleaseNoGroupsText -App $a)"; continue }
                     if (-not $policy.AutoRelease -and -not $urgent) { & $say $a.appName 'available' "winget offers $latest (now $current). Release it to pilot (automatic release is off)."; continue }
                     if (-not $window.Open -and -not $urgent) { & $say $a.appName 'available' "$latest is ready to release (now $current) - waiting for the release window: $($window.Reason)."; continue }
                     $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $latest })
@@ -289,6 +291,7 @@ function Global:Invoke-ManagedUpdateRun {
                 if (@($a.blockedVersions) -contains [string]$inst.version) { & $say $a.appName 'available' "The installer in its folder is $($inst.version) (now $current) - not released by itself: it was withdrawn or rolled back before. Release it by hand to try it again."; continue }
                 if (-not $a.autoRelease -or $PlanOnly) { & $say $a.appName 'available' "The installer in its folder is $($inst.version) (now $current)$(if (-not $a.autoRelease) { ' - release it from the app (automatic release is off for this app).' } else { '.' })$dl"; continue }
                 if (-not $window.Open) { & $say $a.appName 'available' "The installer in its folder is $($inst.version) (now $current) - waiting for the release window: $($window.Reason).$dl"; continue }
+                if (Test-WebReleaseHasNoGroups $a) { & $say $a.appName 'available' "The installer in its folder is $($inst.version) (now $current) - not released: $(Get-WebReleaseNoGroupsText -App $a)"; continue }
                 $built = Wait-WebStepJob (Start-WebPackage @{ names = @($a.appName) })
                 if (-not $built.ok) { & $say $a.appName 'failed' "Building the package for $($inst.version) failed: $($built.error)"; $failed++; continue }
                 $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $inst.version; productCode = $inst.productCode })

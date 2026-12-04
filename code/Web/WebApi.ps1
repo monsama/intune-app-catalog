@@ -1155,7 +1155,9 @@ function Global:Remove-WebSentStamp {
 function Global:Rename-WebSentStamp {
     # An app renamed (2.38.126): what was last sent of it follows - the name it had then stays in it, so the new one shows
     # as a change to send ("Name": old -> new), as every other changed field does.
-    param([string]$Old, [string]$New, $App)
+    # -Before (2.38.133): the record before the save that renamed it - its values are what Intune has. Built from the
+    # renamed record, every other change made in the same save counted as sent, and only the name showed.
+    param([string]$Old, [string]$New, $App, $Before)
     $map = Read-WebSentStamps
     $from = Get-SafeFileNameForApp -Name $Old; $to = Get-SafeFileNameForApp -Name $New
     if ($from -ne $to -and $map.ContainsKey($from)) { $map[$to] = $map[$from]; [void]$map.Remove($from) }
@@ -1164,7 +1166,7 @@ function Global:Rename-WebSentStamp {
     # name, become what was sent. Changes to send then shows the name, and only it.
     $id = if ($App) { ([string]$App.appId).Trim().ToLowerInvariant() } else { '' }
     if ($id -and -not ($map.ContainsKey($to) -and $map[$to].s)) {
-        $v = (Get-WebAppSentValues $App).s; $v['name'] = $Old
+        $v = (Get-WebAppSentValues $(if ($Before) { $Before } else { $App })).s; $v['name'] = $Old
         if (-not $map.ContainsKey($to)) { $map[$to] = @{ s = ''; g = ''; sv = ''; gv = ''; si = ''; gi = ''; st = ''; gt = ''; pt = '' } }
         $map[$to].s = 'renamed'; $map[$to].sv = (ConvertTo-Json -InputObject $v -Compress -Depth 10); $map[$to].si = $id
     }

@@ -427,8 +427,9 @@ function memberDrop(p) {
   const sub = h => {
     if (h.type === 'User') return [h.upn || 'User'];
     if (h.type === 'Device') {
-      const user = h.user || h.userUpn ? el('span', {}, 'Primary user ', el('b', { text: h.user || h.userUpn }), h.user && h.userUpn ? ` (${h.userUpn})` : '') : (h.intune ? 'No primary user in Intune' : 'Not in Intune');
-      return [h.os || 'Device', ' · ', user, ...(h.seen ? [' · ', `last seen ${fmtWhen(h.seen)}`] : [])];
+      // intune null (2.38.133): Intune couldn't be read - nothing said about it, rather than "Not in Intune".
+      const user = h.user || h.userUpn ? el('span', {}, 'Primary user ', el('b', { text: h.user || h.userUpn }), h.user && h.userUpn ? ` (${h.userUpn})` : '') : h.intune == null ? '' : (h.intune ? 'No primary user in Intune' : 'Not in Intune');
+      return [h.os || 'Device', ...(user ? [' · ', user] : []), ...(h.seen ? [' · ', `last seen ${fmtWhen(h.seen)}`] : [])];
     }
     return ['Group - its members become members'];
   };
@@ -589,10 +590,13 @@ $('btnStdGo').addEventListener('click', async () => {
   $('btnStdGo').disabled = true;
   const { rows, fromEditor } = sg, members = $('stdMembersBox').hidden ? [] : [...sgAdd.keys()], push = !$('stdPushRow').hidden && $('stdPush').checked;
   const label = Object.fromEntries(SG_ROLES.map(([f, l]) => [f, l]));
+  // Kept before the wait (2.38.133): the dialog may be opened again for another app, and the editor closed or opened on
+  // another app while the groups are made - what it held then is what this is about.
+  const exists = sg.exists, edName = fromEditor ? editingName : '';
   // What each group needs: made (with its members), members added to one that's there, or nothing.
   const jobs = new Map();
   for (const a of rows) for (const f of fields) {
-    const n = a[f], there = sg.exists.has(lc(n)), m = f === 'requiredFor' ? members : [];
+    const n = a[f], there = exists.has(lc(n)), m = f === 'requiredFor' ? members : [];
     if (!there) jobs.set(n, { mode: 'Save', name: n, description: `${a.app} - ${label[f]}`, memberIds: m });
     else if (m.length) jobs.set(n, { mode: 'Save', name: n, keepDescription: true, memberIds: m });
   }
@@ -601,11 +605,18 @@ $('btnStdGo').addEventListener('click', async () => {
   if (jobs.size) {
     runDialog('Standard groups', [...jobs.keys()].join(', '));
     const done = await runEach([...jobs.keys()], n => jobs.get(n), { path: '/api/group-job', log: 'runLog', startText: 'Creating/updating ' });
-    failed = [...jobs.keys()].filter(n => !done.includes(n) && !sg.exists.has(lc(n)));
+    failed = [...jobs.keys()].filter(n => !done.includes(n) && !exists.has(lc(n)));
   }
   // A group that couldn't be made isn't added to the app - it would reach nobody.
   const pick = a => Object.fromEntries(fields.map(f => [f, failed.includes(a[f]) ? [] : [a[f]]]).filter(([, v]) => v.length));
-  if (fromEditor) {
+  // Still the same editor: its boxes are filled and it is saved. Closed, or on another app meanwhile: the catalog's
+  // record gets them (as for several apps) - the form held something else, or edits the user threw away.
+  const sameEditor = fromEditor && $('dlgApp').open && editingName === edName;
+  if (fromEditor && !sameEditor && edName) rows[0].app = edName;
+  if (fromEditor && !sameEditor && !edName) {
+    toast(`The groups are made - the editor was closed before the new app was saved, so add them to it there (Standard groups... again finds them).`, failed.length > 0);
+  }
+  else if (sameEditor) {
     const ids = { requiredFor: 'gRequired', availableFor: 'gAvailable', uninstallFor: 'gUninstall' };
     for (const [f, v] of Object.entries(pick(rows[0]))) {
       const have = lines(ids[f]);

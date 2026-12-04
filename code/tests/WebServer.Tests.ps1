@@ -403,6 +403,14 @@ try {
     $snDiff = Invoke-Api '/api/unsent-diff' @{ name = $snY }
     Check ($snRow.unsent -eq 'settings' -and @($snDiff.rows).Count -eq 1 -and $snDiff.rows[0].field -eq 'Name' -and $snDiff.rows[0].sent -eq $snX -and $snDiff.rows[0].now -eq $snY) 'rename (2.38.127): an app never sent from here shows its new name as the change to send, and only it' (($snRow | ConvertTo-Json -Compress) + ' / ' + ($snDiff | ConvertTo-Json -Compress -Depth 4))
     [void](Invoke-Api '/api/app-remove' @{ name = $snY })
+    # 2.38.133: renamed and changed in the same save - the other change shows too (it counted as sent).
+    $smX = 'ZZ Sent Both'; $smY = 'ZZ Sent Both Renamed'
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $smX; wingetId = 'Vendor.ZZBoth'; appId = 'abcdef01-2345-4678-9abc-def012345679'; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ description = 'old text' } } })
+    $smApp = (Invoke-Api '/api/app-get' @{ name = $smX }); $smRec = $smApp.app; $smRec.appName = $smY; $smRec.metadata.description = 'new text'
+    [void](Invoke-Api '/api/app-save' @{ originalName = $smX; version = $smApp.version; app = $smRec })
+    $smFields = @((Invoke-Api '/api/unsent-diff' @{ name = $smY }).rows | ForEach-Object { $_.field })
+    Check ($smFields -contains 'Name' -and $smFields -contains 'Description') 'rename (2.38.133): renamed and changed in one save - both show as changes to send' ($smFields -join ', ')
+    [void](Invoke-Api '/api/app-remove' @{ name = $smY })
     if ($null -ne $snBefore) { [System.IO.File]::WriteAllText($snFile, $snBefore) } else { Remove-Item -LiteralPath $snFile -Force -ErrorAction SilentlyContinue }
     # winget's versions kept in a file (2.38.119): what the nightly run (a process of its own) asked shows in the lists;
     # an entry that isn't a winget ID and a version is left out.
