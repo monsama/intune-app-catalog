@@ -877,7 +877,8 @@ function Global:Remove-WebOlderGroup {
 }
 
 function Global:Update-WebOlderGroups {
-    # The nightly run: every app's group brought up to date. @(@{ app; outcome; text }).
+    # The nightly run: every app's group brought up to date. @(@{ app; outcome; text }). -Auto: apps without one get one.
+    param([switch]$Auto)
     $out = New-Object System.Collections.Generic.List[object]
     $links = Get-WebOlderGroupLinks
     foreach ($app in @($links.Keys | Sort-Object)) {
@@ -901,6 +902,36 @@ function Global:Update-WebOlderGroups {
         if (-not $done.ok) { $out.Add(@{ app = $app; outcome = 'failed'; text = "$g couldn't be updated: $($done.error)" }); continue }
         $text = "$($g): $($started.added) device(s) with an older version in it$(if ($started.removed) { ", $($started.removed) up to date taken out" })$(if ($started.only -and $started.left) { "; $($started.left) other(s) with an older version not added - only the devices chosen go in it" })$(if (-not $started.complete) { " - nothing taken out this time: $($started.note)" })."
         $out.Add(@{ app = $app; outcome = 'groups'; text = $text })
+    }
+    # Every app its update group (2.38.123, Settings > Updates): the managed apps that have none yet get one - made,
+    # Required for the app, every device with an older version in it. Their groups are sent together at the end (one
+    # send per app made Intune notify the devices again and again - 2.38.107).
+    if ($Auto) {
+        $toSend = New-Object System.Collections.Generic.List[string]
+        $linked = Get-WebOlderGroupLinks
+        $cands = @((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates -and $_.appId -and $_.metadata -and [string]$_.metadata.appVersion -and -not $_.retiringSince -and -not $linked.ContainsKey([string]$_.appName) } | Sort-Object appName)
+        foreach ($a in $cands) {
+            $app = [string]$a.appName; $g = Get-WebOlderGroupSuggestion $app
+            Start-Sleep -Seconds 3
+            $had = @(@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $g }).Count -gt 0
+            $started = Start-WebOlderGroup @{ name = $app; group = $g; assign = $true }
+            if (-not $started.ok -and [string]$started.error -match '429|TooManyRequests|Too many retries|too many requests') { Start-Sleep -Seconds 45; $started = Start-WebOlderGroup @{ name = $app; group = $g; assign = $true } }
+            if (-not $started.ok) {
+                if ([string]$started.error -like 'No device has an older version*') { continue }
+                if ($started.confirm) { $out.Add(@{ app = $app; outcome = 'skipped'; text = "$g is a group in Entra ID already, not made for this app - not used by itself. Put in group on the Updates page uses it once you say so." }); continue }
+                if ($started.throttled -or [string]$started.error -match 'too many requests') { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune asked to slow down (too many requests) - the next run tries again." }); continue }
+                $out.Add(@{ app = $app; outcome = 'failed'; text = "$g couldn't be made: $($started.error)" }); continue
+            }
+            $done = Wait-WebStepJob $started
+            if (-not $done.ok) { $out.Add(@{ app = $app; outcome = 'failed'; text = "$g couldn't be made: $($done.error)" }); continue }
+            if (-not $had) { $toSend.Add($app) }
+            $out.Add(@{ app = $app; outcome = 'groups'; text = "$($g): made, $($started.added) device(s) with an older version in it$(if (-not $had) { ' - Required for the app' })." })
+        }
+        if ($toSend.Count) {
+            $push = Start-WebPushGroups @{ names = @($toSend); mode = 'Apply' }
+            $pd = if ($push.ok) { Wait-WebStepJob $push } else { $push }
+            if (-not $pd.ok) { foreach ($app in $toSend) { $out.Add(@{ app = $app; outcome = 'failed'; text = "Its update group is in its Required groups, but sending the groups failed: $($pd.error) - Send groups from the app." }) } }
+        }
     }
     return $out.ToArray()
 }

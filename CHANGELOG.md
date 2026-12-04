@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.38.123
+
+- Settings > Updates: "Put devices with an older version in an update group for every app (nightly run)". Each night, every app with managed updates that has no update group yet gets one: made (named as Name of new update groups says), Required for the app, with every device that has an older version in it - devices that have the app without being in one of its groups too (installed by hand, or once Available). Devices up to date come out again, as in every update group. A group of that name that is in Entra ID already but wasn't made for the app isn't taken by itself ("Left as it is" in the report). The new groups are sent to Intune together at the end of the run. Off unless switched on.
+- Server version: a winget search that finds nothing said "You cannot call a method on a null-valued expression" (and left the last search's rows under it). It says winget found nothing now, and an error clears the rows.
+
 ## 2.38.122
 
 - By device: the result labels are left-aligned, like the rest of the table.

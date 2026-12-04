@@ -110,7 +110,8 @@ async function searchAdd() {
   if (seq !== awSeq) return;   // a newer search is under way
   // The error in the list's place (2.38.67) - not "Search results appear here" under it.
   const aw = $('awWrap'); if (aw._empty === undefined) aw._empty = aw.dataset.empty;
-  if (!r.ok) { $('awNote').textContent = r.error; aw.dataset.empty = 'No results - see above.'; return; }
+  // The rows of the search before go (2.38.123): they stayed under the error, as if they were this search's.
+  if (!r.ok) { $('awNote').textContent = r.error; aw.dataset.empty = 'No results - see above.'; $('awRows').replaceChildren(); return; }
   aw.dataset.empty = aw._empty;
   const have = new Map(apps.filter(a => a.wingetId).map(a => [a.wingetId.toLowerCase(), a.name]));
   $('awNote').textContent = r.rows.length ? `${nWord(r.rows.length, mode === 'store' ? 'app' : 'package')}${awPicked.size ? ` - ${awPicked.size} picked` : ''}.` : (mode === 'store' ? 'The Store found nothing - try a shorter name.' : 'winget found nothing - try a shorter name or the publisher.');

@@ -140,11 +140,13 @@ function Global:Find-WingetIndexPackage {
         $newest = @($g.Group | Where-Object { $_.version -eq $sorted[0] })[0]
         $out.Add([pscustomobject]@{ Name = [string]$newest.name; Id = [string]$g.Name; Version = $sorted[0]; Source = 'winget'; Versions = @($sorted) })
     }
-    if ($Id) { return , $out.ToArray() }
+    # Each row on its own (2.38.123): an empty list wrapped in one more array came out as one row of nothing - a
+    # search that found nothing failed with "You cannot call a method on a null-valued expression".
+    if ($Id) { return $out.ToArray() }
     # Closest first: the exact ID or name, then those starting with it, then the rest by name.
     $ql = ([string]$Query).Trim().ToLowerInvariant()
     $rank = { param($p) $i = $p.Id.ToLowerInvariant(); $n = $p.Name.ToLowerInvariant(); if ($i -eq $ql -or $n -eq $ql) { 0 } elseif ($i.StartsWith($ql) -or $n.StartsWith($ql)) { 1 } else { 2 } }
-    return , @($out | Sort-Object { & $rank $_ }, Name | Select-Object -First 50)
+    return @($out | Sort-Object { & $rank $_ }, Name | Select-Object -First 50)
 }
 
 function Global:Get-WingetIndexManifest {
