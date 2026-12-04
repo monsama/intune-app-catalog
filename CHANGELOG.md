@@ -2,6 +2,7 @@
 
 ## 2.38.129
 
+- Send to Intune (and the export and import dialogs): the progress bar's room is kept from the start - shown when sending began, it pushed the table and the buttons down.
 - Withdraw: the pilot's own supersedence of the current version is taken off before it is deleted - Intune refuses to delete an app that has one (400 Bad Request), so it stayed in Intune, without groups, and Withdraw said it couldn't be deleted. Delete old versions takes such a left-behind release off the same way.
 
 ## 2.38.128

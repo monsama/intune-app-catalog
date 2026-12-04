@@ -444,6 +444,10 @@ dialog.ask h2 { font-size: 15px; line-height: 1.4; }
 .bhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .bhead select { width: auto; }
 .progress { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin: 10px 0 4px; font-size: 13px; }
+/* Its room kept while it isn't running yet (2.38.129): shown at the start, it pushed the table and the buttons down.
+   The text line has its height from the start too. */
+.progress[hidden] { display: flex; visibility: hidden; }
+.progress > span:last-child { min-height: 1.4em; }
 /* The bar the whole width, its text under it (2.38.66: the bar grew and shrank with the text beside it). */
 .progress .bar { flex: 1 1 100%; height: 6px; border-radius: 999px; background: var(--bd2); overflow: hidden; }
 .progress .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
