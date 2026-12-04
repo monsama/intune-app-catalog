@@ -430,7 +430,9 @@ async function openRelease(name) {
   $('relFast').checked = false; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
-  $('btnRelGo').disabled = !!r.detectionProblem; $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
+  $('btnRelGo').disabled = !!r.detectionProblem || !!r.noGroups;
+  // Nowhere to go (2.38.125): said before anything is made in Intune.
+  if (r.noGroups) { $('relErr').textContent = `${name} has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first.`; $('relErr').hidden = false; } $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
   $('btnRelGo').title = noPilot ? 'Create the new version in Intune, superseding the current one, and give it the app\'s groups' : 'Create the new version in Intune, superseding the current one, and assign it to the pilot groups';
   $('btnRelClose').textContent = 'Cancel'; $('btnRelClose').hidden = false;
   $('dlgRelease').showModal(); $('relVersion').focus();

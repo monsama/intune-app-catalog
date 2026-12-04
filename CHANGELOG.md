@@ -2,6 +2,7 @@
 
 ## 2.38.125
 
+- Release new version: an app with no Required or Available groups, and no pilot groups set, is refused before anything is made in Intune - the new version would have gone to nobody. It was made, superseding the current one, and then "giving it the app's groups" failed. The dialog says so as it opens.
 - Release new version: when the new version is in Intune but giving it its groups (or the pilot groups) fails, the reason stays in the dialog as well - the red message alone went after 8 seconds, before it could be read. Red messages stay 20 seconds now (or until closed); every one is in Settings > Activity too.
 
 ## 2.38.124
