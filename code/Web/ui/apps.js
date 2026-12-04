@@ -128,6 +128,30 @@ const filters = {
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
 };
+// Installed (2.39.0): devices that have it, failed and pending - a bar and the numbers, from Intune (read at most every
+// 10 minutes, after the list is drawn). Click: the app's install status, device by device.
+let instCounts = null, instAt = '', instLoading = false;
+async function loadInstallCounts(force) {
+  if (instLoading || !(typeof state !== 'undefined' && state && (state.configured || state.testMode))) return;
+  if ($('grid').classList.contains('hide-8')) return;
+  instLoading = true;
+  try {
+    const r = await api('/api/install-overview', { cached: !force });
+    if (r.ok) { instCounts = Object.fromEntries((r.rows || []).map(x => [x.name, x])); instAt = r.at || ''; renderApps(); }
+  } finally { instLoading = false; }
+}
+function installCell(a) {
+  const c = instCounts && instCounts[a.name];
+  if (!a.hasAppId) return el('td', { class: 'instcol muted', text: '' });
+  if (!c) return el('td', { class: 'instcol muted', text: instCounts ? '-' : '…', title: instCounts ? 'Intune had no counts for it' : 'Reading from Intune...' });
+  const all = c.installed + c.failed + c.pending + c.notInstalled;
+  const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.width = (100 * v / all).toFixed(1) + '%'; return s; };
+  const tip = `${c.installed} installed, ${c.failed} failed, ${c.pending} pending, ${c.notInstalled} not installed${instAt ? ` (read ${instAt})` : ''} - click for the devices`;
+  const b = el('button', { type: 'button', class: 'instbtn', title: tip, 'aria-label': `${a.name}: ${tip}`, onclick: e => { e.stopPropagation(); if (typeof openStatus === 'function') openStatus(a.name); } },
+    el('span', { class: 'ovbar mini' }, seg(c.installed, 'ok'), seg(c.failed, 'err'), seg(c.pending, 'info'), seg(c.notInstalled, 'none')),
+    el('span', { class: 'insttext' }, el('span', { text: String(c.installed) }), c.failed ? el('span', { class: 'err', text: ` · ${c.failed} failed` }) : ''));
+  return el('td', { class: 'instcol' }, b);
+}
 // Who gets it (2.38.113): "4 groups" opens a card with the groups by role, the filter and the notifications.
 function whoCell(a) {
   // The groups that get it - not the excluded ones (2.38.115: they counted, and an app with only an exclusion said "1 group").
@@ -189,6 +213,8 @@ function sentIcon(kind) {
 function sortValue(a, k) {
   if (k === 'sent') { const l = sentLatest(a); return l ? l[1] : ''; }
   if (k === 'groups') return a.required * 10000 + a.available * 100 + a.uninstall;
+  // Installed (2.39.0): failed first when sorted down, then by how many have it.
+  if (k === 'installed') { const c = instCounts && instCounts[a.name]; return c ? c.failed * 100000 + c.installed : -1; }
   // The stage column sorts by stage (the order an app goes through), not by its status text.
   if (k === 'status') { const order = ['busy', 'tenant', 'scripts', 'look', 'rebuild', 'pkgsend', 'unsent', 'draft', 'msapp', 'retire', 'ready', 'pilot', 'everyone']; const i = order.indexOf(stageOf(a).key); return String(i < 0 ? 9 : i) + (a.name || '').toLowerCase(); }
   return String(a[k] || '').toLowerCase();
@@ -220,15 +246,18 @@ function renderApps() {
         onclick: e => { e.stopPropagation(); pickRow(a.name, e.target.checked, e.shiftKey); }, ondblclick: e => e.stopPropagation() }), iconFor(a), el('span', { class: 'nm', text: a.name, title: a.name.length > 40 ? a.name : null })),
       el('td', { class: 'mono src', text: a.office && !a.wingetId ? 'Microsoft 365 Apps' : a.msHint && !a.wingetId ? 'Microsoft (Intune)' : !a.wingetId ? 'custom installer' : isStoreId(a.wingetId) ? `${a.wingetId} (Store)` : a.wingetId,
         title: a.office && !a.wingetId ? `Intune's own Microsoft 365 Apps - ${a.officeText}` : !a.wingetId ? 'Custom installer (Packages folder)' + (a.type ? ` - ${a.type} in Intune` : '') : isStoreId(a.wingetId) ? 'A Microsoft Store app - Intune\'s own Store type: no package, the Store installs and updates it' : `winget package ${a.wingetId}` }),
-      el('td', { class: 'num' }, el('span', { class: 'vcell' }, ...versionCell(a))),
+      el('td', { class: 'num' }, el('span', { class: 'vcell' }, ...versionCell(a)), versionEditBtn(a)),
       whoCell(a),
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
-      sentCell(a));
+      sentCell(a), installCell(a));
     tr.addEventListener('click', e => selectRow(a.name, e));
     tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
-  }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : [])]);
+  }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : []),
+    // 2.39.0: a search or filter that matches nothing says so - with the way back.
+    ...(!list.length && apps.length && !showIntuneOnly ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '8', class: 'muted' }, 'No app matches the search and filter. ',
+      el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
   $('count').textContent = showIntuneOnly ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
   for (const th of document.querySelectorAll('#grid th[data-sort]')) {
@@ -856,6 +885,18 @@ $('btnAddApp').addEventListener('click', () => openAdd());
 $('btnEditApp').addEventListener('click', () => { if (selected.size === 1) openEditor([...selected][0]); });
 $('appForm').addEventListener('submit', e => { e.preventDefault(); saveAppForm(); });
 // The editor's save (2.38.131: also from Standard groups) - the saved name, or '' when it wasn't saved. quiet: no "Intune still has..." toast.
+// The save just made, undone: the newest kept copy is the app as it was before it.
+async function undoAppSave(name) {
+  const b = await api('/api/app-backups', { name });
+  // Only the copy this save kept (made in the last minutes) - an older one would undo an earlier save too.
+  const last = b.ok && (b.backups || []).find(x => x.verified && Date.now() - new Date(x.at).getTime() < 15 * 60000);
+  if (last && !(last.changed || []).length) { toast('That save changed nothing - nothing to undo.'); return; }
+  if (!last) { toast('No earlier version of it was kept - History in the editor has what there is.', true); return; }
+  const x = await api('/api/app-restore', { name, id: last.id });
+  if (!x.ok) { toast(x.error, true); return; }
+  toast(`${name}: the save was undone.`);
+  await loadApps();
+}
 async function saveAppForm(opts = {}) {
   // A block still being typed in (Save clicked, Ctrl+S) is written into the commands first.
   if (window.blocksFlush) await blocksFlush();
@@ -878,6 +919,7 @@ async function saveAppForm(opts = {}) {
   app.office = editorSrc === 'office' && !app.wingetId.trim() ? readOffice() : false;
   if (app.office && badLocales($('oLocales').value).length) { const p = $('appError'); p.textContent = localeHelp(badLocales($('oLocales').value)); p.hidden = false; $('oLocales').focus(); return ''; }
   if (app.office) { app.managedUpdates = false; app.autoRelease = false; }
+  const savedFrom = editingName;
   const r = await api('/api/app-save', { originalName: editingName, version: editingVersion, app });
   if (!r.ok) {
     const p = $('appError'); p.textContent = r.error; p.hidden = false;
@@ -891,11 +933,14 @@ async function saveAppForm(opts = {}) {
   await loadApps();
   // Saved in the catalog only: when Intune now has something older, say so - with the send it takes.
   const row = apps.find(x => x.name === r.name);
+  // Undo (2.39.0): an app that was there before (not renamed) - the copy kept before this save is put back.
+  const undo = savedFrom && savedFrom === r.name ? [{ label: 'Undo', run: () => undoAppSave(r.name) }] : [];
   if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
     toast(`${r.name} saved in the catalog - Intune still has the old ${s.join(' and ')}.`, false,
-      [s.includes('settings') ? { label: 'Send settings now', run: () => sendSettingsNow([r.name]) } : { label: 'Send groups now', run: () => sendGroupsNow([r.name]) }]);
+      [s.includes('settings') ? { label: 'Send settings now', run: () => sendSettingsNow([r.name]) } : { label: 'Send groups now', run: () => sendGroupsNow([r.name]) }, ...undo]);
   }
+  else if (!opts.quiet && undo.length) toast(`${r.name} saved.`, false, undo);
   return r.name;
 }
 const fieldLabel = { appName: 'name', appId: 'App ID', wingetId: 'Winget ID', requiredFor: 'Required', availableFor: 'Available', uninstallFor: 'Uninstall', excludeFor: 'Excluded', settings: 'Intune details or deploy settings' };
@@ -980,6 +1025,7 @@ async function loadApps() {
   if (r.failed && r.failed.length) toast(`${nWord(r.failed.length, 'file')} in the catalog could not be read: ${r.failed.join(', ')}`, true);
   renderApps();
   loadIntuneIds(false);
+  loadInstallCounts(false);
   loadUndo();
   // Every change re-reads the catalog: Home follows it.
   if (typeof refreshHomeSoon === 'function') refreshHomeSoon();
@@ -1319,10 +1365,33 @@ function fillDeploy(d) {
   showSupState();
   if (window.edFoldsReset) edFoldsReset();
 }
+// The chain (2.39.0): what the ticked apps need in turn, and which apps need this one - each with whether Intune has it.
+// From the list's "needed by" (every app knows who depends on it), so the whole catalog's links show without a read.
+function depsTree(ticked) {
+  const box = $('xDepsTree'), me = editingName || $('aName').value.trim();
+  const needs = n => apps.filter(a => (a.neededBy || []).includes(n)).map(a => a.name);
+  const tag = n => { const a = apps.find(x => x.name === n); return el('span', { class: 'pill ' + (a && a.hasAppId ? 'ok' : 'warn'), text: a && a.hasAppId ? 'in Intune' : 'not in Intune' }); };
+  const seen = new Set([me]);
+  const branch = (n, depth) => {
+    const li = el('li', {}, el('span', { class: 'dn', text: n }), ' ', tag(n));
+    const kids = depth < 4 ? needs(n).filter(k => !seen.has(k)) : [];
+    for (const k of kids) seen.add(k);
+    if (kids.length) li.append(el('ul', {}, ...kids.map(k => branch(k, depth + 1))));
+    return li;
+  };
+  for (const t of ticked) seen.add(t);
+  const down = ticked.map(t => branch(t, 1));
+  const up = me ? apps.filter(a => a.name !== me && (apps.find(x => x.name === me) || {}).neededBy?.includes(a.name)).map(a => a.name) : [];
+  box.replaceChildren(
+    ...(down.length ? [el('div', { class: 'muted small', text: 'Installed first, in this order from the bottom up:' }), el('ul', {}, ...down)] : []),
+    ...(up.length ? [el('div', { class: 'muted small', text: `Needed by: ${up.join(', ')} - Intune installs this app with ${up.length === 1 ? 'it' : 'them'}.` })] : []));
+  box.hidden = !down.length && !up.length;
+}
 // A dependency not in Intune yet (2.38.132), said where it is ticked: Intune links only apps it has.
 function depsNote() {
   const on = [...document.querySelectorAll('#xDeps [data-dep]:checked')].map(c => c.dataset.dep);
   const missing = on.filter(n => { const a = apps.find(x => x.name === n); return a && !a.hasAppId; });
+  depsTree(on);
   const p = $('xDepsNote');
   p.hidden = !missing.length;
   if (!missing.length) return;
@@ -1368,6 +1437,14 @@ function deployProgress() {
   $('deployProgressText').textContent = `${res.length} of ${ready.length}` + [[n('ok'), 'done'], [n('failed'), 'failed'], [n('skipped'), 'skipped'], [n('stopped'), 'not started']].filter(x => x[0]).map(x => ` - ${x[0]} ${x[1]}`).join('');
 }
 $('btnDeploy').addEventListener('click', () => openDeploy([...selected]));
+function sendSummary(s) {
+  const row = (k, v) => v ? el('div', { class: 'sumrow' }, el('span', { class: 'muted', text: k }), el('span', { class: 'mono', text: v })) : '';
+  const g = (k, l) => l && l.length ? row(k, l.join(', ')) : '';
+  return el('details', { class: 'sendsum' }, el('summary', { text: 'What Intune gets' }),
+    row('Version', s.version), row('Publisher', s.publisher), row('Install', s.install), row('Uninstall', s.uninstall), row('Detection', s.detection),
+    g('Required for', s.required), g('Available for', s.available), g('Uninstall for', s.uninstallFor), g('Dependencies', s.dependencies),
+    !(s.required || []).length && !(s.available || []).length ? el('div', { class: 'muted small', text: 'No group gets it - in Intune for nobody until one does (or another app depends on it).' }) : '');
+}
 async function openDeploy(names, opts = {}) {
   if (wcResume('dlgDeploy')) return;
   // A send still running, its window hidden (2.38.61): back to it - a second plan took over its rows, and add-and-send
@@ -1382,7 +1459,9 @@ async function openDeploy(names, opts = {}) {
       // 2.38.76: its package is built first - none yet, or older than its files.
       a.build ? el('span', { class: 'why', text: 'Builds its package first (none yet, or its files changed since).' }) : '',
       // 2.38.132: a dependency not in Intune yet comes along, sent first - the app needs it there.
-      a.neededBy ? el('span', { class: 'why', text: `Sent first - ${a.neededBy} depends on it and it isn't in Intune yet.` }) : ''),
+      a.neededBy ? el('span', { class: 'why', text: `Sent first - ${a.neededBy} depends on it and it isn't in Intune yet.` }) : '',
+      // 2.39.0: a new app - what Intune gets, folded, before it is sent.
+      !a.update && a.ready && a.summary ? sendSummary(a.summary) : ''),
     el('td', {}, a.ready ? el('span', { class: 'pill fixw muted', text: 'Waiting' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));
@@ -1645,7 +1724,7 @@ function openMenu(x, y, right = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removegroups: any,
+  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, makeready: any, removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget),
@@ -1658,7 +1737,7 @@ function openMenu(x, y, right = false) {
     edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
-    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', removegroups: 'Select one or more apps first.',
+    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: 'Select one or more apps first.', removegroups: 'Select one or more apps first.',
     replacegroup: any ? 'None of the selected apps is assigned to a group.' : 'Select one or more apps first.',
     copyid: 'None of the selected apps has an App ID.', clearid: 'None of the selected apps has an App ID.',
     delete: 'None of the selected apps is in Intune.', remove: 'Select one or more apps first.', deleteall: 'Select one or more apps first.',
@@ -1801,6 +1880,7 @@ async function menuAction(act) {
     case 'filldetails': fillDetails(names); break;
     case 'addgroups': if (!prefs) await loadPrefs(); openGroupsBatch('add', names); break;
     case 'stdgroups': openStdGroups(names, false); break;
+    case 'makeready': makeReady(names); break;
     case 'removegroups': openGroupsBatch('remove', names); break;
     case 'status': openStatus(one.name); break;
     case 'retire': openRetire(one.name); break;
@@ -2061,7 +2141,7 @@ async function openStatus(name) {
   let look = { hidden: [], density: 'comfortable' };
   try { look = { ...look, ...JSON.parse(localStorage.getItem('listLook') || '{}') }; } catch (e) { }
   const apply = () => {
-    for (const c of [2, 3, 4, 5, 7]) grid.classList.toggle('hide-' + c, look.hidden.includes(c));
+    for (const c of [2, 3, 4, 5, 7, 8]) grid.classList.toggle('hide-' + c, look.hidden.includes(c));
     // The App ID column is off unless asked for (a list saved before it existed doesn't get it all of a sudden).
     grid.classList.toggle('hide-6', !look.showAppId);
     const idBox = menu.querySelector('[data-col="6"]'); if (idBox) idBox.checked = !!look.showAppId;
@@ -2098,6 +2178,32 @@ async function openStatus(name) {
 // Managed (pinned): the fixed version with a lock - and an arrow when winget has a newer one to release.
 // The winget command: "newest" - devices get whatever winget has (its version today in grey); nothing to release.
 const lockSvg = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+// The version changed in the list (2.39.0): a pencil beside it - not for managed apps in Intune (Release new version
+// does that), Microsoft's own apps and Store apps (no version to set).
+function versionEditBtn(a) {
+  if ((a.managed && a.hasAppId && a.version) || (a.msHint && !a.wingetId) || (a.office && !a.wingetId) || (a.wingetId && isStoreId(a.wingetId))) return '';
+  return el('button', { type: 'button', class: 'vedit', 'aria-label': `Change ${a.name}'s version`, title: 'Change the version here', text: '✎',
+    onclick: e => { e.stopPropagation(); versionEditInline(e.currentTarget.closest('td'), a); }, ondblclick: e => e.stopPropagation() });
+}
+function versionEditInline(td, a) {
+  const input = el('input', { class: 'vinput mono', value: a.version || '', 'aria-label': `${a.name}: App version`, maxlength: '64', spellcheck: 'false', autocomplete: 'off' });
+  const done = async save => {
+    const v = input.value.trim();
+    if (save && v && v !== (a.version || '')) {
+      // The side panel's quick edit (the same rules: not for managed updates in Intune; a script app's marker follows).
+      const r = await api('/api/app-quick', { name: a.name, field: 'appVersion', value: v });
+      if (!r.ok) { toast(r.error, true); input.focus(); return; }
+      if ((r.scripts || []).length) toast(`${a.name}: version ${v}. ${r.scripts.join(', ')} now ${r.scripts.length === 1 ? 'writes' : 'write'} it - build the package again before sending.`, false, [{ label: 'Build and send', run: () => buildAndSend(a.name) }]);
+      else toast(`${a.name}: version ${v}.${a.hasAppId ? ' Intune still has the old one - send its settings.' : ''}`, false, a.hasAppId ? [{ label: 'Send settings now', run: () => sendSettingsNow([a.name]) }] : []);
+      await loadApps(); return;
+    }
+    renderApps();
+  };
+  input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
+  input.addEventListener('click', e => e.stopPropagation()); input.addEventListener('dblclick', e => e.stopPropagation());
+  input.addEventListener('blur', () => setTimeout(() => { if (input.isConnected) done(true); }, 150));
+  td.replaceChildren(input); input.focus(); input.select();
+}
 function versionCell(a) {
   const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. More > Promote version in pilot gives it to everyone.` }) : '';
   if (a.msHint && !a.wingetId) return [el('span', { class: 'muted', text: '-', title: a.msHint })];

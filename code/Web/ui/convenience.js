@@ -327,7 +327,12 @@ let palItems = [], palActive = 0;
 function palCommands() {
   const v = (name, view) => ({ label: name, hint: 'Page', run: () => showView(view) });
   const cat = (label, act) => ({ label, hint: 'Catalog', run: () => { showView('apps'); document.querySelector(`[data-cact="${act}"]`).click(); } });
-  return [v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Platform scripts', 'scripts'),
+  return [v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
+    // 2.39.0: straight to the action - a device, a group, an app made ready.
+    { label: 'Find a device (PC) by name', hint: 'Devices', run: () => { showView('devices'); $('devFind').focus(); } },
+    ...[...new Set(apps.flatMap(a => a.groups || []))].filter(g => !/^\[All /.test(g)).sort().map(g => ({ label: `Group ${g}`, hint: 'Groups', run: () => { showView('groups'); openGroup(g); } })),
+    ...apps.map(a => ({ label: `Make ready ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
+    ...apps.map(a => ({ label: `Standard groups for ${a.name}`, hint: 'Action', run: () => openStdGroups([a.name], false) })),
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
     { label: 'Settings: Updates - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run & alerts', hint: 'Page', run: () => showSettings('automation') },
     { label: 'Settings: Packaging & folders', hint: 'Page', run: () => showSettings('packaging') }, { label: 'Settings: Diagnostics', hint: 'Page', run: () => showSettings('diagnostics') }, { label: 'Settings: About (version, updates)', hint: 'Page', run: () => showSettings('about') },

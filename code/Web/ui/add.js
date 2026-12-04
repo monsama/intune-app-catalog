@@ -483,6 +483,12 @@ async function doAdd(send) {
       if (publish) await buildAdded(r.name, true);
     }
   } finally { updateAddButton(); }
+  // Standard groups for them (2.39.0): the ones added without a group get their own - made, then added to them.
+  if (done.length && $('adStd').checked) {
+    if (typeof loadApps === 'function') await loadApps();
+    const bare = done.filter(n => { const a = apps.find(x => x.name === n); return a && ![...(a.requiredFor || []), ...(a.availableFor || [])].length; });
+    if (bare.length) await applyStdGroups(bare);
+  }
   if (send && done.length) showAddSummary(done);
 }
 
@@ -598,3 +604,6 @@ document.querySelector('#dlgAdd .subtabs').addEventListener('keydown', e => {
 
 // "Send to Intune" offered after adding only when it can work (2.38.85 sweep): connected (or test mode).
 function canSendNow() { return !!(state && (state.configured || state.testMode)); }
+// Make standard groups (2.39.0): kept in this browser - the way of working stays.
+try { $('adStd').checked = localStorage.getItem('addStd') === '1'; } catch (e) { }
+$('adStd').addEventListener('change', () => { try { localStorage.setItem('addStd', $('adStd').checked ? '1' : '0'); } catch (e) { } });

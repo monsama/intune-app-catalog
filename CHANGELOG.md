@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.39.0
+
+Usability and modernising:
+- **Make ready**: what an app still needs, in one go. Its standard groups (install, uninstall) when it has none, then Send to Intune with them (the package built first when needed), or the settings and groups Intune doesn't have yet. It says what it will do first. Find it in the More menu (several apps at once), as the next step of "Ready - no groups" / "In Intune - no groups", and in the command palette.
+- **Installed** in the Apps list: a small bar and the count of devices that have it, with the failed in red. It is read from Intune at most every 10 minutes, and clicking it opens the app's install status, device by device. It sorts too, failed first, and can be turned off with the list's columns.
+- **Devices** page: find a PC by the start of its name (searched as you type). It shows the PC's primary user, system and last sync; the groups it is in (each opens on the Groups page); the catalog apps those groups give it, with what Intune's inventory finds of each (up to date, older, not found, still there for an uninstall); and the other catalog apps found on it. "Put in a group..." adds it to one.
+- **Notifications**: a bell at the top counts what failed or needs a look, and releases (released, promoted, withdrawn, rolled back), the nightly run's too. The list opens under it; what you have seen is kept in this browser.
+- **Command palette** (Ctrl+K) does more: find a device, open any group, "Make ready <app>", "Standard groups for <app>", the Devices page.
+- **Undo** right after saving an app in the editor: the toast's Undo puts back the copy kept before that save.
+- **Version in the list**: a pencil beside an app's version changes it there (Enter saves, Escape cancels). It follows the side panel's rules: not for managed updates in Intune, and a script app's marker follows.
+- **Dependencies** in the editor: the whole chain under the list, what the ticked apps need in turn and which apps need this one, each marked in Intune or not.
+- **Send to Intune**: a new app has "What Intune gets" folded under it: version, publisher, commands, detection, groups and dependencies, before anything is sent.
+- **Add apps**: "Make standard groups for apps added without a group". New apps get their own groups right away (kept as you left it).
+- The side panel shows the app's devices (installed, failed, pending; click for the status) and which apps need it.
+- Empty states with a way on: a search that matches nothing has "Show all apps", and a group without members has "Find people or devices".
+
 ## 2.38.133
 
 Sweep after 2.38.132:

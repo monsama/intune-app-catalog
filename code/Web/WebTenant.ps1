@@ -102,7 +102,12 @@ function Global:Get-WebInstallOverview {
       Install counts for every deployed catalog app at once: installed,
       failed, pending, not installed, not applicable (devices).
     #>
+    param($Data)
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection in Settings first.' } }
+    # The Apps list's Installed column (2.39.0) asks with cached: what was read in the last 10 minutes - one read of
+    # every app's counts, not one per page load. The overview dialog reads afresh.
+    $last = $Global:App.LastInstallOverview
+    if ($Data -and $Data.cached -and $last -and ((Get-Date) - $last.At).TotalMinutes -lt 10) { return $last.Result }
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId })
     if (-not $apps.Count) { return @{ ok = $true; rows = @(); note = 'No app in the catalog is in Intune yet.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-WebInstallCounts -Graph $Graph -Ids @($apps | ForEach-Object { [string]$_.appId }) }
@@ -114,7 +119,9 @@ function Global:Get-WebInstallOverview {
             installed = $(if ($c) { $c.installed } else { 0 }); failed = $(if ($c) { $c.failed } else { 0 }); pending = $(if ($c) { $c.pending } else { 0 })
             notInstalled = $(if ($c) { $c.notInstalled } else { 0 }); notApplicable = $(if ($c) { $c.notApplicable } else { 0 }) }
     }
-    return @{ ok = $true; rows = @($rows); note = [string]$read.value.Note; at = (Get-Date).ToString('HH:mm') }
+    $result = @{ ok = $true; rows = @($rows); note = [string]$read.value.Note; at = (Get-Date).ToString('HH:mm') }
+    $Global:App.LastInstallOverview = @{ At = (Get-Date); Result = $result }
+    return $result
 }
 
 function Global:Get-WebUpdatesOverview {
