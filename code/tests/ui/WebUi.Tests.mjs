@@ -330,6 +330,21 @@ try {
       const tr = await page.evaluate(() => { const s = document.querySelector('#updTrendPlot svg'), p = $('updTrendPlot'); return s ? { w: +s.getAttribute('width'), pw: p.clientWidth, h: s.getBoundingClientRect().height } : null; });
       check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118)`, JSON.stringify(tr));
       await page.evaluate(() => { $('updTrend').hidden = true; trendPoints = []; });
+      // 2.38.132: the bar between the group list and the group widens the list (arrow keys here), double-click resets it.
+      // Not connected here, so the page hides the list (noconn) - shown for this check.
+      await page.evaluate(() => showView('groups')); await page.waitForTimeout(300);
+      const hadNoconn = await page.evaluate(() => { const had = $('viewGroups').classList.contains('noconn'); $('viewGroups').classList.remove('noconn'); return had; });
+      const gw = async () => page.evaluate(() => Math.round(document.querySelector('#viewGroups .panel.side').getBoundingClientRect().width));
+      if (await page.evaluate(() => getComputedStyle($('groupSplitter')).display !== 'none')) {
+        const w0 = await gw();
+        await page.focus('#groupSplitter'); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+        const w1 = await gw();
+        const box = await page.evaluate(() => { const r = $('groupSplitter').getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; });
+        await page.evaluate(() => $('groupSplitter').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
+        const w2 = await gw();
+        check(w1 - w0 >= 30 && w1 - w0 <= 34 && w2 === 300, `${label}: the bar beside the group list widens it, double-click resets it (2.38.132)`, `${w0} ${w1} ${w2} bar ${box}`);
+      }
+      await page.evaluate(had => { if (had) $('viewGroups').classList.add('noconn'); showView('updates'); }, hadNoconn);
 
       // Checks: runs, and says Intune wasn't checked.
       await page.click('#tabChecks');

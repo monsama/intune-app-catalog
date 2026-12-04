@@ -93,6 +93,9 @@ try {
     Check ($page.Status -eq 200 -and $page.Body -like '*<script src="app.js"*') 'the page is served'
     Check ($page.Headers -match 'Content-Security-Policy: default-src ''self''' -and $page.Headers -match 'X-Frame-Options: DENY' -and $page.Headers -match 'Cache-Control: no-store') 'every response carries the security headers' $page.Headers
     Check ($page.Body -notmatch '<script>[^<]') 'no inline script (the CSP allows none)'
+    # 2.38.132: an id used twice - $('x') finds the first, so the second dialog's rows went into the first (Standard groups was empty).
+    $dupIds = @([regex]::Matches($page.Body, '\sid="([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Group-Object -CaseSensitive | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    Check ($dupIds.Count -eq 0) 'every id in the page is used once' ($dupIds -join ', ')
     foreach ($js in 'core.js', 'apps.js', 'tools.js', 'checks.js', 'groups.js', 'updates.js', 'add.js', 'convenience.js', 'guide.js', 'windows.js', 'blocks.js', 'chips.js', 'scripts.js', 'settings.js', 'app.js') {
         Check ((Invoke-Raw -Path "/$js").Status -eq 200 -and $page.Body -like "*<script src=`"$js`" defer>*") "$js is served and loaded by the page"
     }

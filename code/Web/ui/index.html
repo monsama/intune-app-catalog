@@ -261,6 +261,7 @@
         <ul class="glist" id="groupList" role="listbox" aria-multiselectable="true" tabindex="0" aria-label="Groups used by the catalog"></ul>
         <button class="btn" id="btnGroupsReload" title="Read the groups, their status in Entra ID and the open group's members again">Reload</button>
       </div>
+      <div class="gsplitter" id="groupSplitter" role="separator" aria-orientation="vertical" aria-label="Width of the group list - drag, or use the arrow keys" tabindex="0" title="Drag to make the group list wider or narrower (double-click: back to the default)"></div>
       <section class="panel" id="groupPane">
         <div class="empty" id="groupEmpty"><h2>Pick a group</h2><p>The groups your apps are assigned to are listed on the left, with whether Entra ID has them. Pick one to see its apps and members, or search all of Entra ID on the left. New group starts a new one.</p></div>
         <div id="groupDetail" hidden>
@@ -296,9 +297,10 @@
               <div class="gcardhead"><h3 id="gMembersHead">Members <span class="muted" id="gCount"></span></h3></div>
               <div class="tablewrap gtable"><table class="plan"><thead><tr><th>Name</th><th>Type</th><th>Sign-in name</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="gMembers"></tbody></table></div>
               <h3>Add members</h3>
-              <div class="toolbar tight"><input type="search" id="gFind" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnGroupFind" title="Search users, devices and groups in Entra ID to add as members">Search</button></div>
-              <p class="muted note" id="gFindNote"></p>
-              <ul class="hits" id="gHits"></ul>
+              <div class="finddrop">
+                <div class="toolbar tight"><input type="search" id="gFind" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add" aria-controls="gHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnGroupFind" title="Search users, devices and groups in Entra ID to add as members">Search</button></div>
+                <div class="dropres" id="gDrop" hidden><p class="dropnote" id="gFindNote" role="status"></p><ul class="mhits" id="gHits" role="listbox" aria-label="Found"></ul></div>
+              </div>
               <h3>To add <span class="muted" id="gAddCount"></span></h3>
               <ul class="hits" id="gAdd"></ul>
               <div class="actions end"><button class="btn primary" id="btnGroupSave" title="Create the group, or update its description and members, in Entra ID">Create / update group</button></div>
@@ -1567,21 +1569,22 @@
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnGbGo" title="Change the groups in the catalog - Send groups sends them to Intune">Apply</button></div>
 </dialog>
 
-<dialog id="dlgStdGroups" class="wide" aria-labelledby="sgTitle">
-  <h2 id="sgTitle">Standard groups</h2>
-  <p class="sub" id="sgText"></p>
-  <table class="plan"><thead><tr><th></th><th>Assignment</th><th>Group</th><th>Entra ID</th></tr></thead><tbody id="sgRows"></tbody></table>
-  <p class="muted small" id="sgNote"></p>
-  <div id="sgMembersBox">
+<dialog id="dlgStdGroups" class="wide" aria-labelledby="stdTitle">
+  <h2 id="stdTitle">Standard groups</h2>
+  <p class="sub" id="stdText"></p>
+  <table class="plan"><thead><tr><th></th><th>Assignment</th><th>Group</th><th>Entra ID</th></tr></thead><tbody id="stdRows"></tbody></table>
+  <p class="muted small" id="stdNote"></p>
+  <div id="stdMembersBox">
     <h3>Members of the Required group <span class="muted">(optional)</span></h3>
-    <div class="toolbar tight"><input type="search" id="sgFind" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add to the Required group" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnSgFind" type="button" title="Search users, devices and groups in Entra ID">Search</button></div>
-    <p class="muted small" id="sgFindNote" role="status"></p>
-    <ul class="hits" id="sgHits"></ul>
-    <ul class="hits" id="sgAdd"></ul>
+    <div class="finddrop">
+      <div class="toolbar tight"><input type="search" id="stdFind" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add to the Required group" aria-controls="stdHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnStdFind" type="button" title="Search users, devices and groups in Entra ID">Search</button></div>
+      <div class="dropres" id="stdDrop" hidden><p class="dropnote" id="stdFindNote" role="status"></p><ul class="mhits" id="stdHits" role="listbox" aria-label="Found"></ul></div>
+    </div>
+    <ul class="hits" id="stdAdd"></ul>
   </div>
-  <label class="chk" id="sgPushRow"><input type="checkbox" id="sgPush" checked>Then send the groups to Intune for the apps already there</label>
-  <p class="formerror" id="sgErr" hidden></p>
-  <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnSgGo" title="Create the ticked groups in Entra ID (when they aren't there) and add them to the app">Create and assign</button></div>
+  <label class="chk" id="stdPushRow"><input type="checkbox" id="stdPush" checked>Then send the groups to Intune for the apps already there</label>
+  <p class="formerror" id="stdErr" hidden></p>
+  <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnStdGo" title="Create the ticked groups in Entra ID (when they aren't there) and add them to the app">Create and assign</button></div>
 </dialog>
 
 <dialog id="dlgCompare" class="wide" aria-labelledby="cmpTitle">

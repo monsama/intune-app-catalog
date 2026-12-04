@@ -1364,7 +1364,9 @@ async function openDeploy(names, opts = {}) {
   $('deployRows').replaceChildren(...deployPlan.map(a => el('tr', { 'data-name': a.name },
     el('td', { text: a.name }), el('td', {}, el('span', { text: a.replacesLob ? 'Create as Win32' : a.update ? 'Send settings' : 'Create' }), a.replacesLob ? el('span', { class: 'why', text: a.note }) : '',
       // 2.38.76: its package is built first - none yet, or older than its files.
-      a.build ? el('span', { class: 'why', text: 'Builds its package first (none yet, or its files changed since).' }) : ''),
+      a.build ? el('span', { class: 'why', text: 'Builds its package first (none yet, or its files changed since).' }) : '',
+      // 2.38.132: a dependency not in Intune yet comes along, sent first - the app needs it there.
+      a.neededBy ? el('span', { class: 'why', text: `Sent first - ${a.neededBy} depends on it and it isn't in Intune yet.` }) : ''),
     el('td', {}, a.ready ? el('span', { class: 'pill fixw muted', text: 'Waiting' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));

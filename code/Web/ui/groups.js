@@ -273,9 +273,10 @@ let pendingTries = 0;
 let memberTries = 0;
 async function openGroup(name, again, keepLog, expect) {
   if (!again) { pendingTries = 0; memberTries = 0; }
-  findSeq++; if ($('gFind')) { $('gFind').value = ''; $('gFindNote').textContent = ''; $('gHits').replaceChildren(); }
+  // Read again (just created, a change Entra ID hasn't shown yet): the search and To add stay as they are.
+  if (!again) { findSeq++; $('gFind').value = ''; memberDrop('g').close(); }
   $('groupEmpty').hidden = true; $('groupDetail').hidden = false; if (!again && !keepLog) $('groupLog').hidden = true;
-  group = { name, found: false, uses: [] }; toAdd = new Map(); renderAdd(); $('gHits').replaceChildren(); $('gFindNote').textContent = '';
+  group = { name, found: false, uses: [] }; if (!again) { toAdd = new Map(); renderAdd(); }
   if (![...gSel].some(x => lc(x) === lc(name))) { gSel = new Set([name]); gLast = name; }
   renderGroupList();
   $('gName').textContent = name; $('gState').className = 'pill muted'; $('gState').textContent = 'Reading...';
@@ -414,22 +415,67 @@ function renderAdd() {
   }) : [el('li', { class: 'muted', text: 'Nobody yet - search above and Add.' })]));
 }
 let findSeq = 0;
+// The member search's results (2.38.132): a list that drops down under the search, over the page - it moved what's below
+// before. One row per hit: its kind, its name, and what tells it apart - a user's sign-in name; a device's system, its
+// primary user in Intune and when it was last seen; a group. Click (or Enter) adds it; ↓/↑ move, Escape closes.
+const memberDrops = {};
+function memberDrop(p) {
+  if (memberDrops[p]) return memberDrops[p];
+  const input = $(p + 'Find'), drop = $(p + 'Drop'), list = $(p + 'Hits'), noteEl = $(p + 'FindNote');
+  const open = on => { drop.hidden = !on; input.setAttribute('aria-expanded', String(on)); };
+  const rows = () => [...list.querySelectorAll('li:not(.done)')];
+  const sub = h => {
+    if (h.type === 'User') return [h.upn || 'User'];
+    if (h.type === 'Device') {
+      const user = h.user || h.userUpn ? el('span', {}, 'Primary user ', el('b', { text: h.user || h.userUpn }), h.user && h.userUpn ? ` (${h.userUpn})` : '') : (h.intune ? 'No primary user in Intune' : 'Not in Intune');
+      return [h.os || 'Device', ' · ', user, ...(h.seen ? [' · ', `last seen ${fmtWhen(h.seen)}`] : [])];
+    }
+    return ['Group - its members become members'];
+  };
+  const api_ = {
+    note(t) { noteEl.textContent = t; if (t === 'Searching...' && !list.children.length) list.replaceChildren(); open(true); },
+    close() { list.replaceChildren(); noteEl.textContent = ''; open(false); },
+    show(r, state, add) {
+      noteEl.textContent = (r.hits.length ? `${r.hits.length} found${r.hits.length >= 25 ? ' - type more to narrow it down' : ''}` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail; a device by the start of its name.') + ((r.notes || []).length ? ' ' + r.notes.join(' ') : '');
+      list.replaceChildren(...r.hits.map(h => {
+        const st = state(h);
+        const b = el('button', { type: 'button', class: 'btn small', text: st || 'Add', tabindex: '-1', 'aria-label': `${st || 'Add'} ${h.name}` }); b.disabled = !!st;
+        const li = el('li', { class: st ? 'done' : '', role: 'option', tabindex: '-1', 'aria-disabled': String(!!st), title: st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}` },
+          el('span', { class: 'pill fixw mtype ' + (h.type === 'User' ? 'info' : h.type === 'Device' ? 'ok' : 'muted'), text: h.type }),
+          el('span', { class: 'mmain' }, el('span', { class: 'mname', text: h.name }), el('span', { class: 'msub' }, ...sub(h))), b);
+        const pick = () => { if (li.classList.contains('done')) return; add(h); li.classList.add('done'); b.textContent = 'Added'; b.disabled = true; li.setAttribute('aria-disabled', 'true'); };
+        li.addEventListener('click', pick);
+        li.addEventListener('keydown', e => {
+          const all = rows(), i = all.indexOf(li);
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); (all[i + 1] || input).focus(); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); (all[i + 1] || li).focus(); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); (all[i - 1] || input).focus(); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open(false); input.focus(); }
+        });
+        return li;
+      }));
+      open(true);
+    },
+  };
+  input.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' && !drop.hidden) { const f = rows()[0]; if (f) { e.preventDefault(); f.focus(); } }
+    else if (e.key === 'Escape' && !drop.hidden) { e.preventDefault(); e.stopPropagation(); open(false); }
+  });
+  input.addEventListener('focus', () => { if (list.children.length || noteEl.textContent) open(true); });
+  // A click anywhere else closes it (what was found stays: focus on the search shows it again).
+  document.addEventListener('pointerdown', e => { if (!drop.hidden && !drop.parentElement.contains(e.target)) open(false); });
+  return (memberDrops[p] = api_);
+}
 async function findMembers() {
   const q = $('gFind').value.trim(), seq = ++findSeq, forGroup = group && group.name;
-  if (q.length < 2) { $('gFindNote').textContent = 'Type at least 2 letters.'; return; }
-  $('gFindNote').textContent = 'Searching...';
+  if (q.length < 2) { memberDrop('g').note('Type at least 2 letters.'); return; }
+  memberDrop('g').note('Searching...');
   const r = await api('/api/directory-search', { q });
   // Another search, or another group opened meanwhile: this answer belongs to neither.
   if (seq !== findSeq || !group || group.name !== forGroup) return;
-  if (!r.ok) { $('gFindNote').textContent = r.error; return; }
+  if (!r.ok) { memberDrop('g').note(r.error); return; }
   const have = new Set((group.members || []).map(m => m.id));
-  $('gFindNote').textContent = (r.hits.length ? `${r.hits.length} found.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail.') + ' ' + (r.notes || []).join(' ');
-  $('gHits').replaceChildren(...r.hits.map(h => {
-    const b = el('button', { class: 'btn small', text: have.has(h.id) ? 'Member' : toAdd.has(h.id) ? 'Added' : 'Add' });
-    b.disabled = have.has(h.id) || toAdd.has(h.id) || (group.id && h.id === group.id);
-    b.addEventListener('click', () => { toAdd.set(h.id, h); b.textContent = 'Added'; b.disabled = true; renderAdd(); });
-    return el('li', {}, el('span', { class: 'n', text: h.name + (h.upn ? ` (${h.upn})` : '') }), el('span', { class: 'muted', text: h.type }), b);
-  }));
+  memberDrop('g').show(r, h => have.has(h.id) || (group.id && h.id === group.id) ? 'Member' : toAdd.has(h.id) ? 'Added' : '', h => { toAdd.set(h.id, h); renderAdd(); });
 }
 $('btnGroupFind').addEventListener('click', findMembers);
 $('gFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); findMembers(); } });
@@ -440,7 +486,7 @@ const liveFind = (input, run, clear) => input.addEventListener('input', () => {
   if (input.value.trim().length < 2) { clear(); return; }
   findTimer = setTimeout(run, 350);
 });
-liveFind($('gFind'), findMembers, () => { findSeq++; $('gHits').replaceChildren(); $('gFindNote').textContent = ''; });
+liveFind($('gFind'), findMembers, () => { findSeq++; memberDrop('g').close(); });
 
 function groupJob(body, title, onOk) {
   $('groupLog').hidden = false; $('groupLog').textContent = '';
@@ -495,10 +541,10 @@ async function openStdGroups(names, fromEditor) {
   sg = { names, fromEditor, rows: r.apps, exists: new Set((r.exists || []).map(lc)), checked: r.checked };
   sgAdd = new Map(); sgSeq++;
   const one = r.apps.length === 1;
-  $('sgTitle').textContent = one ? `Standard groups for ${r.apps[0].app}` : `Standard groups for ${nWord(r.apps.length, 'app')}`;
-  $('sgText').textContent = (one ? 'Its own groups, named as in Settings' : 'Each app gets its own groups, named as in Settings')
+  $('stdTitle').textContent = one ? `Standard groups for ${r.apps[0].app}` : `Standard groups for ${nWord(r.apps.length, 'app')}`;
+  $('stdText').textContent = (one ? 'Its own groups, named as in Settings' : 'Each app gets its own groups, named as in Settings')
     + ` (${r.pattern}). Ticked groups are made in Entra ID as security groups when they aren't there yet, and added to ${one ? 'the app' : 'each app'}${fromEditor ? ' - the editor is saved with them' : ' in the catalog'}.`;
-  $('sgRows').replaceChildren(...SG_ROLES.map(([field, label, on]) => {
+  $('stdRows').replaceChildren(...SG_ROLES.map(([field, label, on]) => {
     const all = r.apps.map(a => a[field]), there = all.filter(n => sg.exists.has(lc(n))).length;
     const state = !r.checked ? ['muted', 'Not checked'] : one ? (there ? ['ok', 'In Entra ID'] : ['info', 'New']) : [there === all.length ? 'ok' : 'info', there ? `${there} of ${all.length} there` : 'New'];
     const cb = el('input', { type: 'checkbox', 'data-sg': field, 'aria-label': `${label}: ${all[0]}` }); cb.checked = on;
@@ -506,48 +552,42 @@ async function openStdGroups(names, fromEditor) {
     return el('tr', {}, el('td', {}, cb), el('td', {}, el('span', { class: 'pill fixw ' + (field === 'uninstallFor' ? 'muted' : 'info'), text: label })),
       el('td', { class: 'mono', text: all[0] + (all.length > 1 ? `  (and ${all.length - 1} more like it)` : '') }), el('td', {}, el('span', { class: 'pill ' + state[0], text: state[1] })));
   }));
-  $('sgNote').textContent = r.checked ? '' : (r.note ? `Entra ID couldn't be checked: ${r.note}` : 'Not connected - which groups exist is checked when they are made.');
-  $('sgFind').value = ''; $('sgFindNote').textContent = ''; $('sgHits').replaceChildren(); sgRenderAdd();
+  $('stdNote').textContent = r.checked ? '' : (r.note ? `Entra ID couldn't be checked: ${r.note}` : 'Not connected - which groups exist is checked when they are made.');
+  $('stdFind').value = ''; memberDrop('std').close(); sgRenderAdd();
   const inIntune = names.some(n => { const a = apps.find(x => x.name === n); return a && a.hasAppId; });
-  $('sgPushRow').hidden = !inIntune; $('sgPush').checked = true;
-  $('sgErr').hidden = true; $('btnSgGo').disabled = false;
+  $('stdPushRow').hidden = !inIntune; $('stdPush').checked = true;
+  $('stdErr').hidden = true; $('btnStdGo').disabled = false;
   sgMembersShown();
   $('dlgStdGroups').showModal();
 }
 function sgMembersShown() {
-  const req = document.querySelector('#sgRows [data-sg="requiredFor"]');
-  $('sgMembersBox').hidden = !(sg && sg.rows.length === 1 && req && req.checked);
+  const req = document.querySelector('#stdRows [data-sg="requiredFor"]');
+  $('stdMembersBox').hidden = !(sg && sg.rows.length === 1 && req && req.checked);
 }
 function sgRenderAdd() {
-  $('sgAdd').replaceChildren(...(sgAdd.size ? [...sgAdd.values()].map(m => {
+  $('stdAdd').replaceChildren(...(sgAdd.size ? [...sgAdd.values()].map(m => {
     const b = el('button', { type: 'button', class: 'btn small', text: 'Remove', 'aria-label': `Remove ${m.name}` }); b.addEventListener('click', () => { sgAdd.delete(m.id); sgRenderAdd(); });
     return el('li', {}, el('span', { class: 'n', text: m.name + (m.upn ? ` (${m.upn})` : '') }), el('span', { class: 'muted', text: m.type }), b);
   }) : [el('li', { class: 'muted', text: 'Nobody yet - the group can also be filled later on the Groups page.' })]));
 }
 async function sgFind() {
-  const q = $('sgFind').value.trim(), seq = ++sgSeq;
-  if (q.length < 2) { $('sgFindNote').textContent = 'Type at least 2 letters.'; return; }
-  $('sgFindNote').textContent = 'Searching...';
+  const q = $('stdFind').value.trim(), seq = ++sgSeq;
+  if (q.length < 2) { memberDrop('std').note('Type at least 2 letters.'); return; }
+  memberDrop('std').note('Searching...');
   const r = await api('/api/directory-search', { q });
   if (seq !== sgSeq) return;
-  if (!r.ok) { $('sgFindNote').textContent = r.error; return; }
-  $('sgFindNote').textContent = (r.hits.length ? `${r.hits.length} found.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail.') + ' ' + (r.notes || []).join(' ');
-  $('sgHits').replaceChildren(...r.hits.map(h => {
-    const b = el('button', { type: 'button', class: 'btn small', text: sgAdd.has(h.id) ? 'Added' : 'Add', 'aria-label': `Add ${h.name}` });
-    b.disabled = sgAdd.has(h.id);
-    b.addEventListener('click', () => { sgAdd.set(h.id, h); b.textContent = 'Added'; b.disabled = true; sgRenderAdd(); });
-    return el('li', {}, el('span', { class: 'n', text: h.name + (h.upn ? ` (${h.upn})` : '') }), el('span', { class: 'muted', text: h.type }), b);
-  }));
+  if (!r.ok) { memberDrop('std').note(r.error); return; }
+  memberDrop('std').show(r, h => sgAdd.has(h.id) ? 'Added' : '', h => { sgAdd.set(h.id, h); sgRenderAdd(); });
 }
-$('btnSgFind').addEventListener('click', sgFind);
-$('sgFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); sgFind(); } });
-liveFind($('sgFind'), sgFind, () => { sgSeq++; $('sgHits').replaceChildren(); $('sgFindNote').textContent = ''; });
-$('btnSgGo').addEventListener('click', async () => {
+$('btnStdFind').addEventListener('click', sgFind);
+$('stdFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); sgFind(); } });
+liveFind($('stdFind'), sgFind, () => { sgSeq++; memberDrop('std').close(); });
+$('btnStdGo').addEventListener('click', async () => {
   if (!sg) return;
-  const fields = [...document.querySelectorAll('#sgRows [data-sg]:checked')].map(c => c.dataset.sg);
-  if (!fields.length) { $('sgErr').textContent = 'Tick at least one group.'; $('sgErr').hidden = false; return; }
-  $('btnSgGo').disabled = true;
-  const { rows, fromEditor } = sg, members = $('sgMembersBox').hidden ? [] : [...sgAdd.keys()], push = !$('sgPushRow').hidden && $('sgPush').checked;
+  const fields = [...document.querySelectorAll('#stdRows [data-sg]:checked')].map(c => c.dataset.sg);
+  if (!fields.length) { $('stdErr').textContent = 'Tick at least one group.'; $('stdErr').hidden = false; return; }
+  $('btnStdGo').disabled = true;
+  const { rows, fromEditor } = sg, members = $('stdMembersBox').hidden ? [] : [...sgAdd.keys()], push = !$('stdPushRow').hidden && $('stdPush').checked;
   const label = Object.fromEntries(SG_ROLES.map(([f, l]) => [f, l]));
   // What each group needs: made (with its members), members added to one that's there, or nothing.
   const jobs = new Map();
@@ -594,3 +634,33 @@ $('btnSgGo').addEventListener('click', async () => {
   if (groupsLoaded) loadGroups();
 });
 $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').value.trim()], true));
+
+// ---------------------------------------------------------------- the bar between list and group (2.38.132)
+// Dragged, or the arrow keys: the group list's width, kept in this browser. Double-click: the default again.
+{
+  const bar = $('groupSplitter'), split = bar.parentElement, DEF = 300, MIN = 220;
+  const max = () => Math.max(MIN, Math.round(split.clientWidth * 0.6));
+  const setW = (w, keep) => {
+    w = Math.round(Math.min(max(), Math.max(MIN, w)));
+    split.style.setProperty('--gside', w + 'px');
+    bar.setAttribute('aria-valuenow', String(w)); bar.setAttribute('aria-valuemin', String(MIN)); bar.setAttribute('aria-valuemax', String(max()));
+    if (keep) { try { localStorage.setItem('ica.groupListWidth', String(w)); } catch (e) { /* private window: not kept */ } }
+  };
+  let saved = 0; try { saved = parseInt(localStorage.getItem('ica.groupListWidth') || '', 10) || 0; } catch (e) { saved = 0; }
+  if (saved) split.style.setProperty('--gside', Math.max(MIN, saved) + 'px');
+  bar.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');
+    const left = split.getBoundingClientRect().left;
+    const move = ev => setW(ev.clientX - left - 6, false);
+    const up = ev => { bar.releasePointerCapture(ev.pointerId); bar.classList.remove('dragging'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); setW(ev.clientX - left - 6, true); };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  });
+  bar.addEventListener('keydown', e => {
+    const now = split.querySelector('.panel.side').getBoundingClientRect().width;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setW(now + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 64 : 16), true); }
+    else if (e.key === 'Home') { e.preventDefault(); setW(MIN, true); }
+    else if (e.key === 'End') { e.preventDefault(); setW(max(), true); }
+  });
+  bar.addEventListener('dblclick', () => { setW(DEF, false); try { localStorage.removeItem('ica.groupListWidth'); } catch (e) { /* not kept */ } });
+}

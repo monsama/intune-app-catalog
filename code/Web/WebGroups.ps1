@@ -239,7 +239,28 @@ function Global:Find-WebDirectory {
         # Devices too (2.38.131): a device group's members are devices - Entra ID's device objects, by their name.
         try {
             $f = [Uri]::EscapeDataString("startswith(displayName,'$e')")
-            foreach ($d in @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id,displayName,operatingSystem&`$top=25").value)) { $hits.Add([ordered]@{ id = [string]$d.id; name = [string]$d.displayName; upn = [string]$d.operatingSystem; type = 'Device' }) }
+            $devs = @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id,displayName,operatingSystem,deviceId,approximateLastSignInDateTime&`$top=25").value)
+            # Its primary user in Intune (2.38.132), to tell PCs apart - read together ($batch), and left out when it can't be.
+            $users = @{}
+            $ask = @(for ($i = 0; $i -lt $devs.Count; $i++) {
+                $did = [string]$devs[$i].deviceId
+                if ($did -match '^[0-9a-fA-F-]{36}$') { @{ id = "u$i"; url = '/deviceManagement/managedDevices?$filter=' + [Uri]::EscapeDataString("azureADDeviceId eq '$did'") + '&$select=userPrincipalName,userDisplayName,lastSyncDateTime' } }
+            })
+            if ($ask.Count) {
+                try {
+                    $res = Invoke-WebGraphBatch -Graph $Graph -Requests $ask
+                    foreach ($k in @($res.Keys)) { if ($res[$k].status -eq 200) { $m = @($res[$k].body.value) | Select-Object -First 1; if ($m) { $users[$k] = $m } } }
+                }
+                catch { }
+            }
+            for ($i = 0; $i -lt $devs.Count; $i++) {
+                $d = $devs[$i]; $m = $users["u$i"]
+                # A time as ISO 8601 (the JSON reader makes it a date, and a date as text is in the server's culture).
+                $t = if ($m -and $m.lastSyncDateTime) { $m.lastSyncDateTime } else { $d.approximateLastSignInDateTime }
+                $seen = if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t }
+                $hits.Add([ordered]@{ id = [string]$d.id; name = [string]$d.displayName; upn = ''; type = 'Device'; os = [string]$d.operatingSystem
+                    user = [string]$(if ($m) { $m.userDisplayName }); userUpn = [string]$(if ($m) { $m.userPrincipalName }); seen = $seen; intune = [bool]$m })
+            }
         }
         catch { $notes.Add("Devices couldn't be searched (needs Device.Read.All or Directory.Read.All): $(Get-InnermostErrorMessage $_.Exception)") }
         # Each once (the name searches overlap): users first, then devices and groups, as Graph listed them.

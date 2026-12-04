@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.38.132
+
+- Send to Intune: a dependency that isn't in Intune yet is sent with the app, first ("Sent first - X depends on it"). It was left out - the app went to Intune without it, and Intune installed the app with nothing it needs. An app already sent that way gets it once the dependency is in Intune and its settings are sent again.
+- Apps: an app other apps depend on is "Ready - dependency" with Send to Intune (it needs no group: Intune installs it with them), and "In Intune - dependency" once there - not "no groups".
+- Standard groups showed no groups in its table: its table had the id of another dialog's (Suggestions), so its rows went there. Every id in the page is now checked to be used once.
+- Add members (the Groups page and Standard groups): what is found drops down under the search, over the page - the log and To add below no longer move. Each match shows its kind and what tells it apart: a user's sign-in name; a device's system, its primary user in Intune and when it was last seen (two PCs of the same name, or one not in Intune, are told apart); a group. Click or Enter adds it, the arrow keys move through it, Escape closes it.
+- Groups: the search and the members to add stay while the page reads the group again after a change.
+- Groups: a bar between the group list and the group - drag it to make the list wider (long group names on one line), or narrower. Arrow keys move it too (Shift: in bigger steps); double-click puts it back. The width is kept in this browser.
+
 ## 2.38.131
 
 - Standard groups: an app's own groups in one go - install (Required), uninstall (Uninstall), available (Available). The editor's Assignments has "Standard groups...", the More menu has it for several apps, and "Ready - no groups" / "In Intune - no groups" offer it beside "Who gets it...". The groups Entra ID doesn't have yet are made (as security groups, the Required one with the members you pick), then added to the app; for apps in Intune, their groups are sent after. Their names come from Settings > Updates, "Name of standard groups": {app}, {role} (install, uninstall, available) and {target} (device, user) - e.g. intune-win-{target}-{app}-{role} gives intune-win-device-pdf24-creator-install. The default is {app}-{role}.
