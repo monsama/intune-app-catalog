@@ -520,6 +520,16 @@ try {
     Check ($info.ok -and $info.managed -and $info.pilot.version -eq '2.0' -and $info.current -eq '1.0') 'release: the app''s pilot and current versions' ($info | ConvertTo-Json -Compress -Depth 4)
     Check ($info.pilotStatus.ok -and $info.pilotStatus.counts.installed -eq 4 -and $info.pilotStatus.counts.failed -eq 1 -and $info.pilotStatus.action -eq 'hold') 'release: pilot status from Intune - 20 % failed is more than the 5 % allowed, so hold' ($info.pilotStatus | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/release-start' @{ name = $relName; version = '3.0' }).ok) 'release: refused while a version is in pilot'
+    # 2.38.125: no pilot groups and no groups of its own - refused before anything is made in Intune (it was made, and
+    # then "giving it the app's groups" failed).
+    $ngName = 'ZZ Rel No Groups'
+    $ngApp = & $relApp $ngName ''
+    $ngApp.releases = @(); $ngApp.requiredFor = @(); $ngApp.availableFor = @()
+    [System.IO.File]::WriteAllText((Join-Path $catDir ($ngName.Replace(' ', '-') + '.json')), ($ngApp | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    $created.Add($ngName)
+    $ngInfo = Invoke-Api '/api/release-info' @{ name = $ngName }
+    $ngStart = Invoke-Api '/api/release-start' @{ name = $ngName; version = '9.9' }
+    Check ($ngInfo.ok -and $ngInfo.noGroups -and -not $ngStart.ok -and $ngStart.error -like '*would go to nobody*') 'release (2.38.125): no pilot groups and no groups of its own - refused before anything is made in Intune' "$($ngInfo | ConvertTo-Json -Compress -Depth 3) / $($ngStart | ConvertTo-Json -Compress)"
     $infoNone = Invoke-Api '/api/release-info' @{ name = $relWithdrawName }
     Check ($infoNone.pilotStatus.ok -and $infoNone.pilotStatus.action -eq 'promote' -and $infoNone.pilotStatus.reason -like '*no pilot groups*Promote gives it to everyone*') 'release (2.38.87): a pilot no device has, with no pilot groups, says Promote - not waiting for ever' ($infoNone.pilotStatus | ConvertTo-Json -Compress -Depth 4)
     $uo = Invoke-Api '/api/updates-overview'

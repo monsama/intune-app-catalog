@@ -80,7 +80,17 @@ function Global:Get-WebReleaseInfo {
         pilot = $(if ($pilot) { @{ version = $pilot.version; appId = $pilot.appId; at = $pilot.at; ring = [int]$pilot.ring; fastTrack = [bool]$pilot.fastTrack } } else { $null })
         previous = @(Get-WebPreviousReleases $a | ForEach-Object { @{ version = $_.version; appId = $_.appId; at = $_.at } })
         pilotGroups = @($Global:App.PilotGroups); rings = @(Get-WebReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } })
-        fastTrackHours = [int]$Global:App.ReleasePolicy.FastTrackHours }
+        fastTrackHours = [int]$Global:App.ReleasePolicy.FastTrackHours
+        # Nowhere to go (2.38.125): no pilot groups, and the app has no groups of its own.
+        noGroups = [bool](Test-WebReleaseHasNoGroups $a) }
+}
+
+function Global:Test-WebReleaseHasNoGroups {
+    # No pilot groups and no Required or Available group of the app's own (2.38.125): a release would go to everyone
+    # at once - to nobody here. It was made in Intune all the same, and then "giving it the app's groups" failed.
+    param($App)
+    if (@($Global:App.PilotGroups | Where-Object { ([string]$_).Trim() }).Count) { return $false }
+    return -not @(@($App.requiredFor) + @($App.availableFor) | Where-Object { ([string]$_).Trim() }).Count
 }
 
 function Global:Start-WebRelease {
@@ -99,6 +109,7 @@ function Global:Start-WebRelease {
     # Being retired (2.38.42): a new version would supersede what is being uninstalled.
     if ($a.retiringSince) { return @{ ok = $false; error = "$name is being retired - finish or undo the retirement (More > Retire) before releasing a new version." } }
     if (-not (Test-ReleaseVersionText $version)) { return @{ ok = $false; error = "'$version' isn't a version a release can pin (letters, digits and . - + _)." } }
+    if (Test-WebReleaseHasNoGroups $a) { return @{ ok = $false; error = "$name has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first." } }
     $current = [string]$(if ($a.metadata) { $a.metadata.appVersion })
     if ($version -eq $current) { return @{ ok = $false; error = "$name is at $version already." } }
     # A Winget version whose installer is gone would fail on every pilot device - not released.

@@ -430,7 +430,9 @@ async function openRelease(name) {
   $('relFast').checked = false; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
-  $('btnRelGo').disabled = !!r.detectionProblem; $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
+  $('btnRelGo').disabled = !!r.detectionProblem || !!r.noGroups;
+  // Nowhere to go (2.38.125): said before anything is made in Intune.
+  if (r.noGroups) { $('relErr').textContent = `${name} has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first.`; $('relErr').hidden = false; } $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
   $('btnRelGo').title = noPilot ? 'Create the new version in Intune, superseding the current one, and give it the app\'s groups' : 'Create the new version in Intune, superseding the current one, and assign it to the pilot groups';
   $('btnRelClose').textContent = 'Cancel'; $('btnRelClose').hidden = false;
   $('dlgRelease').showModal(); $('relVersion').focus();
@@ -464,6 +466,8 @@ $('btnRelGo').addEventListener('click', async () => {
   if (!created) { $('relErr').textContent = made.error || 'The release failed - see the log.'; $('relErr').hidden = false; $('btnRelGo').disabled = false; loadApps(); return; }
   $('btnRelClose').textContent = 'Close'; $('btnRelClose').hidden = true; $('btnRelGo').textContent = 'Done'; $('btnRelGo').disabled = false;
   const fine = made.ok && !a.nextError && a.flowDone;
+  // What went wrong stays in the dialog too (2.38.125) - the red message went after 8 seconds, before it could be read.
+  if (!fine) { $('relErr').textContent = `${name} ${version} is in Intune, but ${noPilot ? "giving it the app's groups" : 'assigning it to pilot'} failed: ${a.nextError || made.error || 'see the log above'} - use Promote to try again, or Withdraw.`; $('relErr').hidden = false; }
   if (noPilot) toast(fine ? `${name} ${version} is released to everyone.${a.retireFailed ? ' The old version still has its assignments - remove them in Intune.' : ''}` : `${name} ${version} is in Intune, but giving it the app's groups failed - use Promote to try again, or Withdraw. ${a.nextError || made.error || ''}`, !fine || !!a.retireFailed);
   else toast(fine ? `${name} ${version} is released to the pilot groups.` : `${name} ${version} is in Intune, but assigning it to pilot failed - Release again isn't needed: the nightly run assigns it, or use Promote or Withdraw. ${a.nextError || made.error || ''}`, !fine);
   loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
