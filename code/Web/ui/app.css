@@ -2372,3 +2372,26 @@ input[aria-invalid="true"] { border-color: var(--err); }
 /* 2.39.0 sweep: links that look like links; the Add apps checkbox across the row. */
 #devApps .linkbtn, .pfacts .linkbtn { color: var(--accent); }
 #dlgAdd .addgroups .addstd { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+/* One app's page (2.40.0): its head, tabs and body. */
+.aphead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.aphead h2 { margin: 0; font-size: 20px; }
+.aphead #apIcon:empty { display: none; }
+.aptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--bd); }
+.aptab { border: 0; background: none; color: var(--muted); font: inherit; padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.aptab:hover { color: var(--fg); }
+.aptab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.aptab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-s); }
+.apbody { flex: 1; min-height: 0; }
+.apbody .apoverview .pfacts { max-width: 920px; }
+.apfilter { max-width: 360px; margin: 6px 0 10px; }
+.aperrs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+
+/* 2.40.0 sweep: the app page's overview as the side panel (no frame), tables their own height, the head wrapping as blocks. */
+.apbody .apppanel.apoverview { border: 0; box-shadow: none; padding: 0; max-height: none; overflow: visible; font-size: 14px; }
+.apbody .apppanel .kv { grid-template-columns: 150px 1fr; }
+.apbody .tablewrap { flex: none; min-height: 0; }
+.aphead .aptitle { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+.aphead .aptitle h2 { overflow-wrap: anywhere; }
+.aphead .spacer { display: none; }
+td.nowrap { white-space: nowrap; }
+#devApps td.devstate[aria-busy="true"] { color: var(--muted); }

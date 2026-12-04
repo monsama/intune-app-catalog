@@ -252,7 +252,8 @@ function Global:Get-StandardGroupNames {
     if (-not $Pattern -or -not (Test-StandardGroupNamePattern $Pattern)) { $Pattern = '{app}-{role}' }
     $slug = ConvertTo-GroupNameSlug $AppName
     $out = [ordered]@{}
-    foreach ($r in @(@('requiredFor', 'install', 'device'), @('uninstallFor', 'uninstall', 'device'), @('availableFor', 'available', 'user'))) {
+    # testFor (2.40.0): the group "Test on a device" puts a test PC in - Required, so Intune installs it there first.
+    foreach ($r in @(@('requiredFor', 'install', 'device'), @('uninstallFor', 'uninstall', 'device'), @('availableFor', 'available', 'user'), @('testFor', 'test', 'device'))) {
         $out[$r[0]] = $Pattern.Replace('{app}', $slug).Replace('{role}', $r[1]).Replace('{target}', $r[2])
     }
     return $out

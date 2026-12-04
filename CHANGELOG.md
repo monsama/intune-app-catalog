@@ -1,5 +1,32 @@
 # Changelog
 
+## 2.40.0
+
+- **An app's page**: everything about one app on one page, opened from the side panel (Details), More > Details..., or the command palette (an app's name; "Edit <app>" opens the editor). It has four tabs:
+  - **Overview**: the side panel's facts and quick edits.
+  - **Devices**: every device's install state from Intune, with errors explained, the most common errors and a filter.
+  - **Versions**: its releases and the catalog's earlier versions, with History and restore.
+  - **Test**: its test group and how the install went on each PC in it.
+
+  Edit, Test on a device, Make ready and More are in its head.
+- **Test on a device**: install an app on one PC first, through Intune, exactly as everyone will get it. No sandbox, so the server version (Docker) can do it too.
+  - The PC goes into the app's test group, named by Settings' standard group name with "test" (e.g. intune-win-device-7-zip-test). That group becomes a Required group of the app, and its groups are sent. An app not in Intune yet is sent with it.
+  - Its Test tab shows each PC in the group with Intune's state and error. "End the test" takes the group off the app again; the PCs keep what was installed.
+  - Find it in the More menu, on the app's page, and on the Devices page ("Test an app here...").
+- Sweep fixes in this release:
+  - Test on a device says plainly when the app has other groups: they are sent with it and, for an app not in Intune yet, get it at the same time. Its group changes not sent yet are named too.
+  - The Devices page takes only that device's row from Intune's report, by its ID. A throttled Intune leaves it unknown instead of reading every whole report.
+  - The app page:
+    - Its Overview looks like the side panel, without repeating the head.
+    - Tables take their own height.
+    - Back (or Escape) returns to the app's row.
+    - The tabs know Home and End.
+    - More opens at its button's right edge, without "Details".
+    - A rename keeps the page open, and what is being typed isn't thrown away by a reload.
+    - The hidden side panel isn't filled behind it.
+    - A test group just made says so.
+- **Devices**: the catalog apps for a device now also show what Intune itself reports for each on it: installed, failed with its error explained, pending, or not reported yet. The inventory says only whether the app was found.
+
 ## 2.39.0
 
 Usability and modernising:

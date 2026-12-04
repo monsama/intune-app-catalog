@@ -630,6 +630,12 @@ try {
     $dvOld = @($dvApps.older | Where-Object { $_.app -eq $relOldName }) | Select-Object -First 1
     Check ($dvAll.ok -and (@($dvAll.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and $dvFind.ok -and (@($dvFind.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and -not (@($dvFind.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }).lastSync -and $dvApps.ok -and $dvApps.device.entraId -eq $oldEntra1 -and $dvOld.version -eq '1.0' -and $dvOld.current -eq '2.0' -and @($dvApps.older).Count -eq 1) 'by device (2.38.101): found by name; its catalog apps with an older version, its Entra ID object' (@($dvFind, $dvApps) | ConvertTo-Json -Compress -Depth 4)
     Check ($dvApps.groupsRead -and @($dvApps.groups) -contains 'SG-ZZ-Exists' -and @($dvApps.assigned | Where-Object { $_.app -eq $relOldName -and @($_.via) -contains 'SG-ZZ-Exists' -and $_.found -eq '1.0' -and $_.current -eq '2.0' }).Count -eq 1) 'devices (2.39.0): a device''s groups, and the catalog apps they give it' (@($dvApps.groups, $dvApps.assigned) | ConvertTo-Json -Compress -Depth 4)
+    # 2.40.0: Test on a device - the app's test group and the device's Entra ID object; Intune's state per app on it.
+    $td = Invoke-Api '/api/test-device' @{ name = $relOldName; deviceId = $md1 }
+    Check ($td.ok -and $td.group -eq 'zz-graph-managed-old-test' -and $td.entraId -eq $oldEntra1 -and $td.device -eq 'PC-OLD-1' -and $td.inIntune) 'test on a device (2.40.0): the app''s test group and the device''s Entra ID object' ($td | ConvertTo-Json -Compress)
+    $das = Invoke-Api '/api/device-app-states' @{ id = $md1; apps = @($relOldName, 'No Such App') }
+    $dasOne = if ($das.ok) { $das.states.$relOldName } else { $null }
+    Check ($das.ok -and $dasOne -and [string]$dasOne.state -and -not ($das.states.PSObject.Properties.Name -contains 'No Such App')) 'device states (2.40.0): Intune''s state of a catalog app on the device (or "Not reported")' ($das | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))

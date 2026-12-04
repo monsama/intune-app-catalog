@@ -446,6 +446,8 @@ try {
     $stdg = Invoke-Api '/api/standard-groups' @{ apps = @('PDF24 Creator') }
     Check ($stdg.ok -and -not $stdg.checked -and $stdg.pattern -eq '{app}-{role}' -and @($stdg.apps)[0].requiredFor -eq 'pdf24-creator-install' -and @($stdg.apps)[0].availableFor -eq 'pdf24-creator-available') 'standard groups (2.38.131): named by the default pattern, not checked without a connection' ($stdg | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/standard-groups' @{ apps = @() }).ok) 'standard groups: no app is refused'
+    Check (@($stdg.apps)[0].testFor -eq 'pdf24-creator-test') 'standard groups (2.40.0): the test group is named too' ($stdg | ConvertTo-Json -Compress -Depth 4)
+    Check (-not (Invoke-Api '/api/test-device' @{ name = 'PDF24 Creator'; deviceId = '../x' }).ok -and -not (Invoke-Api '/api/device-app-states' @{ id = 'x'; apps = @('a') }).ok) 'test on a device / device states (2.40.0): an ID that isn''t a device''s is refused'
     # 3c: checks stages, fixes and batch actions (no tenant in CI)
     $cr = Invoke-Api '/api/checks-run' @{ names = @($rn) }
     Check ($cr.ok -and -not $cr.connected -and @($cr.findings | Where-Object { $_.catalogName -and $_.catalogName -ne $rn }).Count -eq 0) 'checks: narrowed to the named apps' ($cr | ConvertTo-Json -Compress -Depth 5)

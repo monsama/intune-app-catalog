@@ -415,6 +415,7 @@ function showView(v) {
   if (tabLabel) $('pageTitle').textContent = tabLabel.textContent;
   // Coffee and theme sit at the end of the page's own toolbar, on one line with its buttons (the page bar when it has none).
   placePageBtns(v);
+  $('viewApp').hidden = true;   // an app's page (2.40.0) - left for any page
   $('viewHome').hidden = v !== 'home';
   if (v === 'home') loadHome();
   $('viewApps').hidden = v !== 'apps';
