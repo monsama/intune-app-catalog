@@ -218,6 +218,33 @@ function Global:Test-OlderGroupNamePattern {
     return [bool]($Pattern.Length -le 100 -and ([regex]::Matches($Pattern, '\{app\}')).Count -eq 1 -and ($Pattern -creplace '\{app\}', '') -cmatch '^[A-Za-z0-9._-]*\z')
 }
 
+function Global:Test-StandardGroupNamePattern {
+    # Pure (2.38.131): the name pattern of an app's standard groups - {app} and {role} once each, {target} at most once,
+    # letters, digits and . _ - otherwise, 1-100 characters. Case matters for the placeholders, as above.
+    param([string]$Pattern)
+    $rest = $Pattern -creplace '\{(app|role|target)\}', ''
+    return [bool]($Pattern.Length -le 100 -and ([regex]::Matches($Pattern, '\{app\}')).Count -eq 1 -and ([regex]::Matches($Pattern, '\{role\}')).Count -eq 1 -and
+        ([regex]::Matches($Pattern, '\{target\}')).Count -le 1 -and $rest -cmatch '^[A-Za-z0-9._-]*\z')
+}
+
+function Global:Get-StandardGroupNames {
+    <#
+      Pure (2.38.131): an app's standard groups by the pattern - one per role: requiredFor "install", uninstallFor
+      "uninstall" (both for devices), availableFor "available" (for users: the Company Portal is per user). {app} is the
+      app's name in lower case, letters and digits joined by "-" (as the update groups), {target} "device" or "user".
+      An ordered map field -> name, e.g. intune-win-{target}-{app}-{role} gives intune-win-device-pdf24-creator-install.
+    #>
+    param([string]$AppName, [string]$Pattern)
+    if (-not $Pattern -or -not (Test-StandardGroupNamePattern $Pattern)) { $Pattern = '{app}-{role}' }
+    $slug = (([string]$AppName).ToLowerInvariant() -replace '[^a-z0-9]+', '-').Trim('-')
+    if ($slug.Length -gt 40) { $slug = $slug.Substring(0, 40).Trim('-') }
+    $out = [ordered]@{}
+    foreach ($r in @(@('requiredFor', 'install', 'device'), @('uninstallFor', 'uninstall', 'device'), @('availableFor', 'available', 'user'))) {
+        $out[$r[0]] = $Pattern.Replace('{app}', $slug).Replace('{role}', $r[1]).Replace('{target}', $r[2])
+    }
+    return $out
+}
+
 function Global:ConvertTo-ReleasePolicy {
     # Pure: the managed-updates policy from a settings file or the page, each value checked; anything missing or wrong is the default.
     param($Raw)
@@ -231,6 +258,9 @@ function Global:ConvertTo-ReleasePolicy {
         # The name a new group for devices with an older version gets (2.38.102): {app} is the app's name in lower case,
         # letters and digits joined by "-". Your own naming scheme here, e.g. "sg-{app}-update".
         OlderGroupName = '{app}-update'
+        # An app's standard groups (2.38.131: the editor's Standard groups...): {app}, {role} install/uninstall/available,
+        # {target} device/user - e.g. "intune-win-{target}-{app}-{role}".
+        StandardGroupName = '{app}-{role}'
         # Every managed app gets its update group by itself (2.38.123): the nightly run makes it, Required, and puts every
         # device with an older version in it - devices that have the app without being in one of its groups included.
         AutoOlderGroups = $false
@@ -252,6 +282,8 @@ function Global:ConvertTo-ReleasePolicy {
     if ($null -ne $Raw.AutoOlderGroups) { $p.AutoOlderGroups = [bool]$Raw.AutoOlderGroups }
     $ogn = ([string]$Raw.OlderGroupName).Trim()
     if ($ogn -and (Test-OlderGroupNamePattern $ogn)) { $p.OlderGroupName = $ogn }
+    $sgn = ([string]$Raw.StandardGroupName).Trim()
+    if ($sgn -and (Test-StandardGroupNamePattern $sgn)) { $p.StandardGroupName = $sgn }
     $gate = ([string]$Raw.GatePath).Trim()
     if ($gate -and $gate.Length -le 260 -and $gate -notmatch '[*?"<>|]' -and ($gate -match '^[A-Za-z]:\\' -or $gate -match '^\\\\[^\\]+\\' -or $gate -match '^/')) { $p.GatePath = $gate }
     if ([string]$Raw.FastTrackHours -match '^\d{1,2}$' -and [int][string]$Raw.FastTrackHours -ge 1 -and [int][string]$Raw.FastTrackHours -le 72) { $p.FastTrackHours = [int][string]$Raw.FastTrackHours }

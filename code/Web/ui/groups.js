@@ -268,10 +268,13 @@ function setGroupBusy(on) {
   }
 }
 let pendingTries = 0;
-async function openGroup(name, again) {
-  if (!again) pendingTries = 0;
+// keepLog (2.38.131): opened again after a job - its log stays, to read what happened.
+// expect (2.38.131): { add, remove } member ids a job just changed - read again until Entra ID shows them (it lags a few seconds).
+let memberTries = 0;
+async function openGroup(name, again, keepLog, expect) {
+  if (!again) { pendingTries = 0; memberTries = 0; }
   findSeq++; if ($('gFind')) { $('gFind').value = ''; $('gFindNote').textContent = ''; $('gHits').replaceChildren(); }
-  $('groupEmpty').hidden = true; $('groupDetail').hidden = false; $('groupLog').hidden = true;
+  $('groupEmpty').hidden = true; $('groupDetail').hidden = false; if (!again && !keepLog) $('groupLog').hidden = true;
   group = { name, found: false, uses: [] }; toAdd = new Map(); renderAdd(); $('gHits').replaceChildren(); $('gFindNote').textContent = '';
   if (![...gSel].some(x => lc(x) === lc(name))) { gSel = new Set([name]); gLast = name; }
   renderGroupList();
@@ -296,7 +299,7 @@ async function openGroup(name, again) {
     pendingTries++;
     $('gState').className = 'pill info'; $('gState').textContent = 'Just created';
     $('gNote').textContent = 'Entra ID is still copying the new group to all its servers - this usually takes a few seconds. Looking again...'; $('gNote').hidden = false;
-    setTimeout(() => { if (group && group.name === name) openGroup(name, true); }, 3000);
+    setTimeout(() => { if (group && group.name === name) openGroup(name, true, true, expect); }, 3000);
     return;
   }
   group = r;
@@ -319,6 +322,16 @@ async function openGroup(name, again) {
   saveLabel();
   $('btnGroupSave').hidden = !toAdd.size;
   setGroupBusy(false);
+  if (expect && r.found) {
+    const ids = new Set(r.members.map(m => m.id));
+    const waiting = (expect.add || []).filter(id => !ids.has(id)).length + (expect.remove || []).filter(id => ids.has(id)).length;
+    if (waiting && memberTries < 6) {
+      memberTries++;
+      $('gNote').textContent = `Entra ID is still taking in the change (${nWord(waiting, 'member')}) - looking again in a few seconds...`; $('gNote').hidden = false;
+      setTimeout(() => { if (group && group.name === name && !toAdd.size) openGroup(name, true, true, expect); }, 4000);
+    }
+    else if (waiting) { $('gNote').textContent = 'Entra ID doesn\'t show every change yet - Reload in a minute.'; $('gNote').hidden = false; }
+  }
 }
 
 // The catalog apps assigned to the open group: a table with each app's assignment, whether it is in the tenant, and Remove.
@@ -410,7 +423,7 @@ async function findMembers() {
   if (seq !== findSeq || !group || group.name !== forGroup) return;
   if (!r.ok) { $('gFindNote').textContent = r.error; return; }
   const have = new Set((group.members || []).map(m => m.id));
-  $('gFindNote').textContent = (r.hits.length ? '' : 'Nothing found. ') + (r.notes || []).join(' ');
+  $('gFindNote').textContent = (r.hits.length ? `${r.hits.length} found.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail.') + ' ' + (r.notes || []).join(' ');
   $('gHits').replaceChildren(...r.hits.map(h => {
     const b = el('button', { class: 'btn small', text: have.has(h.id) ? 'Member' : toAdd.has(h.id) ? 'Added' : 'Add' });
     b.disabled = have.has(h.id) || toAdd.has(h.id) || (group.id && h.id === group.id);
@@ -419,7 +432,15 @@ async function findMembers() {
   }));
 }
 $('btnGroupFind').addEventListener('click', findMembers);
-$('gFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); findMembers(); } });
+$('gFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); findMembers(); } });
+// Searched while typing (2.38.131) - a moment after the last key, from 2 letters; Search and Enter still search at once.
+let findTimer = 0;
+const liveFind = (input, run, clear) => input.addEventListener('input', () => {
+  clearTimeout(findTimer);
+  if (input.value.trim().length < 2) { clear(); return; }
+  findTimer = setTimeout(run, 350);
+});
+liveFind($('gFind'), findMembers, () => { findSeq++; $('gHits').replaceChildren(); $('gFindNote').textContent = ''; });
 
 function groupJob(body, title, onOk) {
   $('groupLog').hidden = false; $('groupLog').textContent = '';
@@ -428,14 +449,15 @@ function groupJob(body, title, onOk) {
 function saveGroup() {
   if (!group) return;
   const name = group.name;
-  groupJob({ mode: 'Save', name, description: $('gDesc').value, memberIds: [...toAdd.keys()] }, `${group.found ? 'Updating' : 'Creating'} ${name}...`,
-    () => { toast(`${name} is ready.`); loadGroups(); if (entraMode()) searchEntraGroups(true); openGroup(name); });
+  const add = [...toAdd.keys()];
+  groupJob({ mode: 'Save', name, description: $('gDesc').value, memberIds: add }, `${group.found ? 'Updating' : 'Creating'} ${name}...`,
+    () => { toast(`${name} is ready.`); loadGroups(); if (entraMode()) searchEntraGroups(true); openGroup(name, false, true, { add }); });
 }
 $('btnGroupSave').addEventListener('click', saveGroup);
 async function removeMember(m) {
   if (!(await ask(`Remove ${m.name} from ${group.name}?\n\nApps assigned to this group stop applying to it.`))) return;
   const name = group.name;
-  groupJob({ mode: 'RemoveMember', name, groupId: group.id, memberId: m.id }, `Removing ${m.name}...`, () => { toast('Removed.'); openGroup(name); });
+  groupJob({ mode: 'RemoveMember', name, groupId: group.id, memberId: m.id }, `Removing ${m.name}...`, () => { toast('Removed.'); openGroup(name, false, true, { remove: [m.id] }); });
 }
 $('btnGroupRename').addEventListener('click', async () => {
   if (!group || !group.found) return;
@@ -444,7 +466,7 @@ $('btnGroupRename').addEventListener('click', async () => {
   if (!nn || nn === old) return;
   groupJob({ mode: 'Rename', name: old, groupId: group.id, newName: nn }, `Renaming ${old}...`, after => {
     const n = after && after.updated ? after.updated.length : 0;
-    toast(`Renamed to ${nn}; ${nWord(n, 'app')} in the catalog updated.`); $('groupSearch').value = ''; loadGroups(); loadApps(); openGroup(nn);
+    toast(`Renamed to ${nn}; ${nWord(n, 'app')} in the catalog updated.`); $('groupSearch').value = ''; loadGroups(); loadApps(); openGroup(nn, false, true);
   });
 });
 $('btnGroupDelete').addEventListener('click', () => { if (group && group.found) deleteGroups([group.name]); });
@@ -459,3 +481,116 @@ $('btnGroupDescSave').addEventListener('click', saveGroup);
   p.after(el('button', { type: 'button', class: 'btn primary', id: 'btnGroupsSetup', hidden: true, text: 'Set up the connection', onclick: () => $('connBadge').click() }));
 }
 const groupEmptyDefault = $('groupEmptyText').textContent;
+
+// ---------------------------------------------------------------- standard groups (2.38.131)
+// An app's own groups - install (Required), uninstall (Uninstall), available (Available) - named by Settings' pattern
+// ("Name of standard groups"): made in Entra ID when they aren't there, then added to the app(s) in the catalog.
+// From the editor (one app: its boxes are filled and it is saved) or the More menu (several apps).
+const SG_ROLES = [['requiredFor', 'Required', true], ['uninstallFor', 'Uninstall', true], ['availableFor', 'Available', false]];
+let sg = null, sgAdd = new Map(), sgSeq = 0;
+async function openStdGroups(names, fromEditor) {
+  if (!names.length || !names[0]) { toast('Give the app a name first.', true); return; }
+  const r = await api('/api/standard-groups', { apps: names });
+  if (!r.ok) { toast(r.error, true); return; }
+  sg = { names, fromEditor, rows: r.apps, exists: new Set((r.exists || []).map(lc)), checked: r.checked };
+  sgAdd = new Map(); sgSeq++;
+  const one = r.apps.length === 1;
+  $('sgTitle').textContent = one ? `Standard groups for ${r.apps[0].app}` : `Standard groups for ${nWord(r.apps.length, 'app')}`;
+  $('sgText').textContent = (one ? 'Its own groups, named as in Settings' : 'Each app gets its own groups, named as in Settings')
+    + ` (${r.pattern}). Ticked groups are made in Entra ID as security groups when they aren't there yet, and added to ${one ? 'the app' : 'each app'}${fromEditor ? ' - the editor is saved with them' : ' in the catalog'}.`;
+  $('sgRows').replaceChildren(...SG_ROLES.map(([field, label, on]) => {
+    const all = r.apps.map(a => a[field]), there = all.filter(n => sg.exists.has(lc(n))).length;
+    const state = !r.checked ? ['muted', 'Not checked'] : one ? (there ? ['ok', 'In Entra ID'] : ['info', 'New']) : [there === all.length ? 'ok' : 'info', there ? `${there} of ${all.length} there` : 'New'];
+    const cb = el('input', { type: 'checkbox', 'data-sg': field, 'aria-label': `${label}: ${all[0]}` }); cb.checked = on;
+    cb.addEventListener('change', sgMembersShown);
+    return el('tr', {}, el('td', {}, cb), el('td', {}, el('span', { class: 'pill fixw ' + (field === 'uninstallFor' ? 'muted' : 'info'), text: label })),
+      el('td', { class: 'mono', text: all[0] + (all.length > 1 ? `  (and ${all.length - 1} more like it)` : '') }), el('td', {}, el('span', { class: 'pill ' + state[0], text: state[1] })));
+  }));
+  $('sgNote').textContent = r.checked ? '' : (r.note ? `Entra ID couldn't be checked: ${r.note}` : 'Not connected - which groups exist is checked when they are made.');
+  $('sgFind').value = ''; $('sgFindNote').textContent = ''; $('sgHits').replaceChildren(); sgRenderAdd();
+  const inIntune = names.some(n => { const a = apps.find(x => x.name === n); return a && a.hasAppId; });
+  $('sgPushRow').hidden = !inIntune; $('sgPush').checked = true;
+  $('sgErr').hidden = true; $('btnSgGo').disabled = false;
+  sgMembersShown();
+  $('dlgStdGroups').showModal();
+}
+function sgMembersShown() {
+  const req = document.querySelector('#sgRows [data-sg="requiredFor"]');
+  $('sgMembersBox').hidden = !(sg && sg.rows.length === 1 && req && req.checked);
+}
+function sgRenderAdd() {
+  $('sgAdd').replaceChildren(...(sgAdd.size ? [...sgAdd.values()].map(m => {
+    const b = el('button', { type: 'button', class: 'btn small', text: 'Remove', 'aria-label': `Remove ${m.name}` }); b.addEventListener('click', () => { sgAdd.delete(m.id); sgRenderAdd(); });
+    return el('li', {}, el('span', { class: 'n', text: m.name + (m.upn ? ` (${m.upn})` : '') }), el('span', { class: 'muted', text: m.type }), b);
+  }) : [el('li', { class: 'muted', text: 'Nobody yet - the group can also be filled later on the Groups page.' })]));
+}
+async function sgFind() {
+  const q = $('sgFind').value.trim(), seq = ++sgSeq;
+  if (q.length < 2) { $('sgFindNote').textContent = 'Type at least 2 letters.'; return; }
+  $('sgFindNote').textContent = 'Searching...';
+  const r = await api('/api/directory-search', { q });
+  if (seq !== sgSeq) return;
+  if (!r.ok) { $('sgFindNote').textContent = r.error; return; }
+  $('sgFindNote').textContent = (r.hits.length ? `${r.hits.length} found.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail.') + ' ' + (r.notes || []).join(' ');
+  $('sgHits').replaceChildren(...r.hits.map(h => {
+    const b = el('button', { type: 'button', class: 'btn small', text: sgAdd.has(h.id) ? 'Added' : 'Add', 'aria-label': `Add ${h.name}` });
+    b.disabled = sgAdd.has(h.id);
+    b.addEventListener('click', () => { sgAdd.set(h.id, h); b.textContent = 'Added'; b.disabled = true; sgRenderAdd(); });
+    return el('li', {}, el('span', { class: 'n', text: h.name + (h.upn ? ` (${h.upn})` : '') }), el('span', { class: 'muted', text: h.type }), b);
+  }));
+}
+$('btnSgFind').addEventListener('click', sgFind);
+$('sgFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(findTimer); sgFind(); } });
+liveFind($('sgFind'), sgFind, () => { sgSeq++; $('sgHits').replaceChildren(); $('sgFindNote').textContent = ''; });
+$('btnSgGo').addEventListener('click', async () => {
+  if (!sg) return;
+  const fields = [...document.querySelectorAll('#sgRows [data-sg]:checked')].map(c => c.dataset.sg);
+  if (!fields.length) { $('sgErr').textContent = 'Tick at least one group.'; $('sgErr').hidden = false; return; }
+  $('btnSgGo').disabled = true;
+  const { rows, fromEditor } = sg, members = $('sgMembersBox').hidden ? [] : [...sgAdd.keys()], push = !$('sgPushRow').hidden && $('sgPush').checked;
+  const label = Object.fromEntries(SG_ROLES.map(([f, l]) => [f, l]));
+  // What each group needs: made (with its members), members added to one that's there, or nothing.
+  const jobs = new Map();
+  for (const a of rows) for (const f of fields) {
+    const n = a[f], there = sg.exists.has(lc(n)), m = f === 'requiredFor' ? members : [];
+    if (!there) jobs.set(n, { mode: 'Save', name: n, description: `${a.app} - ${label[f]}`, memberIds: m });
+    else if (m.length) jobs.set(n, { mode: 'Save', name: n, keepDescription: true, memberIds: m });
+  }
+  $('dlgStdGroups').close();
+  let failed = [];
+  if (jobs.size) {
+    runDialog('Standard groups', [...jobs.keys()].join(', '));
+    const done = await runEach([...jobs.keys()], n => jobs.get(n), { path: '/api/group-job', log: 'runLog', startText: 'Creating/updating ' });
+    failed = [...jobs.keys()].filter(n => !done.includes(n) && !sg.exists.has(lc(n)));
+  }
+  // A group that couldn't be made isn't added to the app - it would reach nobody.
+  const pick = a => Object.fromEntries(fields.map(f => [f, failed.includes(a[f]) ? [] : [a[f]]]).filter(([, v]) => v.length));
+  if (fromEditor) {
+    const ids = { requiredFor: 'gRequired', availableFor: 'gAvailable', uninstallFor: 'gUninstall' };
+    for (const [f, v] of Object.entries(pick(rows[0]))) {
+      const have = lines(ids[f]);
+      if (!have.some(h => lc(h) === lc(v[0]))) $(ids[f]).value = [...have, v[0]].join('\n');
+    }
+    const saved = await saveAppForm({ quiet: push });
+    if (saved) {
+      toast(failed.length ? `Saved - ${failed.join(', ')} couldn't be made, see the log.` : `${saved}'s standard groups are set.`, failed.length > 0);
+      const a = apps.find(x => x.name === saved);
+      if (push && a && a.hasAppId) sendGroupsNow([saved]);
+    }
+  }
+  else {
+    const deployed = [];
+    let changed = 0;
+    for (const a of rows) {
+      const roles = pick(a); if (!Object.keys(roles).length) continue;
+      const r = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles });
+      if (!r.ok) { toast(`${a.app}: ${r.error}`, true); continue; }
+      changed += r.changed.length; deployed.push(...r.deployed);
+    }
+    loadApps();
+    toast(`Standard groups added to ${nWord(changed, 'app')} in the catalog.${failed.length ? ` ${failed.join(', ')} couldn't be made - see the log.` : ''}`, failed.length > 0);
+    if (push && deployed.length) sendGroupsNow(deployed);
+  }
+  if (groupsLoaded) loadGroups();
+});
+$('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').value.trim()], true));

@@ -125,7 +125,13 @@ function Global:Get-WebGroupDetail {
         $members = New-Object System.Collections.Generic.List[object]
         $uri = "https://graph.microsoft.com/v1.0/groups/$($g.id)/members?`$select=id,displayName,userPrincipalName&`$top=999"
         while ($uri) {
-            $page = & $Graph $uri
+            # Just created: found by its name (or ID) while its members can't be read yet - Graph answers 404 for a
+            # few seconds (2.38.131). The page looks again as for a group not copied yet, instead of "Not read".
+            try { $page = & $Graph $uri }
+            catch {
+                if ((Get-WebRecentGroupId $name) -and (Get-InnermostErrorMessage $_.Exception) -match 'NotFound|404|does not exist') { return @{ Found = $false; Count = 0; Pending = $true } }
+                throw
+            }
             foreach ($m in @($page.value)) {
                 $type = switch ([string]$m.'@odata.type') { '#microsoft.graph.group' { 'Group' } '#microsoft.graph.device' { 'Device' } '#microsoft.graph.user' { 'User' } default { ([string]$m.'@odata.type' -replace '^#microsoft\.graph\.', '') } }
                 $members.Add([ordered]@{ id = [string]$m.id; name = [string]$m.displayName; upn = [string]$m.userPrincipalName; type = $type })
@@ -182,14 +188,28 @@ function Global:Find-WebEntraGroups {
     return @{ ok = $true; total = @($cache.Rows).Count; matches = @($hits).Count; groups = @($shown); at = $cache.At.ToLocalTime().ToString('HH:mm') }
 }
 
+function Global:Get-WebStandardGroups {
+    # An app's standard groups (2.38.131) by Settings' pattern, and which of them Entra ID has already (when connected).
+    param($Data)
+    $names = @(@($Data.apps) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique -First 50)
+    if (-not $names.Count) { return @{ ok = $false; error = 'No app chosen.' } }
+    $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
+    $rows = foreach ($n in $names) { $g = Get-StandardGroupNames -AppName $n -Pattern $pattern; [ordered]@{ app = $n; requiredFor = $g.requiredFor; uninstallFor = $g.uninstallFor; availableFor = $g.availableFor } }
+    $all = @($rows | ForEach-Object { $_.requiredFor; $_.uninstallFor; $_.availableFor })
+    $check = Test-WebGroupNames @{ names = $all }
+    $missing = @($check.missing | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    $exists = @($all | Where-Object { $check.checked -and $missing -notcontains $_.ToLowerInvariant() })
+    return @{ ok = $true; pattern = $(if ($pattern -and (Test-StandardGroupNamePattern $pattern)) { $pattern } else { '{app}-{role}' }); apps = @($rows); checked = [bool]$check.checked; exists = $exists; note = [string]$check.note }
+}
+
 function Global:Find-WebDirectory {
-    # Users and groups whose name (or a user's sign-in name) starts with the text, to add as members.
+    # Users, groups and devices whose name (or a user's sign-in name) starts with the text, to add as members.
     param($Data)
     $q = ([string]$Data.q).Trim()
     if ($q.Length -lt 2) { return @{ ok = $false; error = 'Type at least 2 characters.' } }
     if ($q.Length -gt 100) { return @{ ok = $false; error = 'That is too long to search for.' } }
     $e = $q.Replace("'", "''")
-    $read = Invoke-WebGraph -Permission 'Group.Read.All and User.Read.All' -Action {
+    $read = Invoke-WebGraph -Permission 'Group.Read.All, User.Read.All and Device.Read.All' -Action {
         param($Graph)
         $hits = New-Object System.Collections.Generic.List[object]
         $notes = New-Object System.Collections.Generic.List[string]
@@ -199,11 +219,33 @@ function Global:Find-WebDirectory {
         }
         catch { $notes.Add("Groups couldn't be searched: $(Get-InnermostErrorMessage $_.Exception)") }
         try {
-            $f = [Uri]::EscapeDataString("startswith(displayName,'$e') or startswith(userPrincipalName,'$e')")
+            # 2.38.131: also by mail, first name and last name - "achermann", "andreas", "a.achermann@..." all find the person.
+            $f = [Uri]::EscapeDataString("startswith(displayName,'$e') or startswith(userPrincipalName,'$e') or startswith(mail,'$e') or startswith(givenName,'$e') or startswith(surname,'$e')")
             foreach ($u in @((& $Graph "https://graph.microsoft.com/v1.0/users?`$filter=$f&`$select=id,displayName,userPrincipalName&`$top=25").value)) { $hits.Add([ordered]@{ id = [string]$u.id; name = [string]$u.displayName; upn = [string]$u.userPrincipalName; type = 'User' }) }
         }
         catch { $notes.Add("Users couldn't be searched (needs User.Read.All or Directory.Read.All): $(Get-InnermostErrorMessage $_.Exception)") }
-        @{ Hits = $hits.ToArray(); Notes = $notes.ToArray() }
+        # Two words ("viktor ljuca", "ljuca viktor"): first and last name, either way round - a name the line above misses.
+        $w = @($q -split '\s+' | Where-Object { $_ })
+        if ($w.Count -eq 2) {
+            $a = $w[0].Replace("'", "''"); $b = $w[1].Replace("'", "''")
+            foreach ($pair in @(@($a, $b), @($b, $a))) {
+                try {
+                    $f = [Uri]::EscapeDataString("startswith(givenName,'$($pair[0])') and startswith(surname,'$($pair[1])')")
+                    foreach ($u in @((& $Graph "https://graph.microsoft.com/v1.0/users?`$filter=$f&`$select=id,displayName,userPrincipalName&`$top=25").value)) { $hits.Add([ordered]@{ id = [string]$u.id; name = [string]$u.displayName; upn = [string]$u.userPrincipalName; type = 'User' }) }
+                }
+                catch { }
+            }
+        }
+        # Devices too (2.38.131): a device group's members are devices - Entra ID's device objects, by their name.
+        try {
+            $f = [Uri]::EscapeDataString("startswith(displayName,'$e')")
+            foreach ($d in @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id,displayName,operatingSystem&`$top=25").value)) { $hits.Add([ordered]@{ id = [string]$d.id; name = [string]$d.displayName; upn = [string]$d.operatingSystem; type = 'Device' }) }
+        }
+        catch { $notes.Add("Devices couldn't be searched (needs Device.Read.All or Directory.Read.All): $(Get-InnermostErrorMessage $_.Exception)") }
+        # Each once (the name searches overlap): users first, then devices and groups, as Graph listed them.
+        $seen = @{}
+        $uniq = @($hits | Where-Object { if ($seen.ContainsKey($_.id)) { $false } else { $seen[$_.id] = $true; $true } })
+        @{ Hits = @(@($uniq | Where-Object { $_.type -eq 'User' }) + @($uniq | Where-Object { $_.type -eq 'Device' }) + @($uniq | Where-Object { $_.type -eq 'Group' })); Notes = $notes.ToArray() }
     }
     if (-not $read.ok) { return $read }
     return @{ ok = $true; hits = @($read.value.Hits); notes = @($read.value.Notes) }
@@ -233,7 +275,9 @@ function Global:Start-WebGroupJob {
             $problem = Test-WebGroupName $name; if ($problem) { return @{ ok = $false; error = $problem } }
             $ids = @(@($Data.memberIds) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique)
             if (@($ids | Where-Object { $_ -notmatch $guid }).Count) { return @{ ok = $false; error = 'A member id is not a GUID.' } }
-            $config.Mode = ''; $config.MemberIds = $ids; $config.Description = ([string]$Data.description).Trim()
+            $config.Mode = ''; $config.MemberIds = $ids
+            # keepDescription (2.38.131): members added to a group that may have one - it stays as it is.
+            if (-not $Data.keepDescription) { $config.Description = ([string]$Data.description).Trim() }
             # Members to take out after (2.38.84: devices of an app's older-version group that are up to date now).
             $rem = @(@($Data.removeIds) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique)
             if (@($rem | Where-Object { $_ -notmatch $guid }).Count) { return @{ ok = $false; error = 'A member id to remove is not a GUID.' } }
