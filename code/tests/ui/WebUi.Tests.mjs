@@ -330,6 +330,15 @@ try {
       const tr = await page.evaluate(() => { const s = document.querySelector('#updTrendPlot svg'), p = $('updTrendPlot'); return s ? { w: +s.getAttribute('width'), pw: p.clientWidth, h: s.getBoundingClientRect().height } : null; });
       check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118)`, JSON.stringify(tr));
       await page.evaluate(() => { $('updTrend').hidden = true; trendPoints = []; });
+      // 2.38.132: a dependency not in Intune yet is said where it is ticked.
+      const depNote = await page.evaluate(() => {
+        const was = apps; apps = [{ name: 'ZZ Dep', hasAppId: false }, { name: 'ZZ Dep2', hasAppId: true }];
+        $('xDeps').replaceChildren(); appPicker($('xDeps'), ['ZZ Dep', 'ZZ Dep2'], new Set(['ZZ Dep', 'ZZ Dep2']), 'data-dep', 'None');
+        $('aAppId').value = ''; depsNote(); const a = $('xDepsNote').hidden ? '' : $('xDepsNote').textContent;
+        document.querySelector('#xDeps [data-dep="ZZ Dep"]').click(); const b = $('xDepsNote').hidden;
+        apps = was; return { a, b };
+      });
+      check(/^ZZ Dep isn't in Intune yet - Send to Intune sends it first/.test(depNote.a) && depNote.b, `${label}: a dependency not in Intune is said under Dependencies, and gone when unticked (2.38.132)`, JSON.stringify(depNote));
       // 2.38.132: the bar between the group list and the group widens the list (arrow keys here), double-click resets it.
       // Not connected here, so the page hides the list (noconn) - shown for this check.
       await page.evaluate(() => showView('groups')); await page.waitForTimeout(300);

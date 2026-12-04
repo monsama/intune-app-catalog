@@ -2304,3 +2304,4 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 .mhits .mname { font-weight: 600; overflow-wrap: anywhere; }
 .mhits .msub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .mhits .msub b { font-weight: 600; color: var(--fg); }
+#xDepsNote { color: var(--warn); margin: 6px 0 0; }

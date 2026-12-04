@@ -1311,11 +1311,25 @@ function fillDeploy(d) {
   $('xCodes').value = (d.returnCodes || []).map(c => `${c.returnCode} = ${c.type}`).join('\n');
   const deps = new Set(d.dependencies || []);
   appPicker($('xDeps'), editorApps, deps, 'data-dep', 'None - this app installs on its own.');
+  depsNote();
   $('xSupSet').checked = !!d.supersedesSet;
   $('xSup').replaceChildren(...(d.supersedes || []).map(s => supRow(s)));
   showSupState();
   if (window.edFoldsReset) edFoldsReset();
 }
+// A dependency not in Intune yet (2.38.132), said where it is ticked: Intune links only apps it has.
+function depsNote() {
+  const on = [...document.querySelectorAll('#xDeps [data-dep]:checked')].map(c => c.dataset.dep);
+  const missing = on.filter(n => { const a = apps.find(x => x.name === n); return a && !a.hasAppId; });
+  const p = $('xDepsNote');
+  p.hidden = !missing.length;
+  if (!missing.length) return;
+  const list = missing.join(', '), one = missing.length === 1;
+  p.textContent = $('aAppId').value.trim()
+    ? `${list} ${one ? "isn't" : "aren't"} in Intune yet - send ${one ? 'it' : 'them'} first, then send this app's settings again: Intune links a dependency only once it has it.`
+    : `${list} ${one ? "isn't" : "aren't"} in Intune yet - Send to Intune sends ${one ? 'it' : 'them'} first, with this app.`;
+}
+$('xDeps').addEventListener('change', e => { if (e.target.matches('[data-dep]')) depsNote(); });
 $('deploySec').addEventListener('input', () => { deployTouched = true; });
 $('deploySec').addEventListener('change', () => { deployTouched = true; });
 function readDeploy() {
