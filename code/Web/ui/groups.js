@@ -703,10 +703,12 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
 // those go with the apps that need them), then Send to Intune (its package built first when needed, its groups with it)
 // for apps not in Intune yet, or the settings / groups Intune doesn't have yet for the others. Said first, then done.
 // Standard groups (install, uninstall) for apps with none (2.39.0: Make ready, and Add apps' "standard groups for them"):
-// made in Entra ID when not there - no members - then added to each app in the catalog. false when it couldn't start.
+// made in Entra ID when not there - no members - then added to each app in the catalog. The apps that got their Required
+// group (2.39.0 sweep: a group that couldn't be made left the app without - it was sent all the same); null: not started.
 async function applyStdGroups(names) {
   const r = await api('/api/standard-groups', { apps: names });
-  if (!r.ok) { toast(r.error, true); return false; }
+  if (!r.ok) { toast(r.error, true); return null; }
+  const got = [];
   const exists = new Set((r.exists || []).map(lc));
   const make = r.apps.flatMap(a => [[a.requiredFor, a.app, 'Required'], [a.uninstallFor, a.app, 'Uninstall']]).filter(([n]) => !exists.has(lc(n)));
   let done = [];
@@ -716,13 +718,13 @@ async function applyStdGroups(names) {
   }
   for (const a of r.apps) {
     const roles = {};
-    if (exists.has(lc(a.requiredFor)) || done.includes(a.requiredFor)) roles.requiredFor = [a.requiredFor];
+    if (exists.has(lc(a.requiredFor)) || done.includes(a.requiredFor)) { roles.requiredFor = [a.requiredFor]; got.push(a.app); }
     if (exists.has(lc(a.uninstallFor)) || done.includes(a.uninstallFor)) roles.uninstallFor = [a.uninstallFor];
-    if (Object.keys(roles).length) { const x = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles }); if (!x.ok) toast(`${a.app}: ${x.error}`, true); }
+    if (Object.keys(roles).length) { const x = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles }); if (!x.ok) { toast(`${a.app}: ${x.error}`, true); const i = got.indexOf(a.app); if (i >= 0) got.splice(i, 1); } }
   }
   await loadApps();
   if (groupsLoaded) loadGroups();
-  return true;
+  return got;
 }
 async function makeReady(names) {
   const list = names.map(n => apps.find(a => a.name === n)).filter(Boolean);
@@ -737,7 +739,17 @@ async function makeReady(names) {
   if (!lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
   if (!(await ask(`Make ${names.length === 1 ? names[0] : nWord(names.length, 'app')} ready?\n\n${lines_.join('\n')}`, { ok: 'Make ready', danger: false }))) return;
   // 1. Standard groups: made in Entra ID when not there, then added to each app in the catalog.
-  if (noGroups.length && !(await applyStdGroups(noGroups.map(a => a.name)))) return;
+  if (noGroups.length) {
+    const got = await applyStdGroups(noGroups.map(a => a.name));
+    if (!got) return;
+    // Without its group it isn't sent - it would reach nobody (said, not done quietly).
+    const left = noGroups.filter(a => !got.includes(a.name)).map(a => a.name);
+    if (left.length) {
+      toast(`${left.join(', ')} didn't get ${left.length === 1 ? 'its group' : 'their groups'} - not sent. The log says why; Make ready again once it is fixed.`, true);
+      for (const n of left) { const i = toSend.indexOf(n); if (i >= 0) toSend.splice(i, 1); }
+      noGroups.splice(0, noGroups.length, ...noGroups.filter(a => got.includes(a.name)));
+    }
+  }
   // 2. Settings / groups for the apps in Intune - queued, one after the other.
   const fresh = n => apps.find(a => a.name === n) || {};
   const sets = list.filter(a => a.hasAppId && (fresh(a.name).unsent || '').includes('settings')).map(a => a.name);
@@ -753,13 +765,12 @@ async function makeReady(names) {
 // finds of them on it - and the other catalog apps found on it. Searched as you type; Put in a group adds it to one.
 let devSeq = 0, devTimer = 0, devCur = null;
 function devConnected() { return !!(typeof state !== 'undefined' && state && (state.configured || state.testMode)); }
-function devShown() {
-  if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; $('devFind').disabled = true; return; }
-  $('devFind').disabled = false;
-  if (!devCur) $('devFind').focus();
-}
+// Whether it is connected is asked when searching (2.39.0 sweep: opened as the first page after a reload, the state
+// wasn't read yet, and the search stayed off).
+function devShown() { if (!devCur) $('devFind').focus(); }
 async function devSearch() {
   const q = $('devFind').value.trim(), seq = ++devSeq;
+  if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; return; }
   if (q.length < 2) { $('devFound').replaceChildren(); $('devNote').textContent = 'Type the start of a PC\'s name - Intune\'s devices are searched as you type.'; return; }
   if (!/^[\w.\- ]+$/.test(q)) { $('devNote').textContent = 'A device name has letters, digits, dots, dashes and spaces only.'; return; }
   $('devNote').textContent = 'Searching...';
@@ -781,10 +792,13 @@ $('devFind').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); clearTimeout(devTimer); devSearch(); }
   else if (e.key === 'ArrowDown') { const f = $('devFound').firstElementChild; if (f) { e.preventDefault(); f.focus(); } }
 });
+let devOpenSeq = 0;
 async function openDevice(id) {
+  const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false;
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 5); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
+  if (seq !== devOpenSeq) return;   // another device opened meanwhile
   if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); return; }
   devCur = r.device;
   const d = r.device;
@@ -821,6 +835,12 @@ $('btnDevGroup').addEventListener('click', async () => {
   const known = [...new Set(apps.flatMap(a => [...(a.requiredFor || []), ...(a.availableFor || [])]))].filter(g => !/^\[All /.test(g)).sort();
   const g = ((await askText(`Put ${devCur.name} in which group?\n\nThe groups your apps are assigned to, or any other by its exact name.${known.length ? '\n\nFor example: ' + known.slice(0, 6).join(', ') : ''}`, '', 'Add')) || '').trim();
   if (!g) return;
+  // A name Entra ID doesn't have (2.39.0 sweep: a typo made a new group with just this device): asked first.
+  const chk = await api('/api/group-check', { names: [g] });
+  if (chk.ok && chk.checked && (chk.missing || []).length) {
+    const near = chk.close && chk.close[g] ? `\n\nDid you mean ${chk.close[g]}?` : '';
+    if (!(await ask(`Entra ID has no group named "${g}".${near}\n\nCreate it as a new security group with only ${devCur.name} in it?`, { ok: 'Create it', danger: false }))) return;
+  }
   const name = devCur.name, id = devCur.id;
   runDialog(`Put ${name} in a group`, g);
   runJob({ mode: 'Save', name: g, keepDescription: true, memberIds: [devCur.entraId] }, ok => {

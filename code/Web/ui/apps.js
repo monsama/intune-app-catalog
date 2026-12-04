@@ -130,20 +130,24 @@ const filters = {
 };
 // Installed (2.39.0): devices that have it, failed and pending - a bar and the numbers, from Intune (read at most every
 // 10 minutes, after the list is drawn). Click: the app's install status, device by device.
-let instCounts = null, instAt = '', instLoading = false;
+let instCounts = null, instAt = '', instLoading = false, instErr = '', instErrAt = 0;
 async function loadInstallCounts(force) {
   if (instLoading || !(typeof state !== 'undefined' && state && (state.configured || state.testMode))) return;
   if ($('grid').classList.contains('hide-8')) return;
+  // Not read last time (no permission, throttled): asked again after 5 minutes, not on every reload of the list.
+  if (!force && instErr && Date.now() - instErrAt < 5 * 60000) return;
   instLoading = true;
   try {
     const r = await api('/api/install-overview', { cached: !force });
-    if (r.ok) { instCounts = Object.fromEntries((r.rows || []).map(x => [x.name, x])); instAt = r.at || ''; renderApps(); }
+    if (r.ok) { instCounts = Object.fromEntries((r.rows || []).map(x => [x.name, x])); instAt = r.at || ''; instErr = ''; }
+    else { instCounts = {}; instErr = r.error || 'not read'; instErrAt = Date.now(); }
+    renderApps();
   } finally { instLoading = false; }
 }
 function installCell(a) {
   const c = instCounts && instCounts[a.name];
   if (!a.hasAppId) return el('td', { class: 'instcol muted', text: '' });
-  if (!c) return el('td', { class: 'instcol muted', text: instCounts ? '-' : '…', title: instCounts ? 'Intune had no counts for it' : 'Reading from Intune...' });
+  if (!c) return el('td', { class: 'instcol muted', text: instCounts ? '-' : '…', title: instErr ? `Not read from Intune: ${instErr}` : instCounts ? 'Intune had no counts for it' : 'Reading from Intune...' });
   const all = c.installed + c.failed + c.pending + c.notInstalled;
   const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.width = (100 * v / all).toFixed(1) + '%'; return s; };
   const tip = `${c.installed} installed, ${c.failed} failed, ${c.pending} pending, ${c.notInstalled} not installed${instAt ? ` (read ${instAt})` : ''} - click for the devices`;
@@ -888,14 +892,21 @@ $('appForm').addEventListener('submit', e => { e.preventDefault(); saveAppForm()
 // The save just made, undone: the newest kept copy is the app as it was before it.
 async function undoAppSave(name) {
   const b = await api('/api/app-backups', { name });
-  // Only the copy this save kept (made in the last minutes) - an older one would undo an earlier save too.
-  const last = b.ok && (b.backups || []).find(x => x.verified && Date.now() - new Date(x.at).getTime() < 15 * 60000);
-  if (last && !(last.changed || []).length) { toast('That save changed nothing - nothing to undo.'); return; }
-  if (!last) { toast('No earlier version of it was kept - History in the editor has what there is.', true); return; }
+  // Only the newest copy, the one this save kept (made in the last minutes) - never an older one: that would undo an
+  // earlier save too (2.39.0 sweep).
+  const last = b.ok ? (b.backups || [])[0] : null;
+  if (!last || !last.verified || Date.now() - new Date(last.at).getTime() > 15 * 60000) { toast('No copy of it from before this save was kept - History in the editor has what there is.', true); return; }
+  const before = (apps.find(x => x.name === name) || {}).version || '';
   const x = await api('/api/app-restore', { name, id: last.id });
   if (!x.ok) { toast(x.error, true); return; }
-  toast(`${name}: the save was undone.`);
   await loadApps();
+  // Its version back: a script app's package scripts follow it too (the restore puts back only the catalog's file).
+  const now = apps.find(y => y.name === (x.name || name));
+  if (now && !now.wingetId && now.version && now.version !== before) {
+    const q = await api('/api/app-quick', { name: now.name, field: 'appVersion', value: now.version });
+    if (q.ok && (q.scripts || []).length) { toast(`${name}: the save was undone - ${q.scripts.join(', ')} ${q.scripts.length === 1 ? 'writes' : 'write'} ${now.version} again; build the package before sending.`); await loadApps(); return; }
+  }
+  toast(`${name}: the save was undone.`);
 }
 async function saveAppForm(opts = {}) {
   // A block still being typed in (Save clicked, Ctrl+S) is written into the commands first.
@@ -2156,6 +2167,8 @@ async function openStatus(name) {
     if (t.dataset.col) look.hidden = t.checked ? look.hidden.filter(c => c !== +t.dataset.col) : [...look.hidden, +t.dataset.col];
     if (t.name === 'density') look.density = t.value;
     save();
+    // Installed turned on (2.39.0 sweep): read now - hidden, it wasn't read.
+    if (t.dataset.col === '8' && t.checked && typeof loadInstallCounts === 'function') loadInstallCounts(false);
   });
   const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
   btn.addEventListener('click', e => {
@@ -2187,12 +2200,14 @@ function versionEditBtn(a) {
 }
 function versionEditInline(td, a) {
   const input = el('input', { class: 'vinput mono', value: a.version || '', 'aria-label': `${a.name}: App version`, maxlength: '64', spellcheck: 'false', autocomplete: 'off' });
+  let busy = false;
   const done = async save => {
+    if (busy) return; busy = true;
     const v = input.value.trim();
     if (save && v && v !== (a.version || '')) {
       // The side panel's quick edit (the same rules: not for managed updates in Intune; a script app's marker follows).
       const r = await api('/api/app-quick', { name: a.name, field: 'appVersion', value: v });
-      if (!r.ok) { toast(r.error, true); input.focus(); return; }
+      if (!r.ok) { busy = false; toast(r.error, true); input.focus(); return; }
       if ((r.scripts || []).length) toast(`${a.name}: version ${v}. ${r.scripts.join(', ')} now ${r.scripts.length === 1 ? 'writes' : 'write'} it - build the package again before sending.`, false, [{ label: 'Build and send', run: () => buildAndSend(a.name) }]);
       else toast(`${a.name}: version ${v}.${a.hasAppId ? ' Intune still has the old one - send its settings.' : ''}`, false, a.hasAppId ? [{ label: 'Send settings now', run: () => sendSettingsNow([a.name]) }] : []);
       await loadApps(); return;
