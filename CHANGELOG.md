@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.124
+
+- Status labels in table columns are one width per column, whatever their text: Send to Intune (Waiting, Building package..., Done), New installers from winget, By device, Platform scripts and their run status, a group's apps (assignment, Intune), the install status and Checks. A status that changes no longer makes the column jump, and the labels line up; a longer text is cut short with ... and shown whole on hover. The same for the labels at the start of a list line - Home's to-do list, Health, the PowerShell modules, and the nightly run's report, whose label now comes first so they line up (it sat after each app's name). "Waiting for the action running now, then building its package..." is "Waiting its turn", the why under it. Small tags after a name ("Store", "in Intune", "pilot 1.2") stay as wide as their text.
+
 ## 2.38.123
 
 - Settings > Updates: "Put devices with an older version in an update group for every app (nightly run)". Each night, every app with managed updates that has no update group yet gets one: made (named as Name of new update groups says), Required for the app, with every device that has an older version in it - devices that have the app without being in one of its groups too (installed by hand, or once Available). Devices up to date come out again, as in every update group. A group of that name that is in Entra ID already but wasn't made for the app isn't taken by itself ("Left as it is" in the report). The new groups are sent to Intune together at the end of the run. Off unless switched on.

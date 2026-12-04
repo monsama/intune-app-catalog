@@ -22,7 +22,7 @@ async function loadScripts() {
 function renderScripts() {
   const q = $('scriptSearch').value.trim().toLowerCase();
   const rows = scripts.filter(x => !q || (x.displayName + ' ' + x.fileName + ' ' + x.description).toLowerCase().includes(q));
-  const pill = t => el('span', { class: 'pill ' + (t === 'Saved' ? 'ok' : /^Differs/.test(t) ? 'warn' : /^Local/.test(t) ? 'info' : 'muted'), text: t });
+  const pill = t => el('span', { class: 'pill fixw ' + (t === 'Saved' ? 'ok' : /^Differs/.test(t) ? 'warn' : /^Local/.test(t) ? 'info' : 'muted'), text: t, title: t });
   $('scriptBody').replaceChildren(...rows.map(x => {
     const tr = el('tr', { 'aria-selected': String(scriptSel === x), title: x.description || x.displayName },
       el('td', { text: x.displayName }), el('td', { class: 'mono', text: x.fileName }), el('td', { text: x.runAs }), el('td', { text: x.runAs32Bit }),
@@ -133,6 +133,6 @@ async function openScriptStatus(x) {
   if (!r.ok) { $('sStatusSummary').textContent = r.error; return; }
   $('sStatusSummary').textContent = r.summary;
   $('sStatusRows').replaceChildren(...r.rows.map(y => el('tr', {}, el('td', { text: y.device }), el('td', { text: y.user }),
-    el('td', {}, el('span', { class: 'pill ' + (y.state === 'Success' ? 'ok' : y.state === 'Failed' ? 'err' : 'muted'), text: y.state })),
+    el('td', {}, el('span', { class: 'pill fixw ' + (y.state === 'Success' ? 'ok' : y.state === 'Failed' ? 'err' : 'muted'), text: y.state })),
     el('td', { class: 'v', text: y.result }), el('td', { class: 'chg', text: y.error }), el('td', { text: y.lastRun }))));
 }

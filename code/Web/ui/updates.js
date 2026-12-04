@@ -167,7 +167,7 @@ $('btnUpdWatched').addEventListener('click', async () => {
     wtList = apps.filter(a => !a.wingetId && a.watchWinget && a.newerOnWinget && !a.pilotVersion);
     if (!wtList.length) { toast('No watched app has a newer version on winget.'); return; }
     $('wtRows').replaceChildren(...wtList.map(a => el('tr', { 'data-name': a.name }, el('td', { text: a.name }),
-      el('td', { text: `${a.version || '-'} → ${a.wingetVersion}` }), el('td', {}, el('span', { class: 'pill muted', text: 'Waiting' })))));
+      el('td', { text: `${a.version || '-'} → ${a.wingetVersion}` }), el('td', {}, el('span', { class: 'pill fixw muted', text: 'Waiting' })))));
     $('wtGo').hidden = false; $('wtGo').disabled = false; $('wtGo').textContent = wtList.length === 1 ? 'Get it' : `Get all ${wtList.length}`;
     $('dlgWatched').showModal();
   } finally { b.disabled = false; }
@@ -182,12 +182,12 @@ $('wtGo').addEventListener('click', async () => {
   try {
     for (const a of wtList) {
       const cell = $('wtRows').querySelector(`tr[data-name="${CSS.escape(a.name)}"] td:last-child`);
-      cell.replaceChildren(el('span', { class: 'pill info', text: 'Downloading...' }));
+      cell.replaceChildren(el('span', { class: 'pill fixw info', text: 'Downloading...' }));
       const r = await api('/api/watch-fetch', { name: a.name });
-      if (!r.ok) { cell.replaceChildren(el('span', { class: 'pill err', text: 'Failed' }), el('span', { class: 'why', text: r.error })); continue; }
+      if (!r.ok) { cell.replaceChildren(el('span', { class: 'pill fixw err', text: 'Failed' }), el('span', { class: 'why', text: r.error })); continue; }
       got++;
       // The next step: a managed app releases it to pilot; any other is packaged and sent with its App version set.
-      cell.replaceChildren(el('span', { class: 'pill ok', text: `${r.version} in its folder` }), ' ',
+      cell.replaceChildren(el('span', { class: 'pill fixw ok', text: `${r.version} in its folder`, title: `${r.version} in its folder` }), ' ',
         r.managed ? el('button', { type: 'button', class: 'btn small', text: 'Release...', title: `Release ${r.version} to the pilot groups first`, onclick: () => { $('dlgWatched').close(); openRelease(a.name); } })
           : el('button', { type: 'button', class: 'btn small', text: 'Open', title: `Set the App version to ${r.version}, then build the package and send it`, onclick: () => { $('dlgWatched').close(); openEditor(a.name); } }));
     }
@@ -556,7 +556,7 @@ $('btnDeviceGo').addEventListener('click', async () => {
     const half = !ok && toSend.includes(app) && !failed.includes(app), cur = !ok && upToDate.includes(app);
     const text = ok ? `In ${tr.querySelector('.dvgroup').value}` : cur ? 'Up to date already' : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log';
     // One width for all (2.38.121): the whole text on hover when it doesn't fit.
-    cell.replaceChildren(el('span', { class: `pill dvresult ${ok ? 'ok' : cur ? 'muted' : half ? 'warn' : 'err'}`, title: why[app] ? `${text}: ${why[app]}` : text, text }));
+    cell.replaceChildren(el('span', { class: `pill fixw dvresult ${ok ? 'ok' : cur ? 'muted' : half ? 'warn' : 'err'}`, title: why[app] ? `${text}: ${why[app]}` : text, text }));
   }
   $('dvPick').disabled = false; $('dvFilter').disabled = false;
   // Done closes - Close beside it did the same; the apps not ticked: choose the device again to update them.

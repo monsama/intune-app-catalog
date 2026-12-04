@@ -1338,7 +1338,7 @@ function setDeployStatus(name, cls, text, detail) {
   const row = [...$('deployRows').children].find(r => r.dataset.name === name);
   // The package's warnings stay under its status while it is sent (2.38.0) - they went with the first status change.
   const plan = (deployPlan || []).find(a => a.name === name), warns = plan && plan.ready ? (plan.warnings || []) : [];
-  if (row) row.lastChild.replaceChildren(el('span', { class: 'pill ' + cls, text, title: detail || '' }), detail ? el('span', { class: 'why', text: detail }) : '',
+  if (row) row.lastChild.replaceChildren(el('span', { class: 'pill fixw ' + cls, text, title: detail ? `${text}: ${detail}` : text }), detail ? el('span', { class: 'why', text: detail }) : '',
     ...warns.map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })));
 }
 // "3 of 10 - 2 done, 1 failed" and the bar, from deployResults.
@@ -1363,7 +1363,7 @@ async function openDeploy(names, opts = {}) {
     el('td', { text: a.name }), el('td', {}, el('span', { text: a.replacesLob ? 'Create as Win32' : a.update ? 'Send settings' : 'Create' }), a.replacesLob ? el('span', { class: 'why', text: a.note }) : '',
       // 2.38.76: its package is built first - none yet, or older than its files.
       a.build ? el('span', { class: 'why', text: 'Builds its package first (none yet, or its files changed since).' }) : ''),
-    el('td', {}, a.ready ? el('span', { class: 'pill muted', text: 'Waiting' }) : el('span', { class: 'pill warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
+    el('td', {}, a.ready ? el('span', { class: 'pill fixw muted', text: 'Waiting' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));
   if (r.circular && r.circular.length) toast('These depend on each other in a circle: ' + r.circular.join(', '), true);
@@ -1383,7 +1383,8 @@ async function deployOne(name) {
   // A custom package not built yet, or older than its files (2.38.76): built first, in the same log - then sent.
   const p = deployPlan.find(a => a.name === name);
   if (p && p.build) {
-    setDeployStatus(name, 'info', jobRunning ? 'Waiting for the action running now, then building its package...' : 'Building package...');
+    // Short enough for the label (2.38.124) - the why under it.
+    if (jobRunning) setDeployStatus(name, 'info', 'Waiting its turn', 'Another action is running - its package is built when that ends.'); else setDeployStatus(name, 'info', 'Building package...');
     const built = await new Promise(res => runJob({ names: [name] }, ok => res(ok), { path: '/api/package-start', log: 'deployLog', startText: `Building ${name}'s package...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Building package...') }).then(started => { if (!started) res(false); }));
     if (!built) return { ok: false, error: 'Building its package failed - the log says why.' };
     p.build = false;
@@ -1418,7 +1419,7 @@ async function runDeployQueue(names) {
     if (deployStop) { deployResults[name] = 'stopped'; setDeployStatus(name, 'muted', 'Not started', 'Stopped before this app.'); continue; }
     const blocker = ((plan[name] && plan[name].deps) || []).find(notOk);
     if (blocker) { deployResults[name] = 'skipped'; setDeployStatus(name, 'warn', 'Skipped', `Needs ${blocker}, which wasn't deployed.`); deployProgress(); continue; }
-    setDeployStatus(name, 'info', jobRunning ? 'Waiting for the action running now...' : 'Running...');
+    if (jobRunning) setDeployStatus(name, 'info', 'Waiting its turn', 'Another action is running - this one starts when that ends.'); else setDeployStatus(name, 'info', 'Running...');
     const r = await deployOne(name);
     deployResults[name] = r.ok ? 'ok' : 'failed';
     if (!r.ok) setDeployStatus(name, 'err', 'Failed', r.error);
@@ -2029,7 +2030,7 @@ async function openStatus(name) {
   // Nothing reported yet: one line in the table saying so and why, not empty column headings (2.38.8).
   if (!r.rows.length) { $('statusRows').replaceChildren(el('tr', {}, el('td', { colspan: 7, class: 'muted', text: 'No device has reported yet, and its groups list no device or user here. Intune lists a device once it has checked in and tried the app - usually within an hour or two of the assignment.' }))); return; }
   $('statusRows').replaceChildren(...r.rows.map(x => el('tr', { class: x.waiting ? 'waiting' : '' }, el('td', { text: x.device || '-' }), el('td', { text: x.user || '-' }),
-    el('td', {}, el('span', { class: 'pill ' + (/fail/i.test(x.state) ? 'err' : /install/i.test(x.state) && !/not/i.test(x.state) ? 'ok' : 'muted'), text: x.state })),
+    el('td', {}, el('span', { class: 'pill fixw ' + (/fail/i.test(x.state) ? 'err' : /install/i.test(x.state) && !/not/i.test(x.state) ? 'ok' : 'muted'), text: x.state, title: x.state })),
     el('td', { text: x.detail }), el('td', { class: 'chg', text: x.error, title: x.meaning ? `${x.meaning}\n\n${x.fix}` : '' }, x.meaning ? el('div', { class: 'muted small', text: x.meaning }) : ''), el('td', { text: x.version }), el('td', { text: x.lastSeen }))));
 }
 

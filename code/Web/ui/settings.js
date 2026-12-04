@@ -338,7 +338,7 @@ async function checkPrereqs() {
   if (!r.ok) { $('prereqText').textContent = r.error; return; }
   prereqRows = r.rows;
   $('prereqText').textContent = r.allInstalled ? `${r.module} is installed everywhere this app needs it.` : `${r.module} is missing in ${r.rows.filter(x => !x.version).length} PowerShell(s).`;
-  $('prereqRows').replaceChildren(...r.rows.map(x => el('li', {}, el('span', { class: 'pill ' + (x.version ? 'ok' : 'err'), text: x.version ? x.version : 'missing' }), el('span', { text: x.name + (x.problem ? ' - ' + x.problem : '') }))));
+  $('prereqRows').replaceChildren(...r.rows.map(x => el('li', {}, el('span', { class: 'pill fixw ' + (x.version ? 'ok' : 'err'), text: x.version ? x.version : 'missing' }), el('span', { text: x.name + (x.problem ? ' - ' + x.problem : '') }))));
   $('btnPrereqInstall').hidden = r.allInstalled;
 }
 $('btnPrereqCheck').addEventListener('click', checkPrereqs);
@@ -555,7 +555,8 @@ async function loadUpdateRuns() {
       const shown = run.items.filter(i => !['current', 'none', 'wait', 'groups'].includes(i.outcome));
       return el('details', { class: 'run' }, el('summary', {}, `${fmtWhen(run.started)}${run.fastTrack ? ' (fast track)' : ''}${run.planOnly ? ' (plan only)' : ''} - `,
         el('span', { class: 'pill ' + (run.failed ? 'err' : shown.length ? 'info' : 'ok'), text: run.failed ? `${run.failed} failed` : shown.length ? `${shown.length} to look at` : 'nothing to do' })),
-        el('ul', {}, ...run.items.map(i => el('li', {}, el('b', { text: i.app === '(all)' ? 'All apps' : i.app }), ' ', el('span', { class: 'pill ' + (cls[i.outcome] || 'muted'), text: runOutcomeLabel[i.outcome] || i.outcome }), ' ' + i.text))));
+        // The label first (2.38.124): one width, so they line up down the list - after the app's name each sat elsewhere.
+        el('ul', { class: 'runitems' }, ...run.items.map(i => el('li', {}, el('span', { class: 'pill fixw ' + (cls[i.outcome] || 'muted'), text: runOutcomeLabel[i.outcome] || i.outcome }), ' ', el('b', { text: i.app === '(all)' ? 'All apps' : i.app }), ' ' + i.text))));
     }) : [el('p', { class: 'muted', text: 'No run yet.' })]));
 }
 // The nightly run's outcomes in words (2.38.41), not its keys ("drift", "cleanup").
@@ -588,7 +589,7 @@ $('btnUnschedule').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- health, monthly report, running unattended
-const healthItem = (level, text) => el('li', { class: 'hl ' + level }, el('span', { class: 'pill ' + (level === 'ok' ? 'ok' : level === 'warn' ? 'warn' : level === 'failed' ? 'err' : 'muted'), text: level === 'ok' ? 'OK' : level === 'warn' ? 'Look' : level === 'failed' ? 'Problem' : 'To do' }), ' ' + text);
+const healthItem = (level, text) => el('li', { class: 'hl ' + level }, el('span', { class: 'pill fixw ' + (level === 'ok' ? 'ok' : level === 'warn' ? 'warn' : level === 'failed' ? 'err' : 'muted'), text: level === 'ok' ? 'OK' : level === 'warn' ? 'Look' : level === 'failed' ? 'Problem' : 'To do' }), ' ' + text);
 $('btnHealth').addEventListener('click', async () => {
   const b = $('btnHealth'); b.disabled = true; $('healthList').hidden = false; $('healthList').replaceChildren(el('li', { class: 'muted', text: 'Checking...' }));
   try {

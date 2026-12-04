@@ -333,13 +333,13 @@ function renderUses(uses) {
   const tenant = u => {
     const a = typeof apps !== 'undefined' ? apps.find(x => x.name === u.app) : null;
     const t = a ? tenantState(a) : '';
-    return t === 'present' ? el('span', { class: 'pill ok', text: 'In Intune' }) : t === 'missing' ? el('span', { class: 'pill warn', text: 'Not in this tenant' })
-      : t === 'unchecked' ? el('span', { class: 'pill muted', text: 'Has App ID' }) : el('span', { class: 'muted', text: 'Not in Intune yet' });
+    return t === 'present' ? el('span', { class: 'pill fixw ok', text: 'In Intune' }) : t === 'missing' ? el('span', { class: 'pill fixw warn', text: 'Not in this tenant' })
+      : t === 'unchecked' ? el('span', { class: 'pill fixw muted', text: 'Has App ID' }) : el('span', { class: 'muted', text: 'Not in Intune yet' });
   };
   $('gUses').replaceChildren(...(rows.length ? rows.map(u => {
     const open = el('button', { class: 'linkbtn', text: u.app, title: `Open ${u.app} in the editor` }); open.addEventListener('click', () => openEditor(u.app));
     const rm = el('button', { class: 'btn small', text: 'Unassign', title: `Take this group off ${u.app}'s ${u.role} list in the catalog (Send groups applies it in Intune)` }); rm.addEventListener('click', () => unassignOne(u));
-    return el('tr', {}, el('td', {}, open), el('td', {}, el('span', { class: 'pill ' + (u.role === 'Excluded' || u.role === 'Uninstall' ? 'muted' : 'info'), text: u.role })), el('td', {}, tenant(u)), el('td', { class: 'act' }, rm));
+    return el('tr', {}, el('td', {}, open), el('td', {}, el('span', { class: 'pill fixw ' + (u.role === 'Excluded' || u.role === 'Uninstall' ? 'muted' : 'info'), text: u.role })), el('td', {}, tenant(u)), el('td', { class: 'act' }, rm));
   }) : [el('tr', {}, el('td', { class: 'muted', colspan: '4', text: uses.length ? 'No app matches the filter.' : 'No app in the catalog is assigned to this group. Assign apps... adds some.' }))]));
   const deployed = [...new Set(uses.map(u => apps.find(x => x.name === u.app)).filter(a => a && tenantState(a) === 'present').map(a => a.name))];
   $('gPushNote').textContent = !uses.length ? '' : deployed.length ? `Changes here are in the catalog; ${deployed.length} of these apps are in Intune.` : 'Changes here are in the catalog. None of these apps is in Intune yet - they get the group when deployed.';
