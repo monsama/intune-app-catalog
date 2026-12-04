@@ -309,11 +309,63 @@ let logNext = 0;
 async function pollServerLog() {
   const r = await api('/api/log', { from: logNext });
   if (r && r.ok) {
-    for (const l of r.lines || []) activity(`${l.Time} ${l.Text}`);
+    for (const l of r.lines || []) { activity(`${l.Time} ${l.Text}`); bellTake(l); }
     logNext = r.next;
   }
 }
 setInterval(pollServerLog, 2000);
+
+// ---------------------------------------------------------------- notifications (2.39.0)
+// What's worth knowing without watching the log: what failed or needs a look, and releases (released, promoted,
+// withdrawn, rolled back) - from the server's log, also the nightly run's. A count on the bell for what wasn't seen yet
+// (kept in this browser); the list opens under it.
+let bellItems = [], bellSeen = new Set();
+try { bellSeen = new Set(JSON.parse(localStorage.getItem('bellSeen') || '[]')); } catch (e) { bellSeen = new Set(); }
+const bellKey = l => `${l.Time}|${l.Text}`.slice(0, 200);
+function bellTake(l) {
+  const t = String(l.Text || ''), lvl = String(l.Level || '');
+  const kind = lvl === 'error' || /\[FAILED\]|\[ERROR\]/.test(t) ? 'err' : lvl === 'warn' || /\[WARN\]/.test(t) ? 'warn'
+    : /\b(released|promoted|withdrawn|rolled back|nightly run (done|finished))\b/i.test(t) ? 'ok' : '';
+  if (!kind) return;
+  bellItems.unshift({ key: bellKey(l), time: l.Time, text: t.replace(/^\s*\[(OK|INFO|WARN|FAILED|ERROR)\]\s*/, ''), kind });
+  if (bellItems.length > 60) bellItems.length = 60;
+  bellBadge();
+}
+function bellBadge() {
+  const n = bellItems.filter(x => !bellSeen.has(x.key)).length;
+  $('bellCount').hidden = !n; $('bellCount').textContent = n > 9 ? '9+' : String(n);
+  $('btnBell').setAttribute('aria-label', n ? `Notifications - ${n} new` : 'Notifications');
+}
+function bellMarkRead() {
+  for (const x of bellItems) bellSeen.add(x.key);
+  try { localStorage.setItem('bellSeen', JSON.stringify([...bellSeen].slice(-300))); } catch (e) { }
+  bellBadge();
+}
+{
+  // Its own panel (not .menu: that styles every button in it as a menu row), right after the bell in the tab order.
+  const menu = el('div', { class: 'bellmenu', id: 'bellMenu', role: 'dialog', 'aria-label': 'Notifications', tabindex: '-1', hidden: true });
+  $('btnBell').after(menu);
+  const close = () => { menu.hidden = true; $('btnBell').setAttribute('aria-expanded', 'false'); };
+  const render = () => {
+    const fresh = new Set(bellItems.filter(x => !bellSeen.has(x.key)).map(x => x.key));
+    menu.replaceChildren(el('div', { class: 'bellhead' }, el('b', { text: 'Notifications' }), el('span', { class: 'spacer' }),
+        el('button', { type: 'button', class: 'btn small', text: 'Mark all read', disabled: !fresh.size || null, onclick: () => { bellMarkRead(); render(); } })),
+      ...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
+          el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), el('span', { class: 'bt', text: x.text }), el('span', { class: 'muted small', text: x.time })))
+        : [el('p', { class: 'muted', text: 'Nothing yet - what fails, and releases, promotions and withdrawals, show here.' })]));
+  };
+  $('btnBell').addEventListener('click', e => {
+    e.stopPropagation();
+    if (!menu.hidden) { close(); bellMarkRead(); return; }
+    render();
+    const r = $('btnBell').getBoundingClientRect();
+    menu.style.setProperty('top', (r.bottom + 6) + 'px'); menu.style.setProperty('right', Math.max(8, innerWidth - r.right) + 'px');
+    menu.hidden = false; $('btnBell').setAttribute('aria-expanded', 'true');
+    (menu.querySelector('button:not([disabled])') || menu).focus();
+  });
+  document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !$('btnBell').contains(e.target)) { close(); bellMarkRead(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); bellMarkRead(); $('btnBell').focus(); } });
+}
 
 // ---------------------------------------------------------------- theme
 // Light, dark, or automatic - following Windows (and changing with it while the app is open).
@@ -371,6 +423,8 @@ function showView(v) {
   if (v === 'updates') loadUpdates(false);
   $('viewScripts').hidden = v !== 'scripts';
   $('viewGroups').hidden = v !== 'groups';
+  $('viewDevices').hidden = v !== 'devices';
+  if (v === 'devices' && typeof devShown === 'function') devShown();
   // Shown as "needs the connection" before: look again - it may have been set up since.
   if (v === 'groups' && (!groupsLoaded || $('viewGroups').classList.contains('noconn'))) loadGroups();
   if (v === 'scripts' && !scriptsLoaded) loadScripts();

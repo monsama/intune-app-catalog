@@ -1640,6 +1640,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #grid.hide-6 tr > :nth-child(6) { display: none; }
 /* Sent to Intune (2.38.106): what went last, and when - off on narrow windows and next to the side panel. */
 #grid.hide-7 tr > :nth-child(7) { display: none; }
+#grid.hide-8 tr > :nth-child(8) { display: none; }
 /* "in the group" next to a device's name (2.38.108: an inline style - blocked by the page's security policy - left it stuck to the name). */
 #olRows .pill.ingroup { margin-left: 10px; }
 /* Who gets it (2.38.113): the count opens a card with the groups by role. */
@@ -2315,3 +2316,59 @@ dialog .dropres { position: static; margin-top: 6px; max-height: 260px; }
 input[aria-invalid="true"] { border-color: var(--err); }
 #xDepsNote { font-size: 13px; }
 @media (max-width: 1200px) { .stage .next.wideonly { display: none; } }
+
+/* Installed (2.39.0): a small bar and the count in the Apps list - a button that opens the app's install status. */
+.instcol { white-space: nowrap; }
+.instbtn { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; }
+.instbtn:hover .insttext, .instbtn:focus-visible .insttext { text-decoration: underline; }
+.ovbar.mini { width: 56px; height: 6px; }
+.insttext { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.insttext .err { color: var(--err); }
+@media (max-width: 1440px) { #grid tr > :nth-child(8) { display: none; } }
+/* Devices (2.39.0): the list's two lines per device, the groups as chips that open the group, the gap the splitter has elsewhere. */
+#devFound li .gn { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+#devFound li.sel { border-left-color: var(--accent); }
+.chipbox.ro { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; border: 0; background: none; min-height: 0; }
+.chip.linkchip { cursor: pointer; border: 1px solid var(--bd); background: var(--surface); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: var(--r-s); }
+.chip.linkchip:hover, .chip.linkchip:focus-visible { border-color: var(--accent); }
+.devsplit { grid-template-columns: 300px 12px minmax(0, 1fr); }
+#devDetail .gcardhead { display: flex; align-items: center; gap: 8px; }
+#devDetail h2 { margin: 0; font-size: 18px; }
+@media (max-width: 1000px) { .devsplit { grid-template-columns: 1fr; gap: 12px; } .devsplit > div:nth-child(2) { display: none; } }
+
+/* Notifications (2.39.0): the bell with its count, and its list under it. */
+.iconbtn.bell { position: relative; }
+.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #c62828; color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; text-align: center; }
+.bellmenu { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto; padding: 6px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow); }
+.bellmenu:focus { outline: none; }
+.bellmenu .bellhead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; border-bottom: 1px solid var(--bd2); margin-bottom: 4px; }
+.bellmenu .bellitem { display: grid; grid-template-columns: 10px 1fr auto; gap: 8px; align-items: baseline; padding: 7px 8px; border-radius: var(--r-s); font-size: 13px; }
+.bellmenu .bellitem.new { background: var(--accent-soft); }
+.bellmenu .bellitem .bt { overflow-wrap: anywhere; }
+.bellmenu .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.bellmenu .dot.err { background: var(--err); } .bellmenu .dot.warn { background: var(--warn); } .bellmenu .dot.ok { background: var(--ok); }
+.bellmenu p { margin: 10px 8px; }
+
+/* The version changed in the list (2.39.0): a pencil that shows on the row's hover or focus, and the field in its place. */
+.vedit { margin-left: 6px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 3px; opacity: 0; border-radius: var(--r-s); }
+#grid tr:hover .vedit, #grid tr:focus-within .vedit, .vedit:focus-visible { opacity: 1; }
+.vedit:hover { color: var(--accent); background: var(--hover); }
+.vinput { width: 9em; padding: 3px 6px; font-size: 12.5px; }
+
+/* The dependency chain in the editor (2.39.0). */
+.deptree { margin-top: 8px; font-size: 13px; }
+.deptree ul { list-style: none; margin: 4px 0 0; padding-left: 16px; border-left: 1px dashed var(--bd); }
+.deptree > ul { padding-left: 10px; }
+.deptree li { margin: 3px 0; }
+.deptree .dn { font-weight: 600; }
+.deptree .pill { font-size: 11px; padding: 1px 7px; margin-left: 4px; }
+
+/* What Intune gets (2.39.0): folded under a new app in the Send dialog. */
+.sendsum { margin-top: 4px; font-size: 12.5px; }
+.sendsum summary { cursor: pointer; color: var(--accent); }
+.sendsum .sumrow { display: grid; grid-template-columns: 8.5em 1fr; gap: 8px; padding: 2px 0; }
+.sendsum .sumrow .mono { overflow-wrap: anywhere; font-size: 12px; }
+
+/* 2.39.0 sweep: links that look like links; the Add apps checkbox across the row. */
+#devApps .linkbtn, .pfacts .linkbtn { color: var(--accent); }
+#dlgAdd .addgroups .addstd { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }

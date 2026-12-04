@@ -870,7 +870,18 @@ function Global:Get-WebDeviceApps {
         if ($dev -match '^[0-9a-fA-F-]{36}$' -and $dev -ne '00000000-0000-0000-0000-000000000000') {
             try { $hit = @((& $Graph ("https://graph.microsoft.com/v1.0/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$dev'") + '&$select=id')).value) | Select-Object -First 1; if ($hit) { $entra = [string]$hit.id } } catch { }
         }
-        @{ Device = $d; Apps = $apps.ToArray(); Entra = $entra }
+        # Its groups (2.39.0, the Devices page): which catalog apps it should get through them. Not read: left out, said.
+        $groups = $null
+        if ($entra) {
+            try {
+                $gl = New-Object System.Collections.Generic.List[string]
+                $gu = "https://graph.microsoft.com/v1.0/devices/$entra/transitiveMemberOf?`$select=id,displayName&`$top=999"
+                for ($pages = 0; $gu -and $pages -lt 5; $pages++) { $gp = & $Graph $gu; foreach ($g in @($gp.value)) { if ($g -and [string]$g.displayName -and ([string]$g.'@odata.type' -in '', '#microsoft.graph.group')) { $gl.Add([string]$g.displayName) } }; $gu = [string]$gp.'@odata.nextLink' }
+                $groups = $gl.ToArray()
+            }
+            catch { $groups = $null }
+        }
+        @{ Device = $d; Apps = $apps.ToArray(); Entra = $entra; Groups = $groups }
     }.GetNewClosure()
     if (-not $read.ok) { return $read }
     $d = $read.value.Device
@@ -895,8 +906,24 @@ function Global:Get-WebDeviceApps {
         }
         else { $current.Add([ordered]@{ app = [string]$a.appName; version = ($vers -join ', '); current = $cur }) }
     }
+    # What its groups give it (2.39.0): each catalog app assigned to one of them - by role, and what the inventory finds.
+    $groups = $read.value.Groups
+    $assigned = New-Object System.Collections.Generic.List[object]
+    if ($null -ne $groups) {
+        $mine = @{}; foreach ($g in @($groups)) { $mine[$g.ToLowerInvariant()] = $g }
+        foreach ($a in @((Read-WebCatalogRecords).Apps | Sort-Object { [string]$_.appName })) {
+            foreach ($role in @(@('requiredFor', 'Required'), @('availableFor', 'Available'), @('uninstallFor', 'Uninstall'), @('excludeFor', 'Excluded'))) {
+                # [All devices] / [All users] reach every device (a user's: every device someone signs in to).
+                $via = @(@($a.($role[0])) | Where-Object { $_ -and ($mine.ContainsKey(([string]$_).Trim().ToLowerInvariant()) -or ([string]$_).Trim() -match '^\[All (devices|users)\]$') } | ForEach-Object { ([string]$_).Trim() })
+                if (-not $via.Count) { continue }
+                $same = Get-InstalledNamePattern $(if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })
+                $seen = @(@($read.value.Apps) | Where-Object { [string]$_.displayName -match $same -and ([string]$_.version).Trim() } | ForEach-Object { ([string]$_.version).Trim() } | Select-Object -Unique)
+                $assigned.Add([ordered]@{ app = [string]$a.appName; role = $role[1]; via = $via; found = ($seen -join ', '); current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); inIntune = [bool]$a.appId })
+            }
+        }
+    }
     return @{ ok = $true; device = [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; user = [string]$d.userPrincipalName; lastSync = $ls; os = [string]$d.operatingSystem; entraId = [string]$read.value.Entra }
-        older = $older.ToArray(); current = $current.ToArray() }
+        older = $older.ToArray(); current = $current.ToArray(); groups = $(if ($null -ne $groups) { @($groups | Sort-Object) } else { $null }); groupsRead = ($null -ne $groups); assigned = $assigned.ToArray() }
 }
 
 function Global:Remove-WebOlderGroup {

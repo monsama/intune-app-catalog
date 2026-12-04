@@ -967,7 +967,7 @@ function Global:Invoke-WebApi {
         '/api/managed-updates'  { return (Invoke-WithCatalogLock { Set-WebManagedUpdates $Data }) }
         '/api/winget-take-version' { return (Invoke-WithCatalogLock { Set-WebWingetVersions $Data }) }
         '/api/tenant-setup'     { return (Get-WebTenantSetup) }
-        '/api/install-overview' { return (Get-WebInstallOverview) }
+        '/api/install-overview' { return (Get-WebInstallOverview $Data) }
         '/api/updates-overview' { return (Get-WebUpdatesOverview) }
         '/api/older-devices'    { return (Get-WebOlderDevices $Data) }
         '/api/older-group'      { return (Start-WebOlderGroup $Data) }

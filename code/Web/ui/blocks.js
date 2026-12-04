@@ -156,7 +156,9 @@ const instFields = () => ({ wingetId: $('aWinget').value.trim(), install: $('mIn
 function setCommandsReadOnly(on) {
   for (const id of ['mInstallCommand', 'mUninstallCommand']) { $(id).readOnly = on; $(id).classList.toggle('preview', on); }
 }
-function setFields(pairs) { for (const [id, v] of pairs) { $(id).value = v; $(id).dispatchEvent(new Event('input', { bubbles: true })); } }
+// Renamed (2.39.0 sweep): settings.js has a setFields too - loaded later, it won, and the blocks' commands never
+// reached the fields (the connection form's were emptied instead).
+function setBlockFields(pairs) { for (const [id, v] of pairs) { $(id).value = v; $(id).dispatchEvent(new Event('input', { bubbles: true })); } }
 // Writing a block's change back: one answer at a time, and only into the app it was asked for.
 async function compose(path, body, apply) {
   const run = composeNow(path, body, apply);
@@ -185,7 +187,7 @@ async function refreshBlocks(opening) {
     textMode: bs.instText,
     onText: () => { bs.instText = true; setCommandsReadOnly(false); renderBlockBar(host, r, { textMode: true, onBlocks: backToBlocks }); openScriptEditor({ command: 'install' }); },
     onBlocks: backToBlocks,
-    onChange: values => compose('/api/install-compose', { ...instFields(), form: r.form, values }, c => setFields([['mInstallCommand', c.install], ['mUninstallCommand', c.uninstall]])).then(ok => { if (ok === false) refreshBlocks(); }),
+    onChange: values => compose('/api/install-compose', { ...instFields(), form: r.form, values }, c => setBlockFields([['mInstallCommand', c.install], ['mUninstallCommand', c.uninstall]])).then(ok => { if (ok === false) refreshBlocks(); }),
     onAction: file => openScriptEditor({ name: editingName, file }),
     onLinked: () => { bs.inst = null; refreshBlocks(); }
   });
@@ -213,7 +215,7 @@ async function refreshDetectionBlocks() {
     what: 'script', textMode: bs.detText, onBlocks: back,
     onText: () => { bs.detText = true; $('xScript').readOnly = false; $('xScript').classList.remove('preview'); refreshDetectionBlocks(); openScriptEditor({ detection: true }); },
     onChange: values => compose('/api/detection-compose', { script: $('xScript').value, form: r.form, values }, c => {
-      setFields([['xScript', c.script]]);
+      setBlockFields([['xScript', c.script]]);
       // The managed release's detection is written from this name again at the next release (Name on devices).
       if (r.form === 'managed' && $('arDetected')) $('arDetected').value = c.detectedName;
     }).then(ok => { if (ok === false) refreshDetectionBlocks(); }),
@@ -314,7 +316,7 @@ function codeDialog() {
     if (touchesLocked(e.inputType)) { e.preventDefault(); status('That line is locked - the version marker the detection rule reads. A release changes it.', true); }
   });
   ta.addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveScript(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveCodeEditor(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); e.stopPropagation(); $('seFind').hidden = false; $('seFindText').focus(); $('seFindText').select(); return; }
     // Tab indents; Shift+Tab moves on to the buttons (no keyboard trap).
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey) {
@@ -324,7 +326,7 @@ function codeDialog() {
     }
   });
   $('seFindText').addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveScript(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); e.stopPropagation(); saveCodeEditor(); return; }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('seFind').hidden = true; ta.focus(); return; }
     if (e.key !== 'Enter') return;
     e.preventDefault();
@@ -468,18 +470,19 @@ async function leaveScript() {
   return $('seText').value === se.original || ask(`Discard your changes to ${se.detection ? 'the detection script' : se.file}?`, { ok: 'Discard', danger: true });
 }
 async function closeScript() { if (await leaveScript()) $('dlgCode').close(); }
-async function saveScript() {
+// Renamed (2.39.0 sweep): scripts.js has a saveScript too - Ctrl+S here ran the Platform scripts page's save.
+async function saveCodeEditor() {
   const text = $('seText').value;
   if ($('seSave').disabled) return;
   if (se.command) {
     if (!$('dlgApp').open || (editingName || '') !== se.forApp) { status('The app these commands belong to was closed - they can no longer be applied. Copy what you need, then close.', true); return; }
-    setFields([['mInstallCommand', se.cmds.install], ['mUninstallCommand', se.cmds.uninstall]]);
+    setBlockFields([['mInstallCommand', se.cmds.install], ['mUninstallCommand', se.cmds.uninstall]]);
     se.cmdOrig = { ...se.cmds }; se.original = text; $('dlgCode').close(); toast('Commands applied - Save the app to keep them.');
     return;
   }
   if (se.detection) {
     if (!$('dlgApp').open || (editingName || '') !== se.forApp) { status('The app this detection script belongs to was closed - it can no longer be applied. Copy what you need, then close.', true); return; }
-    setFields([['xScript', text]]);
+    setBlockFields([['xScript', text]]);
     se.original = text; $('dlgCode').close(); toast('Detection script applied - Save the app to keep it.');
     return;
   }

@@ -330,6 +330,26 @@ try {
       const tr = await page.evaluate(() => { const s = document.querySelector('#updTrendPlot svg'), p = $('updTrendPlot'); return s ? { w: +s.getAttribute('width'), pw: p.clientWidth, h: s.getBoundingClientRect().height } : null; });
       check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118)`, JSON.stringify(tr));
       await page.evaluate(() => { $('updTrend').hidden = true; trendPoints = []; });
+      // 2.39.0: the Devices page, the bell, Installed in the list, an empty search's way back.
+      const v39 = await page.evaluate(() => {
+        showView('devices'); const devOk = !$('viewDevices').hidden && !!$('devFind') && $('tabDevices').getAttribute('aria-selected') === 'true';
+        bellItems = []; bellSeen = new Set();
+        bellTake({ Time: '10:00:00', Level: 'error', Text: '[FAILED] Something broke' }); bellTake({ Time: '10:01:00', Level: 'info', Text: 'nothing to say' }); bellTake({ Time: '10:02:00', Level: 'ok', Text: '[OK] 7-Zip 25.01 released to the pilot groups.' });
+        const bell = { n: bellItems.length, badge: $('bellCount').textContent, shown: !$('bellCount').hidden };
+        bellMarkRead(); const after = $('bellCount').hidden;
+        showView('apps');
+        const was = apps, wasCounts = instCounts;
+        apps = [{ name: 'ZZ Inst', hasAppId: true, appId: 'x', groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+        instCounts = { 'ZZ Inst': { installed: 12, failed: 2, pending: 1, notInstalled: 0, notApplicable: 0 } };
+        renderApps(); const cell = (document.querySelector('#gridBody tr[data-name="ZZ Inst"] .insttext') || {}).textContent || '';
+        $('search').value = 'zzz-nothing'; renderApps(); const none = !!document.querySelector('#gridBody tr.nomatch button');
+        $('search').value = ''; apps = was; instCounts = wasCounts; renderApps();
+        return { devOk, bell, after, cell, none };
+      });
+      check(v39.devOk, `${label}: the Devices page opens from its tab (2.39.0)`);
+      check(v39.bell.n === 2 && v39.bell.badge === '2' && v39.bell.shown && v39.after, `${label}: the bell counts what failed and releases - not the rest - and clears when read (2.39.0)`, JSON.stringify(v39.bell));
+      check(v39.cell === '12 · 2 failed', `${label}: Installed in the list shows the count and the failed (2.39.0)`, v39.cell);
+      check(v39.none, `${label}: a search that matches nothing offers Show all apps (2.39.0)`);
       // 2.38.132: a dependency not in Intune yet is said where it is ticked.
       const depNote = await page.evaluate(() => {
         const was = apps; apps = [{ name: 'ZZ Dep', hasAppId: false }, { name: 'ZZ Dep2', hasAppId: true }];

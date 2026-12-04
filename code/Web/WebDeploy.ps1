@@ -92,6 +92,12 @@ function Global:Get-WebDeployPlan {
         if ($build) { $warnings = @($warnings | Where-Object { $_ -notlike 'Files in its packages folder changed after the package was built*' }) }
         [ordered]@{ name = $a.appName; update = ([bool]$a.appId -and -not $lob); ready = (-not $reason); reason = $reason; build = [bool]($build -and -not $reason); deps = @($(if ($a.metadata) { @($a.metadata.dependencies) | Where-Object { $_ } | ForEach-Object { [string]$_ } }))
             replacesLob = [bool]$lob; warnings = @($warnings); neededBy = [string]$neededBy[[string]$a.appName]
+            # What Intune gets (2.39.0) - shown under a new app in the Send dialog before anything is sent.
+            summary = [ordered]@{ version = [string]$(if ($a.metadata) { $a.metadata.appVersion }); publisher = [string]$(if ($a.metadata) { $a.metadata.publisher })
+                install = [string]$(if ($a.metadata) { $a.metadata.installCommand }); uninstall = [string]$(if ($a.metadata) { $a.metadata.uninstallCommand })
+                detection = [string]$(if ($a.metadata -and $a.metadata.detectionRule) { $a.metadata.detectionRule.type })
+                required = @(@($a.requiredFor) | Where-Object { $_ }); available = @(@($a.availableFor) | Where-Object { $_ }); uninstallFor = @(@($a.uninstallFor) | Where-Object { $_ })
+                dependencies = @($(if ($a.metadata) { @($a.metadata.dependencies) | Where-Object { $_ } })) }
             note = $(if ($lob) { 'An MSI line-of-business app in Intune - it can''t be updated as Win32, so it is created as a new Win32 app with its groups. The MSI app stays until you retire it (the side panel).' } else { '' }) }
     }
     return @{ ok = $true; apps = @($plan); circular = @($order.CircularNames); note = $note }

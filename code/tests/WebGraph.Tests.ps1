@@ -99,6 +99,8 @@ $answers = [ordered]@{
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=999" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
+    # 2.39.0: the Devices page - the device's groups, and the catalog apps they give it.
+    "GET v1.0/devices/$oldEntra1/transitiveMemberOf" = @{ value = @(@{ id = $groupId; displayName = 'SG-ZZ-Exists' }) }
     "GET beta/deviceManagement/managedDevices/$md1/detectedApps" = @{ value = @(@{ displayName = "$relOldName 1.0 (x64)"; version = '1.0' }, @{ displayName = "$relOldName Helper"; version = '0.1' }, @{ displayName = 'Something Else'; version = '9' }) }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev3'&`$select=id" = @{ value = @(@{ id = $oldEntra3 }) }
     "GET v1.0/groups?`$filter=displayName eq '$olderGroup'&`$select=id" = @{ value = @(@{ id = $olderGroupId }) }
@@ -627,6 +629,7 @@ try {
     $dvApps = Invoke-Api '/api/device-apps' @{ id = $md1 }
     $dvOld = @($dvApps.older | Where-Object { $_.app -eq $relOldName }) | Select-Object -First 1
     Check ($dvAll.ok -and (@($dvAll.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and $dvFind.ok -and (@($dvFind.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3' -and -not (@($dvFind.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }).lastSync -and $dvApps.ok -and $dvApps.device.entraId -eq $oldEntra1 -and $dvOld.version -eq '1.0' -and $dvOld.current -eq '2.0' -and @($dvApps.older).Count -eq 1) 'by device (2.38.101): found by name; its catalog apps with an older version, its Entra ID object' (@($dvFind, $dvApps) | ConvertTo-Json -Compress -Depth 4)
+    Check ($dvApps.groupsRead -and @($dvApps.groups) -contains 'SG-ZZ-Exists' -and @($dvApps.assigned | Where-Object { $_.app -eq $relOldName -and @($_.via) -contains 'SG-ZZ-Exists' -and $_.found -eq '1.0' -and $_.current -eq '2.0' }).Count -eq 1) 'devices (2.39.0): a device''s groups, and the catalog apps they give it' (@($dvApps.groups, $dvApps.assigned) | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
