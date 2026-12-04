@@ -876,7 +876,7 @@ function Global:Get-WebDeviceApps {
             try {
                 $gl = New-Object System.Collections.Generic.List[string]
                 $gu = "https://graph.microsoft.com/v1.0/devices/$entra/transitiveMemberOf?`$select=id,displayName&`$top=999"
-                for ($pages = 0; $gu -and $pages -lt 5; $pages++) { $gp = & $Graph $gu; foreach ($g in @($gp.value)) { if ($g -and [string]$g.displayName) { $gl.Add([string]$g.displayName) } }; $gu = [string]$gp.'@odata.nextLink' }
+                for ($pages = 0; $gu -and $pages -lt 5; $pages++) { $gp = & $Graph $gu; foreach ($g in @($gp.value)) { if ($g -and [string]$g.displayName -and ([string]$g.'@odata.type' -in '', '#microsoft.graph.group')) { $gl.Add([string]$g.displayName) } }; $gu = [string]$gp.'@odata.nextLink' }
                 $groups = $gl.ToArray()
             }
             catch { $groups = $null }

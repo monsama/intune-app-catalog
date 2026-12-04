@@ -107,7 +107,8 @@ function Global:Get-WebInstallOverview {
     # The Apps list's Installed column (2.39.0) asks with cached: what was read in the last 10 minutes - one read of
     # every app's counts, not one per page load. The overview dialog reads afresh.
     $last = $Global:App.LastInstallOverview
-    if ($Data -and $Data.cached -and $last -and ((Get-Date) - $last.At).TotalMinutes -lt 10) { return $last.Result }
+    # Same tenant only (2.39.0 sweep): another connection set up meanwhile reads afresh.
+    if ($Data -and $Data.cached -and $last -and $last.Tenant -eq [string]$Global:App.GraphTenantId -and ((Get-Date) - $last.At).TotalMinutes -lt 10) { return $last.Result }
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId })
     if (-not $apps.Count) { return @{ ok = $true; rows = @(); note = 'No app in the catalog is in Intune yet.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-WebInstallCounts -Graph $Graph -Ids @($apps | ForEach-Object { [string]$_.appId }) }
@@ -120,7 +121,7 @@ function Global:Get-WebInstallOverview {
             notInstalled = $(if ($c) { $c.notInstalled } else { 0 }); notApplicable = $(if ($c) { $c.notApplicable } else { 0 }) }
     }
     $result = @{ ok = $true; rows = @($rows); note = [string]$read.value.Note; at = (Get-Date).ToString('HH:mm') }
-    $Global:App.LastInstallOverview = @{ At = (Get-Date); Result = $result }
+    $Global:App.LastInstallOverview = @{ At = (Get-Date); Result = $result; Tenant = [string]$Global:App.GraphTenantId }
     return $result
 }
 
