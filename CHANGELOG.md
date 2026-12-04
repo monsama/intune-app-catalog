@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.38.127
+
+- Renaming an app that is in Intune but was never sent from here (added from Intune, or last sent by an older version - nothing was known of what Intune has): the new name now shows as Changes to send ("Name: old -> new"). Intune still has the old name, so that much is known; the app's other settings count as Intune's.
+
 ## 2.38.126
 
 - Add apps > Installer or package, a folder or .zip whose setup is Install.ps1: Uninstall.ps1 beside it becomes the uninstall command whatever its case (the server's file system tells Uninstall.ps1 from uninstall.ps1, and only the second was found), and Detect.ps1 / Detection.ps1 beside it becomes the detection rule ("The script Detect.ps1 from the folder"). An Install.ps1 that writes only into the signed-in user's profile (%APPDATA%, HKCU) installs as the user (Install context User) - as SYSTEM it went into SYSTEM's own profile.

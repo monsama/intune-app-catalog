@@ -391,6 +391,15 @@ try {
     $snAfter = Get-Content -LiteralPath $snFile -Raw | ConvertFrom-Json
     Check ($snRen.ok -and $snAfter.'ZZ-Sent-New' -and $snAfter.'ZZ-Sent-New'.s -eq 'abc' -and -not $snAfter.'ZZ-Sent-Old') 'rename (2.38.126): what was last sent of the app goes with it to its new name' (($snAfter | ConvertTo-Json -Compress -Depth 3) + ' / ' + ($snRen | ConvertTo-Json -Compress))
     [void](Invoke-Api '/api/app-remove' @{ name = $snNew })
+    # 2.38.127: an app in Intune never sent from here (nothing known of what was sent) - renamed, the name is a change to send.
+    $snX = 'ZZ Sent Never'; $snY = 'ZZ Sent Never Renamed'
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $snX; wingetId = 'Vendor.ZZNever'; appId = 'abcdef01-2345-4678-9abc-def012345678'; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ description = 'd' } } })
+    $snXApp = (Invoke-Api '/api/app-get' @{ name = $snX }); $snXRec = $snXApp.app; $snXRec.appName = $snY
+    [void](Invoke-Api '/api/app-save' @{ originalName = $snX; version = $snXApp.version; app = $snXRec })
+    $snRow = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $snY })[0]
+    $snDiff = Invoke-Api '/api/unsent-diff' @{ name = $snY }
+    Check ($snRow.unsent -eq 'settings' -and @($snDiff.rows).Count -eq 1 -and $snDiff.rows[0].field -eq 'Name' -and $snDiff.rows[0].sent -eq $snX -and $snDiff.rows[0].now -eq $snY) 'rename (2.38.127): an app never sent from here shows its new name as the change to send, and only it' (($snRow | ConvertTo-Json -Compress) + ' / ' + ($snDiff | ConvertTo-Json -Compress -Depth 4))
+    [void](Invoke-Api '/api/app-remove' @{ name = $snY })
     if ($null -ne $snBefore) { [System.IO.File]::WriteAllText($snFile, $snBefore) } else { Remove-Item -LiteralPath $snFile -Force -ErrorAction SilentlyContinue }
     # winget's versions kept in a file (2.38.119): what the nightly run (a process of its own) asked shows in the lists;
     # an entry that isn't a winget ID and a version is left out.
