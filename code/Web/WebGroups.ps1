@@ -219,17 +219,23 @@ function Global:Get-WebDeviceAppStates {
         param($Graph)
         $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName"
         $out = @{}
+        # This device's row only (2.40.0 sweep): by its Intune ID - by name only when the report has no ID (names repeat).
+        $mine = { param($rows) @($rows | Where-Object { [string]$_.DeviceId -eq $id }) + @($rows | Where-Object { -not [string]$_.DeviceId -and [string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName }) | Select-Object -First 1 }
         foreach ($a in $want) {
             $appId = [string]$a.appId
+            if ($appId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { continue }
             $row = $null
             try {
                 $body = @{ filter = "(ApplicationId eq '$appId') and (DeviceId eq '$id')"; orderBy = @(); skip = 0; top = 5 }
                 $page = & $Graph 'https://graph.microsoft.com/beta/deviceManagement/reports/retrieveDeviceAppInstallationStatusReport' 'POST' $body
-                $row = @(ConvertFrom-GraphReportTable $page | ForEach-Object { ConvertTo-InstallStatusRow $_ }) | Select-Object -First 1
+                $row = & $mine @(ConvertFrom-GraphReportTable $page | ForEach-Object { ConvertTo-InstallStatusRow $_ })
             }
             catch {
-                # Not filterable by device here: the app's whole report, this device's row.
-                try { $all = Get-AppInstallStatusRows -AppId $appId -Invoke $Graph; $row = @($all.Rows | Where-Object { [string]$_.DeviceId -eq $id -or ([string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName) }) | Select-Object -First 1 } catch { $row = $null }
+                # Not filterable by device here (a 400): the app's whole report, this device's row. Throttled or down:
+                # left unknown - reading every whole report then would only make it worse.
+                if ("$($_.Exception.Message)" -match '^400|BadRequest|Bad Request') {
+                    try { $row = & $mine @((Get-AppInstallStatusRows -AppId $appId -Invoke $Graph).Rows) } catch { $row = $null }
+                }
             }
             $out[[string]$a.appName] = $row
         }

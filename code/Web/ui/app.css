@@ -2385,3 +2385,13 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .apbody .apoverview .pfacts { max-width: 920px; }
 .apfilter { max-width: 360px; margin: 6px 0 10px; }
 .aperrs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
+
+/* 2.40.0 sweep: the app page's overview as the side panel (no frame), tables their own height, the head wrapping as blocks. */
+.apbody .apppanel.apoverview { border: 0; box-shadow: none; padding: 0; max-height: none; overflow: visible; font-size: 14px; }
+.apbody .apppanel .kv { grid-template-columns: 150px 1fr; }
+.apbody .tablewrap { flex: none; min-height: 0; }
+.aphead .aptitle { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; min-width: 0; flex-wrap: wrap; }
+.aphead .aptitle h2 { overflow-wrap: anywhere; }
+.aphead .spacer { display: none; }
+td.nowrap { white-space: nowrap; }
+#devApps td.devstate[aria-busy="true"] { color: var(--muted); }

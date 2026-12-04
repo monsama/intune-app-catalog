@@ -805,7 +805,7 @@ let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false;
-  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 5); $('devOther').replaceChildren();
+  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
   if (seq !== devOpenSeq) return;   // another device opened meanwhile
   if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); return; }
@@ -828,7 +828,7 @@ async function openDevicePage(id) {
   const rows = r.assigned || [];
   $('devAppCount').textContent = rows.length ? `(${rows.length})` : '';
   $('devApps').replaceChildren(...(rows.length ? rows.map(x => { const st = state_(x); return el('tr', {},
-    el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app} in the editor`, onclick: () => openEditor(x.app) })),
+    el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
     el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why', text: 'via ' + x.via.join(', ') })),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
     el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })),
@@ -847,7 +847,7 @@ async function devStates(id, seq, names) {
   if (seq !== devOpenSeq) return;
   for (const td of $('devApps').querySelectorAll('td.devstate[data-app]')) {
     const s = r.ok ? (r.states || {})[td.dataset.app] : null;
-    if (!s) { if (!r.ok && td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'not read', title: r.error })); continue; }
+    if (!s) { if (!r.ok && td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.error })); continue; }
     const cls = /^installed/i.test(s.state) ? 'ok' : /fail|error/i.test(s.state) ? 'err' : /pending|progress|download/i.test(s.state) ? 'info' : 'muted';
     td.replaceChildren(el('span', { class: 'pill ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
       s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: s.fix || '' }) : '');
@@ -877,6 +877,8 @@ $('btnDevGroup').addEventListener('click', async () => {
 // app's test group (Settings' standard group name with "test"), that group is Required for the app, and its groups are
 // sent (or the app is sent with them when it isn't in Intune yet). The app's Test tab and the Devices page show how it went.
 async function testOnDevice(appName, deviceId) {
+  const app0 = apps.find(x => x.name === appName);
+  if (app0 && app0.msHint && !app0.wingetId) { toast("Microsoft's own app in Intune - test it through its groups there.", true); return; }
   if (!devConnected()) { toast('Set up the connection first (Settings > Connection).', true); return; }
   let id = deviceId;
   if (!id) {
@@ -891,8 +893,13 @@ async function testOnDevice(appName, deviceId) {
   }
   const t = await api('/api/test-device', { name: appName, deviceId: id });
   if (!t.ok) { toast(t.error, true); return; }
-  const what = t.inIntune ? `its groups are sent to Intune` : `${appName} is sent to Intune (it isn't there yet), with the test group as its group`;
-  if (!(await ask(`Test ${appName} on ${t.device}?\n\n${t.device} goes into ${t.group}, which ${t.already ? 'is already' : 'becomes'} a Required group of ${appName}; then ${what}. Intune installs it there at the next check-in (Company Portal > Sync speeds it up).\n\nThe Test tab of the app shows how it went.`, { ok: 'Test it', danger: false }))) return;
+  // Sending its groups sends all of them (2.40.0 sweep): said plainly - other groups get it at the same time.
+  const a0 = apps.find(x => x.name === appName) || {};
+  const others = [...(a0.requiredFor || []), ...(a0.availableFor || [])].filter(g => g.toLowerCase() !== t.group.toLowerCase());
+  const what = t.inIntune ? `its groups are sent to Intune` : `${appName} is sent to Intune (it isn't there yet), with its groups`;
+  const warn = others.length ? `\n\nCareful: it has other groups too - ${others.join(', ')}. They are sent with it${t.inIntune ? '' : ' and get it at the same time'}. To test on this PC alone, take them off first (and add them back after the test).` : '';
+  const unsentGroups = t.inIntune && (a0.unsent || '').includes('groups') ? '\n\nIts group changes not sent yet go to Intune with it.' : '';
+  if (!(await ask(`Test ${appName} on ${t.device}?\n\n${t.device} goes into ${t.group}, which ${t.already ? 'is already' : 'becomes'} a Required group of ${appName}; then ${what}. Intune installs it there at the next check-in (Company Portal > Sync speeds it up).${warn}${unsentGroups}\n\nThe Test tab of the app shows how it went.`, { ok: others.length && !t.inIntune ? 'Send to all its groups' : 'Test it', danger: !!(others.length && !t.inIntune) }))) return;
   runDialog(`Test ${appName} on ${t.device}`, t.group);
   const added = await runEach([t.group], g => ({ mode: 'Save', name: g, keepDescription: true, memberIds: [t.entraId] }), { path: '/api/group-job', log: 'runLog', startText: `Adding ${t.device} to ` });
   if (!added.length) { toast(`${t.device} couldn't be put in ${t.group} - see the log.`, true); return; }

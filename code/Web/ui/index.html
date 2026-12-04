@@ -334,7 +334,7 @@
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
           <h3>Catalog apps for it <span class="muted" id="devAppCount"></span></h3>
-          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th>State</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody></table></div>
+          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th title="What Intune's inventory finds on the device, compared with the catalog's version">Inventory</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody></table></div>
           <h3>Other catalog apps found on it</h3>
           <p class="muted small">Found by Intune's inventory, but none of its groups gives it - installed by hand, or by an older assignment.</p>
           <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>On the device</th><th>Catalog</th></tr></thead><tbody id="devOther"></tbody></table></div>
@@ -347,18 +347,18 @@
   <section class="view" id="viewApp" hidden aria-labelledby="apTitle">
     <div class="aphead">
       <button class="btn ghost" id="btnApBack" title="Back to the list of apps">← Apps</button>
-      <span id="apIcon"></span><h2 id="apTitle"></h2><span id="apStage"></span>
+      <span class="aptitle"><span id="apIcon"></span><h2 id="apTitle"></h2><span id="apStage"></span></span>
       <span class="spacer"></span>
       <button class="btn" id="btnApEdit" title="Open it in the editor">Edit</button>
       <button class="btn" id="btnApTest" title="Install it on one PC first, through Intune - the PC goes into its test group">Test on a device...</button>
       <button class="btn" id="btnApReady" title="What it still needs: its standard groups, then Send to Intune">Make ready...</button>
-      <button class="btn" id="btnApMore" title="Every action for this app">More ▾</button>
+      <button class="btn" id="btnApMore" aria-haspopup="menu" title="Every action for this app">More ▾</button>
     </div>
     <div class="aptabs" role="tablist" aria-label="Parts of the app's page">
-      <button class="aptab" role="tab" data-tab="overview" aria-selected="true">Overview</button>
-      <button class="aptab" role="tab" data-tab="devices" aria-selected="false">Devices</button>
-      <button class="aptab" role="tab" data-tab="versions" aria-selected="false">Versions</button>
-      <button class="aptab" role="tab" data-tab="test" aria-selected="false">Test</button>
+      <button class="aptab" role="tab" id="aptab-overview" aria-controls="apBody" data-tab="overview" aria-selected="true">Overview</button>
+      <button class="aptab" role="tab" id="aptab-devices" aria-controls="apBody" data-tab="devices" aria-selected="false">Devices</button>
+      <button class="aptab" role="tab" id="aptab-versions" aria-controls="apBody" data-tab="versions" aria-selected="false">Versions</button>
+      <button class="aptab" role="tab" id="aptab-test" aria-controls="apBody" data-tab="test" aria-selected="false">Test</button>
     </div>
     <section class="panel apbody" id="apBody" role="tabpanel"></section>
   </section>
