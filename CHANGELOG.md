@@ -7,6 +7,11 @@ Sweep after 2.38.132:
 - Standard groups from the editor: closed (or opened on another app) while the groups were made, the editor isn't saved any more - it saved edits that were thrown away, or put the groups on the other app. The groups go to the app's record in the catalog instead.
 - Renamed and changed in the same save (an app never sent from here): the other changes show as changes to send too - only the name did.
 - Add members: when Intune can't be read (permission, throttled), devices no longer all say "Not in Intune" - the primary user is left out, and a note says why.
+- Add members: the list of what was found is no longer cut off - in Standard groups it takes its room in the dialog (only "14 found" showed, the rows were under the dialog's edge); on the Groups page it lies over the page, below the search or above it when there is more room there. Tab out of it closes it; screen readers get it as a combo box.
+- Groups: the bar beside the group list keeps the group at least 520 px wide (it could be squeezed to 324 px, its buttons off the side); its handle is easier to see and shows when focused; screen readers get its values from the start.
+- Apps: a dependency's Who gets it says "with <app>" instead of "nobody yet". On a narrower window the list's second next-step button (Standard groups...) is left out - the rows were wider than the window.
+- The dialogs' reserved log room is smaller on a low window (at most a quarter of its height) - Script and Batch edit scrolled before anything ran.
+- Smaller things: "Not in this tenant" no longer cut off on the Groups page; Standard groups' role labels fit them; "N found." ends with a dot; a wrong name pattern in Settings is outlined in red; the update-groups checkbox sits under its field's hint.
 - A dependency with managed updates and no groups of its own: Release says how to update it (managed updates off, then Replace package) - a release would be a new Intune app, and the apps that depend on it would still name the old one. The nightly run holds it with that reason instead of failing every night.
 
 ## 2.38.132

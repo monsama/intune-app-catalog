@@ -158,7 +158,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .log { margin: 8px 0 0; background: var(--log); color: var(--log-fg); font: 12px/1.5 var(--mono); padding: 10px 12px; border-radius: var(--r-m); min-height: 120px; max-height: 320px; overflow: auto; white-space: pre-wrap; }
 /* A dialog's log has its room from the start (2.38.129): shown when the action began, it pushed the buttons down, and
    it grew again with every line up to its full height. One height, waiting with a grey line until it runs. */
-pre.log.reserve { height: 220px; min-height: 0; max-height: none; }
+pre.log.reserve { height: min(220px, 25vh); min-height: 120px; max-height: none; }
 pre.log.reserve[hidden] { display: block !important; }
 pre.log.reserve[hidden] > * { display: none; }
 pre.log.reserve[hidden].hasfail { box-shadow: none; }
@@ -327,12 +327,14 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .log.diag .item { color: #a0a0a0; }
 
 /* ---- groups ---- */
-.gsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: min(var(--gside, 300px), 60%) 12px 1fr; gap: 0; }
+.gsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: max(220px, min(var(--gside, 300px), calc(100% - 532px))) 12px minmax(0, 1fr); gap: 0; }
 /* The bar between the group list and the group (2.38.132): dragged (or arrow keys) to widen the list - long names on one line. */
 .gsplitter { cursor: col-resize; position: relative; touch-action: none; }
-.gsplitter::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--bd); }
+.gsplitter::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--muted); opacity: .55; }
 .gsplitter:hover::after, .gsplitter:focus-visible::after, .gsplitter.dragging::after { background: var(--accent); height: 64px; margin-top: -32px; }
-.gsplitter:focus-visible { outline: none; }
+.gsplitter:hover::after, .gsplitter.dragging::after { opacity: 1; }
+.gsplitter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.gsplitter:focus-visible::after { opacity: 1; }
 .panel { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); box-shadow: var(--shadow); padding: 12px 14px; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .panel .toolbar.tight input[type="search"], .toolbar.tight input[type="search"] { flex: 1; width: auto; min-width: 0; }
 .glist { list-style: none; margin: 10px 0 0; padding: 0; flex: 1; overflow: auto; }
@@ -2280,7 +2282,7 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 #scriptBody .pill.fixw { --pillw: 11em; }
 #sStatusRows .pill.fixw { --pillw: 7em; }
 #statusRows .pill.fixw { --pillw: 10em; }
-.gtable .pill.fixw { --pillw: 9.5em; }
+.gtable .pill.fixw { --pillw: 10.5em; }
 #checkGrid .pill.fixw { --pillw: 12.5em; }
 #adDoneRows .pill.fixw { --pillw: 10em; }
 #healthList .pill.fixw { --pillw: 5.5em; }
@@ -2305,3 +2307,11 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 .mhits .msub { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .mhits .msub b { font-weight: 600; color: var(--fg); }
 #xDepsNote { color: var(--warn); margin: 6px 0 0; }
+
+/* 2.38.133 sweep: the dropdown over the page (placed by groups.js), in its dialog's flow there; narrow lists; small fixes */
+.dropres.fixed { position: fixed; right: auto; }
+dialog .dropres { position: static; margin-top: 6px; max-height: 260px; }
+#stdRows .pill.fixw { --pillw: 6.5em; }
+input[aria-invalid="true"] { border-color: var(--err); }
+#xDepsNote { font-size: 13px; }
+@media (max-width: 1200px) { .stage .next.wideonly { display: none; } }

@@ -422,7 +422,20 @@ const memberDrops = {};
 function memberDrop(p) {
   if (memberDrops[p]) return memberDrops[p];
   const input = $(p + 'Find'), drop = $(p + 'Drop'), list = $(p + 'Hits'), noteEl = $(p + 'FindNote');
-  const open = on => { drop.hidden = !on; input.setAttribute('aria-expanded', String(on)); };
+  // Placed over the page (2.38.133): in a scrolling panel it was cut off, or made the panel scroll. In a dialog it takes
+  // its room in the dialog instead (CSS) - fixed there, the dialog's own scrolling cut it off.
+  const inDialog = !!drop.closest('dialog');
+  if (!inDialog) drop.classList.add('fixed');
+  const place = () => {
+    if (inDialog || drop.hidden) return;
+    const r = drop.parentElement.getBoundingClientRect(), below = window.innerHeight - r.bottom - 16, up = below < 220 && r.top - 16 > below;
+    const h = Math.max(140, Math.min(380, up ? r.top - 16 : below));
+    drop.style.setProperty('left', r.left + 'px'); drop.style.setProperty('width', r.width + 'px'); drop.style.setProperty('max-height', h + 'px');
+    drop.style.setProperty('top', up ? 'auto' : (r.bottom + 4) + 'px'); drop.style.setProperty('bottom', up ? (window.innerHeight - r.top + 4) + 'px' : 'auto');
+  };
+  window.addEventListener('resize', place);
+  document.addEventListener('scroll', e => { if (!drop.hidden && !drop.contains(e.target)) place(); }, true);
+  const open = on => { drop.hidden = !on; input.setAttribute('aria-expanded', String(on)); place(); };
   const rows = () => [...list.querySelectorAll('li:not(.done)')];
   const sub = h => {
     if (h.type === 'User') return [h.upn || 'User'];
@@ -437,10 +450,11 @@ function memberDrop(p) {
     note(t) { noteEl.textContent = t; if (t === 'Searching...' && !list.children.length) list.replaceChildren(); open(true); },
     close() { list.replaceChildren(); noteEl.textContent = ''; open(false); },
     show(r, state, add) {
-      noteEl.textContent = (r.hits.length ? `${r.hits.length} found${r.hits.length >= 25 ? ' - type more to narrow it down' : ''}` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail; a device by the start of its name.') + ((r.notes || []).length ? ' ' + r.notes.join(' ') : '');
+      noteEl.textContent = (r.hits.length ? `${r.hits.length} found${r.hits.length >= 25 ? ' - type more to narrow it down' : ''}.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail; a device by the start of its name.') + ((r.notes || []).length ? ' ' + r.notes.join(' ') : '');
       list.replaceChildren(...r.hits.map(h => {
         const st = state(h);
-        const b = el('button', { type: 'button', class: 'btn small', text: st || 'Add', tabindex: '-1', 'aria-label': `${st || 'Add'} ${h.name}` }); b.disabled = !!st;
+        // The row is the option (click, Enter); its button only shows it - hidden from screen readers (no control in a control).
+        const b = el('button', { type: 'button', class: 'btn small', text: st || 'Add', tabindex: '-1', 'aria-hidden': 'true' }); b.disabled = !!st;
         const li = el('li', { class: st ? 'done' : '', role: 'option', tabindex: '-1', 'aria-disabled': String(!!st), title: st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}` },
           el('span', { class: 'pill fixw mtype ' + (h.type === 'User' ? 'info' : h.type === 'Device' ? 'ok' : 'muted'), text: h.type }),
           el('span', { class: 'mmain' }, el('span', { class: 'mname', text: h.name }), el('span', { class: 'msub' }, ...sub(h))), b);
@@ -463,6 +477,8 @@ function memberDrop(p) {
     else if (e.key === 'Escape' && !drop.hidden) { e.preventDefault(); e.stopPropagation(); open(false); }
   });
   input.addEventListener('focus', () => { if (list.children.length || noteEl.textContent) open(true); });
+  // Tabbing out of the search and its list closes it (2.38.133).
+  drop.parentElement.addEventListener('focusout', e => { if (!drop.parentElement.contains(e.relatedTarget)) open(false); });
   // A click anywhere else closes it (what was found stays: focus on the search shows it again).
   document.addEventListener('pointerdown', e => { if (!drop.hidden && !drop.parentElement.contains(e.target)) open(false); });
   return (memberDrops[p] = api_);
@@ -650,7 +666,8 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
 // Dragged, or the arrow keys: the group list's width, kept in this browser. Double-click: the default again.
 {
   const bar = $('groupSplitter'), split = bar.parentElement, DEF = 300, MIN = 220;
-  const max = () => Math.max(MIN, Math.round(split.clientWidth * 0.6));
+  // Room left for the group (2.38.133): at most what keeps it 520 px wide - 60 % squeezed it to 324 px on a narrower window.
+  const max = () => Math.max(MIN, Math.round(split.clientWidth - 532));
   const setW = (w, keep) => {
     w = Math.round(Math.min(max(), Math.max(MIN, w)));
     split.style.setProperty('--gside', w + 'px');
@@ -659,6 +676,9 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
   };
   let saved = 0; try { saved = parseInt(localStorage.getItem('ica.groupListWidth') || '', 10) || 0; } catch (e) { saved = 0; }
   if (saved) split.style.setProperty('--gside', Math.max(MIN, saved) + 'px');
+  // Its values for screen readers from the start, and again when the window changes (2.38.133: only after a drag).
+  const aria = () => { const side = split.querySelector('.panel.side').getBoundingClientRect().width; bar.setAttribute('aria-valuemin', String(MIN)); bar.setAttribute('aria-valuemax', String(max())); bar.setAttribute('aria-valuenow', String(Math.round(side || saved || DEF))); };
+  aria(); window.addEventListener('resize', aria); bar.addEventListener('focus', aria);
   bar.addEventListener('pointerdown', e => {
     if (e.button !== 0) return;
     e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');

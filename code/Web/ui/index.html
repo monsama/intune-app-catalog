@@ -261,7 +261,7 @@
         <ul class="glist" id="groupList" role="listbox" aria-multiselectable="true" tabindex="0" aria-label="Groups used by the catalog"></ul>
         <button class="btn" id="btnGroupsReload" title="Read the groups, their status in Entra ID and the open group's members again">Reload</button>
       </div>
-      <div class="gsplitter" id="groupSplitter" role="separator" aria-orientation="vertical" aria-label="Width of the group list - drag, or use the arrow keys" tabindex="0" title="Drag to make the group list wider or narrower (double-click: back to the default)"></div>
+      <div class="gsplitter" id="groupSplitter" role="separator" aria-orientation="vertical" aria-controls="groupList" aria-label="Width of the group list - drag, or use the arrow keys" tabindex="0" title="Drag to make the group list wider or narrower (double-click: back to the default)"></div>
       <section class="panel" id="groupPane">
         <div class="empty" id="groupEmpty"><h2>Pick a group</h2><p>The groups your apps are assigned to are listed on the left, with whether Entra ID has them. Pick one to see its apps and members, or search all of Entra ID on the left. New group starts a new one.</p></div>
         <div id="groupDetail" hidden>
@@ -298,7 +298,7 @@
               <div class="tablewrap gtable"><table class="plan"><thead><tr><th>Name</th><th>Type</th><th>Sign-in name</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="gMembers"></tbody></table></div>
               <h3>Add members</h3>
               <div class="finddrop">
-                <div class="toolbar tight"><input type="search" id="gFind" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add" aria-controls="gHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnGroupFind" title="Search users, devices and groups in Entra ID to add as members">Search</button></div>
+                <div class="toolbar tight"><input type="search" id="gFind" role="combobox" aria-autocomplete="list" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add" aria-controls="gHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnGroupFind" title="Search users, devices and groups in Entra ID to add as members">Search</button></div>
                 <div class="dropres" id="gDrop" hidden><p class="dropnote" id="gFindNote" role="status"></p><ul class="mhits" id="gHits" role="listbox" aria-label="Found"></ul></div>
               </div>
               <h3>To add <span class="muted" id="gAddCount"></span></h3>
@@ -549,11 +549,11 @@
           <label class="chk" title="Superseded versions have no assignments; the newest one is kept so you can roll back"><input type="checkbox" id="rpCleanup">Delete older superseded versions from Intune, keeping one for rollback (nightly run)</label>
           <h3>Standard groups</h3>
           <label class="full" title="The names an app's standard groups get (the editor: Standard groups...). {app} is the app's name in lower case, words joined by dashes; {role} is install, uninstall or available; {target} is device (install, uninstall) or user (available).">Name of standard groups<input id="rpStdName" placeholder="{app}-{role}" aria-describedby="rpStdNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-          <p class="muted small" id="rpStdNameHint">{app} becomes the app's name, {role} install, uninstall or available, {target} device or user - e.g. 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>. E.g. intune-win-{target}-{app}-{role}.</p>
+          <p class="muted small" id="rpStdNameHint">{app} becomes the app's name, {role} install, uninstall or available, {target} device or user - 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>. Your own scheme, e.g. intune-win-{target}-{app}-{role}.</p>
           <h3>Update groups</h3>
           <label class="full" title="The name a new group for devices with an older version gets (Updates: devices with an older version, By device). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" aria-describedby="rpOlderNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-          <label class="chk full" title="Each night, every app with managed updates gets its update group: made if it isn't there, Required for the app, with every device that has an older version in it - devices that have the app without being in its groups too. Devices up to date come out again."><input type="checkbox" id="rpAutoOlder">Put devices with an older version in an update group for every app (nightly run)</label>
           <p class="muted small" id="rpOlderNameHint">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
+          <label class="chk full" title="Each night, every app with managed updates gets its update group: made if it isn't there, Required for the app, with every device that has an older version in it - devices that have the app without being in its groups too. Devices up to date come out again."><input type="checkbox" id="rpAutoOlder">Put devices with an older version in an update group for every app (nightly run)</label>
           <div class="actions"><button class="btn primary" id="btnSavePilot" title="Save the pilot groups, the release rule and the names of new groups">Save</button></div>
         </article>
       </div>
@@ -1578,7 +1578,7 @@
   <div id="stdMembersBox">
     <h3>Members of the Required group <span class="muted">(optional)</span></h3>
     <div class="finddrop">
-      <div class="toolbar tight"><input type="search" id="stdFind" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add to the Required group" aria-controls="stdHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnStdFind" type="button" title="Search users, devices and groups in Entra ID">Search</button></div>
+      <div class="toolbar tight"><input type="search" id="stdFind" role="combobox" aria-autocomplete="list" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add to the Required group" aria-controls="stdHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnStdFind" type="button" title="Search users, devices and groups in Entra ID">Search</button></div>
       <div class="dropres" id="stdDrop" hidden><p class="dropnote" id="stdFindNote" role="status"></p><ul class="mhits" id="stdHits" role="listbox" aria-label="Found"></ul></div>
     </div>
     <ul class="hits" id="stdAdd"></ul>
