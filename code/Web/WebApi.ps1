@@ -55,6 +55,9 @@ function Global:Get-WebCatalog {
         $pkgSources = Read-WebPackageSources
         # Each app's update group (2.38.113) - Who gets it marks it.
         $olderLinks = @{}; try { $olderLinks = Get-WebOlderGroupLinks } catch { }
+        # Which apps each one is a dependency of (2.38.132): such an app needs no groups of its own - Intune installs it with them.
+        $depOf = @{}
+        foreach ($x in $apps) { if ($x.metadata) { foreach ($dn in @($x.metadata.dependencies)) { if ($dn) { $k = ([string]$dn).ToLowerInvariant(); if (-not $depOf.ContainsKey($k)) { $depOf[$k] = New-Object System.Collections.Generic.List[string] }; $depOf[$k].Add([string]$x.appName) } } } }
         for ($i = 0; $i -lt $apps.Count; $i++) {
             $row = Get-CatalogRow -App $apps[$i] -Index $i -PackageIndex $index
             # winget's newest version: of its own ID, or (an own package, 2.36.0) of the one it watches.
@@ -135,6 +138,7 @@ function Global:Get-WebCatalog {
                 status       = [string]$row.Status
                 audit        = [string]$row.IntuneAudit
                 hasAppId     = [bool]$row.HasAppId
+                neededBy     = @($(if ($depOf.ContainsKey(([string]$apps[$i].appName).ToLowerInvariant())) { $depOf[([string]$apps[$i].appName).ToLowerInvariant()].ToArray() }))
                 packageMissing = [bool]$row.PackageMissing
                 packageBuilt = [string]$row.PackageBuilt
                 packageStale = [bool]$row.PackageStale

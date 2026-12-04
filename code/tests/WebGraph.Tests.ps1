@@ -189,7 +189,9 @@ $answers = [ordered]@{
         @{ id = 'bbbbbbbb-0000-4000-8000-0000000000a2'; displayName = 'Team Intune'; securityEnabled = $false; mailEnabled = $true; groupTypes = @('Unified') }) }
     "GET v1.0/groups?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName&`$top=25" = @{ value = @(@{ id = $groupId; displayName = 'ZZ Group' }) }
     "GET v1.0/users?`$filter=startswith(displayName,'ZZ') or startswith(userPrincipalName,'ZZ') or startswith(mail,'ZZ') or startswith(givenName,'ZZ') or startswith(surname,'ZZ')&`$select=id,displayName,userPrincipalName&`$top=25" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges' } } }
-    "GET v1.0/devices?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName,operatingSystem&`$top=25" = @{ value = @(@{ id = $oldEntra1; displayName = 'ZZ-PC1'; operatingSystem = 'Windows' }) }
+    "GET v1.0/devices?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName,operatingSystem,deviceId,approximateLastSignInDateTime&`$top=25" = @{ value = @(@{ id = $oldEntra1; displayName = 'ZZ-PC1'; operatingSystem = 'Windows'; deviceId = $oldDev1; approximateLastSignInDateTime = '2026-11-30T08:00:00Z' }) }
+    # 2.38.132: the device's primary user in Intune (read through `$batch - answered request by request).
+    "GET beta/deviceManagement/managedDevices?`$filter=azureADDeviceId eq '$oldDev1'&`$select=userPrincipalName,userDisplayName,lastSyncDateTime" = @{ value = @(@{ userPrincipalName = 'anna@contoso.com'; userDisplayName = 'Anna Example'; lastSyncDateTime = '2026-12-01T09:00:00Z' }) }
 }
 $answersFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::NewGuid().ToString('N') + ".json")
 # The other pages read the app list without publishingState (2.38.106: Checks asks for it) - the same answer.
@@ -335,6 +337,16 @@ try {
     $nbRow = @($nbPlan.apps) | Where-Object { $_.name -eq $nbName } | Select-Object -First 1
     Check ($nbAdd.ok -and $nbRow -and $nbRow.ready -and $nbRow.build -and -not $pwRow.build) 'deploy plan: a custom package not built yet is ready - built as part of the send; one built after its files is not built again' (@($nbAdd, $nbPlan, $pwPlan) | ConvertTo-Json -Compress -Depth 5)
 
+    # 2.38.132: a dependency not in Intune yet is sent with the app, first - it was left out, the app went without it.
+    $depEdit = Invoke-Api '/api/batch-edit' @{ names = @($pwName); changes = @{ dependencies = @($nbName) } }
+    $dpPlan = Invoke-Api '/api/deploy-plan' @{ names = @($pwName) }
+    $dpNames = @(@($dpPlan.apps) | ForEach-Object { $_.name })
+    $dpDep = @($dpPlan.apps) | Where-Object { $_.name -eq $nbName } | Select-Object -First 1
+    Check ($depEdit.ok -and $dpNames.Count -eq 2 -and $dpNames[0] -eq $nbName -and $dpNames[1] -eq $pwName -and $dpDep.neededBy -eq $pwName) 'deploy plan (2.38.132): a dependency not in Intune yet comes along, sent first' (@($depEdit, $dpPlan) | ConvertTo-Json -Compress -Depth 5)
+    $dpRow = @((Invoke-Api '/api/catalog').apps) | Where-Object { $_.name -eq $nbName } | Select-Object -First 1
+    Check (@($dpRow.neededBy) -contains $pwName) 'catalog (2.38.132): an app says which apps depend on it' ($dpRow | ConvertTo-Json -Compress -Depth 3)
+    [void](Invoke-Api '/api/batch-edit' @{ names = @($pwName); changes = @{ dependencies = @() } })
+
     # 2.38.21: Microsoft 365 Apps - ready to send without a package or a detection rule.
     $o365 = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'Microsoft.365Apps.Intune'; name = 'Microsoft 365 Apps' }) }
     if (@($o365.added).Count) { $created.Add(@($o365.added)[0]) }
@@ -389,6 +401,7 @@ try {
     $search = Invoke-Api '/api/directory-search' @{ q = 'ZZ' }
     Check ($search.ok -and @($search.hits).Count -eq 2 -and (@($search.notes) -join ' ') -like '*Users couldn''t be searched*') 'directory search: groups found, users refused with a note' ($search | ConvertTo-Json -Compress -Depth 4)
     Check (@($search.hits)[0].type -eq 'Device' -and @($search.hits)[0].name -eq 'ZZ-PC1' -and @($search.hits)[1].type -eq 'Group') 'directory search (2.38.131): devices found too, before groups' ($search | ConvertTo-Json -Compress -Depth 4)
+    Check (@($search.hits)[0].user -eq 'Anna Example' -and @($search.hits)[0].userUpn -eq 'anna@contoso.com' -and @($search.hits)[0].os -eq 'Windows' -and ([datetime]@($search.hits)[0].seen).ToUniversalTime().ToString('yyyy-MM-dd') -eq '2026-12-01') 'directory search (2.38.132): a device comes with its primary user in Intune and when it was last seen' ($search | ConvertTo-Json -Compress -Depth 4)
 
     # The steps that change Intune, against the same stored answers - they run
     # in Windows PowerShell, so only on Windows.

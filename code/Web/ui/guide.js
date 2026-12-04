@@ -66,6 +66,9 @@ function stageOf(a) {
   }
   if (!a.hasAppId) {
     if (a.managed && !own && !a.version) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'Managed updates: it needs the version to start from.', next: { label: 'Pin newest', title: "Pin winget's newest version (another one: Version in the side panel)", run: () => takeVersionFor(a) } };
+    // A dependency of other apps (2.38.132): it needs no group - Intune installs it with them. Sent on its own, or with them.
+    const deps = a.neededBy || [], depWho = deps.length === 1 ? deps[0] : `${deps.length} apps`;
+    if (deps.length && ![...(a.requiredFor || []), ...(a.availableFor || [])].length) return { key: 'ready', label: 'Ready - dependency', cls: 'info', why: `${deps.join(', ')} depend${deps.length === 1 ? 's' : ''} on it - it needs no group: Intune installs it with ${deps.length === 1 ? 'that app' : 'them'}. Not in Intune yet (sending ${depWho} sends it first).`, next: { label: 'Send to Intune', title: 'Create it in Intune - no group needed, it goes with the apps that depend on it', run: () => openDeploy([a.name]) } };
     // As the editor's "Ready to send?" list: no group yet means Intune would have it for nobody.
     if (![...(a.requiredFor || []), ...(a.availableFor || [])].length) return { key: 'ready', label: 'Ready - no groups', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Who gets it is in the editor.', next: whoGetsItStep(a), also: stdGroupsStep(a) };   // 2.38.25: no Groups... button in the list - Who gets it is set in the editor or the side panel
     return { key: 'ready', label: 'Ready to send', cls: 'info', why: 'Everything is set - not in Intune yet.', next: { label: 'Send to Intune', title: 'Create it in Intune', run: () => openDeploy([a.name]) } };
@@ -82,6 +85,8 @@ function stageOf(a) {
   // or in Intune for nobody - not "Everyone" for an app no group gets.
   // Who gets it: Required and Available - an Uninstall or Excluded group alone gives it to nobody (2.38.31).
   const gets = [...(a.requiredFor || []), ...(a.availableFor || [])];
+  // A dependency (2.38.132): in Intune for the apps that need it - fine without groups.
+  if (!gets.length && (a.neededBy || []).length) return { key: 'everyone', label: 'In Intune - dependency', cls: 'ok', why: `In Intune for ${a.neededBy.join(', ')} - Intune installs it with ${a.neededBy.length === 1 ? 'that app' : 'them'}; it needs no group of its own.` };
   if (!gets.length) return { key: 'everyone', label: 'In Intune - no groups', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set who gets it in the editor or the side panel.', next: whoGetsItStep(a), also: stdGroupsStep(a) };
   const gw = gets.length === 1 ? gets[0] : `${gets.length} groups`;
   if (a.managed && a.newerOnWinget && !a.wingetId && a.watchWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget (${a.watchWinget}) has ${a.wingetVersion}.`, next: { label: 'Get new installer...', title: `Download ${a.wingetVersion} into its folder, then release it`, run: () => fetchWatched(a.name) } };
@@ -728,7 +733,8 @@ async function runSendQueue() {
       let ok = true;
       if (q.kind === 'package') {
         const plan = await api('/api/deploy-plan', { names: [q.name] });
-        if (plan.ok && plan.apps && plan.apps[0] && plan.apps[0].build) {
+        const mine = plan.ok && plan.apps ? plan.apps.find(x => x.name === q.name) : null;
+        if (mine && mine.build) {
           q.card.set('sending', 'Building...', false);
           ok = (await runEach([q.name], n => ({ names: [n] }), { path: '/api/package-start', log: q.card.id, startText: 'Building the package of ' })).length > 0;
           if (ok) q.card.set('sending', 'Sending...', false);

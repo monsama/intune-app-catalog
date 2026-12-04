@@ -1311,11 +1311,25 @@ function fillDeploy(d) {
   $('xCodes').value = (d.returnCodes || []).map(c => `${c.returnCode} = ${c.type}`).join('\n');
   const deps = new Set(d.dependencies || []);
   appPicker($('xDeps'), editorApps, deps, 'data-dep', 'None - this app installs on its own.');
+  depsNote();
   $('xSupSet').checked = !!d.supersedesSet;
   $('xSup').replaceChildren(...(d.supersedes || []).map(s => supRow(s)));
   showSupState();
   if (window.edFoldsReset) edFoldsReset();
 }
+// A dependency not in Intune yet (2.38.132), said where it is ticked: Intune links only apps it has.
+function depsNote() {
+  const on = [...document.querySelectorAll('#xDeps [data-dep]:checked')].map(c => c.dataset.dep);
+  const missing = on.filter(n => { const a = apps.find(x => x.name === n); return a && !a.hasAppId; });
+  const p = $('xDepsNote');
+  p.hidden = !missing.length;
+  if (!missing.length) return;
+  const list = missing.join(', '), one = missing.length === 1;
+  p.textContent = $('aAppId').value.trim()
+    ? `${list} ${one ? "isn't" : "aren't"} in Intune yet - send ${one ? 'it' : 'them'} first, then send this app's settings again: Intune links a dependency only once it has it.`
+    : `${list} ${one ? "isn't" : "aren't"} in Intune yet - Send to Intune sends ${one ? 'it' : 'them'} first, with this app.`;
+}
+$('xDeps').addEventListener('change', e => { if (e.target.matches('[data-dep]')) depsNote(); });
 $('deploySec').addEventListener('input', () => { deployTouched = true; });
 $('deploySec').addEventListener('change', () => { deployTouched = true; });
 function readDeploy() {
@@ -1364,7 +1378,9 @@ async function openDeploy(names, opts = {}) {
   $('deployRows').replaceChildren(...deployPlan.map(a => el('tr', { 'data-name': a.name },
     el('td', { text: a.name }), el('td', {}, el('span', { text: a.replacesLob ? 'Create as Win32' : a.update ? 'Send settings' : 'Create' }), a.replacesLob ? el('span', { class: 'why', text: a.note }) : '',
       // 2.38.76: its package is built first - none yet, or older than its files.
-      a.build ? el('span', { class: 'why', text: 'Builds its package first (none yet, or its files changed since).' }) : ''),
+      a.build ? el('span', { class: 'why', text: 'Builds its package first (none yet, or its files changed since).' }) : '',
+      // 2.38.132: a dependency not in Intune yet comes along, sent first - the app needs it there.
+      a.neededBy ? el('span', { class: 'why', text: `Sent first - ${a.neededBy} depends on it and it isn't in Intune yet.` }) : ''),
     el('td', {}, a.ready ? el('span', { class: 'pill fixw muted', text: 'Waiting' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));

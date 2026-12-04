@@ -20,6 +20,21 @@ function Global:Get-WebDeployPlan {
     $chosen = @($catalog.Apps | Where-Object { $names -contains $_.appName })
     if ($chosen.Count -eq 0) { return @{ ok = $false; error = 'Choose one or more apps first.' } }
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection in Settings first.' } }
+    # 2.38.132: a dependency that isn't in Intune yet is sent with the app, before it (its dependencies too). Left out, the
+    # app went to Intune without it - Intune then installs the app with nothing it needs (Presento.Pro without its driver).
+    $neededBy = @{}
+    $queue = @($chosen)
+    while ($queue.Count) {
+        $next = @()
+        foreach ($c in $queue) {
+            foreach ($dn in @($(if ($c.metadata) { @($c.metadata.dependencies) }) | Where-Object { $_ } | ForEach-Object { [string]$_ })) {
+                $dep = $catalog.Apps | Where-Object { $_.appName -eq $dn } | Select-Object -First 1
+                if (-not $dep -or $dep.appId -or @($chosen | Where-Object { $_.appName -eq $dn }).Count) { continue }
+                $chosen += $dep; $next += $dep; $neededBy[$dn] = [string]$c.appName
+            }
+        }
+        $queue = $next
+    }
     $order = Get-DependencyOrderedApps -Apps $chosen
     # Winget apps deploy the shared package: built here if it isn't there yet (nothing to choose about it).
     if (@($chosen | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) }).Count) { [void](Initialize-SharedWingetPackage) }
@@ -76,7 +91,7 @@ function Global:Get-WebDeployPlan {
         # Built as part of the send: "changed after the package was built" no longer applies.
         if ($build) { $warnings = @($warnings | Where-Object { $_ -notlike 'Files in its packages folder changed after the package was built*' }) }
         [ordered]@{ name = $a.appName; update = ([bool]$a.appId -and -not $lob); ready = (-not $reason); reason = $reason; build = [bool]($build -and -not $reason); deps = @($(if ($a.metadata) { @($a.metadata.dependencies) | Where-Object { $_ } | ForEach-Object { [string]$_ } }))
-            replacesLob = [bool]$lob; warnings = @($warnings)
+            replacesLob = [bool]$lob; warnings = @($warnings); neededBy = [string]$neededBy[[string]$a.appName]
             note = $(if ($lob) { 'An MSI line-of-business app in Intune - it can''t be updated as Win32, so it is created as a new Win32 app with its groups. The MSI app stays until you retire it (the side panel).' } else { '' }) }
     }
     return @{ ok = $true; apps = @($plan); circular = @($order.CircularNames); note = $note }
