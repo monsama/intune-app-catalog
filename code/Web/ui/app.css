@@ -156,6 +156,16 @@ main { flex: 1; min-height: 0; display: flex; }
 .entracerts li .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entracerts li.match { border-color: var(--ok); }
 .log { margin: 8px 0 0; background: var(--log); color: var(--log-fg); font: 12px/1.5 var(--mono); padding: 10px 12px; border-radius: var(--r-m); min-height: 120px; max-height: 320px; overflow: auto; white-space: pre-wrap; }
+/* A dialog's log has its room from the start (2.38.129): shown when the action began, it pushed the buttons down, and
+   it grew again with every line up to its full height. One height, waiting with a grey line until it runs. */
+pre.log.reserve { height: 220px; min-height: 0; max-height: none; }
+pre.log.reserve[hidden] { display: block !important; }
+pre.log.reserve[hidden] > * { display: none; }
+pre.log.reserve[hidden]::before { content: 'The log appears here when it runs.'; color: #8b94a3; }
+.logwrap:has(> pre.log.reserve[hidden]) { display: block; }
+.logwrap:has(> pre.log.reserve[hidden]) > .logcopy { display: none; }
+/* Buttons that end as "Done" keep the width they had (2.38.129) - the footer didn't shift. */
+.btn.keepw { min-width: var(--keepw, auto); }
 
 /* ---- dialogs ---- */
 dialog { border: 1px solid var(--bd); border-radius: var(--r-l); background: var(--surface); color: var(--fg); padding: 18px 20px; width: min(560px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0, 0, 0, .25); }
@@ -446,7 +456,7 @@ dialog.ask h2 { font-size: 15px; line-height: 1.4; }
 .progress { display: flex; align-items: center; gap: 6px 10px; flex-wrap: wrap; margin: 10px 0 4px; font-size: 13px; }
 /* Its room kept while it isn't running yet (2.38.129): shown at the start, it pushed the table and the buttons down.
    The text line has its height from the start too. */
-.progress[hidden] { display: flex; visibility: hidden; }
+.progress[hidden] { display: flex !important; visibility: hidden; }
 .progress > span:last-child { min-height: 1.4em; }
 /* The bar the whole width, its text under it (2.38.66: the bar grew and shrank with the text beside it). */
 .progress .bar { flex: 1 1 100%; height: 6px; border-radius: 999px; background: var(--bd2); overflow: hidden; }

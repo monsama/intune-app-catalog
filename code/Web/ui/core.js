@@ -478,6 +478,8 @@ function openRowMenu(anchor, items) {
 document.addEventListener('click', () => closeRowMenu());
 addEventListener('scroll', e => { if (rowMenuAnchor && (e.target === document || (e.target.contains && e.target.contains(rowMenuAnchor)))) closeRowMenu(); }, true);
 // The first button stays as it is; any others go into a "⋯" menu next to it.
+// A button whose text changes (to "Done") keeps the width it had (2.38.129): the footer beside it doesn't shift.
+function keepWidth(b) { if (b && !b.classList.contains('keepw')) { b.style.setProperty('--keepw', Math.ceil(b.getBoundingClientRect().width) + 'px'); b.classList.add('keepw'); } }
 function rowActions(acts) {
   const list = acts.filter(Boolean), btns = list.filter(a => a.tagName === 'BUTTON');
   if (btns.length <= 1) return list;
