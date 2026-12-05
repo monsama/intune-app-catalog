@@ -431,7 +431,7 @@ async function openDevice() {
   deviceData = null;
   { const cb = document.querySelector('#dlgDevice [data-close]'); if (cb) cb.hidden = false; }
   $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
-  $('dvTitle').textContent = 'Apps on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
+  $('dvTitle').textContent = 'Older versions on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   $('dvSub').textContent = 'Choose a device: its catalog apps with an older version, from Intune\'s inventory - then put it in their groups.';
   $('dvPick').replaceChildren(el('option', { value: '', text: 'Reading the devices...' })); $('dvPick').disabled = true;
   if (!$('dlgDevice').open) $('dlgDevice').showModal();
@@ -459,7 +459,7 @@ async function loadDevice(id) {
   // Nothing of the device before while this one is read (2.38.103) - its title, notes and button went on showing.
   deviceData = null; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   { const cb = document.querySelector('#dlgDevice [data-close]'); if (cb) cb.hidden = false; }
-  $('dvTitle').textContent = 'Apps on a device'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
+  $('dvTitle').textContent = 'Older versions on a device'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
   $('dvBody').hidden = false;
   $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
   const r = await api('/api/device-apps', { id });

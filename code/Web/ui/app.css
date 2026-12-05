@@ -2315,7 +2315,7 @@ dialog .dropres { position: static; margin-top: 6px; max-height: 260px; }
 #stdRows .pill.fixw { --pillw: 6.5em; }
 input[aria-invalid="true"] { border-color: var(--err); }
 #xDepsNote { font-size: 13px; }
-@media (max-width: 1200px) { .stage .next.wideonly { display: none; } }
+@media (max-width: 1600px) { .stage .next.wideonly { display: none; } }
 
 /* Installed (2.39.0): a small bar and the count in the Apps list - a button that opens the app's install status. */
 .instcol { white-space: nowrap; }
@@ -2395,3 +2395,10 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .aphead .spacer { display: none; }
 td.nowrap { white-space: nowrap; }
 #devApps td.devstate[aria-busy="true"] { color: var(--muted); }
+
+/* 2.40.1 sweep: the app page's device table wraps names, not dates; its tabs the size of the others; the list's next-step buttons wrap. */
+td.wrapany { overflow-wrap: anywhere; }
+.aptab { font-size: 13px; }
+#apIcon { display: inline-flex; align-items: center; }
+.apbody h3:first-child { margin-top: 0; }
+#devOther .linkbtn, #devApps .linkbtn { color: var(--accent); }

@@ -2,6 +2,10 @@
 function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([name]); }); }
 // No group gets it (2.38.130): the next step is choosing who - the editor at Who gets it; sending would change nothing.
 // 2.38.131: the app's own groups in one go - made in Entra ID and added to it (Settings: Name of standard groups).
+// Who gets it (2.40.1): its Required and Available groups - not its test group while a test runs (one PC isn't "who").
+// One colour per install state (2.40.1: the same state had different colours on the app page and the Devices page).
+function stateClass(state, waiting) { const s = String(state || ''); return /^installed/i.test(s) ? 'ok' : /fail|error/i.test(s) ? 'err' : waiting || /not applicable|not installed|not reported|waiting|not sent/i.test(s) ? 'muted' : 'info'; }
+function ownGets(a) { const t = String(a.testGroup || '').toLowerCase(); return [...(a.requiredFor || []), ...(a.availableFor || [])].filter(g => !t || String(g).toLowerCase() !== t); }
 // 2.39.0: everything it still needs in one go - its standard groups, then Send to Intune with them.
 const makeReadyStep = a => ({ cls: 'wideonly', label: 'Make ready...', title: 'Its standard groups (install, uninstall), then Send to Intune with them - said first, then done', run: () => makeReady([a.name]) });
 const stdGroupsStep = a => ({ cls: 'wideonly', label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
@@ -70,9 +74,9 @@ function stageOf(a) {
     if (a.managed && !own && !a.version) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'Managed updates: it needs the version to start from.', next: { label: 'Pin newest', title: "Pin winget's newest version (another one: Version in the side panel)", run: () => takeVersionFor(a) } };
     // A dependency of other apps (2.38.132): it needs no group - Intune installs it with them. Sent on its own, or with them.
     const deps = a.neededBy || [], depWho = deps.length === 1 ? deps[0] : `${deps.length} apps`;
-    if (deps.length && ![...(a.requiredFor || []), ...(a.availableFor || [])].length) return { key: 'ready', label: 'Ready - dependency', cls: 'info', why: `${deps.join(', ')} depend${deps.length === 1 ? 's' : ''} on it - it needs no group: Intune installs it with ${deps.length === 1 ? 'that app' : 'them'}. Not in Intune yet (sending ${depWho} sends it first).`, next: { label: 'Send to Intune', title: 'Create it in Intune - no group needed, it goes with the apps that depend on it', run: () => openDeploy([a.name]) } };
+    if (deps.length && !ownGets(a).length) return { key: 'ready', label: 'Ready - dependency', cls: 'info', why: `${deps.join(', ')} depend${deps.length === 1 ? 's' : ''} on it - it needs no group: Intune installs it with ${deps.length === 1 ? 'that app' : 'them'}. Not in Intune yet (sending ${depWho} sends it first).`, next: { label: 'Send to Intune', title: 'Create it in Intune - no group needed, it goes with the apps that depend on it', run: () => openDeploy([a.name]) } };
     // As the editor's "Ready to send?" list: no group yet means Intune would have it for nobody.
-    if (![...(a.requiredFor || []), ...(a.availableFor || [])].length) return { key: 'ready', label: 'Ready - no groups', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Who gets it is in the editor.', next: whoGetsItStep(a), also: makeReadyStep(a) };   // 2.38.25: no Groups... button in the list - Who gets it is set in the editor or the side panel
+    if (!ownGets(a).length) return { key: 'ready', label: 'Ready - no groups', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Who gets it is in the editor.', next: whoGetsItStep(a), also: makeReadyStep(a) };   // 2.38.25: no Groups... button in the list - Who gets it is set in the editor or the side panel
     return { key: 'ready', label: 'Ready to send', cls: 'info', why: 'Everything is set - not in Intune yet.', next: { label: 'Send to Intune', title: 'Create it in Intune', run: () => openDeploy([a.name]) } };
   }
   if (a.pilotVersion) {
@@ -86,7 +90,7 @@ function stageOf(a) {
   // In Intune (2.38.28): said as what it is for the devices - released (and which version), deployed, an update waiting,
   // or in Intune for nobody - not "Everyone" for an app no group gets.
   // Who gets it: Required and Available - an Uninstall or Excluded group alone gives it to nobody (2.38.31).
-  const gets = [...(a.requiredFor || []), ...(a.availableFor || [])];
+  const gets = ownGets(a);
   // A dependency (2.38.132): in Intune for the apps that need it - fine without groups.
   if (!gets.length && (a.neededBy || []).length) return { key: 'everyone', label: 'In Intune - dependency', cls: 'ok', why: `In Intune for ${a.neededBy.join(', ')} - Intune installs it with ${a.neededBy.length === 1 ? 'that app' : 'them'}; it needs no group of its own.` };
   if (!gets.length) return { key: 'everyone', label: 'In Intune - no groups', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set who gets it in the editor or the side panel.', next: whoGetsItStep(a), also: makeReadyStep(a) };
@@ -156,7 +160,7 @@ async function fillPanel(a, into) {
   // Quick edits right here: a group added or taken off, the version - saved at once (the editor isn't needed).
   const quick = async (body, refocus) => { const x = await api('/api/app-quick', { name: a.name, ...body }); if (!x.ok) { toast(x.error, true); return false; }
     // A script app's marker follows the version: its package has to be built again before it's sent.
-    if ((x.scripts || []).length) toast(`Saved. ${x.scripts.join(', ')} now ${x.scripts.length === 1 ? 'writes' : 'write'} the new version - build the package again before sending it.`, false, [{ label: 'Build', run: () => onApp(a, 'package') }, { label: 'Build and send', run: () => buildAndSend(a.name) }]); else toast('Saved.'); panelRefocus = refocus || ''; await loadApps(); return true; };
+    if ((x.scripts || []).length) toast(`Saved. ${x.scripts.join(', ')} now ${x.scripts.length === 1 ? 'writes' : 'write'} the new version - build the package again before sending it.`, false, [{ label: 'Build', run: () => onApp(a, 'package') }, { label: 'Build and send', run: () => buildAndSend(a.name) }]); else toast('Saved.'); panelRefocus = refocus || ''; if (into && document.activeElement && into.contains(document.activeElement)) document.activeElement.blur(); await loadApps(); return true; };
   const inline = (btn, label, value, save) => {
     const inp = el('input', { class: 'qedit', value: value || '', 'aria-label': label, placeholder: label, list: 'qGroupList',
       onkeydown: async e => { if (e.key === 'Enter') { e.preventDefault(); if (await save(inp.value.trim())) return; } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.replaceWith(btn); btn.focus(); } } });
@@ -172,7 +176,7 @@ async function fillPanel(a, into) {
   const msOnly = !!(a.msHint && !a.wingetId), noVersion = msOnly || !!(a.office && !a.wingetId) || !!(a.wingetId && isStoreId(a.wingetId));
   p.replaceChildren(
     into ? '' : el('div', { class: 'phead' }, iconFor(a), el('h2', { text: a.name }),
-      el('button', { class: 'btn small', text: 'Details', title: 'Its page: overview, devices, versions and its test', onclick: () => openAppPage(a.name) }),
+      el('button', { class: 'btn small', text: 'Details', 'aria-label': `${a.name}: its page`, title: 'Its page: overview, devices, versions and its test', onclick: () => openAppPage(a.name) }),
       el('button', { class: 'btn small ghost', text: 'Close', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
     into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pill ' + s.cls, text: s.label }), el('span', { class: 'muted', text: ' ' + (s.why || '') })),
     s.next ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(s.next.label, s.next.title, s.next.run, true), s.also ? btn(s.also.label, s.also.title, s.also.run) : '') : '',
@@ -220,7 +224,7 @@ async function fillPanel(a, into) {
       })(),
       // 2.39.0: on its devices (the list's Installed), and which apps need it - one place for the app at a glance.
       (() => { const c = typeof instCounts !== 'undefined' && instCounts && instCounts[a.name]; if (!c) return '';
-        return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Devices' }), el('span', {}, el('button', { type: 'button', class: 'linkbtn', text: `${c.installed} installed${c.failed ? `, ${c.failed} failed` : ''}${c.pending ? `, ${c.pending} pending` : ''}`, title: 'Its install status, device by device', onclick: () => openStatus(a.name) }))); })(),
+        return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Devices' }), el('span', {}, el('button', { type: 'button', class: 'linkbtn', text: `${c.installed} installed${c.failed ? `, ${c.failed} failed` : ''}${c.pending ? `, ${c.pending} pending` : ''}`, title: 'Its install status, device by device', onclick: () => into ? (apTab = 'devices', apRender()) : openStatus(a.name) }))); })(),
       (a.neededBy || []).length ? fact('Needed by', a.neededBy.join(', ')) : '',
       fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
       fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
@@ -241,7 +245,7 @@ async function fillPanel(a, into) {
       el('datalist', { id: 'qGroupList' }, ...known.map(g => el('option', { value: g }))),
       fact('Last check', a.audit)),
     into ? '' : el('div', { class: 'pacts' }, btn('Edit', 'Open it in the editor', () => openEditor(a.name)),
-      a.hasAppId ? btn('Install status', 'Every device\'s install state', () => openStatus(a.name)) : '',
+      a.hasAppId ? btn('Devices', 'Every device\'s install state - the Devices tab of its page', () => openStatus(a.name)) : '',
       // Opened right here (the same click reaching the page would close the menu again at once).
       btn('More ▾', 'Every action for this app', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); })));
   p.hidden = false;
@@ -837,6 +841,8 @@ function apHead(a) {
   const s = stageOf(a);
   $('apStage').replaceChildren(el('span', { class: 'pill ' + s.cls, text: s.label, title: s.why || '' }));
   setEnabled($('btnApTest'), !(a.msHint && !a.wingetId), "Microsoft's own app in Intune - test it through its groups there.");
+  // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
+  setEnabled($('btnApReady'), !a.hasAppId || !!a.unsent || !ownGets(a).length, 'Nothing missing - it is in Intune with its groups and settings.');
   for (const b of document.querySelectorAll('.aptab')) { const on = b.dataset.tab === apTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   $('apBody').setAttribute('aria-labelledby', 'aptab-' + apTab);
   document.title = `${a.name} - Intune App Catalog`;
@@ -857,16 +863,16 @@ async function apRender() {
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
       const rows = r.rows.filter(x => !q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q));
-      tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = /^installed/i.test(x.state) ? 'ok' : /fail|error/i.test(x.state) ? 'err' : x.waiting || /not applicable|not installed/i.test(x.state) ? 'muted' : 'info';
-        return el('tr', {}, el('td', { class: 'nowrap', text: x.device || '-' }), el('td', { text: x.user || '' }), el('td', {}, el('span', { class: 'pill ' + cls, text: x.state }), x.detail ? el('span', { class: 'why', text: x.detail }) : ''),
-          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
+      tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
+        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill ' + cls, text: x.state }), x.detail ? el('span', { class: 'why', text: x.detail }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
+          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
         : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
     filter.addEventListener('input', draw); draw();
-    body.replaceChildren(el('p', { class: 'muted', text: r.summary || '' }),
-      ...(r.topErrors || []).length ? [el('div', { class: 'aperrs' }, el('b', { text: 'Most common errors: ' }), ...r.topErrors.map(e => el('span', { class: 'chip static', text: `${e.hex} ×${e.count}`, title: [e.meaning, e.fix].filter(Boolean).join(' - ') })))] : [],
-      filter, el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, ...['Device', 'User', 'State', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)),
-      ...(r.targetNotes || []).map(n => el('p', { class: 'muted small', text: n })));
+    body.replaceChildren(el('p', { class: 'muted', text: statusSummaryText(r) }),
+      // Why installs fail - the most common errors, explained (what the install status dialog had).
+      ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' })))))] : [],
+      filter, el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)));
     return;
   }
   if (apTab === 'versions') {
@@ -895,7 +901,7 @@ async function apRender() {
     const head = [el('p', { text: `Test it on one PC before anyone else gets it - through Intune, exactly as everyone will. The PC goes into ${group || 'its test group'}, which becomes a Required group of the app, and Intune installs it there at the next check-in.` }),
       el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Test on a device...', disabled: (a.msHint && !a.wingetId) || null, title: a.msHint && !a.wingetId ? "Microsoft's own app in Intune - test it through its groups there." : '', onclick: () => testOnDevice(a.name) }),
         assigned ? el('button', { class: 'btn', text: 'End the test...', title: `Take ${group} off the app - the PCs in it keep what is installed`, onclick: async () => {
-          if (!(await ask(`End the test of ${a.name}?\n\n${group} is taken off its Required groups${a.hasAppId ? ' and its groups are sent to Intune' : ''}. The PCs in it keep what was installed; the group stays in Entra ID.`, { ok: 'End the test', danger: false }))) return;
+          if (!(await ask(`End the test of ${a.name}?\n\n${group} is taken off its Required groups${a.hasAppId ? ' and its groups are sent to Intune' : ''}. The PCs in it keep what was installed; the group stays in Entra ID.`, { ok: 'End the test' }))) return;
           const x = await api('/api/batch-groups', { mode: 'remove', names: [a.name], roles: { requiredFor: [group] } });
           if (!x.ok) { toast(x.error, true); return; }
           if (a.hasAppId) sendGroupsNow([a.name]);
@@ -907,9 +913,9 @@ async function apRender() {
     const members = gd.ok && gd.found ? gd.members.filter(m => m.type === 'Device') : [];
     const byDev = new Map((st.ok ? st.rows : []).map(x => [String(x.device || '').toLowerCase(), x]));
     body.replaceChildren(...head, el('h3', { text: `PCs in ${group}` }),
-      members.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'PC' }), el('th', { text: 'Intune' }), el('th', { text: 'Error' }), el('th', { text: 'Reported' }))),
+      members.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Device' }), el('th', { text: 'State' }), el('th', { text: 'Error' }), el('th', { text: 'Reported' }))),
         el('tbody', {}, ...members.map(m => { const x = byDev.get(String(m.name).toLowerCase()); const s = x ? x.state : (a.hasAppId ? 'Waiting for report' : 'Not sent yet');
-          const cls = /^installed/i.test(s) ? 'ok' : /fail|error/i.test(s) ? 'err' : 'muted';
+          const cls = stateClass(s, !x);
           return el('tr', {}, el('td', { text: m.name }), el('td', {}, el('span', { class: 'pill ' + cls, text: s })), el('td', {}, x && x.error ? el('span', { class: 'mono', text: x.error }) : '', x && x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { text: x && x.lastSeen ? fmtWhen(x.lastSeen) : '' })); }))))
         : el('p', { class: 'muted', text: gd.ok ? (gd.found ? `No PC in ${group} yet.` : gd.pending ? `${group} was just made - Entra ID is still taking it in. Look again in a minute.` : `${group} isn't in Entra ID yet.`) : `Its members couldn't be read: ${gd.error}` }));
   }
@@ -934,7 +940,12 @@ function appPageBack() {
 }
 $('btnApBack').addEventListener('click', appPageBack);
 // Escape on the page (no dialog or menu open): back to the list.
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('viewApp').hidden && !document.querySelector('dialog[open]') && $('appMenu').hidden && !e.defaultPrevented) appPageBack(); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || $('viewApp').hidden || document.querySelector('dialog[open]') || !$('appMenu').hidden || e.defaultPrevented) return;
+  // In a field with something typed (the Devices filter): Escape empties it, it doesn't leave the page.
+  const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.value) { if (t.type === 'search') { t.value = ''; t.dispatchEvent(new Event('input')); } return; }
+  appPageBack();
+});
 $('btnApEdit').addEventListener('click', () => openEditor(apName));
 $('btnApTest').addEventListener('click', () => testOnDevice(apName));
 $('btnApReady').addEventListener('click', () => makeReady([apName]));

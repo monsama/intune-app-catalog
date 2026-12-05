@@ -325,7 +325,8 @@ const bellKey = l => `${l.Time}|${l.Text}`.slice(0, 200);
 function bellTake(l) {
   const t = String(l.Text || ''), lvl = String(l.Level || '');
   const kind = lvl === 'error' || /\[FAILED\]|\[ERROR\]/.test(t) ? 'err' : lvl === 'warn' || /\[WARN\]/.test(t) ? 'warn'
-    : /\b(released|promoted|withdrawn|rolled back|nightly run (done|finished))\b/i.test(t) ? 'ok' : '';
+    // Done, not "not released" (2.40.1: the nightly run's hold reasons counted as releases, every night).
+    : (lvl === 'ok' || /^\s*\[OK\]/.test(t)) && /\b(released|promoted|withdrawn|rolled back|assigned to)\b/i.test(t) && !/\bnot (released|promoted)|on hold|would\b/i.test(t) ? 'ok' : '';
   if (!kind) return;
   bellItems.unshift({ key: bellKey(l), time: l.Time, text: t.replace(/^\s*\[(OK|INFO|WARN|FAILED|ERROR)\]\s*/, ''), kind });
   if (bellItems.length > 60) bellItems.length = 60;
@@ -364,7 +365,7 @@ function bellMarkRead() {
     (menu.querySelector('button:not([disabled])') || menu).focus();
   });
   document.addEventListener('pointerdown', e => { if (!menu.hidden && !menu.contains(e.target) && !$('btnBell').contains(e.target)) { close(); bellMarkRead(); } });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { close(); bellMarkRead(); $('btnBell').focus(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { e.preventDefault(); close(); bellMarkRead(); $('btnBell').focus(); } });
 }
 
 // ---------------------------------------------------------------- theme

@@ -138,6 +138,8 @@ function Global:Get-WebCatalog {
                 status       = [string]$row.Status
                 audit        = [string]$row.IntuneAudit
                 hasAppId     = [bool]$row.HasAppId
+                # Its test group while a test runs (2.40.1) - not one of "its groups" for Make ready, the stage and releases.
+                testGroup    = [string]$(if (@($apps[$i].requiredFor).Count) { $tg = Get-WebAppTestGroup $apps[$i]; if ($tg.Running) { $tg.Name } })
                 neededBy     = @($(if ($depOf.ContainsKey(([string]$apps[$i].appName).ToLowerInvariant())) { $depOf[([string]$apps[$i].appName).ToLowerInvariant()].ToArray() }))
                 packageMissing = [bool]$row.PackageMissing
                 packageBuilt = [string]$row.PackageBuilt

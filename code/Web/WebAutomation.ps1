@@ -65,7 +65,7 @@ function Global:Invoke-ManagedUpdateRun {
     Set-Variable -Name WebChangeSource -Scope Global -Value $(if ($FastTrackOnly) { 'Fast-track run' } else { 'Nightly run' })
     $policy = $Global:App.ReleasePolicy
     $items = New-Object System.Collections.Generic.List[object]
-    $say = { param($App, $Outcome, $Text) $items.Add([ordered]@{ app = [string]$App; outcome = [string]$Outcome; text = [string]$Text }); Write-Log "[$(if ($Outcome -eq 'failed') { 'WARN' } else { 'INFO' })] Managed updates: $App - $Text" }
+    $say = { param($App, $Outcome, $Text) $items.Add([ordered]@{ app = [string]$App; outcome = [string]$Outcome; text = [string]$Text }); Write-Log "[$(if ($Outcome -eq 'failed') { 'WARN' } elseif ($Outcome -in 'released', 'promoted', 'withdrawn', 'advanced') { 'OK' } else { 'INFO' })] Managed updates: $App - $Text" }
     $reportDir = Join-Path (Get-AppFolder -Kind Logs -Create) 'reports'
     if (-not (Test-Path -LiteralPath $reportDir)) { [void](New-Item -ItemType Directory -Path $reportDir -Force) }
 

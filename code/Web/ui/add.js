@@ -488,7 +488,7 @@ async function doAdd(send) {
   // Standard groups for them (2.39.0): the ones added without a group get their own - made, then added to them.
   if (done.length && $('adStd').checked) {
     if (typeof loadApps === 'function') await loadApps();
-    const bare = done.filter(n => { const a = apps.find(x => x.name === n); return a && ![...(a.requiredFor || []), ...(a.availableFor || [])].length; });
+    const bare = done.filter(n => { const a = apps.find(x => x.name === n); return a && !ownGets(a).length; });
     if (bare.length) await applyStdGroups(bare);
   }
   if (send && done.length) showAddSummary(done);

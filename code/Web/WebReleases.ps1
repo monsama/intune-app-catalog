@@ -89,9 +89,19 @@ function Global:Get-WebReleaseInfo {
 function Global:Test-WebReleaseHasNoGroups {
     # No pilot groups and no Required or Available group of the app's own (2.38.125): a release would go to everyone
     # at once - to nobody here. It was made in Intune all the same, and then "giving it the app's groups" failed.
-    param($App)
+    param($App, $Catalog)
+    # Its own groups - not its test group (2.40.1: a running test made an app with no groups look like it had one).
+    $test = [string]$(if ((Get-WebAppTestGroup $App).Running) { (Get-WebAppTestGroup $App).Name })
+    $own = @(@($App.requiredFor) + @($App.availableFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_ -ine $test })
+    # A dependency without groups of its own (2.40.1): never released - also with pilot groups (the apps that depend on it
+    # would still name the old Intune app). It was refused only without pilot groups.
+    if (-not $own.Count) {
+        if (-not $Catalog) { $Catalog = Read-WebCatalogRecords }
+        $name = [string]$App.appName
+        if (@(@($Catalog.Apps) | Where-Object { $_.metadata -and (@($_.metadata.dependencies) | Where-Object { ([string]$_) -ieq $name }) }).Count) { return $true }
+    }
     if (@($Global:App.PilotGroups | Where-Object { ([string]$_).Trim() }).Count) { return $false }
-    return -not @(@($App.requiredFor) + @($App.availableFor) | Where-Object { ([string]$_).Trim() }).Count
+    return -not $own.Count
 }
 
 function Global:Get-WebReleaseNoGroupsText {

@@ -194,7 +194,7 @@ function Global:Get-WebStandardGroups {
     $names = @(@($Data.apps) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique -First 50)
     if (-not $names.Count) { return @{ ok = $false; error = 'No app chosen.' } }
     $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
-    $rows = foreach ($n in $names) { $g = Get-StandardGroupNames -AppName $n -Pattern $pattern; [ordered]@{ app = $n; requiredFor = $g.requiredFor; uninstallFor = $g.uninstallFor; availableFor = $g.availableFor; testFor = $g.testFor } }
+    $rows = foreach ($n in $names) { $g = Get-StandardGroupNames -AppName $n -Pattern $pattern; $rec = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $n }) | Select-Object -First 1; [ordered]@{ app = $n; requiredFor = $g.requiredFor; uninstallFor = $g.uninstallFor; availableFor = $g.availableFor; testFor = $(if ($rec) { (Get-WebAppTestGroup $rec).Name } else { $g.testFor }) } }
     $all = @($rows | ForEach-Object { $_.requiredFor; $_.uninstallFor; $_.availableFor; $_.testFor })
     $check = Test-WebGroupNames @{ names = $all }
     $missing = @($check.missing | ForEach-Object { ([string]$_).ToLowerInvariant() })
@@ -215,12 +215,13 @@ function Global:Get-WebDeviceAppStates {
     $catalog = Read-WebCatalogRecords
     $want = @($catalog.Apps | Where-Object { $names -contains $_.appName -and $_.appId })
     if (-not $want.Count) { return @{ ok = $true; states = @{} } }
-    $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+    $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All and DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
-        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName"
+        # Its name only for a report without device IDs: not read, the report still answers by ID.
+        $d = $null; try { $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName" } catch { $d = $null }
         $out = @{}
         # This device's row only (2.40.0 sweep): by its Intune ID - by name only when the report has no ID (names repeat).
-        $mine = { param($rows) @($rows | Where-Object { [string]$_.DeviceId -eq $id }) + @($rows | Where-Object { -not [string]$_.DeviceId -and [string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName }) | Select-Object -First 1 }
+        $mine = { param($rows) @($rows | Where-Object { [string]$_.DeviceId -eq $id }) + @($rows | Where-Object { $d -and -not [string]$_.DeviceId -and [string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName }) | Select-Object -First 1 }
         foreach ($a in $want) {
             $appId = [string]$a.appId
             if ($appId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { continue }
@@ -253,6 +254,24 @@ function Global:Get-WebDeviceAppStates {
     return @{ ok = $true; states = $states }
 }
 
+function Global:Get-WebAppTestGroup {
+    <#
+      An app's test group (2.40.1): the one of its Required groups that has the test group's shape in Settings' pattern
+      (any app name in it - the app may have been renamed since the test began, or the pattern changed), else the name
+      the pattern gives it now. @{ Name; Running }.
+    #>
+    param($App)
+    $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
+    $now = (Get-StandardGroupNames -AppName $App.appName -Pattern $pattern).testFor
+    $req = @(@($App.requiredFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    if ($req | Where-Object { $_ -ieq $now }) { return @{ Name = $now; Running = $true } }
+    $p = if ($pattern -and (Test-StandardGroupNamePattern $pattern)) { $pattern } else { '{app}-{role}' }
+    $rx = '^' + (([regex]::Escape($p)).Replace('\{app}', '[a-z0-9-]+').Replace('\{role}', 'test').Replace('\{target}', 'device')) + '$'
+    $old = @($req | Where-Object { $_ -match $rx }) | Select-Object -First 1
+    if ($old) { return @{ Name = $old; Running = $true } }
+    return @{ Name = $now; Running = $false }
+}
+
 function Global:Get-WebTestDevice {
     <#
       Test on a device (2.40.0): the app's test group (Settings' standard group name with "test", e.g. 7-zip-test) and
@@ -264,9 +283,8 @@ function Global:Get-WebTestDevice {
     $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
     if ((Get-NonPackageAppHint $a) -and -not $a.wingetId) { return @{ ok = $false; error = "$($a.appName) is Microsoft's own app in Intune - test it through its groups there." } }
-    $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
-    $group = (Get-StandardGroupNames -AppName $a.appName -Pattern $pattern).testFor
-    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+    $group = (Get-WebAppTestGroup $a).Name
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All and Device.Read.All' -Action {
         param($Graph)
         $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName,azureADDeviceId"
         $entra = ''
@@ -1086,7 +1104,10 @@ function Global:Update-WebOlderGroups {
     if ($Auto) {
         $toSend = New-Object System.Collections.Generic.List[string]
         $linked = Get-WebOlderGroupLinks
-        $cands = @((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates -and $_.appId -and $_.metadata -and [string]$_.metadata.appVersion -and -not $_.retiringSince -and -not $linked.ContainsKey([string]$_.appName) } | Sort-Object appName)
+        # Not a dependency (2.40.1): it is updated in place, never through a group of its own.
+        $allApps = @((Read-WebCatalogRecords).Apps)
+        $isDep = @{}; foreach ($x in $allApps) { if ($x.metadata) { foreach ($dn in @($x.metadata.dependencies)) { if ($dn) { $isDep[([string]$dn).ToLowerInvariant()] = $true } } } }
+        $cands = @($allApps | Where-Object { $_.managedUpdates -and $_.appId -and $_.metadata -and [string]$_.metadata.appVersion -and -not $_.retiringSince -and -not $linked.ContainsKey([string]$_.appName) -and -not $isDep.ContainsKey(([string]$_.appName).ToLowerInvariant()) } | Sort-Object appName)
         foreach ($a in $cands) {
             $app = [string]$a.appName; $g = Get-WebOlderGroupSuggestion $app
             Start-Sleep -Seconds 3
