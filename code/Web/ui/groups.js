@@ -729,7 +729,7 @@ async function applyStdGroups(names) {
 async function makeReady(names) {
   const list = names.map(n => apps.find(a => a.name === n)).filter(Boolean);
   if (!list.length) return;
-  const noGroups = list.filter(a => ![...(a.requiredFor || []), ...(a.availableFor || [])].length && !(a.neededBy || []).length && !a.msHint);
+  const noGroups = list.filter(a => !ownGets(a).length && !(a.neededBy || []).length && !a.msHint);
   const toSend = list.filter(a => !a.hasAppId).map(a => a.name);
   const unsent = list.filter(a => a.hasAppId && a.unsent);
   const lines_ = [
@@ -837,18 +837,26 @@ async function openDevicePage(id) {
   devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
   const mine = new Set(rows.map(x => x.app));
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
-  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', { text: x.app }), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version }), el('td', { class: 'mono', text: x.current || '-' })))
+  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version }), el('td', { class: 'mono', text: x.current || '-' })))
     : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
 }
 // Intune's own state of each of them on this device (2.40.0) - read after the table is drawn (one report each).
 async function devStates(id, seq, names) {
-  if (!names.length) return;
-  const r = await api('/api/device-app-states', { id, apps: [...new Set(names)] });
-  if (seq !== devOpenSeq) return;
+  // 25 at a time (2.40.1: the server reads at most 25 - the rest stayed "…").
+  const all = [...new Set(names)];
+  for (let i = 0; i < all.length; i += 25) {
+    const part = all.slice(i, i + 25);
+    const r = await api('/api/device-app-states', { id, apps: part });
+    if (seq !== devOpenSeq) return;
+    devStatesShow(r, new Set(part));
+  }
+}
+function devStatesShow(r, part) {
   for (const td of $('devApps').querySelectorAll('td.devstate[data-app]')) {
+    if (!part.has(td.dataset.app)) continue;
     const s = r.ok ? (r.states || {})[td.dataset.app] : null;
-    if (!s) { if (!r.ok && td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.error })); continue; }
-    const cls = /^installed/i.test(s.state) ? 'ok' : /fail|error/i.test(s.state) ? 'err' : /pending|progress|download/i.test(s.state) ? 'info' : 'muted';
+    if (!s) { if (td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.ok ? 'Intune had nothing for it' : r.error })); continue; }
+    const cls = stateClass(s.state);
     td.replaceChildren(el('span', { class: 'pill ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
       s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: s.fix || '' }) : '');
   }
@@ -908,7 +916,8 @@ async function testOnDevice(appName, deviceId) {
     if (!r.ok) { toast(r.error, true); return; }
   }
   await loadApps();
-  if (t.inIntune) sendGroupsNow([appName]); else { $('dpGroups').checked = true; openDeploy([appName], { autostart: true }); }
+  if (t.inIntune) sendGroupsNow([appName]);
+  else { $('dpGroups').checked = true; if (!(await openDeploy([appName], { autostart: true }))) { toast(`${t.device} is in ${t.group}, but ${appName} wasn't sent - send it to Intune (its test starts then).`, true); return; } }
   toast(`${t.device} is in ${t.group} - Intune installs ${appName} there at its next check-in.`, false, [{ label: 'Open the Test tab', run: () => openAppPage(appName, 'test') }]);
 }
 $('btnDevTest').addEventListener('click', async () => {
@@ -918,4 +927,13 @@ $('btnDevTest').addEventListener('click', async () => {
   const a = apps.find(x => x.name.toLowerCase() === n.toLowerCase());
   if (!a) { toast(`No app called "${n}" in the catalog.`, true); return; }
   testOnDevice(a.name, devCur.id);
+});
+
+// The By device dialog for this device (2.40.1): its older versions put in their update groups - one place to start from.
+$('btnDevOlder').addEventListener('click', async () => {
+  if (!devCur) return;
+  const id = devCur.id;
+  await openDevice();
+  const p = $('dvPick');
+  if ([...p.options].some(o => o.value === id)) { p.value = id; p.dispatchEvent(new Event('change')); }
 });

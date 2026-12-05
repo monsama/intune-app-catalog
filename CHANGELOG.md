@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.40.1
+
+A sweep over everything since 2.38.120 (how the new parts work together), by three reviewers. Security: nothing found.
+- **A dependency is never released as a new Intune app**, also with pilot groups set up. It was refused only without them, so the nightly run could release it to pilot, and the apps that depend on it kept naming the old one. "Update groups for every app" (nightly) leaves dependencies out as well.
+- **The bell**: the nightly run's "not released" reasons no longer count as releases every night. Real releases, promotions and withdrawals are logged as done ([OK]) and counted. Escape on its list no longer also leaves an app's page.
+- **Test on a device**:
+  - The test group is found among the app's groups even after a rename or a changed name pattern. The Test tab no longer says "no test running" while the old group is still Required.
+  - A running test's group doesn't count as the app's own group: Make ready, the stage and releases see an app that reaches one PC as one without groups.
+  - It no longer says the app was sent when the Send window didn't open.
+- **Which devices have it, in one place**: the install status dialog is gone. The list's Installed bar, the side panel ("Devices"), More > Install status and the Updates page open the app page's Devices tab, which now has the full summary and "Why installs fail".
+- The app page:
+  - A quick edit on its Overview shows at once.
+  - Escape in the Devices filter empties it rather than leaving the page.
+  - Make ready is off when nothing is missing.
+  - The More menu leaves out what its head has and what is worded for several apps. Details, Make ready and Test on a device have their own section at the top of the More menu.
+  - Device and user names wrap, dates don't, and State is the second column.
+  - One colour per install state everywhere.
+- **Devices page**:
+  - More than 25 catalog apps on a device are all read; the rest stayed "…".
+  - "Older versions..." opens Updates' By device dialog (now titled "Older versions on a device") for that device.
+  - Other apps found on it are links to their page.
+  - The device read's permissions are named right.
+- The list's second next-step button shows only on windows wider than 1600 px (the list scrolled sideways at 1440). The Installed column says it is for wide windows. The Versions tab names every changed field.
+
 ## 2.40.0
 
 - **An app's page**: everything about one app on one page, opened from the side panel (Details), More > Details..., or the command palette (an app's name; "Edit <app>" opens the editor). It has four tabs:

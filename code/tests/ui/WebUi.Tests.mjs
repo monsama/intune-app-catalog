@@ -335,6 +335,7 @@ try {
         showView('devices'); const devOk = !$('viewDevices').hidden && !!$('devFind') && $('tabDevices').getAttribute('aria-selected') === 'true';
         bellItems = []; bellSeen = new Set();
         bellTake({ Time: '10:00:00', Level: 'error', Text: '[FAILED] Something broke' }); bellTake({ Time: '10:01:00', Level: 'info', Text: 'nothing to say' }); bellTake({ Time: '10:02:00', Level: 'ok', Text: '[OK] 7-Zip 25.01 released to the pilot groups.' });
+        bellTake({ Time: '10:03:00', Level: 'info', Text: '[INFO] Managed updates: 7-Zip - winget offers 25.02 (now 25.01) - not released: it was withdrawn or rolled back before.' });
         const bell = { n: bellItems.length, badge: $('bellCount').textContent, shown: !$('bellCount').hidden };
         bellMarkRead(); const after = $('bellCount').hidden;
         showView('apps');

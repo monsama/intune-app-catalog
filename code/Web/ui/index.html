@@ -94,7 +94,7 @@
         <label class="chk"><input type="checkbox" data-col="5" checked>Stage</label>
         <label class="chk"><input type="checkbox" data-col="6">Intune App ID</label>
         <label class="chk" title="What was last sent to Intune from here, and when"><input type="checkbox" data-col="7" checked>Sent to Intune</label>
-        <label class="chk" title="Installed, failed and pending devices, from Intune"><input type="checkbox" data-col="8" checked>Installed</label>
+        <label class="chk" title="Installed, failed and pending devices, from Intune - shown on windows wider than 1440 pixels"><input type="checkbox" data-col="8" checked>Installed <span class="muted">(wide windows)</span></label>
         <hr>
         <div class="mhead">Rows</div>
         <label class="chk"><input type="radio" name="density" value="comfortable" checked>Comfortable</label>
@@ -329,7 +329,7 @@
       <section class="panel" id="devPane">
         <div class="empty" id="devEmpty"><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
         <div id="devDetail" hidden>
-          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
+          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Older versions...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
@@ -599,7 +599,7 @@
           <label class="chk" title="Superseded versions have no assignments; the newest one is kept so you can roll back"><input type="checkbox" id="rpCleanup">Delete older superseded versions from Intune, keeping one for rollback (nightly run)</label>
           <h3>Standard groups</h3>
           <label class="full" title="The names an app's standard groups get (the editor: Standard groups...). {app} is the app's name in lower case, words joined by dashes; {role} is install, uninstall or available; {target} is device (install, uninstall) or user (available).">Name of standard groups<input id="rpStdName" placeholder="{app}-{role}" aria-describedby="rpStdNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-          <p class="muted small" id="rpStdNameHint">{app} becomes the app's name, {role} install, uninstall or available, {target} device or user - 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>. Your own scheme, e.g. intune-win-{target}-{app}-{role}.</p>
+          <p class="muted small" id="rpStdNameHint">{app} becomes the app's name, {role} install, uninstall or available, {target} device or user ("test" for Test on a device) - 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>. Your own scheme, e.g. intune-win-{target}-{app}-{role}.</p>
           <h3>Update groups</h3>
           <label class="full" title="The name a new group for devices with an older version gets (Updates: devices with an older version, By device). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" aria-describedby="rpOlderNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <p class="muted small" id="rpOlderNameHint">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
@@ -778,6 +778,11 @@
     </div>
   </section>
 <div class="menu" id="appMenu" role="menu" hidden>
+  <div class="mhead" role="presentation">App</div>
+  <button role="menuitem" data-act="details" title="Its page: overview, the devices that have it, versions and its test">Details...</button>
+  <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Make ready...</button>
+  <button role="menuitem" data-act="testdevice" title="Install it on one PC first, through Intune: the PC goes into its test group, which is Required for it">Test on a device...</button>
+  <hr>
   <div class="mhead" role="presentation">Package &amp; Intune</div>
   <button role="menuitem" data-act="edit" title="Open the app in the editor (double-click a row does the same)">Edit...</button>
   <button role="menuitem" data-act="duplicate" title="A new app with this one's settings and groups - a starting point for a variant or a similar app">Duplicate...</button>
@@ -804,9 +809,6 @@
   <hr>
   <div class="mhead" role="presentation">Groups</div>
   <button role="menuitem" data-act="addgroups" title="Add groups to all selected apps in the catalog">Add groups...</button>
-  <button role="menuitem" data-act="details" title="Its page: overview, the devices that have it, versions and its test">Details...</button>
-  <button role="menuitem" data-act="testdevice" title="Install it on one PC first, through Intune: the PC goes into its test group, which is Required for it">Test on a device...</button>
-  <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Make ready...</button>
   <button role="menuitem" data-act="stdgroups" title="Give each selected app its own groups - install, uninstall, available - named as in Settings">Standard groups...</button>
   <button role="menuitem" data-act="removegroups" title="Remove groups from all selected apps in the catalog">Remove groups...</button>
   <button role="menuitem" data-act="replacegroup" title="Swap one group for another on the selected apps, in every role">Replace a group in these apps...</button>
@@ -1209,14 +1211,6 @@
   <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnPullApply" hidden title="Write the chosen values into the catalog - Intune does not change">Save to catalog</button></div>
 </dialog>
 
-<dialog id="dlgStatus" class="wide">
-  <h2 id="statusTitle">Install status</h2>
-  <p class="sub" id="statusSummary">Reading Intune's install status report...</p>
-  <div id="statusErrors" class="errsum" hidden><h3>Why installs fail</h3><ul id="statusErrList"></ul></div>
-  <div class="tablewrap short"><table class="plan"><thead><tr><th>Device</th><th>User</th><th>State</th><th>Detail</th><th>Error</th><th>Version</th><th>Last seen</th></tr></thead><tbody id="statusRows"></tbody></table></div>
-  <div class="actions end"><button class="btn" data-close>Close</button></div>
-</dialog>
-
 <dialog id="dlgScript" class="wide">
   <h2 id="scriptTitle">Platform script</h2>
   <p class="sub" id="scriptWhere"></p>
@@ -1424,7 +1418,7 @@
 </dialog>
 
 <dialog id="dlgDevice" class="wide" aria-labelledby="dvTitle">
-  <h2 id="dvTitle">Apps on a device</h2>
+  <h2 id="dvTitle">Older versions on a device</h2>
   <p class="sub" id="dvSub">Choose a device: its catalog apps with an older version, from Intune's inventory - then put it in their groups.</p>
   <div class="dvchoose"><label class="inline">Filter<input id="dvFilter" type="search" placeholder="Part of the name or user" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
   <label class="inline">Device<select id="dvPick"><option value="">Reading the devices...</option></select></label></div>

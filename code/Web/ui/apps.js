@@ -956,7 +956,8 @@ async function saveAppForm(opts = {}) {
   else if (!opts.quiet && undo.length) toast(`${r.name} saved.`, false, undo);
   return r.name;
 }
-const fieldLabel = { appName: 'name', appId: 'App ID', wingetId: 'Winget ID', requiredFor: 'Required', availableFor: 'Available', uninstallFor: 'Uninstall', excludeFor: 'Excluded', settings: 'Intune details or deploy settings' };
+const fieldLabel = { appName: 'name', appId: 'App ID', wingetId: 'Winget ID', requiredFor: 'Required', availableFor: 'Available', uninstallFor: 'Uninstall', excludeFor: 'Excluded', settings: 'Intune details or deploy settings',
+  assignmentFilter: 'Assignment filter', assignmentFilterMode: 'Filter mode', notifications: 'Notifications', retiringSince: 'Retiring', managedUpdates: 'Managed updates' };
 $('btnAppHistory').addEventListener('click', async () => {
   const name = editingName;
   const r = await api('/api/app-backups', { name });
@@ -1460,13 +1461,14 @@ function sendSummary(s) {
     !(s.required || []).length && !(s.available || []).length ? el('div', { class: 'muted small', text: 'No group gets it - in Intune for nobody until one does (or another app depends on it).' }) : '');
 }
 async function openDeploy(names, opts = {}) {
-  if (wcResume('dlgDeploy')) return;
+  // Whether it opened (2.40.1): Test on a device says it was sent only when it was.
+  if (wcResume('dlgDeploy')) return false;
   // A send still running, its window hidden (2.38.61): back to it - a second plan took over its rows, and add-and-send
   // started a second queue beside it.
-  if (deployRunning) { if (!$('dlgDeploy').open) $('dlgDeploy').showModal(); toast('A send is still running - wait for it to finish.', true); return; }
+  if (deployRunning) { if (!$('dlgDeploy').open) $('dlgDeploy').showModal(); toast('A send is still running - wait for it to finish.', true); return false; }
   $('btnDeployClose').textContent = 'Cancel';
   const r = await api('/api/deploy-plan', { names });
-  if (!r.ok) { toast(r.error, true); return; }
+  if (!r.ok) { toast(r.error, true); return false; }
   deployPlan = r.apps; deployResults = {};
   $('deployRows').replaceChildren(...deployPlan.map(a => el('tr', { 'data-name': a.name },
     el('td', { text: a.name }), el('td', {}, el('span', { text: a.replacesLob ? 'Create as Win32' : a.update ? 'Send settings' : 'Create' }), a.replacesLob ? el('span', { class: 'why', text: a.note }) : '',
@@ -1490,6 +1492,7 @@ async function openDeploy(names, opts = {}) {
   (n ? $('btnDeployGo') : $('btnDeployClose')).focus();
   // From Add and send's summary: the send starts at once (the summary was the review).
   if (opts.autostart && n) runDeployQueue(deployPlan.filter(a => a.ready).map(a => a.name));
+  return true;
 }
 // One app: deploy, then push its groups when the step asks for it. Resolves with whether the deploy worked.
 async function deployOne(name) {
@@ -1738,7 +1741,7 @@ function openMenu(x, y, right = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, makeready: any, details: !!one && $('viewApp').hidden, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
+  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, makeready: any, details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget),
@@ -1751,7 +1754,7 @@ function openMenu(x, y, right = false) {
     edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
-    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: 'Select one or more apps first.', details: one ? 'This is its page.' : 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
+    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
     replacegroup: any ? 'None of the selected apps is assigned to a group.' : 'Select one or more apps first.',
     copyid: 'None of the selected apps has an App ID.', clearid: 'None of the selected apps has an App ID.',
     delete: 'None of the selected apps is in Intune.', remove: 'Select one or more apps first.', deleteall: 'Select one or more apps first.',
@@ -1776,6 +1779,8 @@ function openMenu(x, y, right = false) {
       rollback: !sel.some(a => (a.previousVersions || []).length), cleanup: !sel.some(a => (a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length),
       // Intune's own non-Win32 types (2.38.42): nothing to package or to send settings to; Microsoft 365 is one per catalog.
       pushsettings: sel.every(a => a.msHint && !a.wingetId), duplicate: sel.every(a => a.office && !a.wingetId),
+      // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
+      ...(!$('viewApp').hidden ? { details: true, testdevice: true, makeready: true, batchedit: true, replacegroup: true } : {}),
     };
     for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = !!never[b.dataset.act];
   } else for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = false;
@@ -2128,27 +2133,14 @@ async function openRetired() {
 }
 
 // ---------------------------------------------------------------- install status
-async function openStatus(name) {
-  if (wcResume('dlgStatus')) return;
-  $('statusTitle').textContent = 'Install status - ' + name;
-  $('statusSummary').textContent = 'Reading Intune’s install status report...';
-  skeleton($('statusRows'), 7, 4); $('statusErrors').hidden = true;
-  $('dlgStatus').showModal();
-  const r = await api('/api/install-status', { name });
-  if (!r.ok) { $('statusSummary').textContent = r.error; $('statusRows').replaceChildren(); return; }
-  // 2.38.9: who its groups target but hasn't reported yet - listed as "Waiting for report", after those that did.
+// The install status (2.40.1): the app's page, Devices tab - one place for "which devices have it" (it was a dialog too).
+function openStatus(name) { openAppPage(name, 'devices'); }
+// What the report says, in a sentence: reported, waiting for their first report (and on the version before), notes.
+function statusSummaryText(r) {
   const waitN = r.waiting || 0, reported = (r.rows || []).length - waitN;
-  $('statusSummary').textContent = (reported ? String(r.summary).replace(/\.?\s*$/, '.') : 'No device has reported yet.') + (r.truncated ? ' (Only the first rows are shown.)' : '')
+  return (reported ? String(r.summary).replace(/\.?\s*$/, '.') : 'No device has reported yet.') + (r.truncated ? ' (Only the first rows are shown.)' : '')
     + (waitN ? ` ${waitN} more in its groups haven't reported yet${r.onPrevious ? ` (${r.onPrevious} of them ${r.onPrevious === 1 ? 'has' : 'have'} ${r.previousVersion}, the version before - updated when ${r.onPrevious === 1 ? 'it checks' : 'they check'} in)` : ''} - a Required one appears once its device checks in and tries the app (Company Portal > Sync speeds it up), an Available one once its user installs it from the Company Portal.` : '')
     + ((r.targetNotes || []).length ? ' ' + r.targetNotes.join(' ') : '');
-  const top = r.topErrors || [];
-  $('statusErrors').hidden = !top.length;
-  $('statusErrList').replaceChildren(...top.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning} `, el('span', { class: 'muted', text: e.fix }))));
-  // Nothing reported yet: one line in the table saying so and why, not empty column headings (2.38.8).
-  if (!r.rows.length) { $('statusRows').replaceChildren(el('tr', {}, el('td', { colspan: 7, class: 'muted', text: 'No device has reported yet, and its groups list no device or user here. Intune lists a device once it has checked in and tried the app - usually within an hour or two of the assignment.' }))); return; }
-  $('statusRows').replaceChildren(...r.rows.map(x => el('tr', { class: x.waiting ? 'waiting' : '' }, el('td', { text: x.device || '-' }), el('td', { text: x.user || '-' }),
-    el('td', {}, el('span', { class: 'pill fixw ' + (/fail/i.test(x.state) ? 'err' : /install/i.test(x.state) && !/not/i.test(x.state) ? 'ok' : 'muted'), text: x.state, title: x.state })),
-    el('td', { text: x.detail }), el('td', { class: 'chg', text: x.error, title: x.meaning ? `${x.meaning}\n\n${x.fix}` : '' }, x.meaning ? el('div', { class: 'muted small', text: x.meaning }) : ''), el('td', { text: x.version }), el('td', { text: x.lastSeen }))));
 }
 
 // ---------------------------------------------------------------- the list's columns and row height (kept in this browser)
