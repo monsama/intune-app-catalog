@@ -330,13 +330,13 @@ function Global:Find-WebDirectory {
                 # Not read (2.38.133: no permission, throttled, Intune down): not known - not "Not in Intune" for every PC.
                 try {
                     $res = Invoke-WebGraphBatch -Graph $Graph -Requests $ask
-                    foreach ($q in $ask) {
-                        $k = [string]$q.id
+                    foreach ($rq in $ask) {
+                        $k = [string]$rq.id
                         if ($res.ContainsKey($k) -and $res[$k].status -eq 200) { $m = @($res[$k].body.value) | Select-Object -First 1; if ($m) { $users[$k] = $m } }
                         else { $unknown[$k] = $true }
                     }
                 }
-                catch { foreach ($q in $ask) { $unknown[[string]$q.id] = $true } }
+                catch { foreach ($rq in $ask) { $unknown[[string]$rq.id] = $true } }
                 if ($unknown.Count) { $notes.Add("The devices' primary users couldn't be read from Intune (needs DeviceManagementManagedDevices.Read.All) - shown without them.") }
             }
             for ($i = 0; $i -lt $devs.Count; $i++) {
