@@ -2467,8 +2467,8 @@ details.advanced[open] > summary { border-bottom: 1px solid var(--bd2); margin-b
 #updTrend.flat .trendplot, #updTrend.flat > details { display: none; }
 .trendflat { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 /* 2.44.0: one look across the pages. */
-/* A message while a dialog is open: bottom left - not over the dialog's title or its buttons. */
-body:has(dialog[open]) .toast { top: auto; bottom: 18px; left: 18px; transform: none; max-width: min(440px, calc(100vw - 36px)); }
+/* A message while a dialog is open: above its buttons - not over its title (the dialog holds it, so it is placed in the dialog). */
+body:has(dialog[open]) .toast { top: auto; bottom: 76px; left: 50%; transform: translateX(-50%); max-width: min(520px, calc(100% - 36px)); }
 /* A primary button that can't be pressed now: plainly greyed out, not a faded blue that looks broken. */
 .btn.primary:disabled { background: var(--surface); border-color: var(--bd); color: var(--muted); box-shadow: none; filter: none; opacity: 1; }
 /* Cards: one header - the title and an optional muted line, no divider bar (Home's cards as Settings'). */

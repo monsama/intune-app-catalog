@@ -7,7 +7,7 @@ One look across the pages:
 - **One main button per page**: Add apps is the main button on Home too. A main button that can't be used right now is plainly grey, not a faded blue.
 - **Same card header everywhere**: Home's cards use the same title style as Settings', with no divider bar. Counts next to the search are muted text, not grey chips.
 - **Empty states alike**: every page has an icon, a readable line length and one action. Platform scripts with no scripts shows no empty table header.
-- **Messages no longer cover dialogs**: while a dialog is open, a message appears at the bottom left instead of over its title.
+- **Messages no longer cover dialogs**: while a dialog is open, a message appears above its buttons instead of over its title.
 - **Calmer details**:
   - Settings tabs no longer shift when one is chosen.
   - The big dialogs open at the same height.
