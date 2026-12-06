@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.44.0
+
+One look across the pages:
+- **Toolbars in one order**: search, filters, count, then secondary actions, and the main action on the far right (Apps, Checks, Platform scripts). Platform scripts shows Edit, Run status and Delete only while a script is selected.
+- **One main button per page**: Add apps is the main button on Home too. A main button that can't be used right now is plainly grey, not a faded blue.
+- **Same card header everywhere**: Home's cards use the same title style as Settings', with no divider bar. Counts next to the search are muted text, not grey chips.
+- **Empty states alike**: every page has an icon, a readable line length and one action. Platform scripts with no scripts shows no empty table header.
+- **Messages no longer cover dialogs**: while a dialog is open, a message appears at the bottom left instead of over its title.
+- **Calmer details**:
+  - Settings tabs no longer shift when one is chosen.
+  - The big dialogs open at the same height.
+  - Status lines in Settings are neutral text with a coloured dot, not green paragraphs.
+  - About's links are links.
+  - About's folder paths are shortened in the middle, with the full path in the tooltip and a copy button.
+- **The setup banner isn't said twice**: on Checks and Groups, where the page itself asks for the connection, the banner steps back.
+- **Add apps**: long app descriptions in Recommended are kept to two lines (the full text is in the tooltip). Who gets it is a proper field with Choose... beside it.
+- **Microsoft 365 Apps**: the old and retired apps (Publisher, Skype for Business, InfoPath, SharePoint Designer, the old OneDrive) are in a closed group of their own.
+- **Batch edit**: it starts with **+ Add a field to change** instead of every field. Only the fields added are shown and changed; unticking one takes it away again.
+- **Home before setup**: Getting started comes first, at full width, without the summary line above it repeating it.
+
 ## 2.43.0
 
 Updates as a work list:

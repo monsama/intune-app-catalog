@@ -34,6 +34,10 @@ function renderScripts() {
   // "3 scripts", and "1 of 3 scripts" only while the search hides some (2.38.34: "0 of 0").
   $('scriptCount').textContent = rows.length === scripts.length ? `${scripts.length} script${scripts.length === 1 ? '' : 's'}` : `${rows.length} of ${scripts.length} scripts`;
   $('scriptEmpty').hidden = scripts.length > 0;
+  // No scripts (2.44.0): the empty state alone - not a table of column headers above it.
+  { const t = $('scriptEmpty').closest('.view').querySelector('table thead'); if (t) t.hidden = !scripts.length; }
+  // Only with a script selected (2.44.0): its buttons aren't three greyed-out ones the rest of the time.
+  $('scriptSelGroup').hidden = !scriptSel;
   setEnabled($('btnScriptEdit'), !!scriptSel, 'Select a script first.');
   setEnabled($('btnScriptDelete'), !!scriptSel, 'Select a script first.');
   setEnabled($('btnScriptStatus'), !!(scriptSel && scriptSel.id), scriptSel ? 'This script is only a local copy - it has never run anywhere.' : 'Select a script that is in Intune.');

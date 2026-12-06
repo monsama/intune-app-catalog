@@ -1175,7 +1175,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 .btngroup > .btn:hover:not(:disabled), .btngroup > .btn:focus-visible { position: relative; z-index: 1; }
 .btngroup > .btn.small { padding: 0 12px; font-size: 13px; }
 .btngroup > .recentbtn { width: 38px; }
-.view > .toolbar > .count { padding: 3px 8px; border-radius: var(--r-s); background: var(--bd2); color: var(--muted); font-size: 12px; font-weight: 600; }
+.view > .toolbar > .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .view > .toolbar > .count:empty { display: none; }
 #viewApps > .toolbar > #btnCatalog { margin-left: 2px; }
 /* The counters: one strip of equal cells, the chosen one marked. */
@@ -2466,3 +2466,51 @@ details.advanced[open] > summary { border-bottom: 1px solid var(--bd2); margin-b
 .linkbtn.strong { font-weight: 600; color: var(--fg); }
 #updTrend.flat .trendplot, #updTrend.flat > details { display: none; }
 .trendflat { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+/* 2.44.0: one look across the pages. */
+/* A message while a dialog is open: bottom left - not over the dialog's title or its buttons. */
+body:has(dialog[open]) .toast { top: auto; bottom: 18px; left: 18px; transform: none; max-width: min(440px, calc(100vw - 36px)); }
+/* A primary button that can't be pressed now: plainly greyed out, not a faded blue that looks broken. */
+.btn.primary:disabled { background: var(--surface); border-color: var(--bd); color: var(--muted); box-shadow: none; filter: none; opacity: 1; }
+/* Cards: one header - the title and an optional muted line, no divider bar (Home's cards as Settings'). */
+.hhead { border-bottom: 0; padding: 14px 18px 4px; }
+.hhead h2 { font-size: var(--h-title); }
+/* Empty states: a readable line length, centred. */
+.empty p { max-width: 560px; margin-left: auto; margin-right: auto; }
+/* Settings tabs: the chosen one is coloured and underlined - not bold, so the others don't shift. */
+.subtab[aria-selected="true"] { font-weight: inherit; }
+/* Big dialogs (the editor, Add apps, Batch edit) open at the same height. */
+dialog.wide:not(.maxed), dialog.addapps:not(.maxed), dialog#dlgApp:not(.maxed) { margin-top: 5vh; }
+dialog.wide:not(.maxed) { max-height: 90vh; }
+/* Status lines (Settings): neutral text with a coloured dot - not a paragraph in green. */
+.certstatus, .certstatus.ok, .certstatus.warn, .certstatus.error { color: var(--fg); display: flex; gap: 8px; align-items: baseline; }
+.certstatus::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transform: translateY(-1px); }
+.certstatus.ok::before { background: var(--ok); } .certstatus.warn::before { background: var(--warn); } .certstatus.error::before { background: var(--err); }
+.certstatus:empty::before { display: none; }
+/* About's folders: the path shortened in the middle, the whole one in its tooltip and a copy button. */
+#aboutFolders dd.path { display: flex; align-items: center; gap: 6px; min-width: 0; }
+#aboutFolders .pathtext { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--mono); font-size: 12px; min-width: 0; }
+#aboutFolders .pathcopy { width: 24px; height: 24px; flex: none; font-size: 13px; }
+/* Microsoft 365: the old and retired apps closed in a group of their own. */
+.officebox details.oldapps { grid-column: 1 / -1; margin-top: 4px; }
+.officebox details.oldapps > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
+/* About's links as links (2.44.0) - five equal buttons in a row read as a toolbar. */
+.aboutlinks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; }
+.aboutlinks .linkbtn { color: var(--accent); font-size: 13px; }
+/* The setup banner isn't said twice: where the page's own empty state already asks for the connection, it steps back. */
+body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[data-view="groups"]:has(#viewGroups.noconn) #setupBanner { display: none; }
+/* Long explanations in a list (2.44.0): two lines, the whole text in the tooltip. */
+.clamp2 { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+/* Home before setup is done (2.44.0): Getting started takes the page, first and full width; the line above it isn't said twice. */
+.homegrid:has(#homeSetup:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+.homegrid:has(#homeSetup:not([hidden])) > .homeside { order: -1; }
+#viewHome:has(#homeSetup:not([hidden])) > .toolbar { display: none; }
+#homeSetup .setuplist, #homeSetup ol, #homeSetup ul { max-width: 900px; }
+/* Batch edit (2.44.0): + Add a field, then only the fields being changed. */
+.baddrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
+.baddrow select { width: auto; min-width: 260px; }
+/* Add apps' Who gets it (2.44.0): a field like the others - its label above, the value in a box, Choose... beside it. */
+#dlgAdd .addgroups .foldsum.whofield { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; color: var(--fg); }
+#dlgAdd .addgroups .whofield .fslabel { grid-column: 1 / -1; font-size: 12px; font-weight: 600; color: var(--muted); }
+#dlgAdd .addgroups .whofield .fstext { min-height: 34px; display: flex; align-items: center; padding: 6px 10px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--field, var(--surface)); overflow-wrap: anywhere; }
+#dlgAdd .addgroups .whofield .btn { height: 34px; }
+#dlgAdd .addgroups.folded { border-top: 0; padding-top: 0; }

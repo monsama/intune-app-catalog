@@ -915,6 +915,9 @@ try {
         await page.click('[data-act="batchedit"]');
         await page.waitForSelector('#dlgBatch[open]');
         await unnamed('Batch edit'); await a11y('Batch edit'); await shot('batch');
+        check(!(await page.isVisible('#bOwner')) && await page.isVisible('#bAddField'), `${label}: Batch edit starts with + Add a field, not every field`);
+        await page.selectOption('#bAddField', 'owner');
+        check(await page.isVisible('#bOwner') && await page.isChecked('[data-bf="owner"]'), `${label}: + Add a field shows that field, ticked`);
         await page.fill('#bOwner', 'ZZ Owner');
         check(await page.isChecked('[data-bf="owner"]'), `${label}: typing in a Batch edit field ticks it`);
         await page.uncheck('#bPush');

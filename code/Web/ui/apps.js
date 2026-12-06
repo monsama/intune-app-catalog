@@ -395,7 +395,11 @@ const officeDefaults = () => ({ channel: 'monthlyEnterprise', architecture: 'x64
 // Visio and Project (2.38.81): products of their own, each with its own licence - not apps of the suite (Get-OfficeProducts).
 const officeProducts = [['visio', 'Visio'], ['project', 'Project']];
 $('oChannel').replaceChildren(...officeChannels.map(([v, t]) => el('option', { value: v, text: t })));
-$('oApps').replaceChildren(...officeApps.map(([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-oapp': k }), t)));
+// The old and retired ones in a group of their own, closed (2.44.0) - the grid holds what people actually choose.
+const officeOld = ['publisher', 'groove', 'lync', 'infoPath', 'sharePointDesigner'];
+const officeChk = ([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-oapp': k }), t);
+$('oApps').replaceChildren(...officeApps.filter(([k]) => !officeOld.includes(k)).map(officeChk),
+  el('details', { class: 'oldapps' }, el('summary', { text: `Old and retired apps (${officeOld.length})` }), el('div', { class: 'ochecks' }, ...officeApps.filter(([k]) => officeOld.includes(k)).map(officeChk))));
 $('oProducts').replaceChildren(...officeProducts.map(([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-oprod': k }), t)));
 function fillOffice(o) {
   const s = { ...officeDefaults(), ...(o || {}) };
@@ -1613,12 +1617,32 @@ $('btnPushGo').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- batch edit, add/remove groups
+// 2.44.0: Batch edit shows only the fields being changed - "+ Add a field" adds one, unticking it takes it away again.
+function batchFieldsShown() {
+  for (const box of document.querySelectorAll('#dlgBatch .bfield')) { const c = box.querySelector('[data-bf]'); box.hidden = !(c && c.checked); }
+  for (const sec of document.querySelectorAll('#dlgBatch .formgrid > section')) sec.hidden = !sec.querySelector('.bfield:not([hidden])');
+  const groups = [...document.querySelectorAll('#dlgBatch .formgrid > section')].map(sec => {
+    const left = [...sec.querySelectorAll('.bfield')].map(b => b.querySelector('[data-bf]')).filter(c => c && !c.checked);
+    return left.length ? el('optgroup', { label: (sec.querySelector('h3') || {}).textContent || 'Fields' }, ...left.map(c => el('option', { value: c.dataset.bf, text: c.closest('label').textContent.trim() }))) : null;
+  }).filter(Boolean);
+  $('bAddField').replaceChildren(el('option', { value: '', text: groups.length ? '+ Add a field to change...' : 'Every field is added' }), ...groups);
+  $('bAddField').disabled = !groups.length;
+  $('bAddNote').hidden = !!document.querySelector('#dlgBatch [data-bf]:checked');
+}
+$('bAddField').addEventListener('change', () => {
+  const c = document.querySelector(`#dlgBatch [data-bf="${CSS.escape($('bAddField').value)}"]`); if (!c) return;
+  c.checked = true; batchFieldsShown();
+  const box = c.closest('.bfield'), f = box.querySelector('input:not([data-bf]), select, textarea');
+  box.scrollIntoView({ block: 'nearest' }); (f || c).focus();
+});
+for (const c of document.querySelectorAll('#dlgBatch [data-bf]')) c.addEventListener('change', () => { if (!c.checked) batchFieldsShown(); });
 function openBatch(names) {
   if (wcResume('dlgBatch')) return;
   batchNames = names;
   $('batchTitle').textContent = `Batch edit - ${nWord(names.length, 'app')}`;
-  $('batchText').textContent = `Tick the fields to change on ${names.join(', ')}. Everything else stays as each app has it.`;
+  $('batchText').textContent = `Change ${names.join(', ')} - add the fields to change below.`;
   for (const c of document.querySelectorAll('[data-bf]')) c.checked = false;
+  batchFieldsShown();
   $('bDepMode').value = 'add';
   $('bMinOs').replaceChildren(...((prefs && prefs.minOsChoices) || [{ value: 'W10_22H2', label: 'Windows 10 22H2' }]).map(o => el('option', { value: o.value, text: o.label || o.value })));
   $('bMinOs').value = 'W10_22H2';
