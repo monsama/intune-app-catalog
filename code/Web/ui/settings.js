@@ -687,7 +687,12 @@ async function loadAbout(checkNow) {
   $('aboutFoldersCard').hidden = !(r.folders || []).length;
   aboutRows($('aboutFolders'), (r.folders || []).map(f => [f.label, f.path]), 'path');
   // Long paths break at their separators, not in the middle of a folder name (2.38.41).
-  for (const dd of $('aboutFolders').querySelectorAll('dd.path')) { const t = dd.textContent; dd.replaceChildren(...t.split(/(?<=[\\/])/).flatMap((p, i) => i ? [el('wbr'), p] : [p])); }
+  // Long paths (2.44.0): the start and the last folders, the middle cut - the whole path in the tooltip, and a copy button.
+  for (const dd of $('aboutFolders').querySelectorAll('dd.path')) {
+    const t = dd.textContent, parts = t.split(/(?<=[\\/])/), short = parts.length > 5 ? parts.slice(0, 2).join('') + '…' + (t.includes('\\') ? '\\' : '/') + parts.slice(-2).join('') : t;
+    dd.title = t;
+    dd.replaceChildren(el('span', { class: 'pathtext', text: short }), el('button', { type: 'button', class: 'btn ghost iconbtn pathcopy', 'aria-label': `Copy ${t}`, title: 'Copy the full path', text: '⧉', onclick: async () => { try { await navigator.clipboard.writeText(t); toast('Copied the path.'); } catch (e) { toast('Could not copy - select the path in its tooltip.', true); } } }));
+  }
   showAboutUpdate(r.update);
 }
 $('btnAboutCheck').addEventListener('click', async () => {

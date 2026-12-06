@@ -108,8 +108,6 @@
       </div>
       <span class="count" id="count"></span>
       <span class="spacer"></span>
-      <button class="btn primary" id="btnAddApp" title="Add apps to the catalog - nothing changes in Intune until you send them">Add apps...</button>
-      <button class="btn primary" id="btnNext" hidden title="The next step for the selected app">Next step</button>
       <div class="btngroup" role="group" aria-label="The selected apps">
         <button class="btn" id="btnEditApp" disabled hidden title="Edit the selected app in the catalog (double-click a row does the same)">Edit</button>
         <button class="btn" id="btnDeploy" disabled title="Create or update the selected apps in Intune - settings, package and groups">Send to Intune</button>
@@ -117,6 +115,8 @@
         <button class="btn" id="btnMore" aria-haspopup="menu" title="More actions for the selected apps">More &#9662;</button>
       </div>
       <button class="btn" id="btnCatalog" aria-haspopup="menu" title="Actions on the whole catalog: CSV, replace a group, undo, reload, folder">Catalog &#9662;</button>
+      <button class="btn primary" id="btnAddApp" title="Add apps to the catalog - nothing changes in Intune until you send them">Add apps...</button>
+      <button class="btn primary" id="btnNext" hidden title="The next step for the selected app">Next step</button>
     </div>
     <div class="appsbar">
       <div class="where" id="whereBar" role="group" aria-label="The catalog and Intune" hidden></div>
@@ -142,7 +142,7 @@
         <tbody id="gridBody"></tbody>
       </table>
       <div class="empty" id="emptyState" hidden>
-        <h2>No apps in this catalog yet</h2>
+<svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 13h8"/></svg>        <h2>No apps in this catalog yet</h2>
         <p>A catalog is a folder of one JSON file per app. <b>Add apps</b> to start one, or run <b>Checks</b> to add the apps already in Intune - or point Settings &gt; Folders at a catalog that already has some.</p>
         <p class="path" id="emptyPath"></p>
       </div>
@@ -158,7 +158,7 @@
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="Home actions">
         <button class="btn" id="btnHomeCheck" title="Compare every app with Intune now - what differs shows here, on the apps (Needs a look) and in Checks">Check everything now</button>
-        <button class="btn" id="btnHomeAdd" title="Add apps from winget, an installer or a script">Add apps...</button>
+        <button class="btn primary" id="btnHomeAdd" title="Add apps from winget, an installer or a script">Add apps...</button>
       </div>
     </div>
     <div id="homeStats" class="kpis"></div>
@@ -202,14 +202,13 @@
         <thead><tr><th>App</th><th title="The version everyone gets">Current</th><th title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th title="Earlier releases kept in Intune for rollback">Superseded</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody id="updBody"></tbody>
       </table>
-      <div class="empty" id="updEmpty" hidden><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Managed updates on. The pilot groups and the release rule are in Settings &gt; Updates.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
+      <div class="empty" id="updEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M5 21h14"/></svg><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Managed updates on. The pilot groups and the release rule are in Settings &gt; Updates.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
     </div>
   </section>
 
   <!-- ============ Checks ============ -->
   <section class="view" id="viewChecks" hidden>
     <div class="toolbar">
-      <button class="btn primary" id="btnRunChecks" title="Compare the catalog with Intune and Entra ID - reads only, changes nothing">Run checks</button>
       <label class="chk inline" title="Reads every deployed app from Intune - settings, groups, dependencies and assignments the catalog doesn't have. The slowest part."><input type="checkbox" id="chkDetails" checked>Deployed apps in detail</label>
       <label class="chk inline" title="Asks winget whether each Winget ID still exists."><input type="checkbox" id="chkWinget" checked>Ask winget</label>
       <select id="checkFilter" aria-label="Show"><option value="">All areas</option></select>
@@ -225,6 +224,7 @@
       <button class="btn" id="btnFixAdd" disabled title="Add the Intune-only apps to the catalog, with their settings and groups">Add to catalog</button>
       <button class="btn" id="btnFixRecheck" disabled title="Check the ticked findings again against Intune">Re-check</button>
       </span>
+      <button class="btn primary" id="btnRunChecks" title="Compare the catalog with Intune and Entra ID - reads only, changes nothing">Run checks</button>
     </div>
     <p class="sub" id="checkNotes">Compares the catalog with Intune and Entra ID, checks its dependencies, and shows what the last audit found. Only reads - every fix is a button you press.</p>
     <div class="tablewrap">
@@ -275,7 +275,7 @@
       </div>
       <div class="gsplitter" id="groupSplitter" role="separator" aria-orientation="vertical" aria-controls="groupList" aria-label="Width of the group list - drag, or use the arrow keys" tabindex="0" title="Drag to make the group list wider or narrower (double-click: back to the default)"></div>
       <section class="panel" id="groupPane">
-        <div class="empty" id="groupEmpty"><h2>Pick a group</h2><p>The groups your apps are assigned to are listed on the left, with whether Entra ID has them. Pick one to see its apps and members, or search all of Entra ID on the left. New group starts a new one.</p></div>
+        <div class="empty" id="groupEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c2.8 0 5 2.2 5 5"/></svg><h2>Pick a group</h2><p>The groups your apps are assigned to are listed on the left, with whether Entra ID has them. Pick one to see its apps and members, or search all of Entra ID on the left. New group starts a new one.</p></div>
         <div id="groupDetail" hidden>
           <div class="ghead">
             <h2 id="gName"></h2>
@@ -335,7 +335,7 @@
       </div>
       <div></div>
       <section class="panel" id="devPane">
-        <div class="empty" id="devEmpty"><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
+        <div class="empty" id="devEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
         <div id="devDetail" hidden>
           <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Older versions...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
@@ -376,8 +376,7 @@
       <input type="search" id="scriptSearch" placeholder="Search scripts" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
       <span class="count" id="scriptCount"></span>
       <span class="spacer"></span>
-      <button class="btn primary" id="btnScriptNew" title="Write a new platform script - saved locally or created in Intune">New script</button>
-      <div class="btngroup" role="group" aria-label="The selected script">
+      <div class="btngroup" role="group" aria-label="The selected script" id="scriptSelGroup" hidden>
         <button class="btn" id="btnScriptEdit" disabled title="Open the selected script (double-click a row does the same)">Edit</button>
         <button class="btn" id="btnScriptStatus" disabled title="How the script went on each device">Run status</button>
         <button class="btn" id="btnScriptDelete" disabled title="Delete the selected script - from Intune, or the local copy if it is only local">Delete</button>
@@ -387,6 +386,7 @@
         <button class="btn" id="btnScriptsReload" title="Read the scripts from Intune and the local folder again">Reload</button>
         <button class="desktoponly btn" id="btnScriptsFolder" title="Open the folder with the local copies in Explorer">Open folder</button>
       </div>
+      <button class="btn primary" id="btnScriptNew" title="Write a new platform script - saved locally or created in Intune">New script</button>
     </div>
     <p class="sub" id="scriptNote">PowerShell scripts Intune runs on enrolled Windows devices, with the local copies kept beside the catalog.</p>
     <div class="tablewrap">
@@ -394,7 +394,7 @@
         <thead><tr><th>Script</th><th>File</th><th>Runs as</th><th title="Whether it runs in 32-bit PowerShell on 64-bit Windows">32-bit</th><th title="Whether Intune requires the script to be signed">Signature</th><th>Modified</th><th title="Whether data\script-data has a copy of this script, and whether it matches Intune">Local copy</th></tr></thead>
         <tbody id="scriptBody"></tbody>
       </table>
-      <div class="empty" id="scriptEmpty" hidden><h2>No platform scripts</h2><p id="scriptEmptyText">None in Intune and none saved locally. New script writes one.</p></div>
+      <div class="empty" id="scriptEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14"/></svg><h2>No platform scripts</h2><p id="scriptEmptyText">None in Intune and none saved locally. New script writes one.</p></div>
     </div>
     <p class="hint">Click to select, double-click to edit.</p>
   </section>
@@ -770,12 +770,12 @@
         <article class="card">
           <h2>Project</h2>
           <p class="sub">Open source under the GNU General Public License, version 2 or later.</p>
-          <div class="actions wrap">
-            <button class="btn" data-about="repo" title="The project on GitHub">GitHub</button>
-            <button class="btn" data-about="changelog" title="What changed in each version">Changelog</button>
-            <button class="btn" data-about="issues" title="Report a bug or ask for a feature">Report a problem</button>
-            <button class="btn" data-about="security" title="How to report a security problem privately">Security policy</button>
-            <button class="btn" data-about="license" title="The license text">License</button>
+          <div class="aboutlinks">
+            <button class="linkbtn" type="button" data-about="repo" title="The project on GitHub">GitHub</button>
+            <button class="linkbtn" type="button" data-about="changelog" title="What changed in each version">Changelog</button>
+            <button class="linkbtn" type="button" data-about="issues" title="Report a bug or ask for a feature">Report a problem</button>
+            <button class="linkbtn" type="button" data-about="security" title="How to report a security problem privately">Security policy</button>
+            <button class="linkbtn" type="button" data-about="license" title="The license text">License</button>
           </div>
         </article>
       </div>
@@ -1592,10 +1592,11 @@
 <dialog id="dlgBatch" class="wide">
   <h2 id="batchTitle">Batch edit</h2>
   <p class="sub" id="batchText">Tick the fields to change. Everything else stays as each app has it.</p>
+  <div class="baddrow"><select id="bAddField" aria-label="Add a field to change" autofocus><option value="">+ Add a field to change...</option></select><span class="muted small" id="bAddNote">Only the fields you add are changed - everything else stays as each app has it.</span></div>
   <div class="formgrid">
     <section>
       <h3>Requirements</h3>
-      <div class="bfield"><label class="chk"><input type="checkbox" data-bf="architecture" autofocus>Architecture</label>
+      <div class="bfield"><label class="chk"><input type="checkbox" data-bf="architecture">Architecture</label>
         <div class="checks"><label class="chk"><input type="checkbox" data-barch="x64" checked>x64</label><label class="chk"><input type="checkbox" data-barch="x86">x86</label><label class="chk"><input type="checkbox" data-barch="arm64">arm64</label></div></div>
       <div class="bfield"><label class="chk"><input type="checkbox" data-bf="minOSKey">Minimum OS</label><select id="bMinOs" aria-label="Minimum OS"></select></div>
       <div class="bfield"><label class="chk"><input type="checkbox" data-bf="installContext">Install for</label><select id="bContext" aria-label="Install for"><option>System</option><option>User</option></select></div>

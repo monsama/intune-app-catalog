@@ -33,14 +33,15 @@ function openAdd(src, file) {
   if (file) startUpload(file);
 }
 // Who gets the new apps, as one line (2.31.0) - Choose brings out the profile, the groups and the favourites.
-document.querySelector('#dlgAdd .addgroups').prepend(el('div', { class: 'foldsum', id: 'adSum' }, el('span', { class: 'fstext' }),
-  el('button', { type: 'button', class: 'btn small', text: 'Choose', 'aria-label': 'Choose who gets the new apps', onclick: () => { document.querySelector('#dlgAdd .addgroups').classList.remove('folded'); ($('adRequiredChips') || $('adRequired')).focus(); } })));
+// A field of the form (2.44.0): its label, what it is now in a box, and Choose... beside it.
+document.querySelector('#dlgAdd .addgroups').prepend(el('div', { class: 'foldsum whofield', id: 'adSum' }, el('span', { class: 'fslabel', text: 'Who gets it' }), el('span', { class: 'fstext' }),
+  el('button', { type: 'button', class: 'btn', text: 'Choose...', 'aria-label': 'Choose who gets the new apps', onclick: () => { document.querySelector('#dlgAdd .addgroups').classList.remove('folded'); ($('adRequiredChips') || $('adRequired')).focus(); } })));
 function addGroupsSummary() {
   const r = addLines('adRequired'), a = addLines('adAvailable'), list = l => l.length > 3 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : l.join(', ');
   const dp = defaultProfile();
   // Nobody gets it: no exclusions either (2.38.0) - a profile's excluded groups had no way to be taken off again.
   if (!r.length && !a.length) addExclude = [];
-  $('adSum').querySelector('.fstext').textContent = 'Who gets it: ' + (r.length || a.length ? [r.length ? `required for ${list(r)}` : '', a.length ? `available for ${list(a)}` : '', addExclude.length ? `not ${list(addExclude)}` : ''].filter(Boolean).join(' · ') : 'nobody yet - you can choose later in the editor') +
+  $('adSum').querySelector('.fstext').textContent = (r.length || a.length ? [r.length ? `required for ${list(r)}` : '', a.length ? `available for ${list(a)}` : '', addExclude.length ? `not ${list(addExclude)}` : ''].filter(Boolean).join(' · ') : 'nobody yet - you can choose later in the editor') +
     (dp && r.join() === dp.required.join() && a.join() === dp.available.join() ? ` (the "${dp.name}" profile)` : '') +
     // 2.39.0 sweep: said here too - the box is folded away with the groups.
     (!r.length && !a.length && $('adStd') && $('adStd').checked ? ' - standard groups will be made for it' : '');
@@ -568,7 +569,7 @@ function renderList() {
     // The starter set: a heading per category, the app's name and why beside its Winget ID.
     // A plain cell (2.38.1): the table's heading cells stay at the top while it scrolls, and a category heading did too - over the column names.
     const head = x.category && x.category !== cat ? [el('tr', { class: 'grouprow' }, el('td', { colspan: 3, text: (cat = x.category) }))] : [];
-    const what = x.name ? el('td', {}, el('b', { text: x.name }), ' ', x.recommended ? el('span', { class: 'pill info', text: 'common', title: 'Nearly every organisation deploys it' }) : '', ' ', el('span', { class: 'mono muted', text: x.id === 'Microsoft.365Apps.Intune' ? "Intune's Office app" : x.id.startsWith('IntuneAppCatalog.') ? 'script app' : isStoreId(x.id) ? `Store ${x.id}` : x.id }), x.why ? el('div', { class: 'muted small', text: x.why }) : '')
+    const what = x.name ? el('td', {}, el('b', { text: x.name }), ' ', x.recommended ? el('span', { class: 'pill info', text: 'common', title: 'Nearly every organisation deploys it' }) : '', ' ', el('span', { class: 'mono muted', text: x.id === 'Microsoft.365Apps.Intune' ? "Intune's Office app" : x.id.startsWith('IntuneAppCatalog.') ? 'script app' : isStoreId(x.id) ? `Store ${x.id}` : x.id }), x.why ? el('div', { class: 'muted small clamp2', text: x.why, title: x.why }) : '')
       : el('td', { class: 'mono', text: x.id });
     return [...head, el('tr', { class: x.inCatalog ? 'dim' : '' }, el('td', { class: 'chk' }, box), what, el('td', { text: x.inCatalog || '-' }))];
   }));
