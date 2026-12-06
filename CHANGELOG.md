@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.45.0
+
+- **Bring a device up to date**: the Devices page's button says how many of the device's catalog apps have an older version, e.g. **Bring up to date (3)...**. One step puts the device in their update groups. A device with nothing to update says Up to date.
+- **Make ready for several apps**: with several apps selected, the side panel offers **Make ready (n)...** for those without groups of their own. It creates their standard groups and then sends them, showing first what it will do.
+- **Release all includes own packages**: for an app with its own package, Release all builds the package from the installer in its folder (the version its detection checks included), then releases it in the same log.
+- **Daily summary alert**: a new alert level, "a short summary after every run". It shows how many apps were raised, released, promoted, held or failed, then only the apps something happened to. It is sent by Teams or mail after every nightly run, quiet nights included.
+- **One look, also on the Devices page and an app's page**:
+  - Both are now in the automatic screenshots and layout and accessibility checks.
+  - The setup banner steps back on Devices, as on Checks and Groups.
+  - An app's page shows its tab content without a box in a box, and so does the editor's tab pages.
+  - Add apps' Microsoft 365 tab has the old and retired apps in a closed group (as in the editor), and its introduction is one line.
+  - About keeps the server name in network paths (`\\server\share\…\folder`).
+- **Screenshot comparison** (for development): `node code/tests/ui/CompareShots.mjs <before> <after> --diff <folder>` compares two screenshot runs pixel by pixel. It lists the pages that changed and writes a picture of each with the changes in red.
+- **Steadier tests**: the server test of "a step left unfinished by the last run" has a temp folder of its own. Another test server running at the same time no longer takes the record first.
+
 ## 2.44.0
 
 One look across the pages:
