@@ -264,7 +264,7 @@ function Global:ConvertTo-ReleasePolicy {
     param($Raw)
     # Clean-up of superseded releases is on by default (2.38.92): deleting one uninstalls nothing, and the newest one stays
     # for rollback - off, every update left another unassigned app in Intune. A saved setting keeps its own value.
-    $p = [ordered]@{ Days = 3; MaxFailedPercent = 5; MinInstalled = 1; AutoRelease = $false; AutoPromote = $false; CleanupOld = $true; RunAt = '03:00'
+    $p = [ordered]@{ Days = 3; MaxFailedPercent = 5; MinInstalled = 1; AutoRelease = $false; AutoPromote = $false; CleanupOld = $true; AutoRaiseUnused = $true; RunAt = '03:00'
         FastTrackHours = 4; DeadlineDays = 0; RestartGraceMinutes = 0; Notifications = 'showAll'
         # The nightly run's other work: release window, automatic withdraw, drift, backup, monthly report, the test tenant's catalog.
         ReleaseDays = @(0, 1, 2, 3, 4, 5, 6); SkipLastWeek = $false; AutoWithdrawPercent = 0; DriftCheck = $true; DriftFix = $false
@@ -310,6 +310,8 @@ function Global:ConvertTo-ReleasePolicy {
     if ($null -ne $Raw.AutoRelease) { $p.AutoRelease = [bool]$Raw.AutoRelease }
     if ($null -ne $Raw.AutoPromote) { $p.AutoPromote = [bool]$Raw.AutoPromote }
     if ($null -ne $Raw.CleanupOld) { $p.CleanupOld = [bool]$Raw.CleanupOld }
+    # 2.43.0: an app nobody gets (no groups, no pilot groups) raised in place to winget's newest version by the nightly run.
+    if ($null -ne $Raw.AutoRaiseUnused) { $p.AutoRaiseUnused = [bool]$Raw.AutoRaiseUnused }
     if ([string]$Raw.RunAt -match '^([01]\d|2[0-3]):[0-5]\d$') { $p.RunAt = [string]$Raw.RunAt }
     return $p
 }
