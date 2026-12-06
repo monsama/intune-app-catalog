@@ -406,6 +406,8 @@ function fillOffice(o) {
   $('oChannel').value = s.channel; $('oArch').value = s.architecture === 'x86' ? 'x86' : 'x64';
   $('oLocales').value = (s.locales || []).join(', ');
   for (const c of document.querySelectorAll('[data-oapp]')) c.checked = !(s.excluded || []).includes(c.dataset.oapp);
+  // A retired app that is installed is never out of sight (sweep 2.44.0): its group opens.
+  { const d = $('oApps').querySelector('details.oldapps'); if (d) d.open = officeOld.some(k => { const c = document.querySelector(`#oApps [data-oapp="${k}"]`); return c && c.checked; }); }
   for (const c of document.querySelectorAll('[data-oprod]')) c.checked = (s.products || []).includes(c.dataset.oprod);
   $('oShared').checked = !!s.sharedActivation; $('oRemoveOlder').checked = s.removeOlder !== false;
 }
@@ -1635,7 +1637,7 @@ $('bAddField').addEventListener('change', () => {
   const box = c.closest('.bfield'), f = box.querySelector('input:not([data-bf]), select, textarea');
   box.scrollIntoView({ block: 'nearest' }); (f || c).focus();
 });
-for (const c of document.querySelectorAll('#dlgBatch [data-bf]')) c.addEventListener('change', () => { if (!c.checked) batchFieldsShown(); });
+for (const c of document.querySelectorAll('#dlgBatch [data-bf]')) c.addEventListener('change', () => { if (!c.checked) { batchFieldsShown(); $('bAddField').focus(); } });
 function openBatch(names) {
   if (wcResume('dlgBatch')) return;
   batchNames = names;

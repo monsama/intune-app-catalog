@@ -2467,8 +2467,9 @@ details.advanced[open] > summary { border-bottom: 1px solid var(--bd2); margin-b
 #updTrend.flat .trendplot, #updTrend.flat > details { display: none; }
 .trendflat { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 /* 2.44.0: one look across the pages. */
-/* A message while a dialog is open: above its buttons - not over its title (the dialog holds it, so it is placed in the dialog). */
-body:has(dialog[open]) .toast { top: auto; bottom: 76px; left: 50%; transform: translateX(-50%); max-width: min(520px, calc(100% - 36px)); }
+/* A message while a dialog is open: at the very top, above the dialog - the big dialogs start below it (not over their title or buttons). */
+body:has(dialog[open]) .toast { top: 6px; }
+dialog.wide:not(.maxed), dialog.addapps:not(.maxed), dialog#dlgApp:not(.maxed) { margin-top: max(5vh, 54px); }
 /* A primary button that can't be pressed now: plainly greyed out, not a faded blue that looks broken. */
 .btn.primary:disabled { background: var(--surface); border-color: var(--bd); color: var(--muted); box-shadow: none; filter: none; opacity: 1; }
 /* Cards: one header - the title and an optional muted line, no divider bar (Home's cards as Settings'). */
@@ -2479,7 +2480,6 @@ body:has(dialog[open]) .toast { top: auto; bottom: 76px; left: 50%; transform: t
 /* Settings tabs: the chosen one is coloured and underlined - not bold, so the others don't shift. */
 .subtab[aria-selected="true"] { font-weight: inherit; }
 /* Big dialogs (the editor, Add apps, Batch edit) open at the same height. */
-dialog.wide:not(.maxed), dialog.addapps:not(.maxed), dialog#dlgApp:not(.maxed) { margin-top: 5vh; }
 dialog.wide:not(.maxed) { max-height: 90vh; }
 /* Status lines (Settings): neutral text with a coloured dot - not a paragraph in green. */
 .certstatus, .certstatus.ok, .certstatus.warn, .certstatus.error { color: var(--fg); display: flex; gap: 8px; align-items: baseline; }
@@ -2503,7 +2503,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* Home before setup is done (2.44.0): Getting started takes the page, first and full width; the line above it isn't said twice. */
 .homegrid:has(#homeSetup:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 .homegrid:has(#homeSetup:not([hidden])) > .homeside { order: -1; }
-#viewHome:has(#homeSetup:not([hidden])) > .toolbar { display: none; }
+#viewHome:has(#homeSetup:not([hidden])) > .toolbar > .btngroup { display: none; }
 #homeSetup .setuplist, #homeSetup ol, #homeSetup ul { max-width: 900px; }
 /* Batch edit (2.44.0): + Add a field, then only the fields being changed. */
 .baddrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
@@ -2514,3 +2514,4 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 #dlgAdd .addgroups .whofield .fstext { min-height: 34px; display: flex; align-items: center; padding: 6px 10px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--field, var(--surface)); overflow-wrap: anywhere; }
 #dlgAdd .addgroups .whofield .btn { height: 34px; }
 #dlgAdd .addgroups.folded { border-top: 0; padding-top: 0; }
+#dlgAdd .addgroups:not(.folded) .foldsum.whofield { display: none; }

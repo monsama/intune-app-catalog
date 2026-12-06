@@ -37,6 +37,8 @@ function renderScripts() {
   // No scripts (2.44.0): the empty state alone - not a table of column headers above it.
   { const t = $('scriptEmpty').closest('.view').querySelector('table thead'); if (t) t.hidden = !scripts.length; }
   // Only with a script selected (2.44.0): its buttons aren't three greyed-out ones the rest of the time.
+  // Focus in the group it hides goes to the search (sweep 2.44.0) - not lost.
+  if (!scriptSel && $('scriptSelGroup').contains(document.activeElement)) $('scriptSearch').focus();
   $('scriptSelGroup').hidden = !scriptSel;
   setEnabled($('btnScriptEdit'), !!scriptSel, 'Select a script first.');
   setEnabled($('btnScriptDelete'), !!scriptSel, 'Select a script first.');

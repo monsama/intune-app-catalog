@@ -1592,11 +1592,11 @@
 <dialog id="dlgBatch" class="wide">
   <h2 id="batchTitle">Batch edit</h2>
   <p class="sub" id="batchText">Tick the fields to change. Everything else stays as each app has it.</p>
-  <div class="baddrow"><select id="bAddField" aria-label="Add a field to change"><option value="">+ Add a field to change...</option></select><span class="muted small" id="bAddNote">Only the fields you add are changed - everything else stays as each app has it.</span></div>
+  <div class="baddrow"><select id="bAddField" aria-label="Add a field to change" autofocus><option value="">+ Add a field to change...</option></select><span class="muted small" id="bAddNote">Only the fields you add are changed - everything else stays as each app has it.</span></div>
   <div class="formgrid">
     <section>
       <h3>Requirements</h3>
-      <div class="bfield"><label class="chk"><input type="checkbox" data-bf="architecture" autofocus>Architecture</label>
+      <div class="bfield"><label class="chk"><input type="checkbox" data-bf="architecture">Architecture</label>
         <div class="checks"><label class="chk"><input type="checkbox" data-barch="x64" checked>x64</label><label class="chk"><input type="checkbox" data-barch="x86">x86</label><label class="chk"><input type="checkbox" data-barch="arm64">arm64</label></div></div>
       <div class="bfield"><label class="chk"><input type="checkbox" data-bf="minOSKey">Minimum OS</label><select id="bMinOs" aria-label="Minimum OS"></select></div>
       <div class="bfield"><label class="chk"><input type="checkbox" data-bf="installContext">Install for</label><select id="bContext" aria-label="Install for"><option>System</option><option>User</option></select></div>
