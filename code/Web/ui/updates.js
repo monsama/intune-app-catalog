@@ -4,7 +4,7 @@
 
 // Reading the counts asks Intune, so a tab switch reuses them for a minute (Reload always asks).
 // A load asked for while one is running isn't dropped: it runs once that one ends.
-let updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {}, updNewerUnmanaged = [];
+let updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {};
 async function loadUpdates(force) {
   if (updLoading) { updAgain = updAgain || force !== false; return; }
   if (!force && updLoadedAt && Date.now() - updLoadedAt < 60000) return;
@@ -39,7 +39,6 @@ async function loadUpdates(force) {
     $('updEmpty').hidden = r.rows.length > 0;
     // No app with managed updates: the message says it - no zero tiles, no empty column headers above it.
     $('updTiles').hidden = !r.rows.length; $('updGrid').tHead.hidden = !r.rows.length;
-    updNewerUnmanaged = r.newerUnmanaged || [];
     renderUpdates();
     loadTrend();
   } finally {
@@ -57,9 +56,6 @@ function renderUpdates() {
   const label = { pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
-  // Apps without managed updates that winget has a newer version of: managed updates would keep them current.
-  $('updUnmanaged').hidden = !updNewerUnmanaged.length;
-  if (updNewerUnmanaged.length) $('updUnmanagedText').textContent = `${nWord(updNewerUnmanaged.length, 'app')} without managed updates ${updNewerUnmanaged.length === 1 ? 'has' : 'have'} a newer winget version: ${updNewerUnmanaged.join(', ')}.`;
   const bulk = bulkCandidates();
   $('btnUpdReleaseAll').hidden = !bulk.release.length; $('btnUpdReleaseAll').textContent = `Release all (${bulk.release.length})...`;
   $('btnUpdPromoteAll').hidden = !bulk.promote.length; $('btnUpdPromoteAll').textContent = `Promote ready (${bulk.promote.length})...`;
@@ -655,10 +651,4 @@ async function updPromoteAll() {
 $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
 $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);
 $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); });
-$('btnUpdManagedOn').addEventListener('click', async () => {
-  const names = updNewerUnmanaged.slice(); if (!names.length) return;
-  if (!(await ask(`Managed updates on for ${names.join(', ')}?\n\nEach then installs exactly its App version, and newer versions go through Updates (to the pilot groups first, or raised in place when nobody gets it).`, { ok: 'Turn on', danger: false }))) return;
-  const r = await api('/api/managed-updates', { names, on: true });
-  toast(r.ok ? `Managed updates on for ${nWord(r.changed.length, 'app')}.${r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') : ''}` : r.error, !r.ok);
-  loadApps(); loadUpdates(true);
-});
+

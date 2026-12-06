@@ -214,9 +214,6 @@ function Global:Get-WebUpdatesOverview {
         wingetAt = [string]$Global:App.WingetCheckedAt
         rings = @(Get-WebReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } }); inventory = [bool]($connected -and -not $NoInventory -and -not $invNote)
         notManaged = @($all | Where-Object { -not $_.managedUpdates }).Count
-        # 2.43.0: apps without managed updates that winget has a newer version of - managed updates would keep them current.
-        newerUnmanaged = @($all | Where-Object { -not $_.managedUpdates -and $_.wingetId -and $_.appId -and $Global:App.WingetLatest -and $_.metadata -and $_.metadata.appVersion } | Where-Object {
-                $l = [string]$Global:App.WingetLatest[([string]$_.wingetId).ToLowerInvariant()]; $l -and (Compare-AppVersionText ([string]$_.metadata.appVersion) $l) -eq 1 } | ForEach-Object { [string]$_.appName })
         summary = [ordered]@{ managed = $rows.Count; inPilot = @($rows | Where-Object { $_.pilot }).Count
             ready = @($rows | Where-Object { $_.pilot -and $_.pilot.action -in 'promote', 'advance' }).Count; held = @($rows | Where-Object { $_.pilot -and $_.pilot.action -eq 'hold' }).Count
             available = @($rows | Where-Object { $_.available -and -not $_.pilot }).Count

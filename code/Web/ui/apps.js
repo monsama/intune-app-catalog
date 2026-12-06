@@ -124,7 +124,9 @@ const filters = {
   pkgsend: a => !!a.packageToSend || !!a.packageReplace,
   winget: a => !!a.wingetId,
   custom: a => !a.wingetId,
-  newer: a => !!a.newerOnWinget,
+  // Only where a newer version is something to do (2.45.2): an app with managed updates, or an own package watching
+  // winget - without managed updates a Winget app installs winget's newest version anyway.
+  newer: a => !!a.newerOnWinget && (!!a.managed || !a.wingetId),
   // 2.42.0: what Updates has to do - a newer version to release, or a pilot to promote.
   // Only apps with managed updates (2.42.1) - the ones Updates lists; a newer winget version of another app is not its work.
   updtodo: a => !!a.managed && (!!a.newerOnWinget || !!a.pilotVersion),

@@ -315,8 +315,8 @@ async function checkWingetVersions() {
   const r = await api('/api/checks-winget', {});
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps();
-  const newer = apps.filter(a => a.newerOnWinget).length;
-  toast(newer ? `winget offers a newer version for ${nWord(newer, 'app')} - showing them.` : 'No app has a newer version on winget than the catalog records.');
+  const newer = apps.filter(filters.newer).length;
+  toast(newer ? `winget offers a newer version for ${nWord(newer, 'app')} - showing them.` : 'No app with managed updates has a newer version on winget - the others install the newest by themselves.');
   if (newer) { $('filter').value = 'newer'; renderApps(); updateViewButtons(); }
 }
 
