@@ -6,6 +6,11 @@
   --info: #1d4ed8; --row-alt: #fafbfc; --sel: #dbe8fa;
   --log: #1e1e1e; --log-fg: #d4d4d4;
   --r-s: 3px; --r-m: 4px; --r-l: 6px;
+  /* Design scale: three pill widths, four heading sizes, two small button heights, one box padding. */
+  --pill-s: 6.5em; --pill-m: 10.5em; --pill-l: 16em;
+  --h-page: 20px; --h-title: 16px; --h-sec: 14px; --h-label: 13px;
+  --btn-s: 26px; --btn-xs: 22px;
+  --pad-box: 16px 18px;
   --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
   --ui: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
   --mono: "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
@@ -102,7 +107,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .pill.linkpill { border: 0; cursor: pointer; font-family: inherit; }
 .pill.linkpill:hover { text-decoration: underline; }
 .errsum { background: var(--err-bg); border-radius: var(--r-m); padding: 8px 12px; margin: 0 0 10px; }
-.errsum h3 { margin: 0 0 4px; font-size: 13px; }
+.errsum h3 { margin: 0 0 4px; font-size: var(--h-label); }
 .errsum ul { margin: 0; padding-left: 18px; font-size: 13px; }
 .errsum li { margin: 3px 0; }
 .muted.small { font-size: 11px; }
@@ -110,7 +115,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .pill.info { background: var(--accent-soft); color: var(--info); }
 .pill.muted { background: var(--bd2); color: var(--muted); }
 .empty { padding: 48px 24px; text-align: center; color: var(--muted); }
-.empty h2 { color: var(--fg); font-size: 18px; }
+.empty h2 { color: var(--fg); font-size: var(--h-page); }
 .empty .path { font-family: var(--mono); font-size: 12px; }
 .hint { margin: 0; color: var(--muted); font-size: 12px; }
 
@@ -122,7 +127,7 @@ main { flex: 1; min-height: 0; display: flex; }
 .subtab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-s); }
 .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.card { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: 16px 18px; box-shadow: var(--shadow); }
+.card { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: var(--pad-box); box-shadow: var(--shadow); }
 .sub { color: var(--muted); font-size: 12px; margin: 10px 0 6px; }
 .card > .sub:first-of-type { margin-top: 0; }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
@@ -184,7 +189,7 @@ dialog::backdrop { background: rgba(15, 20, 30, .45); }
 
 dialog.wide { width: min(1100px, calc(100vw - 32px)); max-height: calc(100vh - 32px); }
 .formgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
-.formgrid h3 { font-size: 13px; margin: 16px 0 2px; font-weight: 600; }
+.formgrid h3 { font-size: var(--h-label); margin: 16px 0 2px; font-weight: 600; }
 .formgrid section > h3:first-child { margin-top: 4px; }
 .formgrid label > input, .formgrid label > select, .formgrid label > textarea { display: block; width: 100%; margin-top: 4px; font-family: var(--ui); }
 .formgrid label > input.mono, .formgrid #aWinget, .formgrid #aAppId, .groups4 textarea { font-family: var(--mono); font-size: 12px; }
@@ -271,7 +276,7 @@ textarea.monotext, .formgrid label > textarea.monotext { font-family: var(--mono
 .folder .why { font-size: 11px; color: var(--muted); }
 .folder input { width: 100%; font-family: var(--mono); font-size: 12px; margin-top: 4px; }
 .pullapp { border: 1px solid var(--bd2); border-radius: var(--r-m); padding: 8px 12px; margin-top: 8px; }
-.pullapp h3 { font-size: 13px; margin: 0 0 4px; }
+.pullapp h3 { font-size: var(--h-label); margin: 0 0 4px; }
 .pullapp table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .pullapp td { padding: 4px 6px; border-top: 1px solid var(--bd2); vertical-align: top; }
 .pullapp td.v { font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
@@ -347,7 +352,7 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .panel.side .actions .btn { flex: 1 1 auto; }
 .glist li .c { color: var(--muted); font-size: 12px; white-space: nowrap; }
 .ghead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.ghead h2 { margin: 0; font-size: 17px; overflow-wrap: anywhere; min-width: 0; }
+.ghead h2 { margin: 0; font-size: var(--h-page); overflow-wrap: anywhere; min-width: 0; }
 .uses, .hits { list-style: none; margin: 4px 0 0; padding: 0; font-size: 13px; }
 .uses li { padding: 2px 0; }
 .hits li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--bd2); }
@@ -417,7 +422,7 @@ dialog.ask h2 { font-size: 15px; line-height: 1.4; }
 .step .num { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: var(--surface); border: 2px solid var(--bd); color: var(--muted); }
 .step.done .num { background: var(--ok); border-color: var(--ok); color: var(--surface); }
 .step.current .num { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-.step h3 { margin: 4px 0 2px; font-size: 14px; font-weight: 600; }
+.step h3 { margin: 4px 0 2px; font-size: var(--h-sec); font-weight: 600; }
 .step.done h3 { color: var(--muted); }
 .step p { margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .step .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -425,7 +430,7 @@ dialog.ask h2 { font-size: 15px; line-height: 1.4; }
 .tiles { display: grid; gap: 10px; margin: 10px 0 4px; }
 /* One row per situation: icon, what it is, its button on the right. */
 .tile { display: grid; grid-template-columns: 30px 1fr auto; grid-template-areas: 'ico title btn' 'ico text btn'; gap: 2px 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--bd2); border-radius: var(--r-l); background: var(--bg); }
-.tile h3 { grid-area: title; margin: 0; font-size: 14px; font-weight: 600; }
+.tile h3 { grid-area: title; margin: 0; font-size: var(--h-sec); font-weight: 600; }
 .tile .ico { grid-area: ico; align-self: start; width: 30px; height: 30px; border-radius: var(--r-m); display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 16px; }
 .tile p { grid-area: text; margin: 0; font-size: 13px; color: var(--muted); line-height: 1.5; }
 .tile .btn { grid-area: btn; white-space: nowrap; }
@@ -501,7 +506,7 @@ td .pill.newer { margin-left: 6px; }
 .ts.done .tsmark { background: var(--ok-bg); color: var(--ok); }
 .ts.next .tsmark { background: var(--accent); color: var(--accent-fg); }
 .tsbody { flex: 1; min-width: 0; }
-.tsbody h3 { margin: 2px 0 4px; font-size: 14px; }
+.tsbody h3 { margin: 2px 0 4px; font-size: var(--h-sec); }
 .tsbody .sub { margin: 0; }
 .tsbody details { margin-top: 6px; font-size: 12px; }
 .tsbody details p { margin: 4px 0 0; overflow-wrap: anywhere; }
@@ -510,7 +515,7 @@ td .pill.newer { margin-left: 6px; }
 .ovbar { display: flex; width: 120px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--bd2); }
 .ovbar span { display: block; height: 100%; }
 .ovbar .ok { background: var(--ok); } .ovbar .err { background: var(--err); } .ovbar .info { background: var(--info); } .ovbar .none { background: var(--muted); opacity: .4; }
-#histCompare h3 { margin: 16px 0 0; font-size: 14px; }
+#histCompare h3 { margin: 16px 0 0; font-size: var(--h-sec); }
 
 /* ---- sweep: sticky editor buttons, setup states, group description ---- */
 #dlgApp .actions.split { position: sticky; bottom: -18px; z-index: 3; background: var(--surface); margin: 16px -20px -18px; padding: 12px 20px 18px; border-top: 1px solid var(--bd2); }
@@ -551,7 +556,7 @@ label.inline input[type="time"] { width: auto; }
 label.full { display: block; font-size: 12px; color: var(--muted); margin: 6px 0; }
 label.full input { margin-top: 4px; }
 #updTrend { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: 12px 14px; margin: 0 0 12px; box-shadow: var(--shadow); }
-#updTrend h2 { font-size: 13px; font-weight: 600; margin: 0 0 6px; }
+#updTrend h2 { font-size: var(--h-label); font-weight: 600; margin: 0 0 6px; }
 #updTrend details { margin-top: 6px; font-size: 12px; }
 .trendplot { position: relative; }
 .trendplot svg { display: block; max-width: 100%; height: auto; }
@@ -583,7 +588,7 @@ dialog.addapps:not(.maxed) { margin-top: 6vh; max-height: 88vh; }
 #awGrid tbody tr { cursor: pointer; }
 #awGrid tbody tr.dim td { color: var(--muted); cursor: default; }
 .awdetail { border: 1px solid var(--bd); border-radius: var(--r-l); padding: 10px 14px; background: var(--surface); max-height: 340px; overflow: auto; font-size: 13px; }
-.awdetail h3 { margin: 0 0 6px; font-size: 14px; }
+.awdetail h3 { margin: 0 0 6px; font-size: var(--h-sec); }
 .awdetail p { margin: 0 0 8px; }
 .awdetail .kv { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 3px 0; overflow-wrap: anywhere; }
 .awdetail .kv .k { color: var(--muted); }
@@ -633,7 +638,7 @@ h3.withtool select { margin-left: auto; font-weight: 400; }
 .homeside { display: grid; gap: 16px; min-width: 0; }
 .hcard { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); box-shadow: var(--shadow); padding: 0; margin: 0; max-width: none; min-width: 0; overflow: hidden; }
 .hhead { display: flex; align-items: center; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--bd); }
-.hhead h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.hhead h2 { margin: 0; font-size: var(--h-sec); font-weight: 600; }
 .hcount { min-width: 22px; height: 22px; padding: 0 7px; border-radius: var(--r-s); background: var(--accent-soft); color: var(--info); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
 .hcount:empty { display: none; }
 .attention { list-style: none; padding: 0; margin: 0; display: block; }
@@ -672,9 +677,9 @@ table.mx th.corner { position: sticky; left: 0; z-index: 3; text-align: left; co
 /* ---- apps + side panel ---- */
 .appsplit { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; flex: 1; min-height: 0; }
 .appsplit:has(> .apppanel:not([hidden])) { grid-template-columns: minmax(0, 1fr) 360px; }
-.apppanel { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: 14px 16px; overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); }
+.apppanel { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: var(--pad-box); overflow: auto; font-size: 13px; display: flex; flex-direction: column; gap: 12px; box-shadow: var(--shadow); }
 .apppanel .phead { display: flex; align-items: center; gap: 10px; }
-.apppanel .phead h2 { font-size: 16px; margin: 0; flex: 1; overflow-wrap: anywhere; }
+.apppanel .phead h2 { font-size: var(--h-title); margin: 0; flex: 1; overflow-wrap: anywhere; }
 .apppanel .pnext { display: flex; align-items: center; gap: 10px; }
 .apppanel .pfacts { display: grid; gap: 6px; }
 .apppanel .kv { display: grid; grid-template-columns: 90px 1fr; gap: 8px; overflow-wrap: anywhere; }
@@ -691,7 +696,7 @@ table.mx th.corner { position: sticky; left: 0; z-index: 3; text-align: left; co
 /* ---- ready to deploy (editor) ---- */
 .ready { border: 1px solid var(--bd); border-left: 4px solid var(--warn); border-radius: var(--r-m); padding: 8px 12px; margin: 0 0 10px; background: var(--surface); }
 .ready.allok { border-left-color: var(--ok); }
-.ready h3 { margin: 0 0 4px; font-size: 13px; }
+.ready h3 { margin: 0 0 4px; font-size: var(--h-label); }
 .ready ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: 12px; }
 .ready li { display: flex; gap: 8px; align-items: baseline; }
 .ready li .mark { width: 14px; font-weight: 700; }
@@ -704,7 +709,7 @@ button.help:hover, button.help[aria-expanded="true"] { color: var(--accent); bor
 /* ---- job tray ---- */
 dialog.tray { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(560px, calc(100vw - 32px)); max-height: 60vh; z-index: 40; box-shadow: 0 10px 32px rgba(16, 24, 40, .25); }
 dialog.tray .trayhead { display: flex; align-items: center; gap: 8px; }
-dialog.tray .trayhead h2 { margin: 0; font-size: 15px; }
+dialog.tray .trayhead h2 { margin: 0; }
 dialog.tray .log { max-height: 34vh; }
 .jobchip { font: inherit; font-size: 12px; border: 1px solid var(--accent); color: var(--accent); background: var(--accent-soft); border-radius: var(--r-m); padding: 3px 10px; cursor: pointer; }
 .jobchip::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; animation: pulse 1.2s ease-in-out infinite; }
@@ -839,7 +844,7 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: 17px; margin-
 /* The editor: each column a card, headings with room, the tabs as an underline bar. */
 #dlgApp .formgrid { gap: 16px; }
 #dlgApp .formgrid > section { border: 1px solid var(--bd2); border-radius: var(--r-l); padding: 14px 16px 16px; background: color-mix(in srgb, var(--bg) 35%, var(--surface)); min-width: 0; }
-#dlgApp .formgrid > section > h3 { font-size: 14px; margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--bd2); }
+#dlgApp .formgrid > section > h3 { font-size: var(--h-sec); margin: 22px 0 4px; padding-top: 16px; border-top: 1px solid var(--bd2); }
 #dlgApp .formgrid > section > h3:first-child, #dlgApp .formgrid > section > .ready + h3 { margin-top: 2px; padding-top: 0; border-top: 0; }
 #dlgApp .formgrid > section > .ready + h3 { margin-top: 14px; }
 .edtabs { gap: 0; padding: 0; border-bottom-color: var(--bd2); }
@@ -952,8 +957,8 @@ input.qedit { padding: 3px 8px; font-size: 12px; width: 180px; }
 /* The input inside a group box: not the field look (the general input rule is more specific - hence !important). */
 .chipbox input.chipinput { padding: 3px 2px !important; border: 0 !important; background: transparent !important; box-shadow: none !important; min-height: 0; }
 /* Cards: the title is the biggest heading; sections inside it are smaller, with even spacing. */
-.card > h2 { font-size: 16px; margin: 0 0 4px; }
-.card h3 { font-size: 13.5px; font-weight: 600; margin: 20px 0 6px; padding-top: 14px; border-top: 1px solid var(--bd2); }
+.card > h2 { font-size: var(--h-title); margin: 0 0 4px; }
+.card h3 { font-size: var(--h-sec); font-weight: 600; margin: 20px 0 6px; padding-top: 14px; border-top: 1px solid var(--bd2); }
 .card > h2 + .sub, .card > h2 + p { margin-top: 0; }
 .card .actions { margin-top: 10px; }
 .card .actions + .actions { margin-top: 8px; }
@@ -992,7 +997,7 @@ main > .view { padding-top: 10px; }
 dialog.haswctl { position: fixed; }
 dialog.haswctl .wtitle { padding-right: 92px; }
 dialog .wctl { position: absolute; top: 10px; right: 10px; z-index: 2; display: inline-flex; gap: 2px; }
-dialog .wctl > button { width: 28px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-s); background: transparent; color: var(--muted); cursor: pointer; }
+dialog .wctl > button { width: 28px; height: var(--btn-s); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-s); background: transparent; color: var(--muted); cursor: pointer; }
 dialog .wctl > button:hover, dialog .wctl > button:focus-visible { background: var(--hover); color: var(--fg); }
 dialog .wctl > button.wc-close:hover, dialog .wctl > button.wc-close:focus-visible { background: #c42b1c; color: #fff; }
 .wtitle.movable { cursor: move; user-select: none; }
@@ -1143,7 +1148,7 @@ label.chk > input[type="checkbox"], label.chk > input[type="radio"] { margin-top
 body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(24ch, 12vw); }
 /* One height for buttons, fields and dropdowns (34px), one for small buttons (26px). */
 .btn:not(.small):not(.iconbtn), input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.chipinput):not(#palQuery):not(.brec input), select:not([multiple]):not([size]):not(.brec select) { height: 34px; box-sizing: border-box; }
-.btn.small { height: 26px; padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; line-height: 1; }
+.btn.small { height: var(--btn-s); padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; line-height: 1; }
 .btn.small.next { padding: 0 10px; }
 .pver { height: 34px; }
 /* The file picker looks like the app's own buttons. */
@@ -1301,7 +1306,7 @@ input.preview, textarea.preview { background: var(--bd2); color: var(--muted); c
 /* Every dialog's action row sits on its own footer line, as the editor's does. */
 dialog:not(.tray):not(.palette) > .actions.end, dialog:not(.tray) > form > .actions.end { margin: 16px -20px -18px; padding: 12px 20px 18px; border-top: 1px solid var(--bd2); }
 /* One size for dialog titles. */
-.addhead h2, .sehead h2, dialog.tray .trayhead h2 { font-size: 17px; }
+.addhead h2, .sehead h2, dialog.tray .trayhead h2 { font-size: var(--h-title); }
 .ghead > .btngroup { margin-left: auto; }
 /* Checkboxes drawn by the app (2.26.4): a thin outlined box, accent with a white tick when ticked - the browser's
    own dark-mode box was a solid grey block. The list's row boxes are quieter until the row is hovered or picked. */
@@ -1347,7 +1352,7 @@ label.chk > input[type=checkbox] { margin-top: 2px; }
 
 /* Compare (Checks): catalog next to Intune, changed lines marked */
 #dlgCompare .cmpbody { display: grid; gap: 14px; }
-#dlgCompare .cmpfield h3 { margin: 0 0 6px; font-size: 14px; }
+#dlgCompare .cmpfield h3 { margin: 0 0 6px; font-size: var(--h-sec); }
 #dlgCompare .cmpnav { display: inline-flex; align-items: center; gap: 4px; }
 #dlgCompare .fixes { display: inline-flex; gap: 6px; }
 table.cmp { width: 100%; border-collapse: collapse; table-layout: fixed; font-family: var(--mono); font-size: 12px; }
@@ -1919,12 +1924,12 @@ dialog.addapps[open] > .asec:not([hidden]) { padding: 3px 3px 0; margin-inline: 
 #awNote, #alNote { font-size: 12px; }
 dialog.addapps .asec ul.notes { font-size: 12px; }
 /* A button in the Stage column doesn't make its row taller. */
-#gridBody td.stagecol .btn { height: 22px; padding-block: 0; margin-block: -2px; }
+#gridBody td.stagecol .btn { height: var(--btn-xs); padding-block: 0; margin-block: -2px; }
 /* Calmer stage labels in the list (2.38.111): a quiet outline in the text colour, the state as a dot - a whole column of
    green and orange blocks was loud. Hover still says why. */
 #gridBody td.stagecol .pill { position: relative; background: color-mix(in srgb, var(--fg) 3%, transparent); border: 1px solid var(--bd2); color: var(--fg); text-align: left; padding-left: 22px; }
 /* One width for every stage label (2.38.112) - a long version ends in ... (the whole text is in the tooltip). */
-#gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 16em; min-width: 0; max-width: 16em; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+#gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: var(--pill-l); min-width: 0; max-width: var(--pill-l); overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #gridBody td.stagecol .pill::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
 /* Softer dots (2.38.114): the state colours toned towards grey, and no coloured outline. */
 #gridBody td.stagecol .pill.ok::before { background: color-mix(in srgb, var(--ok) 70%, var(--muted)); }
@@ -1941,7 +1946,7 @@ dialog.addapps .asec ul.notes { font-size: 12px; }
 @media (max-width: 900px) { #gridBody td:nth-child(2) { min-width: 180px; } }
 /* Nightly run settings: the usual gap after a checkbox row; History's section heading below the title in size. */
 #sec-automation label.chk + label:not(.chk) { margin-top: 14px; }
-#dlgHistory h3 { font-size: 14px; }
+#dlgHistory h3 { font-size: var(--h-sec); }
 /* Add apps > From a list: search (2.38.33). */
 .alsearch { display: block; margin: 0 0 8px; }
 .alsearch input { width: 100%; }
@@ -2004,7 +2009,7 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
 @keyframes sspin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .sendcard.sending .smark { animation: none; } }
 .sendcard .stitle { flex: 1; min-width: 0; display: grid; }
-.sendcard .stitle h2 { margin: 0; font-size: 13px; font-weight: 600; }
+.sendcard .stitle h2 { margin: 0; font-size: var(--h-label); font-weight: 600; }
 .sendcard .sapp { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sendcard .sstate { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .sendcard.sent .sstate { color: var(--ok); } .sendcard.failed .sstate { color: var(--err); font-weight: 600; }
@@ -2276,22 +2281,21 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 /* Status labels in a table column (2.38.124): one width per column, whatever the text - a status that changes (Waiting,
    Running..., Done) no longer makes the column jump, and the labels line up. A longer text is cut short with ... and
    shown whole on hover. By device's results fill their column (2.38.121). */
-.pill.fixw { display: inline-block; width: var(--pillw, 11em); max-width: 100%; box-sizing: border-box; text-align: left; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+.pill.fixw { display: inline-block; width: var(--pillw, var(--pill-m)); max-width: 100%; box-sizing: border-box; text-align: left; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
 #dlgDevice .pill.dvresult { display: block; width: 100%; }
-#deployRows .pill.fixw { --pillw: 17em; }
-#wtRows .pill.fixw { --pillw: 13em; }
-#scriptBody .pill.fixw { --pillw: 11em; }
-#sStatusRows .pill.fixw { --pillw: 7em; }
-#statusRows .pill.fixw { --pillw: 10em; }
-.gtable .pill.fixw { --pillw: 10.5em; }
-#checkGrid .pill.fixw { --pillw: 12.5em; }
-#adDoneRows .pill.fixw { --pillw: 10em; }
-#healthList .pill.fixw { --pillw: 5.5em; }
-.runitems .pill.fixw { --pillw: 10.5em; }
+#deployRows .pill.fixw { --pillw: var(--pill-l); }
+#wtRows .pill.fixw { --pillw: var(--pill-l); }
+#scriptBody .pill.fixw { --pillw: var(--pill-m); }
+#sStatusRows .pill.fixw { --pillw: var(--pill-s); }
+.gtable .pill.fixw { --pillw: var(--pill-m); }
+#checkGrid .pill.fixw { --pillw: var(--pill-l); }
+#adDoneRows .pill.fixw { --pillw: var(--pill-m); }
+#healthList .pill.fixw { --pillw: var(--pill-s); }
+.runitems .pill.fixw { --pillw: var(--pill-m); }
 .runitems { list-style: none; padding-left: 4px; }
 .runitems li { margin: 3px 0; }
-#prereqRows .pill.fixw { --pillw: 6em; }
-#homeList .pill.fixw { --pillw: 6.5em; }
+#prereqRows .pill.fixw { --pillw: var(--pill-s); }
+#homeList .pill.fixw { --pillw: var(--pill-s); }
 /* Add members (2.38.132): the search's results drop down over the page - the log and To add below no longer move. */
 .finddrop { position: relative; }
 .dropres { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: min(380px, 55vh); overflow: auto; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow); padding: 4px; }
@@ -2312,10 +2316,9 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 /* 2.38.133 sweep: the dropdown over the page (placed by groups.js), in its dialog's flow there; narrow lists; small fixes */
 .dropres.fixed { position: fixed; right: auto; }
 dialog .dropres { position: static; margin-top: 6px; max-height: 260px; }
-#stdRows .pill.fixw { --pillw: 6.5em; }
+#stdRows .pill.fixw { --pillw: var(--pill-s); }
 input[aria-invalid="true"] { border-color: var(--err); }
 #xDepsNote { font-size: 13px; }
-@media (max-width: 1600px) { .stage .next.wideonly { display: none; } }
 
 /* Installed (2.39.0): a small bar and the count in the Apps list - a button that opens the app's install status. */
 .instcol { white-space: nowrap; }
@@ -2333,7 +2336,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .chip.linkchip:hover, .chip.linkchip:focus-visible { border-color: var(--accent); }
 .devsplit { grid-template-columns: 300px 12px minmax(0, 1fr); }
 #devDetail .gcardhead { display: flex; align-items: center; gap: 8px; }
-#devDetail h2 { margin: 0; font-size: 18px; }
+#devDetail h2 { margin: 0; font-size: var(--h-page); }
 @media (max-width: 1000px) { .devsplit { grid-template-columns: 1fr; gap: 12px; } .devsplit > div:nth-child(2) { display: none; } }
 
 /* Notifications (2.39.0): the bell with its count, and its list under it. */
@@ -2374,7 +2377,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 #dlgAdd .addgroups .addstd { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
 /* One app's page (2.40.0): its head, tabs and body. */
 .aphead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.aphead h2 { margin: 0; font-size: 20px; }
+.aphead h2 { margin: 0; font-size: var(--h-page); }
 .aphead #apIcon:empty { display: none; }
 .aptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--bd); }
 .aptab { border: 0; background: none; color: var(--muted); font: inherit; padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -2423,7 +2426,7 @@ td.wrapany { overflow-wrap: anywhere; }
 .apppanel .pappid { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .apppanel .pappid code.appid { font-size: 11.5px; padding: 3px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
 .apppanel .idacts { display: flex; gap: 6px; flex-wrap: wrap; }
-.apppanel .idacts .btn { height: 24px; padding: 0 8px; font-size: 12px; }
+.apppanel .idacts .btn { height: var(--btn-xs); padding: 0 8px; font-size: 12px; }
 .apppanel .pacts { justify-content: flex-start; padding-top: 12px; }
 .apppanel .pacts .btn { flex: 1 1 0; justify-content: center; }
 .apbody .apppanel .pcard { max-width: 920px; }
@@ -2432,3 +2435,8 @@ td.wrapany { overflow-wrap: anywhere; }
 #dlgPick { width: min(560px, calc(100vw - 32px)); }
 #dlgPick .picklist { max-height: min(52vh, 420px); overflow: auto; margin-top: 4px; border: 1px solid var(--bd2); border-radius: var(--r-m); padding: 4px; }
 #dlgPick .picklist:empty { display: none; }
+/* 2.41.0: the list's two next steps as one split button - the step, and an arrow with the other one. */
+.splitbtn { display: inline-flex; align-items: stretch; }
+.splitbtn > .btn.next:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.splitbtn > .btn.splitarrow { min-width: 0; width: 22px; padding: 0; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; font-size: 10px; }
+.stage .splitbtn > .btn.splitarrow { min-width: 0; }

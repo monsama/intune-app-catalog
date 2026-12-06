@@ -474,6 +474,13 @@ function Global:Save-WebPrefs {
         # settings before it was changed would otherwise put the old time back, or turn the server's run off.
         foreach ($k in @($rp.Keys)) { if ($k -in 'ServerSchedule', 'RunAt') { continue }; $Global:App.ReleasePolicy[$k] = $rp[$k] }
     }
+    # 2.41.0: the standard groups' name is set in Apps & defaults - on its own, so the rest of the release rule stays as saved.
+    if ($null -ne $Data.standardGroupName) {
+        $sgn = ([string]$Data.standardGroupName).Trim()
+        if ($sgn -and -not (Test-StandardGroupNamePattern $sgn)) { return @{ ok = $false; error = 'Name of standard groups: put {app} and {role} in it once each ({target} at most once) - otherwise only letters, digits, dots, dashes and underscores.' } }
+        if (-not $Global:App.ReleasePolicy) { $Global:App.ReleasePolicy = ConvertTo-ReleasePolicy $null }
+        $Global:App.ReleasePolicy['StandardGroupName'] = $(if ($sgn) { $sgn } else { '{app}-{role}' })
+    }
     # An empty list clears them - so "is it there", not "is it not null" (@() -ne $null is empty, so false).
     if (@($Data.PSObject.Properties.Name) -contains 'profiles') {
         $raw = @(@($Data.profiles) | ForEach-Object { @{ Name = [string]$_.name; Required = @($_.required); Available = @($_.available); Exclude = @($_.exclude) } })

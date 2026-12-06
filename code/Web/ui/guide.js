@@ -7,8 +7,8 @@ function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([nam
 function stateClass(state, waiting) { const s = String(state || ''); return /^installed/i.test(s) ? 'ok' : /fail|error/i.test(s) ? 'err' : waiting || /not applicable|not installed|not reported|waiting|not sent/i.test(s) ? 'muted' : 'info'; }
 function ownGets(a) { const t = String(a.testGroup || '').toLowerCase(); return [...(a.requiredFor || []), ...(a.availableFor || [])].filter(g => !t || String(g).toLowerCase() !== t); }
 // 2.39.0: everything it still needs in one go - its standard groups, then Send to Intune with them.
-const makeReadyStep = a => ({ cls: 'wideonly', label: 'Make ready...', title: 'Its standard groups (install, uninstall), then Send to Intune with them - said first, then done', run: () => makeReady([a.name]) });
-const stdGroupsStep = a => ({ cls: 'wideonly', label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
+const makeReadyStep = a => ({ label: 'Make ready...', title: 'Its standard groups (install, uninstall), then Send to Intune with them - said first, then done', run: () => makeReady([a.name]) });
+const stdGroupsStep = a => ({ label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
 const whoGetsItStep = a => ({ label: 'Who gets it...', title: 'Choose its groups (the editor, Who gets it) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
 const buildSendStep = a => ({ label: 'Build and send', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
 // Intune App Catalog - web interface: finding the way. Each app's stage and next step, the
@@ -109,8 +109,12 @@ function stageCell(a) {
     ? unsentPill(a, s)
     : el('span', { class: 'pill ' + s.cls, text: s.label, title: [s.label, s.why, a.status ? 'Status: ' + a.status : ''].filter(Boolean).join('\n') });
   if (!s.next) return pill;
-  return el('span', { class: 'stage' }, pill, el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } }),
-    s.also ? el('button', { class: 'btn small next also' + (s.also.cls ? ' ' + s.also.cls : ''), text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); } }) : '');
+  const main = el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } });
+  if (!s.also) return el('span', { class: 'stage' }, pill, main);
+  // 2.41.0: a second step is a split button - the step, and its arrow with the other one - not two buttons side by side.
+  const more = el('button', { class: 'btn small next splitarrow', type: 'button', text: '▾', title: `Also: ${s.also.label.replace(/\.\.\.$/, '')}`, 'aria-label': `More steps: ${s.also.label}`, tabindex: '-1',
+    onclick: e => { e.stopPropagation(); popMenu(more, [[s.also.label, s.also.title, s.also.run]]); } });
+  return el('span', { class: 'stage' }, pill, el('span', { class: 'splitbtn' }, main, more));
 }
 
 function unsentPill(a, s) {
@@ -883,7 +887,7 @@ async function apRender() {
       const q = filter.value.trim().toLowerCase();
       const rows = r.rows.filter(x => !q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q));
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
-        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill ' + cls, text: x.state }), x.detail ? el('span', { class: 'why', text: x.detail }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
+        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), x.detail ? el('span', { class: 'why', text: x.detail }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
         : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
