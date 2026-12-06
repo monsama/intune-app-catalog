@@ -732,8 +732,17 @@ async function makeReady(names) {
   const noGroups = list.filter(a => !ownGets(a).length && !(a.neededBy || []).length && !a.msHint);
   const toSend = list.filter(a => !a.hasAppId).map(a => a.name);
   const unsent = list.filter(a => a.hasAppId && a.unsent);
+  // 2.45.3: the groups by name - as Settings names them, and whether each is there already or is made new.
+  let stdLines = '';
+  if (noGroups.length) {
+    const r = await api('/api/standard-groups', { apps: noGroups.map(a => a.name) });
+    if (r.ok) {
+      const there = new Set((r.exists || []).map(lc)), state_ = g => !r.checked ? '' : there.has(lc(g)) ? ' (there already - used)' : ' (made new)';
+      stdLines = r.apps.map(x => `\n    ${noGroups.length > 1 ? x.app + ': ' : ''}Required ${x.requiredFor}${state_(x.requiredFor)}, Uninstall ${x.uninstallFor}${state_(x.uninstallFor)}`).join('');
+    }
+  }
   const lines_ = [
-    noGroups.length ? `• Standard groups (install, uninstall) for ${noGroups.map(a => a.name).join(', ')}${noGroups.some(a => a.hasAppId) ? ' - then their groups sent to Intune for those already there' : ''}` : '',
+    noGroups.length ? `• Standard groups for ${noGroups.map(a => a.name).join(', ')}${noGroups.some(a => a.hasAppId) ? ' - then their groups sent to Intune for those already there' : ''}:${stdLines}` : '',
     toSend.length ? `• Send to Intune: ${toSend.join(', ')} - packages built first where needed, with their groups` : '',
     unsent.length ? `• Send what Intune doesn't have yet: ${unsent.map(a => `${a.name} (${a.unsent.replace(',', ' and ')})`).join(', ')}` : ''].filter(Boolean);
   if (!lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
