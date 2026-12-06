@@ -99,7 +99,9 @@ function renderUpdates() {
 
 // The next release ring: the release keeps its groups and gets the next ring's too.
 async function advanceRelease(name, p) {
-  if (!(await ask(`Give ${name} ${p.version} to the next release ring?\n\nNow: ${p.ringName} (ring ${p.ring + 1} of ${p.ringCount}). ${p.reason || ''}\n\nThe next ring's groups get it Required, as an update of the current version; the rule's days count again from now.`, { ok: 'Next ring', danger: false }))) return;
+  // The next ring's groups by name (2.45.4).
+  const ri = await api('/api/release-info', { name }), next = ri.ok && (ri.rings || [])[p.ring + 1];
+  if (!(await ask(`Give ${name} ${p.version} to the next release ring?\n\nNow: ${p.ringName} (ring ${p.ring + 1} of ${p.ringCount}). ${p.reason || ''}\n\nThe next ring's groups${next ? ` (${next.name}: ${(next.groups || []).join(', ') || 'none'})` : ''} get it Required, as an update of the current version; the rule's days count again from now.`, { ok: 'Next ring', danger: false }))) return;
   runDialog(`${name} ${p.version}: next ring`, '');
   const a = await releaseStep({ name, flow: 'advance' }, '/api/release-flow', 'runLog', 'Assigning it to the next ring\'s groups...');
   const r = a.after || {};
@@ -606,8 +608,9 @@ function bulkCandidates() {
 }
 async function updReleaseAll() {
   const list = bulkCandidates().release; if (!list.length) return;
+  const ri = await api('/api/release-info', { name: list[0].name }), pilots = (ri.ok && ri.pilotGroups) || [];
   const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : x.kind === 'package' ? ' (its package is built first)' : ''}`).join('\n');
-  if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes to the pilot groups (or, without pilot groups, to the app's groups) as its own app in Intune - one after another, in one log. An own package is built from the installer in its folder first.`, { ok: 'Release all', danger: false }))) return;
+  if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes ${pilots.length ? `to the pilot groups (${pilots.join(', ')})` : 'to its own groups at once (there are no pilot groups)'} as its own app in Intune - one after another, in one log. An own package is built from the installer in its folder first.`, { ok: 'Release all', danger: false }))) return;
   runDialog(`Release ${nWord(list.length, 'new version')}`, 'One app after another - the log shows each.');
   const done = [], failed = [];
   for (const x of list) {
@@ -638,7 +641,7 @@ async function updReleaseAll() {
 }
 async function updPromoteAll() {
   const list = bulkCandidates().promote; if (!list.length) return;
-  if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}`).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
+  if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => { const ap = apps.find(y => y.name === x.name); return `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}${ap ? `\n    to ${appGroupsText(ap)}` : ''}`; }).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
   runDialog(`Promote ${nWord(list.length, 'release')}`, 'One app after another - the log shows each.');
   const done = [], failed = [];
   for (const x of list) {

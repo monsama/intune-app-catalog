@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.45.4
+
+- **Groups by name in every question about them**: as Make ready already does, the questions before these actions name the groups instead of saying "the pilot groups" or "the catalog's groups":
+  - Promote and Promote ready: the app's Required and Available groups.
+  - Roll back: the groups that go back to the older version.
+  - Next ring: the next ring's name and groups.
+  - Release all: the pilot groups, or "there are no pilot groups".
+  - Managed updates on: the pilot groups new versions go to.
+
 ## 2.45.3
 
 - **Make ready names the groups**: before it does anything, Make ready lists each standard group by name, as Settings > Apps & defaults names them, e.g. `firefox-install` and `firefox-uninstall`. It also says whether each group is made new or is there already and used.

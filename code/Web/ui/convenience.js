@@ -432,7 +432,8 @@ async function managedForAll() {
   // Nor apps that update themselves (2.38.40) - winget's latest is their way.
   const names = apps.filter(a => a.wingetId && !a.managed && !a.updatesItself && !isStoreId(a.wingetId) && !isWauApp(a)).map(a => a.name);
   if (!names.length) return;
-  if (!(await ask(`Turn managed updates on for ${nWord(names.length, 'Winget app')}?\n\n${names.slice(0, 12).join(', ')}${names.length > 12 ? ', ...' : ''}\n\nEach installs a fixed version from then on, and new versions go to the pilot groups first. Their install commands follow the App version - apps without one take winget's current version next (Home asks).`, { ok: 'Turn on', danger: false }))) return;
+  const pilotsText = await pilotGroupsText();
+  if (!(await ask(`Turn managed updates on for ${nWord(names.length, 'Winget app')}?\n\n${names.slice(0, 12).join(', ')}${names.length > 12 ? ', ...' : ''}\n\nEach installs a fixed version from then on, and new versions go to ${pilotsText} first. Their install commands follow the App version - apps without one take winget's current version next (Home asks).`, { ok: 'Turn on', danger: false }))) return;
   const r = await api('/api/managed-updates', { names, on: true });
   toast(r.ok ? `Managed updates on for ${nWord(r.changed.length, 'app')}${r.skipped.length ? ' - skipped: ' + r.skipped.join('; ') : ''}.` : r.error, !r.ok, r.ok ? [{ label: 'Undo', run: () => undoLast() }] : []);
   await loadApps(); loadHome();

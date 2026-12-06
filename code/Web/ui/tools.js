@@ -497,7 +497,7 @@ async function promoteRelease(name) {
   const info = await api('/api/release-info', { name });
   const st = info.ok && info.pilotStatus;
   const verdict = st && st.ok ? `Pilot: ${st.reason}${st.action === 'promote' ? ' The release rule says it is ready.' : st.action === 'advance' ? ' The release rule says it is ready for the next ring - promoting now skips the remaining rings.' : st.action === 'hold' ? ' The release rule says: hold.' : ' The release rule says: wait.'}\n\n` : '';
-  if (!(await ask(`Promote ${name} ${a.pilotVersion} to everyone?\n\n${verdict}The version in pilot gets the catalog's groups and becomes the current one (named "${name}" in Intune); ${a.version || 'the current version'} loses its assignments and is kept in Intune as superseded. Devices that have it are updated to ${a.pilotVersion}.\n\nCheck its install status on the pilot devices first (More > Install status...).`, { ok: 'Promote', danger: false }))) return;
+  if (!(await ask(`Promote ${name} ${a.pilotVersion} to everyone?\n\n${verdict}The version in pilot gets the catalog's groups (${appGroupsText(a)}) and becomes the current one (named "${name}" in Intune); ${a.version || 'the current version'} loses its assignments and is kept in Intune as superseded. Devices that have it are updated to ${a.pilotVersion}.\n\nCheck its install status on the pilot devices first (More > Install status...).`, { ok: 'Promote', danger: false }))) return;
   runDialog(`Promote ${name} ${a.pilotVersion}`, 'Assigning the new release to the catalog\'s groups, then taking them off the old one.');
   const p = await releaseStep({ name, flow: 'promote' }, '/api/release-flow', 'runLog', `Promoting ${name} ${a.pilotVersion}...`);
   const r = p.after || {};
@@ -518,7 +518,7 @@ async function withdrawRelease(name) {
 
 async function rollbackRelease(name) {
   const a = apps.find(x => x.name === name), back = (a.previousVersions || []).slice(-1)[0];
-  if (!(await ask(`Roll ${name} back to ${back}?\n\nThe catalog's groups go back to ${back}, and ${a.version || 'the current version'} loses them (it stays in Intune as superseded). Devices that already have ${a.version || 'the newer version'} keep it - nothing is uninstalled; devices that don't have it yet get ${back}.`, { ok: 'Roll back', danger: false }))) return;
+  if (!(await ask(`Roll ${name} back to ${back}?\n\nThe catalog's groups (${appGroupsText(a)}) go back to ${back}, and ${a.version || 'the current version'} loses them (it stays in Intune as superseded). Devices that already have ${a.version || 'the newer version'} keep it - nothing is uninstalled; devices that don't have it yet get ${back}.`, { ok: 'Roll back', danger: false }))) return;
   runDialog(`Roll ${name} back to ${back}`, '');
   const rb = await releaseStep({ name, flow: 'rollback' }, '/api/release-flow', 'runLog', `Rolling ${name} back to ${back}...`);
   const r = rb.after || {};
