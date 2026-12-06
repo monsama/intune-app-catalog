@@ -178,6 +178,8 @@
       <p class="sub" id="updNote" role="status">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</p>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="Updates actions">
+        <button class="btn primary" id="btnUpdReleaseAll" hidden title="Release every newer winget version at once - to the pilot groups, or raised in place where nobody gets the app">Release all...</button>
+        <button class="btn" id="btnUpdPromoteAll" hidden title="Promote every release the rule says is ready">Promote ready...</button>
         <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
         <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">By device...</button>
         <button class="btn" id="btnUpdWatched" title="Custom packages that watch a winget package: ask winget, then get each newer installer into its folder (checked against winget's SHA256) - and release them from the list">Get new installers...</button>
@@ -187,8 +189,11 @@
       </div>
     </div>
     <div id="updTiles"></div>
+    <div class="updbar" id="updFilterBar" hidden role="status"><span id="updFilterText"></span><button class="btn small" id="btnUpdFilterAll" type="button">Show all</button></div>
+    <div class="updbar note" id="updUnmanaged" hidden><span id="updUnmanagedText"></span><button class="btn small" id="btnUpdManagedOn" type="button" title="Turn on managed updates for these apps - then their new versions go through here">Turn on managed updates...</button></div>
     <section class="trend" id="updTrend" aria-labelledby="updTrendTitle" hidden>
       <h2 id="updTrendTitle">Devices on the current version, last 30 days</h2>
+      <p class="trendflat" id="updTrendFlat" hidden><span id="updTrendFlatText"></span> <button class="linkbtn" type="button" id="btnTrendShow">Show the chart</button></p>
       <div class="trendplot" id="updTrendPlot"></div>
       <details><summary>Show as a table</summary><table class="grid compact" id="updTrendTable"><thead><tr><th>Day</th><th>On the current version</th><th>Devices</th></tr></thead><tbody></tbody></table></details>
     </section>
@@ -577,14 +582,20 @@
             <textarea id="pilotGroups" aria-label="Ring 1 (pilot) groups" aria-describedby="pilotGroupsHint" rows="3" class="full" placeholder="e.g. SG-Intune-Pilot" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
             <span class="ringpad" aria-hidden="true"></span>
           </div>
-          <p class="sub" id="ringsHint">More rings after the pilot <span class="muted">(optional)</span>: a release that passes the rule in one ring goes on to the next, then to everyone. <button type="button" class="help" data-help="rings" aria-label="What are release rings?">?</button></p>
-          <textarea id="releaseRings" aria-labelledby="ringsHint" rows="2" class="full" placeholder="e.g. Early adopters: SG-Intune-Early, SG-IT" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
           <h3>When a release is ready for the next ring</h3>
           <div class="policy">
             <label>In each ring at least <span class="muted">(days)</span><input id="rpDays" type="number" min="0" max="99" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
             <label>Failed at most <span class="muted">(% of pilot devices)</span><input id="rpFailed" type="number" min="0" max="100" step="0.5" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
             <label>Installed on at least <span class="muted">(pilot devices)</span><input id="rpMin" type="number" min="0" max="9999" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           </div>
+          <label class="chk" title="The nightly run releases a newer winget version to the pilot groups by itself"><input type="checkbox" id="rpAutoRelease">Release new winget versions to pilot automatically (nightly run)</label>
+          <label class="chk" title="The nightly run promotes a version in pilot once the rule above says it's ready - otherwise it holds it and says why"><input type="checkbox" id="rpAutoPromote">Promote automatically when ready (nightly run)</label>
+          <label class="chk" title="Superseded versions have no assignments; the newest one is kept so you can roll back"><input type="checkbox" id="rpCleanup">Delete older superseded versions from Intune, keeping one for rollback (nightly run)</label>
+          <label class="chk" title="An app with managed updates that nobody gets (no groups of its own, no pilot groups) is raised to winget's newest version by the nightly run - the same app in Intune, no pilot needed"><input type="checkbox" id="rpAutoRaise">Raise apps nobody gets to the newest version automatically</label>
+          <details class="advanced" id="rpAdvanced">
+            <summary>Advanced <span class="muted">- more release rings, fast track, release window, update groups</span></summary>
+          <p class="sub" id="ringsHint">More rings after the pilot <span class="muted">(optional)</span>: a release that passes the rule in one ring goes on to the next, then to everyone. <button type="button" class="help" data-help="rings" aria-label="What are release rings?">?</button></p>
+          <textarea id="releaseRings" aria-labelledby="ringsHint" rows="2" class="full" placeholder="e.g. Early adopters: SG-Intune-Early, SG-IT" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
           <h3>Fast track and installation <button type="button" class="help" data-help="fasttrack" aria-label="What is the fast track?">?</button></h3>
           <div class="policy">
             <label title="A release marked urgent (a security fix): judged after these hours instead of the days above, then given to everyone - every ring skipped">Fast track: in pilot <span class="muted">(hours)</span><input id="rpFastHours" type="number" min="1" max="72" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
@@ -600,13 +611,11 @@
           <div class="policy">
             <label title="When this share of the devices that tried a release failed (at least three devices), the nightly run withdraws it by itself - any day. 0: never">Withdraw automatically at <span class="muted">(% failed, 0 = never)</span><input id="rpWithdraw" type="number" min="0" max="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           </div>
-          <label class="chk" title="The nightly run releases a newer winget version to the pilot groups by itself"><input type="checkbox" id="rpAutoRelease">Release new winget versions to pilot automatically (nightly run)</label>
-          <label class="chk" title="The nightly run promotes a version in pilot once the rule above says it's ready - otherwise it holds it and says why"><input type="checkbox" id="rpAutoPromote">Promote automatically when ready (nightly run)</label>
-          <label class="chk" title="Superseded versions have no assignments; the newest one is kept so you can roll back"><input type="checkbox" id="rpCleanup">Delete older superseded versions from Intune, keeping one for rollback (nightly run)</label>
           <h3>Update groups</h3>
           <label class="full" title="The name a new group for devices with an older version gets (Updates: devices with an older version, By device). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" aria-describedby="rpOlderNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <p class="muted small" id="rpOlderNameHint">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
           <label class="chk full" title="Each night, every app with managed updates gets its update group: made if it isn't there, Required for the app, with every device that has an older version in it - devices that have the app without being in its groups too. Devices up to date come out again."><input type="checkbox" id="rpAutoOlder">Put devices with an older version in an update group for every app (nightly run)</label>
+          </details>
           <div class="actions"><button class="btn primary" id="btnSavePilot" title="Save the pilot groups, the release rule and the name of new update groups">Save</button></div>
         </article>
       </div>

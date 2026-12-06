@@ -4,7 +4,7 @@
 
 // Reading the counts asks Intune, so a tab switch reuses them for a minute (Reload always asks).
 // A load asked for while one is running isn't dropped: it runs once that one ends.
-let updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0;
+let updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {}, updNewerUnmanaged = [];
 async function loadUpdates(force) {
   if (updLoading) { updAgain = updAgain || force !== false; return; }
   if (!force && updLoadedAt && Date.now() - updLoadedAt < 60000) return;
@@ -21,18 +21,25 @@ async function loadUpdates(force) {
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
     $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
     const s = r.summary;
-    const tile = (n, label, cls, title) => el('div', { class: 'stat ' + (cls || ''), title: title || '' }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: label }));
-    $('updTiles').replaceChildren(
+    // 2.43.0: a tile with something in it filters the table to it (again: all); a zero is quiet.
+    const tile = (n, label, cls, title, key) => {
+      const zero = /^0( %)?$/.test(String(n)), on = key && !zero;
+      const t = el(on ? 'button' : 'div', { class: 'stat ' + (cls || '') + (zero ? ' zero' : '') + (on ? ' tilebtn' : '') + (on && updFilter === key ? ' active' : ''), title: (title ? title + '\n' : '') + (on ? (updFilter === key ? 'Click: show every app again' : 'Click: show only these apps') : ''), ...(on ? { type: 'button', 'aria-pressed': String(updFilter === key), onclick: () => { updFilter = updFilter === key ? '' : key; renderUpdTiles(); renderUpdates(); } } : {}) },
+        el('span', { class: 'n', text: n }), el('span', { class: 'l', text: label }));
+      return t;
+    };
+    renderUpdTiles = () => $('updTiles').replaceChildren(
       tile(String(s.managed), 'apps with managed updates'),
-      tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : ''),
-      tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release'),
-      tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok'),
-      // Always five tiles (the placeholders are five): without the inventory the last one says so.
-      r.inventory ? tile(String(s.olderDevices), 'devices with an older version (inventory)', s.olderDevices ? 'warn' : 'ok', 'From Intune\'s inventory of apps on devices - also versions installed by hand')
+      tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : '', '', 'pilot'),
+      tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release', 'available'),
+      tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok', '', s.onCurrentPercent !== null && s.onCurrentPercent < 100 ? 'failed' : ''),
+      r.inventory ? tile(String(s.olderDevices), 'devices with an older version (inventory)', s.olderDevices ? 'warn' : 'ok', 'From Intune\'s inventory of apps on devices - also versions installed by hand', 'older')
         : tile('-', 'devices with an older version (inventory)', '', 'Intune\'s app inventory couldn\'t be read - DeviceManagementManagedDevices.Read.All shows it'));
+    renderUpdTiles();
     $('updEmpty').hidden = r.rows.length > 0;
     // No app with managed updates: the message says it - no zero tiles, no empty column headers above it.
     $('updTiles').hidden = !r.rows.length; $('updGrid').tHead.hidden = !r.rows.length;
+    updNewerUnmanaged = r.newerUnmanaged || [];
     renderUpdates();
     loadTrend();
   } finally {
@@ -43,7 +50,20 @@ async function loadUpdates(force) {
 }
 function renderUpdates() {
   const pillFor = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] };
-  $('updBody').replaceChildren(...updRows.map(x => {
+  // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
+  const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
+  const match = { pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+  const rows = updRows.filter(match).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  const label = { pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
+  $('updFilterBar').hidden = !updFilter;
+  if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
+  // Apps without managed updates that winget has a newer version of: managed updates would keep them current.
+  $('updUnmanaged').hidden = !updNewerUnmanaged.length;
+  if (updNewerUnmanaged.length) $('updUnmanagedText').textContent = `${nWord(updNewerUnmanaged.length, 'app')} without managed updates ${updNewerUnmanaged.length === 1 ? 'has' : 'have'} a newer winget version: ${updNewerUnmanaged.join(', ')}.`;
+  const bulk = bulkCandidates();
+  $('btnUpdReleaseAll').hidden = !bulk.release.length; $('btnUpdReleaseAll').textContent = `Release all (${bulk.release.length})...`;
+  $('btnUpdPromoteAll').hidden = !bulk.promote.length; $('btnUpdPromoteAll').textContent = `Promote ready (${bulk.promote.length})...`;
+  $('updBody').replaceChildren(...rows.map(x => {
     const btn = (text, title, fn) => el('button', { class: 'btn small', text, title, onclick: fn });
     const acts = [];
     const p = x.pilot;
@@ -52,16 +72,23 @@ function renderUpdates() {
       acts.push(btn('Promote...', 'Give it to everyone now', () => promoteRelease(x.name)), btn('Withdraw...', 'Delete this release', () => withdrawRelease(x.name)));
     }
     else if (x.deployed) {
-      acts.push(btn('Release...', x.available ? `Release ${x.available} to the pilot groups` : 'Release a new version to the pilot groups', () => openRelease(x.name)));
+      // Nobody gets it (2.43.0): raised in place - said on the button.
+      if (x.inPlace) acts.push(btn(x.available ? `Update to ${x.available}...` : 'Update...', 'Nobody gets it yet: the app in Intune is raised to the new version - no pilot needed', () => openRelease(x.name)));
+      else acts.push(btn('Release...', x.available ? `Release ${x.available} to the pilot groups` : 'Release a new version to the pilot groups', () => openRelease(x.name)));
+      if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name)));
       if (x.previous.length) acts.push(btn('Roll back...', `Back to ${x.previous[x.previous.length - 1]}`, () => rollbackRelease(x.name)));
     }
     else acts.push(btn('Send to Intune...', 'Create it in Intune first - then its versions are released here', () => openDeploy([x.name])));
     const verdict = p && pillFor[p.action];
-    const devices = x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
+    const total = x.installed === null ? null : x.installed + x.failed + x.pending + x.notInstalled;
+    // Nobody to give it to (2.43.0): the next step is who gets it - a button, not "0 of 0".
+    const devices = x.deployed && x.noGroups && !total ? el('span', {}, el('span', { class: 'muted', text: 'nobody yet ' }), btn('Who gets it...', 'Choose its groups (the editor, Who gets it)', () => whoGetsItStep({ name: x.name }).run()))
+      : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }), x.failed ? el('button', { type: 'button', class: 'pill err newer linkpill', text: `${x.failed} failed`, title: 'Why? Every device\'s state, and the errors explained', onclick: () => openStatus(x.name) }) : '');
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
-    return el('tr', {},
-      el('td', { class: 'name' }, x.name, el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') })),
+    // The row opens the app's page at Versions (2.43.0) - its buttons and links do their own thing.
+    return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
+      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') })),
       el('td', { class: 'num' }, x.current || '-', x.download && ['gone', 'notinwinget'].includes(x.download.status)
         ? el('span', { class: 'pill err newer', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` })
         : x.download && x.download.status === 'ok' ? el('span', { class: 'dlok', text: '✓', title: `Can still be downloaded (checked ${x.download.at})`, 'aria-label': 'Download checked' }) : ''),
@@ -100,12 +127,18 @@ async function loadTrend() {
   trendPoints = r.ok ? r.points : [];
   $('updTrend').hidden = trendPoints.length < 2;
   if (trendPoints.length < 2) return;
+  // Nothing moved (2.43.0): one line instead of a flat chart - the chart is a click away.
+  const ps = trendPoints.map(p => p.percent), flat = Math.max(...ps) === Math.min(...ps);
+  $('updTrend').classList.toggle('flat', flat && !trendShown);
+  $('updTrendFlat').hidden = !flat || trendShown;
+  if (flat) $('updTrendFlatText').textContent = `Steady at ${ps[0]} % for the last ${trendPoints.length} days.`;
   $('updTrendTable').tBodies[0].replaceChildren(...trendPoints.slice().reverse().map(p => el('tr', {}, el('td', { text: p.day }), el('td', { class: 'num', text: p.percent + ' %' }), el('td', { class: 'num', text: String(p.devices) }))));
   drawTrend();
 }
 // 2.38.118: drawn at the plot's real width; while the page is hidden (no width yet) it waits for the resize below,
 // and the SVG is never stretched past the size it was drawn at (that scaled the text and the height up).
-let trendDrawnAt = 0;
+let trendDrawnAt = 0, trendShown = false;
+$('btnTrendShow').addEventListener('click', () => { trendShown = true; $('updTrend').classList.remove('flat'); $('updTrendFlat').hidden = true; trendDrawnAt = 0; drawTrend(); });
 function drawTrend() {
   const plot = $('updTrendPlot');
   // Hidden: drawn when it shows again - at any width (new points may have come meanwhile).
@@ -564,4 +597,54 @@ $('btnDeviceGo').addEventListener('click', async () => {
   if ([...document.querySelectorAll('#dvRows .dvpick')].some(x => !x.checked)) $('dvSub').textContent += ' To update its other apps, choose the device again.';
   const b = $('btnDeviceGo'); keepWidth(b); b.textContent = 'Done'; b.dataset.done = '1'; b.disabled = false; b.focus();
   if (typeof loadApps === 'function') loadApps();
+});
+
+// 2.43.0: several at once - every newer version released (or raised in place, where nobody gets it), every ready pilot promoted.
+function bulkCandidates() {
+  return {
+    release: updRows.filter(x => x.deployed && !x.pilot && x.available && x.kind === 'winget' && (x.inPlace || !x.noGroups)),
+    promote: updRows.filter(x => x.pilot && x.pilot.action === 'promote'),
+  };
+}
+async function updReleaseAll() {
+  const list = bulkCandidates().release; if (!list.length) return;
+  const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : ''}`).join('\n');
+  if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes to the pilot groups (or, without pilot groups, to the app's groups) as its own app in Intune - one after another, in one log.`, { ok: 'Release all', danger: false }))) return;
+  runDialog(`Release ${nWord(list.length, 'new version')}`, 'One app after another - the log shows each.');
+  const done = [], failed = [];
+  for (const x of list) {
+    let ok;
+    if (x.inPlace) {
+      const q = await api('/api/app-quick', { name: x.name, field: 'appVersion', value: x.available });
+      ok = q.ok && (await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`)).ok;
+    } else {
+      const r = await releaseStep({ name: x.name, version: x.available, productCode: '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
+      ok = r.ok || !!(r.after && r.after.flow);
+    }
+    (ok ? done : failed).push(x.name);
+  }
+  toast(`${done.length ? `Released: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length);
+  loadApps(); loadUpdates(true);
+}
+async function updPromoteAll() {
+  const list = bulkCandidates().promote; if (!list.length) return;
+  if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}`).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
+  runDialog(`Promote ${nWord(list.length, 'release')}`, 'One app after another - the log shows each.');
+  const done = [], failed = [];
+  for (const x of list) {
+    const p = await releaseStep({ name: x.name, flow: 'promote' }, '/api/release-flow', 'runLog', `${x.name}: promoting ${x.pilot.version}...`);
+    ((p.after || {}).flowDone && (p.after || {}).ok !== false ? done : failed).push(x.name);
+  }
+  toast(`${done.length ? `Promoted: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length);
+  loadApps(); loadUpdates(true);
+}
+$('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
+$('btnUpdPromoteAll').addEventListener('click', updPromoteAll);
+$('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); });
+$('btnUpdManagedOn').addEventListener('click', async () => {
+  const names = updNewerUnmanaged.slice(); if (!names.length) return;
+  if (!(await ask(`Managed updates on for ${names.join(', ')}?\n\nEach then installs exactly its App version, and newer versions go through Updates (to the pilot groups first, or raised in place when nobody gets it).`, { ok: 'Turn on', danger: false }))) return;
+  const r = await api('/api/managed-updates', { names, on: true });
+  toast(r.ok ? `Managed updates on for ${nWord(r.changed.length, 'app')}.${r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') : ''}` : r.error, !r.ok);
+  loadApps(); loadUpdates(true);
 });

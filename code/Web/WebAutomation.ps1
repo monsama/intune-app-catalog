@@ -260,6 +260,16 @@ function Global:Invoke-ManagedUpdateRun {
                     }
                     $urgent = $dlGone.ContainsKey([string]$a.appName)
                     if ($PlanOnly) { & $say $a.appName 'available' "winget offers $latest (now $current).$(if ($urgent) { " $current can no longer be downloaded - this run would release $latest to pilot." })"; continue }
+                    # Nobody gets it (2.43.0): raised in place - the same app in Intune, the new version - there is no one to release it to.
+                    if (Test-WebReleaseInPlace $a) {
+                        if (-not $policy.AutoRaiseUnused) { & $say $a.appName 'available' "winget offers $latest (now $current) - nobody gets it: Release new version > Update to new version raises it (automatic raising is off)."; continue }
+                        $q = Invoke-WithCatalogLock { Update-WebAppQuick @{ name = [string]$a.appName; field = 'appVersion'; value = $latest } }
+                        if (-not $q.ok) { & $say $a.appName 'failed' "Raising it to $latest failed: $($q.error)"; $failed++; continue }
+                        $sent = Wait-WebStepJob (Start-WebDeploy @{ name = [string]$a.appName; metadataOnly = $true })
+                        if (-not $sent.ok) { & $say $a.appName 'failed' "Set to $latest in the catalog, but sending it to Intune failed: $($sent.error) - Send settings tries again."; $failed++; continue }
+                        & $say $a.appName 'released' "raised to $latest in place (now nobody gets it, so no pilot was needed; was $current)"
+                        continue
+                    }
                     # Nowhere to go (2.38.133): held with why - it failed with the same refusal every night.
                     if (Test-WebReleaseHasNoGroups $a) { & $say $a.appName 'available' "winget offers $latest (now $current) - not released: $(Get-WebReleaseNoGroupsText -App $a)"; continue }
                     if (-not $policy.AutoRelease -and -not $urgent) { & $say $a.appName 'available' "winget offers $latest (now $current). Release it to pilot (automatic release is off)."; continue }

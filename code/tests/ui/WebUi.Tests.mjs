@@ -316,6 +316,7 @@ try {
       check(await page.isVisible('#appSeg') && await page.getAttribute('#segApps', 'aria-selected') === 'true', `${label}: Apps shows All apps | Updates, All apps chosen`);
       await page.click('#segUpdates');
       check(await page.getAttribute('#tabApps', 'aria-selected') === 'true' && await page.getAttribute('#segUpdates', 'aria-selected') === 'true', `${label}: Updates keeps the Apps tab selected`);
+      check(await page.isHidden('#btnUpdReleaseAll') && await page.isHidden('#updFilterBar'), `${label}: Updates offers Release all only when there is something to release`);
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('updNote').textContent));
       check(await page.isVisible('#updEmpty') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Updates explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');
