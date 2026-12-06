@@ -23,7 +23,7 @@ async function loadUpdates(force) {
     const s = r.summary;
     // 2.43.0: a tile with something in it filters the table to it (again: all); a zero is quiet.
     const tile = (n, label, cls, title, key) => {
-      const zero = /^0( %)?$/.test(String(n)), on = key && !zero;
+      const zero = String(n) === '0', on = key && !zero;
       const t = el(on ? 'button' : 'div', { class: 'stat ' + (cls || '') + (zero ? ' zero' : '') + (on ? ' tilebtn' : '') + (on && updFilter === key ? ' active' : ''), title: (title ? title + '\n' : '') + (on ? (updFilter === key ? 'Click: show every app again' : 'Click: show only these apps') : ''), ...(on ? { type: 'button', 'aria-pressed': String(updFilter === key), onclick: () => { updFilter = updFilter === key ? '' : key; renderUpdTiles(); renderUpdates(); } } : {}) },
         el('span', { class: 'n', text: n }), el('span', { class: 'l', text: label }));
       return t;
@@ -82,7 +82,7 @@ function renderUpdates() {
     const verdict = p && pillFor[p.action];
     const total = x.installed === null ? null : x.installed + x.failed + x.pending + x.notInstalled;
     // Nobody to give it to (2.43.0): the next step is who gets it - a button, not "0 of 0".
-    const devices = x.deployed && x.noGroups && !total ? el('span', {}, el('span', { class: 'muted', text: 'nobody yet ' }), btn('Who gets it...', 'Choose its groups (the editor, Who gets it)', () => whoGetsItStep({ name: x.name }).run()))
+    const devices = x.deployed && x.noOwnGroups && !total ? el('span', {}, el('span', { class: 'muted', text: 'nobody yet ' }), btn('Who gets it...', 'Choose its groups (the editor, Who gets it)', () => whoGetsItStep({ name: x.name }).run()))
       : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }), x.failed ? el('button', { type: 'button', class: 'pill err newer linkpill', text: `${x.failed} failed`, title: 'Why? Every device\'s state, and the errors explained', onclick: () => openStatus(x.name) }) : '');
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
@@ -602,7 +602,8 @@ $('btnDeviceGo').addEventListener('click', async () => {
 // 2.43.0: several at once - every newer version released (or raised in place, where nobody gets it), every ready pilot promoted.
 function bulkCandidates() {
   return {
-    release: updRows.filter(x => x.deployed && !x.pilot && x.available && x.kind === 'winget' && (x.inPlace || !x.noGroups)),
+    // Not a version withdrawn or rolled back before, nor one the test tenant holds back - those go by hand (sweep 2.43.0).
+    release: updRows.filter(x => x.deployed && !x.pilot && x.available && x.kind === 'winget' && !x.blocked && !x.gate && (x.inPlace || !x.noGroups)),
     promote: updRows.filter(x => x.pilot && x.pilot.action === 'promote'),
   };
 }
@@ -619,7 +620,8 @@ async function updReleaseAll() {
       ok = q.ok && (await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`)).ok;
     } else {
       const r = await releaseStep({ name: x.name, version: x.available, productCode: '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
-      ok = r.ok || !!(r.after && r.after.flow);
+      // Made and given out - a release made but not assigned counts as failed (it needs Promote or Withdraw).
+      ok = r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false);
     }
     (ok ? done : failed).push(x.name);
   }

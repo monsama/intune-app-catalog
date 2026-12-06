@@ -6,14 +6,14 @@ Updates as a work list:
 - **What to do comes first**: the table lists releases on hold first, then ready releases, other releases, newer versions and failures. The rest follow by name.
 - **Tiles that filter**: clicking "in release", "newer version available", the devices percentage or "devices with an older version" shows only those apps; clicking again shows all. Tiles at 0 are greyed out.
 - **Row opens the app**: clicking an app's row (or its name) opens its page at Versions.
-- **Release all / Promote ready**: one click releases every newer winget version, or promotes every release the rule says is ready. It asks first, then runs them one after another in one log. Apps nobody gets are raised in place.
+- **Release all / Promote ready**: one click releases every newer winget version, or promotes every release the rule says is ready. It asks first, then runs them one after another in one log. Apps nobody gets are raised in place. Versions that were withdrawn or rolled back before, or that the test tenant holds back, are left out. A release that was created but couldn't be given out counts as failed.
 - **Update older devices...**: a row with devices on an older version (Intune's inventory) has the button directly.
 - **Nobody yet: Who gets it...**: an app in Intune without groups shows the next step instead of "0 of 0".
 - **Flat trend as one line**: when nothing moved in 30 days, the chart becomes "Steady at 100 % for the last 30 days" with Show the chart.
 - **Managed updates suggested**: apps without managed updates that winget has a newer version of are listed, with **Turn on managed updates...**.
 
 Automation and settings:
-- **Apps nobody gets stay current by themselves**: the nightly run raises a winget app with managed updates that has no groups (and with no pilot groups set) to the newest version in place. This is on by default and can be turned off in Settings > Updates.
+- **Apps nobody gets stay current by themselves**: the nightly run raises a winget app with managed updates that has no groups (and with no pilot groups set) to the newest version in place. It runs only inside the release window, only for a version winget can still download, and it is listed as "Raised in place" in the run (no alert). This is on by default and can be turned off in Settings > Updates.
 - **Settings > Updates, shorter**: the pilot ring, the release rule and the automatic options stay visible. More rings, fast track, the release window, automatic withdraw and update groups move under **Advanced**, which opens by itself when a save is refused.
 
 ## 2.42.1

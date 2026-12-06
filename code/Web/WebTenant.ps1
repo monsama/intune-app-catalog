@@ -195,7 +195,10 @@ function Global:Get-WebUpdatesOverview {
                         fastTrack = [bool]$pilot.fastTrack; ring = $ringNo; ringCount = $rings.Count; ringName = [string]$rings[$ringNo].Name } } else { $null })
             ownRule = [bool]$a.releaseRule; autoRelease = [bool]$a.autoRelease; gate = $gateText
             # 2.43.0: nobody gets it - Update to new version raises it in place; no groups - who gets it is the next step.
-            inPlace = [bool](Test-WebReleaseInPlace $a); noGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
+            inPlace = [bool](Test-WebReleaseInPlace $a); noGroups = [bool](Test-WebReleaseHasNoGroups $a)
+            noOwnGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
+            # Release all (sweep 2.43.0): only a version the server releases - not one withdrawn or rolled back before.
+            blocked = [bool]($available -and @($a.blockedVersions) -contains $available)
             # The last check of the pinned version's download (Check downloads, the nightly run).
             download = $(if ($a.wingetId -and $current) { $dc = (Get-WebDownloadChecks)["$($a.wingetId)|$current"]; if ($dc) { [ordered]@{ status = [string]$dc.status; text = [string]$dc.text; at = [string]$dc.at; latestOnly = [bool]$dc.latestOnly } } else { $null } } else { $null })
             older = $(if ($older.ContainsKey($nameKey)) { $older[$nameKey] } else { $null })
