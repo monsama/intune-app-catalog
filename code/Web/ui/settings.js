@@ -1,8 +1,6 @@
 // Intune App Catalog - web interface: Settings.
 // Loaded after core.js (shared helpers and state); app.js starts the page.
 'use strict';
-// 2.41.0: the standard groups' name is saved in Apps & defaults - the release rule sends back the saved one.
-let stdNameSaved = '{app}-{role}';
 
 // ---------------------------------------------------------------- settings
 const fields = () => ({ tenantId: $('fTenant').value.trim(), clientId: $('fClient').value.trim(), thumbprint: $('fThumb').value.replace(/\s/g, '') });
@@ -450,7 +448,7 @@ async function loadPrefs() {
   $('alFrom').value = al.mailFrom || ''; $('alTo').value = (al.mailTo || []).join(', ');
   $('rpAutoRelease').checked = !!rp.AutoRelease; $('rpAutoPromote').checked = !!rp.AutoPromote; $('rpCleanup').checked = !!rp.CleanupOld;
   $('rpOlderName').value = rp.OlderGroupName || '{app}-update'; olderNameExample();
-  stdNameSaved = rp.StandardGroupName || '{app}-{role}'; $('rpStdName').value = stdNameSaved; stdNameExample();
+  $('rpStdName').value = rp.StandardGroupName || '{app}-{role}'; stdNameExample();
   $('rpAutoOlder').checked = !!rp.AutoOlderGroups;
 }
 // Settings cards with changes not saved yet: saving one card reloads the settings, but leaves what's typed in the others.
@@ -485,7 +483,7 @@ const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), rele
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
   DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, GatePath: $('rpGate').value.trim(), DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
-  AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', StandardGroupName: stdNameSaved, AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
+  AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 $('btnSavePilot').addEventListener('click', () => savePolicy('Managed updates saved.'));
 $('btnSaveNightly').addEventListener('click', () => savePolicy('Nightly run saved.'));
 const alertPart = () => ({ alerts: { level: $('alLevel').value, webhookUrl: $('alWebhook').value.trim(), clearWebhook: $('alClearHook').checked, mailFrom: $('alFrom').value.trim(), mailTo: $('alTo').value.split(/[,;\s]+/).filter(Boolean) } });
@@ -520,7 +518,6 @@ $('btnSaveDefaults').addEventListener('click', async () => {
     installTimeMinutes: $('dTime').value.trim(), minDiskSpaceMB: $('dDisk').value.trim(), minMemoryMB: $('dMem').value.trim(), minProcessors: $('dCpus').value.trim(), minCpuSpeedMHz: $('dSpeed').value.trim(),
     deviceRestartBehavior: $('dRestart').value, allowAvailableUninstall: $('dUninstall').checked, returnCodes: codes, defaultDependencyAppNames: lines('dDeps'),
   }, standardGroupName: $('rpStdName').value.trim() || '{app}-{role}' }, 'Default values saved.', 'defaultsError');
-  if (ok) stdNameSaved = $('rpStdName').value.trim() || '{app}-{role}';
   if (ok && before && method !== before) await switchExistingWinget(method);
 });
 async function packagingSetup(what, btn) {
