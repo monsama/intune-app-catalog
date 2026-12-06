@@ -374,6 +374,14 @@ try {
     Check (-not (Invoke-Api '/api/alert-test').ok) 'alerts: a test needs a webhook or an email first'
     $badRings = Invoke-Api '/api/prefs-save' @{ releaseRingsText = 'Early adopters SG-1' }
     Check (-not $badRings.ok -and $badRings.error -like 'Release rings*Line 1*') 'release rings: a line without "Name:" is refused, saying which' ($badRings | ConvertTo-Json -Compress)
+    # 2.41.0: the standard groups' name - refused before anything is applied, saved on its own, kept by a release-rule save.
+    $sgBad = Invoke-Api '/api/prefs-save' @{ checks = @{ pushGroupsOnCreate = $false }; standardGroupName = '{app}' }
+    Check (-not $sgBad.ok -and $sgBad.error -like 'Name of standard groups*') 'standard groups name: a pattern without {role} is refused' ($sgBad | ConvertTo-Json -Compress)
+    $sgOk = Invoke-Api '/api/prefs-save' @{ standardGroupName = 'win-{target}-{app}-{role}' }
+    $sgAfter = Invoke-Api '/api/prefs-save' @{ releasePolicy = @{ Days = 3; StandardGroupName = '{app}-{role}' } }
+    $sgNow = (Invoke-Api '/api/prefs').releasePolicy.StandardGroupName
+    Check ($sgOk.ok -and $sgAfter.ok -and $sgNow -eq 'win-{target}-{app}-{role}') 'standard groups name: saved on its own and kept by a release-rule save' "now: $sgNow"
+    $null = Invoke-Api '/api/prefs-save' @{ standardGroupName = '{app}-{role}' }
     $badAlert = Invoke-Api '/api/prefs-save' @{ alerts = @{ level = 'always'; webhookUrl = 'http://not-https.example/x' } }
     Check (-not $badAlert.ok -and $badAlert.error -like '*https*') 'alerts: a webhook that is not https is refused' ($badAlert | ConvertTo-Json -Compress)
     Check (-not (Invoke-Api '/api/inventory-suggestions').ok) 'apps worth adding: needs a connection'

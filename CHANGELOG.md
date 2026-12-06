@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.41.0
+
+- **One design scale**: status pills come in three widths (short, medium, long) instead of a dozen. Headings use four sizes: page title, panel or dialog title, section, and label. Small buttons use two heights. Cards and the side panel share one padding. App states on the device page and the app page always use the same colours (installed, failed, waiting, other).
+- **Split button for the next step**: when an app has two next steps in the list, the second one sits behind the arrow of the first instead of being a second button. It is now reachable on narrow screens too.
+- **Name of standard groups moved**: the setting is now in Settings > Apps & defaults and is saved with the defaults. Saving the release rule no longer changes it.
+
 ## 2.40.2
 
 - **The side panel, tidier**:

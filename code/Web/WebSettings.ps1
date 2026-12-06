@@ -431,6 +431,10 @@ function Global:Save-WebPrefs {
     }
     # Every part is checked before any is applied: a refused Save changes nothing (it once applied the policy and
     # folders, then refused the rings - and the next save of another card wrote them to the file).
+    if ($null -ne $Data.standardGroupName) {
+        $sgnCheck = ([string]$Data.standardGroupName).Trim()
+        if ($sgnCheck -and -not (Test-StandardGroupNamePattern $sgnCheck)) { return @{ ok = $false; error = 'Name of standard groups: put {app} and {role} in it once each ({target} at most once) - otherwise only letters, digits, dots, dashes and underscores.' } }
+    }
     if (@($Data.PSObject.Properties.Name) -contains 'profiles') {
         foreach ($p in @($Data.profiles)) {
             if (-not ([string]$p.name).Trim()) { return @{ ok = $false; error = 'Every profile needs a name.' } }
@@ -471,8 +475,15 @@ function Global:Save-WebPrefs {
         if ($sgn -and -not (Test-StandardGroupNamePattern $sgn)) { return @{ ok = $false; error = 'Name of standard groups: put {app} and {role} in it once each ({target} at most once) - otherwise only letters, digits, dots, dashes and underscores.' } }
         $rp = ConvertTo-ReleasePolicy $Data.releasePolicy
         # The schedule (on/off, the time) is set by Schedule only (/api/update-schedule): a page that loaded the
-        # settings before it was changed would otherwise put the old time back, or turn the server's run off.
-        foreach ($k in @($rp.Keys)) { if ($k -in 'ServerSchedule', 'RunAt') { continue }; $Global:App.ReleasePolicy[$k] = $rp[$k] }
+        # settings before it was changed would otherwise put the old time back, or turn the server's run off. The standard
+        # groups' name (2.41.0) is saved in Apps & defaults only - an older page would otherwise put back the name it loaded.
+        foreach ($k in @($rp.Keys)) { if ($k -in 'ServerSchedule', 'RunAt', 'StandardGroupName') { continue }; $Global:App.ReleasePolicy[$k] = $rp[$k] }
+    }
+    # 2.41.0: the standard groups' name is set in Apps & defaults - on its own, so the rest of the release rule stays as saved.
+    if ($null -ne $Data.standardGroupName) {
+        $sgn = ([string]$Data.standardGroupName).Trim()
+        if (-not $Global:App.ReleasePolicy) { $Global:App.ReleasePolicy = ConvertTo-ReleasePolicy $null }
+        $Global:App.ReleasePolicy['StandardGroupName'] = $(if ($sgn) { $sgn } else { '{app}-{role}' })
     }
     # An empty list clears them - so "is it there", not "is it not null" (@() -ne $null is empty, so false).
     if (@($Data.PSObject.Properties.Name) -contains 'profiles') {
