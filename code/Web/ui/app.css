@@ -2515,3 +2515,5 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 #dlgAdd .addgroups .whofield .btn { height: 34px; }
 #dlgAdd .addgroups.folded { border-top: 0; padding-top: 0; }
 #dlgAdd .addgroups:not(.folded) .foldsum.whofield { display: none; }
+/* The editor's tab pages (2.45.0): the page itself is the box - not a second framed box inside the dialog. */
+#dlgApp .formgrid > section { border: 0; background: none; padding: 4px 2px 8px; border-radius: 0; }

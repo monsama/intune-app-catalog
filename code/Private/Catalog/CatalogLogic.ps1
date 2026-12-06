@@ -1740,13 +1740,24 @@ function Global:Get-ManagedRunAlert {
     <#
       Pure: whether a run's report is worth an alert, and its text.
       -Level: off, attention (something failed, is on hold, is ready for a
-      person, or was released / promoted / advanced), or always.
+      person, or was released / promoted / advanced), summary (every run, short), or always.
       @{ Send; Title; Lines }.
     #>
     param($Report, [string]$Level)
     $items = @($Report.items)
     $loud = @('failed', 'hold', 'ready', 'promoted', 'released', 'advanced', 'advance', 'withdrawn', 'drift', 'fixed', 'health')
     $hits = @($items | Where-Object { $loud -contains [string]$_.outcome })
+    # summary (2.45.0): after every run, short - how many of each outcome, then only the apps something happened to.
+    if ($Level -eq 'summary') {
+        $quiet = @('current', 'available', 'wait', 'skipped')
+        $order = @('failed', 'hold', 'withdrawn', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'drift', 'fixed', 'health')
+        $counts = @($order | ForEach-Object { $o = $_; $n = @($items | Where-Object { [string]$_.outcome -eq $o }).Count; if ($n) { "$n $o" } })
+        $did = @($items | Where-Object { $quiet -notcontains [string]$_.outcome })
+        $avail = @($items | Where-Object { [string]$_.outcome -eq 'available' }).Count
+        $head = if ($counts.Count) { $counts -join ', ' } else { 'nothing changed' }
+        $sumLines = @("Summary: $head$(if ($avail) { "; $avail with a newer version waiting" }).") + @($did | ForEach-Object { "$($_.app) - $($_.outcome): $($_.text)" })
+        return @{ Send = $true; Title = "Managed updates, daily summary: $head$(if ($Report.planOnly) { ' (plan only)' })"; Lines = $sumLines }
+    }
     $send = switch ($Level) { 'always' { $true } 'attention' { $hits.Count -gt 0 } default { $false } }
     $failed = [int]$Report.failed
     $title = "Managed updates: " + $(if ($failed) { "$failed failed" } elseif ($hits.Count) { "$($hits.Count) to look at" } else { 'nothing to do' }) + $(if ($Report.planOnly) { ' (plan only)' })

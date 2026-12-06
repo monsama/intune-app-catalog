@@ -334,7 +334,7 @@ function Global:ConvertTo-AlertSettings {
     param($Raw)
     $a = [ordered]@{ Level = 'off'; WebhookUrl = ''; MailFrom = ''; MailTo = @() }
     if (-not $Raw) { return $a }
-    if ([string]$Raw.Level -in 'off', 'attention', 'always') { $a.Level = [string]$Raw.Level }
+    if ([string]$Raw.Level -in 'off', 'attention', 'summary', 'always') { $a.Level = [string]$Raw.Level }
     $url = ([string]$Raw.WebhookUrl).Trim()
     if ($url -match '^https://[A-Za-z0-9.-]+(:\d+)?/[^\s"<>]*$' -and $url.Length -le 2000) { $a.WebhookUrl = $url }
     $mail = '^[A-Za-z0-9._%+''-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$'

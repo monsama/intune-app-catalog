@@ -1259,6 +1259,9 @@ $alAtt = Get-ManagedRunAlert -Report $rep -Level 'attention'
 Assert-True ($alAtt.Send -and @($alAtt.Lines).Count -eq 1 -and $alAtt.Lines[0] -like 'B - hold*' -and $alAtt.Title -like '*1 to look at*') "Get-ManagedRunAlert: 'attention' sends what needs a look, only that"
 Assert-True (-not (Get-ManagedRunAlert -Report @{ failed = 0; items = @(@{ app = 'A'; outcome = 'current'; text = 'fine' }) } -Level 'attention').Send) "Get-ManagedRunAlert: nothing to look at - no alert"
 Assert-True (-not (Get-ManagedRunAlert -Report $rep -Level 'off').Send -and @((Get-ManagedRunAlert -Report $rep -Level 'always').Lines).Count -eq 2) "Get-ManagedRunAlert: off sends nothing; always sends every item"
+$alSum = Get-ManagedRunAlert -Report @{ failed = 0; items = @(@{ app = 'A'; outcome = 'current'; text = 'fine' }, @{ app = 'B'; outcome = 'raised'; text = 'raised to 2' }, @{ app = 'C'; outcome = 'available'; text = 'winget offers 3' }) } -Level 'summary'
+Assert-True ($alSum.Send -and $alSum.Title -like '*daily summary: 1 raised*' -and $alSum.Lines[0] -like 'Summary: 1 raised; 1 with a newer version waiting.' -and @($alSum.Lines).Count -eq 2 -and $alSum.Lines[1] -like 'B - raised*') "Get-ManagedRunAlert: 'summary' sends counts and only the apps something happened to" ($alSum.Lines -join ' | ')
+Assert-True ((Get-ManagedRunAlert -Report @{ failed = 0; items = @(@{ app = 'A'; outcome = 'current'; text = 'fine' }) } -Level 'summary').Title -like '*nothing changed*') "Get-ManagedRunAlert: a summary also on a quiet night"
 $alCfg = ConvertTo-AlertSettings ([pscustomobject]@{ Level = 'loud'; WebhookUrl = 'http://example.com/x'; MailFrom = 'reports@contoso.com'; MailTo = @('a@contoso.com', 'not an address', 'a@contoso.com') })
 Assert-True ($alCfg.Level -eq 'off' -and -not $alCfg.WebhookUrl -and $alCfg.MailFrom -eq 'reports@contoso.com' -and @($alCfg.MailTo).Count -eq 1) "ConvertTo-AlertSettings: only https webhooks and real addresses are kept"
 

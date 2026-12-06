@@ -603,19 +603,30 @@ $('btnDeviceGo').addEventListener('click', async () => {
 function bulkCandidates() {
   return {
     // Not a version withdrawn or rolled back before, nor one the test tenant holds back - those go by hand (sweep 2.43.0).
-    release: updRows.filter(x => x.deployed && !x.pilot && x.available && x.kind === 'winget' && !x.blocked && !x.gate && (x.inPlace || !x.noGroups)),
+    // Own packages too (2.45.0): their package is built from the installer in its folder first, then released.
+    release: updRows.filter(x => x.deployed && !x.pilot && x.available && !x.blocked && !x.gate && (x.kind === 'winget' ? (x.inPlace || !x.noGroups) : !x.noGroups)),
     promote: updRows.filter(x => x.pilot && x.pilot.action === 'promote'),
   };
 }
 async function updReleaseAll() {
   const list = bulkCandidates().release; if (!list.length) return;
-  const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : ''}`).join('\n');
-  if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes to the pilot groups (or, without pilot groups, to the app's groups) as its own app in Intune - one after another, in one log.`, { ok: 'Release all', danger: false }))) return;
+  const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : x.kind === 'package' ? ' (its package is built first)' : ''}`).join('\n');
+  if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes to the pilot groups (or, without pilot groups, to the app's groups) as its own app in Intune - one after another, in one log. An own package is built from the installer in its folder first.`, { ok: 'Release all', danger: false }))) return;
   runDialog(`Release ${nWord(list.length, 'new version')}`, 'One app after another - the log shows each.');
   const done = [], failed = [];
   for (const x of list) {
     let ok;
-    if (x.inPlace) {
+    if (x.kind === 'package') {
+      // As the Release dialog does: the version its detection checks, the package built, then the release with its product code.
+      const info = await api('/api/release-info', { name: x.name });
+      const inst = (info.ok && info.installer) || {};
+      if (!inst.found || inst.version !== x.available || info.detectionProblem) { failed.push(x.name); continue; }
+      await api('/api/marker-version', { name: x.name, version: x.available });
+      const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
+      if (!built.ok) { failed.push(x.name); continue; }
+      const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
+      ok = r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false);
+    } else if (x.inPlace) {
       const q = await api('/api/app-quick', { name: x.name, field: 'appVersion', value: x.available });
       ok = q.ok && (await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`)).ok;
     } else {
