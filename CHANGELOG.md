@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.42.0
+
+- **Updates is part of Apps**: Updates no longer has its own page in the menu. The Apps page has **All apps | Updates** next to its title. Updates shows the same rollout view as before (tiles, trend, every app's versions, Check winget, By device, devices with an older version) with the Apps tab still selected. A count on Updates shows how many apps have a newer version or a release in pilot.
+- **On a phone** the switch replaces the page title, and an app's own page hides the switch.
+- **Updates filters in the list**: the Apps filter has an Updates group: **Updates to do** (a newer version or a pilot to promote), Newer version available, In pilot, and Managed updates.
+
 ## 2.41.1
 
 - **Install status, one row per device**: Intune reports a device once for the device and once per signed-in user, so the same PC showed twice ("Install Pending" without a user, "Failed" with one) and was counted as two devices. These rows are now merged, and the newer report's state wins. Two users on one shared PC still get two rows.

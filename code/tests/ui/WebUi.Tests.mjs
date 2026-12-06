@@ -310,7 +310,12 @@ try {
       check(!(await page.isVisible('#dlgPalette[open]')), `${label}: Escape closes the Ctrl+K palette`);
 
       // Updates: no app has managed updates yet - the page says how to start.
-      await page.click('#tabUpdates');
+      // 2.42.0: Updates is a view of Apps - the Apps tab, then All apps | Updates.
+      check(!(await page.isVisible('#tabUpdates')), `${label}: Updates has no tab of its own - it is a view of Apps`);
+      await page.click('#tabApps');
+      check(await page.isVisible('#appSeg') && await page.getAttribute('#segApps', 'aria-selected') === 'true', `${label}: Apps shows All apps | Updates, All apps chosen`);
+      await page.click('#segUpdates');
+      check(await page.getAttribute('#tabApps', 'aria-selected') === 'true' && await page.getAttribute('#segUpdates', 'aria-selected') === 'true', `${label}: Updates keeps the Apps tab selected`);
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('updNote').textContent));
       check(await page.isVisible('#updEmpty') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Updates explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');

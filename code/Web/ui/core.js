@@ -404,6 +404,17 @@ function placePageBtns() {
   if ($('pageBtns').parentElement !== bar) bar.append($('pageBtns'));
 }
 addEventListener('resize', () => placePageBtns());
+// All apps | Updates (2.42.0) - the count of apps with something to do on the Updates side.
+function updSegCount() {
+  const n = (typeof apps !== 'undefined' ? apps : []).filter(a => a.newerOnWinget || a.pilotVersion).length;
+  if (n) $('segUpdates').dataset.count = String(n); else delete $('segUpdates').dataset.count;
+  $('segUpdates').title = `Managed updates: what version everyone has, what is in pilot, and what's new${n ? ` - ${n} app${n === 1 ? '' : 's'} with a newer version or in pilot` : ''}`;
+}
+for (const b of document.querySelectorAll('#appSeg .segbtn')) b.addEventListener('click', () => showView(b.dataset.seg));
+$('appSeg').addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault(); const to = e.key === 'Home' ? 'apps' : e.key === 'End' ? 'updates' : $('segApps').getAttribute('aria-selected') === 'true' ? 'updates' : 'apps'; showView(to); $(to === 'apps' ? 'segApps' : 'segUpdates').focus();
+});
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
   if (![...document.querySelectorAll('.tab[data-view]')].some(b => b.dataset.view === v)) v = 'home';
@@ -411,8 +422,13 @@ function showView(v) {
   // Checks opened any other way than for one app (2.38.32): every app's findings - the one-app filter stayed and hid the rest.
   if (v === 'checks' && !window.keepCheckApp && typeof checkApp !== 'undefined' && checkApp) { checkApp = ''; if (typeof renderChecks === 'function') renderChecks(); }
   document.body.dataset.view = v;   // Home says "not connected" in Getting started - the banner is for the other pages
-  for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.view === v));
-  const tabLabel = document.querySelector(`.tab[data-view="${v}"] .tl`);
+  // Updates is a view of Apps (2.42.0): the Apps tab stays selected, All apps | Updates switches between them.
+  const tabView = v === 'updates' ? 'apps' : v;
+  for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.view === tabView));
+  $('appSeg').hidden = tabView !== 'apps';
+  $('segApps').setAttribute('aria-selected', String(v === 'apps')); $('segUpdates').setAttribute('aria-selected', String(v === 'updates'));
+  $('segApps').tabIndex = v === 'updates' ? -1 : 0; $('segUpdates').tabIndex = v === 'updates' ? 0 : -1;
+  const tabLabel = document.querySelector(`.tab[data-view="${tabView}"] .tl`);
   if (tabLabel) $('pageTitle').textContent = tabLabel.textContent;
   // Coffee and theme sit at the end of the page's own toolbar, on one line with its buttons (the page bar when it has none).
   placePageBtns(v);

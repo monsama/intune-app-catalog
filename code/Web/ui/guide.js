@@ -853,7 +853,7 @@ function openAppPage(name, tab) {
   apName = name; apTab = tab || 'overview';
   selected.clear(); selected.add(name); lastClicked = name;
   $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;
-  $('pageTitle').textContent = name;
+  $('pageTitle').textContent = name; $('appSeg').hidden = true;   // an app's page is neither All apps nor Updates (2.42.0)
   apRender();
   $('btnApBack').focus();
 }
