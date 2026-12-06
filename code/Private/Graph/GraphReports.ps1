@@ -136,7 +136,7 @@ function Global:ConvertTo-InstallStatusRow {
         Detail     = $detail
         ErrorCode  = Format-InstallStatusError (Get-ReportColumnValue $Row @('ErrorCode', 'errorCode', 'HexErrorCode'))
         # Only a version number (2.41.1): some apps' reports (Microsoft 365 Apps) carry codes like "E0" in this column.
-        Version    = $($v = Get-ReportColumnValue $Row @('AppVersion', 'appVersion', 'DisplayVersion', 'displayVersion'); if ("$v" -match '^\d+(\.\d+)*$' -and "$v" -match '\.|^\d{2,}') { "$v" } else { '' })
+        Version    = $($v = Get-ReportColumnValue $Row @('AppVersion', 'appVersion', 'DisplayVersion', 'displayVersion'); if ("$v" -match '\d\.\d|^\d+$') { "$v" } else { '' })
         Platform   = Get-ReportColumnValue $Row @('Platform_loc', 'Platform', 'platform', 'DeviceModel')
         LastSeen   = Format-InstallStatusTime (Get-ReportColumnValue $Row @('LastModifiedDateTime', 'lastModifiedDateTime', 'LastSyncDateTime', 'lastSyncDateTime'))
     }
@@ -236,7 +236,7 @@ function Global:Get-AppInstallStatusRows {
                 }
                 $skip += $PageSize
             }
-            return @{ Rows = @(Merge-InstallStatusDeviceRows $rows.ToArray()); Source = $endpoint.Source; Truncated = $truncated }
+            return @{ Rows = $rows.ToArray(); Source = $endpoint.Source; Truncated = $truncated }
         }
         catch {
             # Graph's response body says WHICH property it disliked, and

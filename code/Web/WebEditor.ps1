@@ -765,7 +765,7 @@ function Global:Update-WebAppQuick {
         if (-not $a.metadata -and -not $a.wingetId) { return @{ ok = $false; error = "$name has no Intune details yet - set its version in the editor (Details)." } }
         # 2.41.1: a winget app with managed updates that nobody gets (no groups of its own, no pilot) is raised in place - the
         # same app in Intune, a new version: there is no one to release it to, and nothing to supersede.
-        $inPlace = [bool]($a.managedUpdates -and $a.appId -and $a.wingetId -and -not (Get-WebAppRelease $a) -and (Test-WebReleaseHasNoGroups $a))
+        $inPlace = [bool](Test-WebReleaseInPlace -App $a)
         if ($a.managedUpdates -and $a.appId -and -not $inPlace) { return @{ ok = $false; error = "$name has managed updates and is in Intune - a new version goes through Release new version (More)." } }
         if ($inPlace -and -not $v) { return @{ ok = $false; error = 'Which version?' } }
         if ($a.managedUpdates -and $v -and -not (Test-ReleaseVersionText $v)) { return @{ ok = $false; error = "'$v' isn't a version managed updates can pin (digits and dots, e.g. 24.08)." } }

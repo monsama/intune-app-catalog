@@ -1032,13 +1032,13 @@ try {
     # 2.41.1: nobody gets it (no groups, no pilot) - raised in place; with a group of its own, only through a release.
     $mgInfo = Invoke-Api '/api/release-info' @{ name = $mgName }
     $mgQ = Invoke-Api '/api/app-quick' @{ name = $mgName; field = 'appVersion'; value = '1.5' }
-    if ($mgInfo.noGroups) { Check ($mgQ.ok -and $mgQ.inPlace -and (Invoke-Api '/api/app-get' @{ name = $mgName }).app.metadata.appVersion -eq '1.5') 'raise in place: a managed app nobody gets takes the new version directly' ($mgQ | ConvertTo-Json -Compress) }
+    if ($mgInfo.inPlace) { Check ($mgQ.ok -and $mgQ.inPlace -and (Invoke-Api '/api/app-get' @{ name = $mgName }).app.metadata.appVersion -eq '1.5') 'raise in place: a managed app nobody gets takes the new version directly' ($mgQ | ConvertTo-Json -Compress) }
     else { Check (-not $mgQ.ok) 'raise in place: with pilot groups the version still goes through a release' }
     [void](Invoke-Api '/api/app-quick' @{ name = $mgName; field = 'requiredFor'; add = 'SG-Guard' })
     $mgQ2 = Invoke-Api '/api/app-quick' @{ name = $mgName; field = 'appVersion'; value = '1.6' }
     Check (-not $mgQ2.ok -and $mgQ2.error -like '*Release new version*') 'raise in place: an app with groups of its own goes through a release' ($mgQ2 | ConvertTo-Json -Compress)
     [void](Invoke-Api '/api/app-quick' @{ name = $mgName; field = 'requiredFor'; remove = 'SG-Guard' })
-    if ($mgInfo.noGroups) { [void](Invoke-Api '/api/app-quick' @{ name = $mgName; field = 'appVersion'; value = '1.0' }) }
+    if ($mgInfo.inPlace) { [void](Invoke-Api '/api/app-quick' @{ name = $mgName; field = 'appVersion'; value = '1.0' }) }
     # Renaming an app: another app's dependency on it follows.
     $depName = 'ZZ Depends ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
     $catDir = (Invoke-Api '/api/catalog').path

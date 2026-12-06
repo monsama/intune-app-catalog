@@ -431,7 +431,7 @@ async function openRelease(name) {
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
   // Nobody gets it (2.41.1): a winget app is simply raised to the new version - the same app in Intune, nothing superseded.
-  relInPlace = !!r.noGroups && r.kind === 'winget' && !r.pilot && !!r.appId;
+  relInPlace = !!r.inPlace;
   $('btnRelGo').disabled = !!r.detectionProblem || (!!r.noGroups && !relInPlace);
   // Nowhere to go (2.38.125): said before anything is made in Intune.
   if (relInPlace) {

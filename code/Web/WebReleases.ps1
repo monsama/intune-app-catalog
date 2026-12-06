@@ -83,7 +83,19 @@ function Global:Get-WebReleaseInfo {
         pilotGroups = @($Global:App.PilotGroups); rings = @(Get-WebReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } })
         fastTrackHours = [int]$Global:App.ReleasePolicy.FastTrackHours
         # Nowhere to go (2.38.125): no pilot groups, and the app has no groups of its own.
-        noGroups = [bool](Test-WebReleaseHasNoGroups $a); noGroupsWhy = $(if (Test-WebReleaseHasNoGroups $a) { Get-WebReleaseNoGroupsText -App $a -Catalog $catalog } else { '' }) }
+        inPlace = [bool](Test-WebReleaseInPlace -App $a); noGroups = [bool](Test-WebReleaseHasNoGroups $a); noGroupsWhy = $(if (Test-WebReleaseHasNoGroups $a) { Get-WebReleaseNoGroupsText -App $a -Catalog $catalog } else { '' }) }
+}
+
+function Global:Test-WebReleaseInPlace {
+    # 2.41.1: a winget app with managed updates that truly nobody gets - in Intune, no group at all (not even a running
+    # test group), no pilot running, and no pilot groups - takes a new version in place: the same app in Intune.
+    param($App)
+    if (-not ($App.managedUpdates -and $App.appId -and $App.wingetId) -or $App.retiringSince) { return $false }
+    if (Test-StoreProductId ([string]$App.wingetId)) { return $false }
+    if (Get-WebAppRelease $App) { return $false }
+    if (@(@($App.requiredFor) + @($App.availableFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }).Count) { return $false }
+    # With pilot groups a new version goes to them first - a release (also for a dependency of apps others get).
+    return -not @($Global:App.PilotGroups).Count
 }
 
 function Global:Test-WebReleaseHasNoGroups {
