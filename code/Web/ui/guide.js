@@ -111,10 +111,8 @@ function stageCell(a) {
   if (!s.next) return pill;
   const main = el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } });
   if (!s.also) return el('span', { class: 'stage' }, pill, main);
-  // 2.41.0: a second step is a split button - the step, and its arrow with the other one - not two buttons side by side.
-  const more = el('button', { class: 'btn small next splitarrow', type: 'button', text: '▾', title: `Also: ${s.also.label.replace(/\.\.\.$/, '')}`, 'aria-label': `More steps: ${s.also.label}`, tabindex: '-1',
-    onclick: e => { e.stopPropagation(); popMenu(more, [[s.also.label, s.also.title, s.also.run]]); }, ondblclick: e => e.stopPropagation() });
-  return el('span', { class: 'stage' }, pill, el('span', { class: 'splitbtn' }, main, more));
+  // 2.41.1: the second step is its own button next to it (not behind an arrow) - shown on every screen width.
+  return el('span', { class: 'stage' }, pill, main, el('button', { class: 'btn small next also', type: 'button', text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); }, ondblclick: e => e.stopPropagation() }));
 }
 
 function unsentPill(a, s) {

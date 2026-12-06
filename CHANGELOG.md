@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.41.1
+
+- **Install status, one row per device**: Intune reports a device once for the device and once per signed-in user, so the same PC showed twice ("Install Pending" without a user, "Failed" with one) and was counted as two devices. These rows are now merged, and the newer report's state wins. Two users on one shared PC still get two rows.
+- **Microsoft 365 Apps errors explained**: the Office setup codes 17002, 17004 and 17006 now say what happened (for example, "Office was open, Intune tries again") instead of suggesting a return code. Codes like "E0" in the report's version column are no longer shown as a version.
+- **Second next step as its own button**: "Make ready..." and "Standard groups..." are buttons next to the first step again, not behind an arrow, on every screen width.
+- **Consistent corners and type**: boxes use 6px corners, controls 4px, tags 3px. Only dots, badges and progress bars are round, so chips and notes are no longer fully rounded. Page titles, dialog titles and headings follow the scale, and there are no more half-pixel font sizes or odd gaps.
+
 ## 2.41.0
 
 - **One design scale**: status pills come in three widths (short, medium, long) instead of a dozen. Headings use four sizes: page title, panel or dialog title, section, and label. Small buttons use two heights. Cards and the side panel share one padding. App states on the device page and the app page always use the same colours (installed, failed, waiting, other).
