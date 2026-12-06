@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.45.2
+
+- **No "newer version" for apps that install the newest anyway**: a Winget app without managed updates installs winget's newest version every time. Its catalog version is only what was current when it was added, so it is never outdated. Updates no longer suggests "Turn on managed updates" for such apps (Google Chrome, for one). The filter "Newer version available" and Check winget's result count only apps with managed updates, and own packages watching winget.
+
 ## 2.45.1
 
 - **Install counts on Updates read again**: two requests loading the Microsoft Graph module at the same moment (Updates reads several things at once) made the module's setup fail with "An item with the same key has already been added. Key: Alias". Updates then said the install counts couldn't be read and showed "of 0 devices". The module is now loaded by one request at a time for the whole server, and tried again on exactly that error.
