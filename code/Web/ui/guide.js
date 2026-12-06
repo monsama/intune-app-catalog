@@ -177,7 +177,7 @@ async function fillPanel(a, into) {
   p.replaceChildren(
     into ? '' : el('div', { class: 'phead' }, iconFor(a), el('h2', { text: a.name }),
       el('button', { class: 'btn small', text: 'Details', 'aria-label': `${a.name}: its page`, title: 'Its page: overview, devices, versions and its test', onclick: () => openAppPage(a.name) }),
-      el('button', { class: 'btn small ghost', text: 'Close', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
+      el('button', { class: 'btn small ghost iconbtn pclose', text: '×', 'aria-label': 'Close this panel', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
     into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pill ' + s.cls, text: s.label }), el('span', { class: 'muted', text: ' ' + (s.why || '') })),
     s.next ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(s.next.label, s.next.title, s.next.run, true), s.also ? btn(s.also.label, s.also.title, s.also.run) : '') : '',
     // 2.33.0: it replaced an MSI line-of-business app as Win32 - that one is still in Intune until it is retired.
@@ -237,7 +237,7 @@ async function fillPanel(a, into) {
       // The App ID in full, with Copy and Open in Intune - the app's page in the Intune admin center.
       a.hasAppId && a.appId ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { class: 'pappid' },
         el('span', { text: a.type || 'yes' }), el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' }),
-        el('span', { class: 'idacts' }, btn('Copy', 'Copy the App ID', async () => { try { await navigator.clipboard.writeText(a.appId); toast('App ID copied.'); } catch (e) { toast('Could not copy - select the ID and copy it by hand.', true); } }),
+        el('span', { class: 'idacts' }, btn('Copy ID', 'Copy the App ID', async () => { try { await navigator.clipboard.writeText(a.appId); toast('App ID copied.'); } catch (e) { toast('Could not copy - select the ID and copy it by hand.', true); } }),
           btn('Open in Intune', "This app's page in the Intune admin center", async () => { const r = await api('/api/open', { target: 'intune-app', name: a.name }); if (!r.ok) toast(r.error, true); }))))
         : fact('In Intune', a.hasAppId ? (a.type || 'yes') : 'not yet'),
       // A Microsoft app that isn't in Intune from here has nothing to send its groups to: no group fields until it is.
@@ -248,11 +248,30 @@ async function fillPanel(a, into) {
       a.hasAppId ? btn('Devices', 'Every device\'s install state - the Devices tab of its page', () => openStatus(a.name)) : '',
       // Opened right here (the same click reaching the page would close the menu again at once).
       btn('More ▾', 'Every action for this app', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); })));
+  panelSections(p, s, !!into);
   p.hidden = false;
   if (panelRefocus) { const t = [...p.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === panelRefocus); panelRefocus = ''; if (t) t.focus(); }
 }
 
 // ---------------------------------------------------------------- the release timeline: Pilot > rings > Everyone
+// The side panel in blocks (2.40.2): its stage and next step as one card in the stage's colour, then its facts under
+// three small headings - the version, Intune, who gets it - instead of one long list.
+function panelSections(p, s, into) {
+  const card = el('div', { class: 'pcard ' + (s.cls || 'muted') });
+  for (const n of [...p.children]) if (n.classList && (n.classList.contains('pstage') || n.classList.contains('pnext') || (into && n.tagName === 'P'))) card.append(n);
+  const tl = p.querySelector(':scope > .timeline'); if (tl) card.append(tl);
+  if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
+  const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
+  const where = { Version: 0, Updates: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2 };
+  const secs = ['Version', 'In Intune', 'Who gets it'].map(t => el('section', { class: 'psec' }, el('h3', { text: t })));
+  const rest = [];
+  for (const kv of [...facts.children]) {
+    const k = kv.querySelector && kv.querySelector(':scope > .k');
+    const i = k ? where[k.textContent.trim()] : undefined;
+    if (i === undefined) rest.push(kv); else secs[i].append(kv);
+  }
+  facts.replaceChildren(...secs.filter(x => x.children.length > 1), ...rest);
+}
 function releaseTimeline(current, fast, rings) {
   const names = rings || ['Pilot', ...((prefs && prefs.releaseRings) || []).map(r => r.name)];
   const all = fast ? ['Pilot (fast track)', 'Everyone'] : [...names, 'Everyone'];

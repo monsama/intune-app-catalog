@@ -865,7 +865,11 @@ $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(d
 $('btnDevGroup').addEventListener('click', async () => {
   if (!devCur || !devCur.entraId) return;
   const known = [...new Set(apps.flatMap(a => [...(a.requiredFor || []), ...(a.availableFor || [])]))].filter(g => !/^\[All /.test(g)).sort();
-  const g = ((await askText(`Put ${devCur.name} in which group?\n\nThe groups your apps are assigned to, or any other by its exact name.${known.length ? '\n\nFor example: ' + known.slice(0, 6).join(', ') : ''}`, '', 'Add')) || '').trim();
+  // A list (2.40.2): the groups the catalog's apps are assigned to - or the name typed, for any other group.
+  const pickG = await pickOne({ title: `Put ${devCur.name} in which group?`, text: 'The groups your apps are assigned to - or type any other group\'s exact name.', placeholder: 'Search or type a group name',
+    source: q => { const l = q.toLowerCase(); const hits = known.filter(g => !l || g.toLowerCase().includes(l)).map(g => ({ value: g, label: g, sub: `${apps.filter(a => [...(a.requiredFor || []), ...(a.availableFor || [])].includes(g)).length} app(s)` }));
+      return q && !known.some(g => g.toLowerCase() === l) ? [{ value: q, label: `Use "${q}"`, sub: 'a group by this exact name - made if Entra ID has none (asked first)' }, ...hits] : hits; } });
+  const g = pickG ? pickG.value.trim() : '';
   if (!g) return;
   // A name Entra ID doesn't have (2.39.0 sweep: a typo made a new group with just this device): asked first.
   const chk = await api('/api/group-check', { names: [g] });
@@ -890,14 +894,9 @@ async function testOnDevice(appName, deviceId) {
   if (!devConnected()) { toast('Set up the connection first (Settings > Connection).', true); return; }
   let id = deviceId;
   if (!id) {
-    const q = ((await askText(`Test ${appName} on which PC?\n\nIts name in Intune (the start is enough when only one starts with it).`, '', 'Find')) || '').trim();
-    if (!q) return;
-    const f = await api('/api/device-find', { query: q });
-    if (!f.ok) { toast(f.error, true); return; }
-    const exact = f.devices.filter(d => d.name.toLowerCase() === q.toLowerCase());
-    const pick = exact.length === 1 ? exact[0] : f.devices.length === 1 ? f.devices[0] : null;
-    if (!pick) { toast(f.devices.length ? `${f.devices.length} PCs start with "${q}" - type its whole name.` : `No PC in Intune starts with "${q}".`, true); return; }
-    id = pick.id;
+    const pick = await pickOne({ title: `Test ${appName} on which PC?`, text: 'Intune\'s devices, searched as you type.', kind: 'Device', placeholder: 'The start of its name', delay: 300, source: pickDeviceSource });
+    if (!pick) return;
+    id = pick.value;
   }
   const t = await api('/api/test-device', { name: appName, deviceId: id });
   if (!t.ok) { toast(t.error, true); return; }
@@ -922,11 +921,9 @@ async function testOnDevice(appName, deviceId) {
 }
 $('btnDevTest').addEventListener('click', async () => {
   if (!devCur) return;
-  const n = ((await askText(`Test which app on ${devCur.name}?\n\nIts name in the catalog.`, '', 'Next')) || '').trim();
-  if (!n) return;
-  const a = apps.find(x => x.name.toLowerCase() === n.toLowerCase());
-  if (!a) { toast(`No app called "${n}" in the catalog.`, true); return; }
-  testOnDevice(a.name, devCur.id);
+  const id = devCur.id;
+  const it = await pickOne({ title: `Test which app on ${devCur.name}?`, text: 'It goes into that app\'s test group, which is Required for it - Intune installs the app there at its next check-in.', kind: 'App', placeholder: 'Search the catalog\'s apps', source: pickAppSource() });
+  if (it) testOnDevice(it.value, id);
 });
 
 // The By device dialog for this device (2.40.1): its older versions put in their update groups - one place to start from.
@@ -937,3 +934,57 @@ $('btnDevOlder').addEventListener('click', async () => {
   const p = $('dvPick');
   if ([...p.options].some(o => o.value === id)) { p.value = id; p.dispatchEvent(new Event('change')); }
 });
+
+// ---------------------------------------------------------------- pick one from a list (2.40.2)
+// pickOne({ title, text, kind, source }) -> the chosen item, or null. source(q) gives the items for what is typed:
+// [{ value, label, sub, disabled }] (or a promise of them, for a search in Intune). Arrows move, Enter picks, Escape cancels.
+function pickOne(o) {
+  return new Promise(resolve => {
+    const d = $('dlgPick'), q = $('pickQuery'), list = $('pickList');
+    $('pickTitle').textContent = o.title; $('pickText').textContent = o.text || ''; q.value = ''; q.placeholder = o.placeholder || 'Type to search';
+    let seq = 0, timer = 0, done = false;
+    const finish = v => { if (done) return; done = true; d.close(); resolve(v); };
+    const draw = async () => {
+      const my = ++seq;
+      const items = await Promise.resolve(o.source(q.value.trim()));
+      if (my !== seq || done) return;
+      if (items && items.note !== undefined) { $('pickNote').textContent = items.note; }
+      const rows = (items && items.items) || items || [];
+      if (!(items && items.note !== undefined)) $('pickNote').textContent = rows.length ? '' : (q.value.trim() ? 'Nothing matches.' : '');
+      list.replaceChildren(...rows.slice(0, 60).map((it, i) => {
+        const li = el('li', { role: 'option', tabindex: '-1', class: it.disabled ? 'done' : '', 'aria-disabled': String(!!it.disabled), title: it.disabled || '' },
+          o.kind ? el('span', { class: 'pill fixw mtype ' + (o.kind === 'Device' ? 'ok' : 'info'), text: o.kind }) : '',
+          el('span', { class: 'mmain' }, el('span', { class: 'mname', text: it.label }), it.sub ? el('span', { class: 'msub', text: it.sub }) : ''), el('span'));
+        const pick = () => { if (!it.disabled) finish(it); };
+        li.addEventListener('click', pick);
+        li.addEventListener('keydown', e => {
+          const all = [...list.children], k = all.indexOf(li);
+          if (e.key === 'Enter') { e.preventDefault(); pick(); }
+          else if (e.key === 'ArrowDown') { e.preventDefault(); (all[k + 1] || li).focus(); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); (all[k - 1] || q).focus(); }
+        });
+        return li;
+      }));
+    };
+    q.oninput = () => { clearTimeout(timer); timer = setTimeout(draw, o.delay || 0); };
+    q.onkeydown = e => {
+      if (e.key === 'ArrowDown') { const f = list.querySelector('li:not(.done)'); if (f) { e.preventDefault(); f.focus(); } }
+      else if (e.key === 'Enter') { e.preventDefault(); const f = list.querySelector('li:not(.done)'); if (f) f.click(); }
+    };
+    d.addEventListener('close', () => finish(null), { once: true });
+    list.replaceChildren(); $('pickNote').textContent = '';
+    d.showModal(); q.focus(); draw();
+  });
+}
+// The catalog's apps to pick from - name, and where each stands.
+const pickAppSource = (only = () => true) => q => apps.filter(a => only(a) && (!q || a.name.toLowerCase().includes(q.toLowerCase()))).sort((x, y) => x.name.localeCompare(y.name))
+  .map(a => ({ value: a.name, label: a.name, sub: [a.wingetId || (a.office ? 'Microsoft 365 Apps' : 'own installer'), a.hasAppId ? 'in Intune' : 'not in Intune yet'].join(' · '),
+    disabled: a.msHint && !a.wingetId ? "Microsoft's own app in Intune - test it through its groups there" : '' }));
+// Intune's devices whose name starts with what is typed.
+const pickDeviceSource = async q => {
+  if (q.length < 2) return { items: [], note: 'Type the start of its name (2 letters or more).' };
+  if (!/^[\w.\- ]+$/.test(q)) return { items: [], note: 'A device name has letters, digits, dots, dashes and spaces only.' };
+  const r = await api('/api/device-find', { query: q });
+  if (!r.ok) return { items: [], note: r.error };
+  return { items: r.devices.map(d => ({ value: d.id, label: d.name, sub: [d.user, d.os, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · ') })), note: r.devices.length ? (r.devices.length >= 20 ? '20 shown - type more to narrow it down.' : '') : 'No device in Intune starts with that.' };
+};
