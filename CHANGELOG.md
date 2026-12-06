@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.42.1
+
+- **The Updates count matches the Updates view**: the number next to Updates (and the "Updates to do" filter) now counts only apps with managed updates, which are the ones Updates lists. Before, it also counted an app without managed updates that had a newer winget version, so it said 2 where Updates showed 1.
+
 ## 2.42.0
 
 - **Updates is part of Apps**: Updates no longer has its own page in the menu. The Apps page has **All apps | Updates** next to its title. Updates shows the same rollout view as before (tiles, trend, every app's versions, Check winget, By device, devices with an older version) with the Apps tab still selected. A count on Updates shows how many apps have a newer version or a release in pilot.
