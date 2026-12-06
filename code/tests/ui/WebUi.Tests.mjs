@@ -632,7 +632,12 @@ try {
       for (const sec of ['defaults', 'updates', 'automation', 'packaging']) {
         await page.click(`#stab-${sec}`);
         if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows'), `${label}: Settings > Apps & defaults has the default values and the profiles`);
-        if (sec === 'updates') check(await page.isVisible('#pilotGroupsChips') && await page.isVisible('#rpDays') && await page.isVisible('#rpFastHours'), `${label}: Settings > Updates has the pilot groups and the release rule`);
+        if (sec === 'updates') {
+          check(await page.isVisible('#pilotGroupsChips') && await page.isVisible('#rpDays') && await page.isVisible('#rpAutoRaise') && !(await page.isVisible('#rpFastHours')), `${label}: Settings > Updates has the pilot groups and the release rule; the fast track is under Advanced`);
+          await page.click('#rpAdvanced > summary');
+          check(await page.isVisible('#rpFastHours') && await page.isVisible('#releaseRingsRows'), `${label}: Advanced opens the fast track and the release rings`);
+          await page.click('#rpAdvanced > summary');
+        }
         if (sec === 'automation') {
           // The nightly run's list (no run yet on a fresh test machine), and alerts.
           await page.waitForFunction(() => /No run yet|run is going|plan only/i.test(document.getElementById('runList').textContent));
