@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.45.3
+
+- **Make ready names the groups**: before it does anything, Make ready lists each standard group by name, as Settings > Apps & defaults names them, e.g. `firefox-install` and `firefox-uninstall`. It also says whether each group is made new or is there already and used.
+
 ## 2.45.2
 
 - **No "newer version" for apps that install the newest anyway**: a Winget app without managed updates installs winget's newest version every time. Its catalog version is only what was current when it was added, so it is never outdated. Updates no longer suggests "Turn on managed updates" for such apps (Google Chrome, for one). The filter "Newer version available" and Check winget's result count only apps with managed updates, and own packages watching winget.
