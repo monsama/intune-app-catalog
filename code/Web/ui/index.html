@@ -1469,6 +1469,16 @@
   <ul id="palList" role="listbox" aria-label="Results"></ul>
 </dialog>
 
+<!-- A list to pick one from, with a search (2.40.2): an app, a device - instead of typing its exact name. -->
+<dialog id="dlgPick" aria-labelledby="pickTitle">
+  <h2 id="pickTitle">Pick</h2>
+  <p class="sub" id="pickText"></p>
+  <input type="search" id="pickQuery" class="full" placeholder="Type to search" aria-label="Search" aria-controls="pickList" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
+  <p class="muted small" id="pickNote" role="status"></p>
+  <ul class="mhits picklist" id="pickList" role="listbox" aria-label="Choices"></ul>
+  <div class="actions end"><button class="btn" data-close>Cancel</button></div>
+</dialog>
+
 <dialog id="dlgSuggest" class="wide" aria-labelledby="sgTitle">
   <h2 id="sgTitle">Apps worth adding</h2>
   <p class="sub" id="sgNote">Apps Intune's inventory finds on at least three devices that the catalog doesn't have - parts of Windows and drivers left out.</p>

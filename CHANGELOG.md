@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.40.2
+
+- **The side panel, tidier**:
+  - Its stage, why, next step and release stages sit together in one card, in the stage's colour.
+  - Its facts come under three small headings: Version, In Intune, Who gets it.
+  - The App ID is in its own box, with smaller Copy ID / Open in Intune buttons.
+  - Close is an ×, and the buttons at its foot share the width.
+  - The app page's Overview looks the same.
+- **Pick from a list, not type a name**: "Test an app here..." (Devices page) lists the catalog's apps, "Test on a device..." lists Intune's devices as you type, and "Put in a group..." lists the groups your apps use (or takes the name typed). Each shows what tells them apart, and arrows plus Enter pick.
+- **Version in the list, as a list**: for a winget app, the pencil opens winget's versions (newest first) and the ones kept from earlier releases, as the side panel does, with "Other - type it..." at the end. An app with its own installer still has the field.
+
 ## 2.40.1
 
 A sweep over everything since 2.38.120 (how the new parts work together), by three reviewers. Security: nothing found.

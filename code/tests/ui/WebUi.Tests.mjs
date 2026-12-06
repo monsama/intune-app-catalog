@@ -361,6 +361,17 @@ try {
         apps = was; renderApps();
         return { shown, notSent, tabSel, back };
       });
+      // 2.40.2: a list to pick one from - filtered as typed, Enter picks the first.
+      const pk = await page.evaluate(async () => {
+        const p = pickOne({ title: 'Pick a fruit', source: q => ['Apple', 'Banana', 'Cherry'].filter(x => x.toLowerCase().includes(q.toLowerCase())).map(x => ({ value: x, label: x })) });
+        await new Promise(r => setTimeout(r, 50));
+        const all = $('pickList').children.length;
+        $('pickQuery').value = 'an'; $('pickQuery').dispatchEvent(new Event('input')); await new Promise(r => setTimeout(r, 50));
+        const one = [...$('pickList').children].map(li => li.textContent).join(',');
+        $('pickQuery').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        const got = await p; return { all, one, got: got && got.value, closed: !$('dlgPick').open };
+      });
+      check(pk.all === 3 && pk.one === 'Banana' && pk.got === 'Banana' && pk.closed, `${label}: pick one from a list - filtered as typed, Enter picks (2.40.2)`, JSON.stringify(pk));
       check(v40.shown && v40.notSent && v40.tabSel === 'true' && v40.back, `${label}: an app's page opens on a tab, says what isn't there yet, and goes back to the list (2.40.0)`, JSON.stringify(v40));
       check(v39.bell.n === 2 && v39.bell.badge === '2' && v39.bell.shown && v39.after, `${label}: the bell counts what failed and releases - not the rest - and clears when read (2.39.0)`, JSON.stringify(v39.bell));
       check(v39.cell === '12 · 2 failed', `${label}: Installed in the list shows the count and the failed (2.39.0)`, v39.cell);

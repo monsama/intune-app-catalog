@@ -2215,6 +2215,29 @@ function versionEditInline(td, a) {
   input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
   input.addEventListener('click', e => e.stopPropagation()); input.addEventListener('dblclick', e => e.stopPropagation());
   input.addEventListener('blur', () => setTimeout(() => { if (input.isConnected) done(true); }, 150));
+  // A winget app (2.40.2): a list to pick from, as in the side panel - winget's versions newest first, the ones kept from
+  // earlier releases, and "Other" to type one. An app of its own: the field.
+  if (a.wingetId && !isStoreId(a.wingetId)) {
+    const sel = el('select', { class: 'vinput', 'aria-label': `${a.name}: App version` }, el('option', { value: '', text: a.version || 'newest' }), el('option', { value: '', disabled: true, text: 'Asking winget...' }));
+    const back = () => { if (sel.isConnected) { renderApps(); focusVedit(); } };
+    sel.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); back(); } });
+    sel.addEventListener('click', e => e.stopPropagation()); sel.addEventListener('dblclick', e => e.stopPropagation());
+    sel.addEventListener('blur', () => setTimeout(() => { if (sel.isConnected && document.activeElement !== sel) back(); }, 200));
+    sel.addEventListener('change', () => {
+      if (sel.value === '__other') { td.replaceChildren(input); input.focus(); input.select(); return; }
+      if (sel.value) { input.value = sel.value; done(true); }
+    });
+    td.replaceChildren(sel); sel.focus();
+    api('/api/winget-versions', { id: a.wingetId }).then(r => {
+      if (!sel.isConnected) return;
+      const opts = [];
+      if (r.ok) r.versions.slice(0, 40).forEach((v, i) => { if (v !== a.version) opts.push([v, i === 0 ? `${v} · newest` : v]); });
+      else opts.push(['', `winget: ${r.error}`]);
+      for (const v of (a.previousVersions || [])) if (v !== a.version && !opts.some(o => o[0] === v)) opts.push([v, `${v} · kept from an earlier release`]);
+      sel.replaceChildren(el('option', { value: '', text: a.version || 'newest' }), ...opts.map(([v, t]) => el('option', { value: v, text: t, disabled: !v })), el('option', { value: '__other', text: 'Other - type it...' }));
+    });
+    return;
+  }
   td.replaceChildren(input); input.focus(); input.select();
 }
 function versionCell(a) {
