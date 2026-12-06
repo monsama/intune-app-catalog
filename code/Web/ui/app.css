@@ -2387,7 +2387,6 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .aptab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .aptab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-s); }
 .apbody { flex: 1; min-height: 0; }
-.apbody .apoverview .pfacts { max-width: 920px; }
 .apfilter { max-width: 360px; margin: 6px 0 10px; }
 .aperrs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 6px 0; }
 
@@ -2431,7 +2430,6 @@ td.wrapany { overflow-wrap: anywhere; }
 .apppanel .idacts .btn { height: var(--btn-xs); padding: 0 8px; font-size: 12px; }
 .apppanel .pacts { justify-content: flex-start; padding-top: 12px; }
 .apppanel .pacts .btn { flex: 1 1 0; justify-content: center; }
-.apbody .apppanel .pcard { max-width: 920px; }
 
 /* Pick one (2.40.2): the search and a list that scrolls in the dialog. */
 #dlgPick { width: min(560px, calc(100vw - 32px)); }
@@ -2504,7 +2502,6 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 .homegrid:has(#homeSetup:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
 .homegrid:has(#homeSetup:not([hidden])) > .homeside { order: -1; }
 #viewHome:has(#homeSetup:not([hidden])) > .toolbar > .btngroup { display: none; }
-#homeSetup .setuplist, #homeSetup ol, #homeSetup ul { max-width: 900px; }
 /* Batch edit (2.44.0): + Add a field, then only the fields being changed. */
 .baddrow { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 4px 0 12px; }
 .baddrow select { width: auto; min-width: 260px; }
@@ -2519,3 +2516,6 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 #dlgApp .formgrid > section { border: 0; background: none; padding: 4px 2px 8px; border-radius: 0; }
 /* An app's page (2.45.0): its tab's content sits on the page - not in a framed box with another box inside. */
 .apbody.panel { border: 0; box-shadow: none; background: none; padding: 0; }
+/* An app's page uses the whole width (2.45.0): its sections side by side, as many columns as fit. */
+.apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
+.apbody .apoverview .pfacts > .psec { border-top: 0; padding-top: 0; }

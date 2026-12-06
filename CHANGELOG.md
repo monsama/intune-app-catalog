@@ -13,6 +13,7 @@
   - Add apps' Microsoft 365 tab has the old and retired apps in a closed group (as in the editor), and its introduction is one line.
   - About keeps the server name in network paths (`\\server\share\…\folder`).
 - **Screenshot comparison** (for development): `node code/tests/ui/CompareShots.mjs <before> <after> --diff <folder>` compares two screenshot runs pixel by pixel. It lists the pages that changed and writes a picture of each with the changes in red.
+- **Full width**: an app's page shows its sections (Version, In Intune, Who gets it) in columns across the whole width instead of a narrow column, and Getting started on Home uses the whole card.
 - **Steadier tests**: the server test of "a step left unfinished by the last run" has a temp folder of its own. Another test server running at the same time no longer takes the record first.
 
 ## 2.44.0
