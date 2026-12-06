@@ -412,8 +412,8 @@ function updSegCount() {
 }
 for (const b of document.querySelectorAll('#appSeg .segbtn')) b.addEventListener('click', () => showView(b.dataset.seg));
 $('appSeg').addEventListener('keydown', e => {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-  e.preventDefault(); const to = $('segApps').getAttribute('aria-selected') === 'true' ? 'updates' : 'apps'; showView(to); $(to === 'apps' ? 'segApps' : 'segUpdates').focus();
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault(); const to = e.key === 'Home' ? 'apps' : e.key === 'End' ? 'updates' : $('segApps').getAttribute('aria-selected') === 'true' ? 'updates' : 'apps'; showView(to); $(to === 'apps' ? 'segApps' : 'segUpdates').focus();
 });
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
