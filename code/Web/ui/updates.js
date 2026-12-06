@@ -33,8 +33,8 @@ async function loadUpdates(force) {
       tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : '', '', 'pilot'),
       tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release', 'available'),
       tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok', '', s.onCurrentPercent !== null && s.onCurrentPercent < 100 ? 'failed' : ''),
-      r.inventory ? tile(String(s.olderDevices), 'devices with an older version (inventory)', s.olderDevices ? 'warn' : 'ok', 'From Intune\'s inventory of apps on devices - also versions installed by hand', 'older')
-        : tile('-', 'devices with an older version (inventory)', '', 'Intune\'s app inventory couldn\'t be read - DeviceManagementManagedDevices.Read.All shows it'));
+      r.inventory ? tile(String(s.olderDevices), 'older installs on devices (inventory)', s.olderDevices ? 'warn' : 'ok', 'Catalog apps installed in an older version, from Intune\'s inventory of apps on devices (also versions installed by hand). Counted per app: a device with three apps in an older version counts three times.', 'older')
+        : tile('-', 'older installs on devices (inventory)', '', 'Intune\'s app inventory couldn\'t be read - DeviceManagementManagedDevices.Read.All shows it'));
     renderUpdTiles();
     $('updEmpty').hidden = r.rows.length > 0;
     // No app with managed updates: the message says it - no zero tiles, no empty column headers above it.

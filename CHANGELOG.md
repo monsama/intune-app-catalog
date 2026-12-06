@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.45.1
+
+- **Install counts on Updates read again**: two requests loading the Microsoft Graph module at the same moment (Updates reads several things at once) made the module's setup fail with "An item with the same key has already been added. Key: Alias". Updates then said the install counts couldn't be read and showed "of 0 devices". The module is now loaded by one request at a time for the whole server, and tried again on exactly that error.
+- **"Older installs on devices", not "devices"**: the Updates tile counts catalog apps installed in an older version per app (Intune's inventory), so a device with three older apps counts three times. It was labelled "devices with an older version", which suggested more devices than the tenant has. The tooltip now says how it is counted.
+
 ## 2.45.0
 
 - **Bring a device up to date**: the Devices page's button says how many of the device's catalog apps have an older version, e.g. **Bring up to date (3)...**. One step puts the device in their update groups. A device with nothing to update says Up to date.

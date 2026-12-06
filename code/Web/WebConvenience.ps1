@@ -542,7 +542,7 @@ function Global:Get-WebPermissionCheck {
         # for up to an hour. Home and the other pages keep using the connection as it is.
         if ($Data -and $Data.fresh) {
             try {
-                Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
+                Import-WebGraphModule
                 Connect-MgGraph -TenantId $Global:App.GraphTenantId -ClientId $Global:App.GraphClientId -CertificateThumbprint $Global:App.GraphCertificateThumbprint -NoWelcome -ErrorAction Stop
             }
             catch { return @{ ok = $false; error = "Signing in again failed: $(Get-InnermostErrorMessage $_.Exception)" } }

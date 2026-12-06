@@ -124,6 +124,34 @@ function Global:Get-WebTestGraphMemoryAnswer {
     return $null
 }
 
+function Global:Import-WebGraphModule {
+    <#
+      Loads Microsoft.Graph.Authentication into this runspace (2.45.1): one runspace at a time, for the whole process.
+      Two requests loading it at the same moment (the Updates page reads several things at once) made the module's
+      own setup fail with "An item with the same key has already been added. Key: Alias" - and the page said the
+      install counts couldn't be read. Tried again once more on exactly that error.
+    #>
+    if (Get-Module -Name Microsoft.Graph.Authentication) { return }
+    $domain = [System.AppDomain]::CurrentDomain
+    $lock = $domain.GetData('IntuneAppCatalog.GraphImportLock')
+    if ($null -eq $lock) {
+        [System.Threading.Monitor]::Enter($domain)
+        try { $lock = $domain.GetData('IntuneAppCatalog.GraphImportLock'); if ($null -eq $lock) { $lock = New-Object object; $domain.SetData('IntuneAppCatalog.GraphImportLock', $lock) } }
+        finally { [System.Threading.Monitor]::Exit($domain) }
+    }
+    [System.Threading.Monitor]::Enter($lock)
+    try {
+        for ($try = 0; ; $try++) {
+            try { Import-Module Microsoft.Graph.Authentication -ErrorAction Stop; return }
+            catch {
+                if ($try -ge 2 -or "$($_.Exception.Message)" -notmatch 'same key has already been added') { throw }
+                Start-Sleep -Milliseconds 300
+            }
+        }
+    }
+    finally { [System.Threading.Monitor]::Exit($lock) }
+}
+
 function Global:Invoke-WebGraph {
     <#
       Runs -Action with Graph connected app-only (reusing a matching
@@ -163,7 +191,7 @@ function Global:Invoke-WebGraph {
             }.GetNewClosure()
         }
         else {
-            Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
+            Import-WebGraphModule
             $ctx = Get-MgContext -ErrorAction SilentlyContinue
             $thumb = $Global:App.GraphCertificateThumbprint
             if ($null -eq $ctx -or $ctx.AuthType -ne 'AppOnly' -or $ctx.ClientId -ne $Global:App.GraphClientId -or ($thumb -and $ctx.CertificateThumbprint -and $ctx.CertificateThumbprint -ne $thumb)) {

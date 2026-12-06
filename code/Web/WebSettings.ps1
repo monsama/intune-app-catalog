@@ -129,7 +129,7 @@ function Global:Invoke-WebTestConnection {
         $result.conflict = Format-GraphAssemblyConflictText -Conflicts @($conflicts.Conflicts) -LoadedModules @($conflicts.LoadedModules) -NoProfile ([bool]$conflicts.NoProfile) -GraphVersion $conflicts.GraphVersion
     }
     try {
-        Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
+        Import-WebGraphModule
         Connect-MgGraph -TenantId $tenant -ClientId $client -CertificateThumbprint $thumb -NoWelcome -ErrorAction Stop
         $ctx = Get-MgContext -ErrorAction Stop
         $claims = $null; $claimsError = ''
