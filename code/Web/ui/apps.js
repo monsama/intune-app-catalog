@@ -125,6 +125,8 @@ const filters = {
   winget: a => !!a.wingetId,
   custom: a => !a.wingetId,
   newer: a => !!a.newerOnWinget,
+  // 2.42.0: what Updates has to do - a newer version to release, or a pilot to promote.
+  updtodo: a => !!a.newerOnWinget || !!a.pilotVersion,
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
 };
@@ -230,6 +232,7 @@ function parseSearch(raw) {
   return { text: raw.replace(groupRe, ' ').trim().toLowerCase(), groups };
 }
 function renderApps() {
+  if (typeof updSegCount === 'function') updSegCount();
   const { text: q, groups: gq } = parseSearch($('search').value);
   const f = currentFilter();
   // "only in Intune": just those apps - not the catalog's with them added below.

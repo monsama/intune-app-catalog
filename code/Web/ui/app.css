@@ -2439,3 +2439,11 @@ td.wrapany { overflow-wrap: anywhere; }
 #dlgPick .picklist:empty { display: none; }
 /* 2.41.1: the second next step is a plain button next to the first - sized to its text. */
 .stage .btn.small.next.also { min-width: 0; }
+/* 2.42.0: Updates is a view of Apps - All apps | Updates beside the page title. */
+.appseg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--bg); }
+.appseg[hidden] { display: none; }
+.appseg .segbtn { font: inherit; font-size: 13px; height: var(--btn-s); padding: 0 12px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.appseg .segbtn:hover { color: var(--fg); }
+.appseg .segbtn[aria-selected="true"] { background: var(--surface); color: var(--fg); font-weight: 600; box-shadow: var(--shadow); }
+.appseg .segbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.appseg .segbtn[data-count]::after { content: attr(data-count); min-width: 18px; padding: 0 5px; border-radius: var(--r-s); background: var(--accent-soft); color: var(--info); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; }
