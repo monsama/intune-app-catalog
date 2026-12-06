@@ -1748,9 +1748,11 @@ function Global:Get-ManagedRunAlert {
     $loud = @('failed', 'hold', 'ready', 'promoted', 'released', 'advanced', 'advance', 'withdrawn', 'drift', 'fixed', 'health')
     $hits = @($items | Where-Object { $loud -contains [string]$_.outcome })
     # summary (2.45.0): after every run, short - how many of each outcome, then only the apps something happened to.
+    # A fast-track run (every 2 hours while one is in pilot) sends only what needs a look - the summary is the nightly run's.
+    if ($Level -eq 'summary' -and $Report.fastTrack) { $Level = 'attention' }
     if ($Level -eq 'summary') {
-        $quiet = @('current', 'available', 'wait', 'skipped')
-        $order = @('failed', 'hold', 'withdrawn', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'drift', 'fixed', 'health')
+        $quiet = @('current', 'available', 'wait', 'skipped', 'cleanup')
+        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health')
         $counts = @($order | ForEach-Object { $o = $_; $n = @($items | Where-Object { [string]$_.outcome -eq $o }).Count; if ($n) { "$n $o" } })
         $did = @($items | Where-Object { $quiet -notcontains [string]$_.outcome })
         $avail = @($items | Where-Object { [string]$_.outcome -eq 'available' }).Count

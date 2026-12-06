@@ -1258,6 +1258,7 @@ finally {
     if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }
     if ($null -ne $settingsBackup) { Set-Content -LiteralPath $settingsPath -Value $settingsBackup -Encoding UTF8 } else { Remove-Item -LiteralPath $settingsPath -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $ownTemp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host ""

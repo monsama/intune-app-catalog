@@ -604,7 +604,7 @@ function bulkCandidates() {
   return {
     // Not a version withdrawn or rolled back before, nor one the test tenant holds back - those go by hand (sweep 2.43.0).
     // Own packages too (2.45.0): their package is built from the installer in its folder first, then released.
-    release: updRows.filter(x => x.deployed && !x.pilot && x.available && !x.blocked && !x.gate && (x.kind === 'winget' ? (x.inPlace || !x.noGroups) : !x.noGroups)),
+    release: updRows.filter(x => x.deployed && !x.pilot && x.available && !x.blocked && !x.gate && !x.detectionProblem && (x.kind === 'winget' ? (x.inPlace || !x.noGroups) : !x.noGroups)),
     promote: updRows.filter(x => x.pilot && x.pilot.action === 'promote'),
   };
 }
@@ -620,7 +620,8 @@ async function updReleaseAll() {
       // As the Release dialog does: the version its detection checks, the package built, then the release with its product code.
       const info = await api('/api/release-info', { name: x.name });
       const inst = (info.ok && info.installer) || {};
-      if (!inst.found || inst.version !== x.available || info.detectionProblem) { failed.push(x.name); continue; }
+      const why = !info.ok ? info.error : info.detectionProblem ? `its detection rule can't tell versions apart: ${info.detectionProblem}` : !inst.found ? `no installer in ${inst.folder || 'its folder'}` : inst.version !== x.available ? `the installer in its folder is ${inst.version || 'of no version'}, not ${x.available} - Reload Updates` : '';
+      if (why) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - ${why}\n`); failed.push(x.name); continue; }
       await api('/api/marker-version', { name: x.name, version: x.available });
       const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
       if (!built.ok) { failed.push(x.name); continue; }

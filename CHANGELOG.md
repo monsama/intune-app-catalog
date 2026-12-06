@@ -5,7 +5,7 @@
 - **Bring a device up to date**: the Devices page's button says how many of the device's catalog apps have an older version, e.g. **Bring up to date (3)...**. One step puts the device in their update groups. A device with nothing to update says Up to date.
 - **Make ready for several apps**: with several apps selected, the side panel offers **Make ready (n)...** for those without groups of their own. It creates their standard groups and then sends them, showing first what it will do.
 - **Release all includes own packages**: for an app with its own package, Release all builds the package from the installer in its folder (the version its detection checks included), then releases it in the same log.
-- **Daily summary alert**: a new alert level, "a short summary after every run". It shows how many apps were raised, released, promoted, held or failed, then only the apps something happened to. It is sent by Teams or mail after every nightly run, quiet nights included.
+- **Daily summary alert**: a new alert level, "a short summary after every run". It shows how many apps were raised, released, promoted, held or failed, then only the apps something happened to. It is sent by Teams or mail after every nightly run, quiet nights included. Fast-track runs during the day send only what needs a look, and the email is short too.
 - **One look, also on the Devices page and an app's page**:
   - Both are now in the automatic screenshots and layout and accessibility checks.
   - The setup banner steps back on Devices, as on Checks and Groups.

@@ -199,6 +199,7 @@ function Global:Get-WebUpdatesOverview {
             noOwnGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
             # Release all (sweep 2.43.0): only a version the server releases - not one withdrawn or rolled back before.
             blocked = [bool]($available -and @($a.blockedVersions) -contains $available)
+            detectionProblem = $(if (-not $a.wingetId) { [string](Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule })) } else { '' })
             # The last check of the pinned version's download (Check downloads, the nightly run).
             download = $(if ($a.wingetId -and $current) { $dc = (Get-WebDownloadChecks)["$($a.wingetId)|$current"]; if ($dc) { [ordered]@{ status = [string]$dc.status; text = [string]$dc.text; at = [string]$dc.at; latestOnly = [bool]$dc.latestOnly } } else { $null } } else { $null })
             older = $(if ($older.ContainsKey($nameKey)) { $older[$nameKey] } else { $null })

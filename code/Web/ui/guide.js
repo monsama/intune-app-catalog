@@ -642,7 +642,7 @@ function renderWhere() {
 // Several apps selected: the panel stays (nothing shifts) with what they are and what can be done to all of them.
 function multiPanel(sel) {
   const p = $('appPanel'), names = sel.map(a => a.name), inIntune = sel.filter(a => a.hasAppId).length;
-  const noGroups = sel.filter(a => !ownGets(a).length).map(a => a.name);
+  const noGroups = sel.filter(a => !ownGets(a).length && !(a.neededBy || []).length && !a.msHint).map(a => a.name);   // as makeReady counts them
   const btn = (text, title, run, primary) => el('button', { class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
   p.replaceChildren(
     el('div', { class: 'phead' }, el('h2', { text: `${sel.length} apps selected` }), el('button', { class: 'btn small ghost', text: 'Close', title: 'Select none and close this panel', onclick: () => { selected.clear(); renderApps(); updateViewButtons(); } })),

@@ -365,7 +365,7 @@ function Global:Invoke-ManagedUpdateRun {
         catch { Write-Log "[WARN] Managed updates: the device counts for the trend couldn't be read: $($_.Exception.Message)" }
     }
     $report = [ordered]@{ started = $started.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); finished = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); planOnly = [bool]$PlanOnly; fastTrackOnly = [bool]$FastTrackOnly; failed = $failed
-        policy = $policy; items = $items.ToArray(); trend = $trend }
+        policy = $policy; items = $items.ToArray(); trend = $trend; fastTrack = [bool]$FastTrackOnly }
     # The alert (Teams / email) - its own failure is reported, not fatal.
     $sent = Send-ManagedUpdateAlert $report
     if ($sent.error) { $report.items = @($report.items) + @([ordered]@{ app = '(alert)'; outcome = 'failed'; text = $sent.error }); $report.failed = ++$failed }
@@ -829,7 +829,7 @@ function Global:Send-ManagedUpdateAlert {
         catch { $errors.Add("Teams ($(([Uri]$al.WebhookUrl).Host)): $($_.Exception.Message)") }
     }
     if ($mail) {
-        $html = if ($Report.html) { [string]$Report.html } elseif ($Report.policy) { ConvertTo-ManagedUpdateReportHtml $Report } else { '<p>' + (($shown | ForEach-Object { [System.Net.WebUtility]::HtmlEncode([string]$_) }) -join '<br>') + '</p>' }
+        $html = if ($Report.html) { [string]$Report.html } elseif ($Report.policy -and [string]$al.Level -ne 'summary') { ConvertTo-ManagedUpdateReportHtml $Report } else { '<p>' + (($shown | ForEach-Object { [System.Net.WebUtility]::HtmlEncode([string]$_) }) -join '<br>') + '</p>' }
         $mailBody = @{ message = @{ subject = $(if ($Report.subject) { [string]$Report.subject } else { $msg.Title }); body = @{ contentType = 'HTML'; content = $html }; toRecipients = @(@($al.MailTo) | ForEach-Object { @{ emailAddress = @{ address = [string]$_ } } }) }; saveToSentItems = $false }
         $from = [Uri]::EscapeDataString([string]$al.MailFrom)
         $r = Invoke-WebGraph -Permission 'Mail.Send' -Action { param($Graph) [void](& $Graph "https://graph.microsoft.com/v1.0/users/$from/sendMail" 'POST' $mailBody); $true }
