@@ -121,6 +121,18 @@ async function api(path, body = {}) {
 }
 
 // "1 app", "3 apps" (2.38.34: instead of "app(s)").
+// An app's groups by name, for a question before something is done with them (2.45.4): "Required: A, B; Available: C".
+function appGroupsText(a) {
+  const own = x => (x || []).filter(g => g && (!a.testGroup || String(g).toLowerCase() !== String(a.testGroup).toLowerCase()));
+  const r = own(a.requiredFor), v = own(a.availableFor);
+  return [r.length ? `Required: ${r.join(', ')}` : '', v.length ? `Available: ${v.join(', ')}` : ''].filter(Boolean).join('; ') || 'none';
+}
+// The pilot groups by name, for the same kind of question (2.45.4).
+async function pilotGroupsText() {
+  const r = await api('/api/prefs');
+  const g = (r && r.ok !== false && r.pilotGroups) || [];
+  return g.length ? `the pilot groups (${g.join(', ')})` : 'its own groups at once - there are no pilot groups';
+}
 function nWord(n, w) { const k = Number(n); return `${n} ${w}${k === 1 ? '' : 's'}`; }
 function el(tag, attrs = {}, ...kids) {
   const n = document.createElement(tag);
