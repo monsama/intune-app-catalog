@@ -689,7 +689,7 @@ async function loadAbout(checkNow) {
   // Long paths break at their separators, not in the middle of a folder name (2.38.41).
   // Long paths (2.44.0): the start and the last folders, the middle cut - the whole path in the tooltip, and a copy button.
   for (const dd of $('aboutFolders').querySelectorAll('dd.path')) {
-    const t = dd.textContent, parts = t.split(/(?<=[\\/])/), short = parts.length > 5 ? parts.slice(0, 2).join('') + '…' + (t.includes('\\') ? '\\' : '/') + parts.slice(-2).join('') : t;
+    const t = dd.textContent, parts = t.split(/(?<=[\\/])/), short = parts.length > 5 + (t.startsWith('\\\\') ? 2 : 0) ? parts.slice(0, t.startsWith('\\\\') ? 4 : 2).join('') + '…' + (t.includes('\\') ? '\\' : '/') + parts.slice(-2).join('') : t;
     dd.title = t;
     dd.replaceChildren(el('span', { class: 'pathtext', text: short }), el('button', { type: 'button', class: 'btn ghost iconbtn pathcopy', 'aria-label': `Copy ${t}`, title: 'Copy the full path', text: '⧉', onclick: async () => { try { await navigator.clipboard.writeText(t); toast('Copied the path.'); } catch (e) { toast('Could not copy - select the path in its tooltip.', true); } } }));
   }

@@ -178,7 +178,7 @@
       <p class="sub" id="updNote" role="status">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</p>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="Updates actions">
-        <button class="btn primary" id="btnUpdReleaseAll" hidden title="Release every newer winget version at once - to the pilot groups, or raised in place where nobody gets the app">Release all...</button>
+        <button class="btn primary" id="btnUpdReleaseAll" hidden title="Release every newer version at once - winget versions and own packages (built first) - to the pilot groups, or raised in place where nobody gets the app">Release all...</button>
         <button class="btn" id="btnUpdPromoteAll" hidden title="Promote every release the rule says is ready">Promote ready...</button>
         <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
         <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">By device...</button>
@@ -337,7 +337,7 @@
       <section class="panel" id="devPane">
         <div class="empty" id="devEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
         <div id="devDetail" hidden>
-          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Older versions...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
+          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
@@ -667,7 +667,7 @@
         <article class="card">
           <h2>Alerts</h2>
           <p class="sub" id="alertHint">After each run, a message to a Teams channel (a Workflows webhook: in the channel, ... &gt; Workflows &gt; "Post to a channel when a webhook request is received") and/or an email, sent with Graph from a mailbox you name (the app registration needs Mail.Send).</p>
-          <label class="inline">Send <select id="alLevel"><option value="off">no alerts</option><option value="attention">when something needs a look - failed, on hold, ready, released or promoted</option><option value="always">after every run</option></select></label>
+          <label class="inline">Send <select id="alLevel"><option value="off">no alerts</option><option value="attention">when something needs a look - failed, on hold, ready, released or promoted</option><option value="summary">a short summary after every run - counts, and only the apps something happened to</option><option value="always">after every run, every app</option></select></label>
           <label class="full" title="Saved on this PC and never shown again - paste a new one to change it" data-server-title="Saved on the server and never shown again - paste a new one to change it">Teams webhook address <input id="alWebhook" type="password" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <label class="chk"><input type="checkbox" id="alClearHook">Remove the saved webhook</label>
           <div class="policy two">
@@ -1361,7 +1361,7 @@
   </section>
 
   <section class="asec officebox" id="asec-office" role="tabpanel" aria-labelledby="atab-office" hidden>
-    <p class="sub"><b>Microsoft 365 Apps</b> - Word, Excel, Outlook, PowerPoint, OneNote, Teams and more - as Intune's own Office app: no package to build, Microsoft installs it and keeps it updated on the channel you choose. One per catalog; its settings can be changed later in the editor.</p>
+    <p class="sub">Intune's own Office app - no package to build; Microsoft installs and updates it on the channel you choose.</p>
     <p class="sub warnline" id="aoHave" hidden></p>
     <div class="formgrid three">
       <label>Name<input id="aoName" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" value="Microsoft 365 Apps"></label>
@@ -1390,7 +1390,6 @@
   </section>
 
   <section class="asec" id="asec-list" role="tabpanel" aria-labelledby="atab-list" hidden>
-    <p class="sub">New catalog? <b>Recommended apps</b> lists the apps organisations deploy, by category - tick what you need.</p>
     <p class="sub desktoponly">Add many Winget apps at once: from a <code>winget export</code> file (another PC's apps - <code>winget export -o apps.json</code> there), or from the apps on this PC.</p>
     <p class="sub serveronly">Add many Winget apps at once: from a <code>winget export</code> file - <b>Script for a PC's apps</b> makes one on a Windows PC.</p>
     <div class="toolbar tight">

@@ -390,7 +390,10 @@ for (const r of document.querySelectorAll('input[name="asDetect"]')) r.addEventL
 
 // ---- Microsoft 365 Apps (2.38.24): the editor's settings, here before it is added - one per catalog.
 $('aoChannel').replaceChildren(...officeChannels.map(([v, t]) => el('option', { value: v, text: t })));
-$('aoApps').replaceChildren(...officeApps.map(([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-aoapp': k }), t)));
+// As in the editor (2.45.0): the old and retired apps in a closed group of their own.
+{ const aoChk = ([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-aoapp': k }), t);
+  $('aoApps').replaceChildren(...officeApps.filter(([k]) => !officeOld.includes(k)).map(aoChk),
+    el('details', { class: 'oldapps' }, el('summary', { text: `Old and retired apps (${officeOld.length})` }), el('div', { class: 'ochecks' }, ...officeApps.filter(([k]) => officeOld.includes(k)).map(aoChk)))); }
 $('aoProducts').replaceChildren(...officeProducts.map(([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-aoprod': k }), t)));
 function aoReset() {
   const d = officeDefaults();

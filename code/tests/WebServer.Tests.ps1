@@ -30,6 +30,11 @@ $seedLogs = Join-Path ([IO.Path]::GetTempPath()) ("webtest-logs-" + [guid]::NewG
 [void](New-Item -ItemType Directory -Path $seedLogs -Force)
 Set-Content -LiteralPath $settingsPath -Value (@{ Folders = @{ Logs = $seedLogs } } | ConvertTo-Json -Compress) -Encoding UTF8
 
+# 2.45.0: a temp folder of its own (inherited by the server it starts) - with the other suites running at the same time,
+# another test server took the step record below from the shared temp folder first, and this check failed now and then.
+$ownTemp = Join-Path ([System.IO.Path]::GetTempPath()) ("ica-wstest-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
+[void](New-Item -ItemType Directory -Path $ownTemp -Force)
+$env:TMPDIR = $ownTemp; $env:TEMP = $ownTemp; $env:TMP = $ownTemp
 # 2.38.42: a step the last run left behind with no result (the server stopped mid-step) - said at start, then forgotten.
 $jobDir = Join-Path ([System.IO.Path]::GetTempPath().TrimEnd('/', '\')) 'IntuneAppCatalog-jobs'
 [void](New-Item -ItemType Directory -Path $jobDir -Force)
@@ -184,7 +189,10 @@ try {
     Check ($usable.ok -and $usable.PSObject.Properties.Name -contains 'expired' -and $usable.PSObject.Properties.Name -contains 'noKey') 'certificates: the picker says how many it left out, and why' ($usable | ConvertTo-Json -Compress)
     Check (-not (Invoke-Api '/api/cert-delete-local' @{ thumbprint = '..\..\x'; store = 'CurrentUser' }).ok) 'certificates: a thumbprint that is not one is refused'
     Check (-not (Invoke-Api '/api/cert-delete-local' @{ thumbprint = ('A' * 40); store = 'Root' }).ok) 'certificates: only the two personal stores'
-    $log = Invoke-Api '/api/log' @{ from = 0 }
+    # 2.45.0: looked for until it is there (20 s at most) - under load (the test suites in parallel) the start's check of
+    # unfinished steps had not written its line yet when it was read once, and the check failed now and then.
+    $staleDeadline = (Get-Date).AddSeconds(20)
+    do { $log = Invoke-Api '/api/log' @{ from = 0 }; if (($log | ConvertTo-Json -Depth 4 -Compress) -like '*was running when the app last stopped*' -and -not (Test-Path -LiteralPath $staleRec)) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $staleDeadline)
     Check (-not (Test-Path -LiteralPath $staleRec) -and (($log | ConvertTo-Json -Depth 4 -Compress) -like '*Create ZZ Stale Step was running when the app last stopped*')) 'a step left unfinished by the last run is said at start and forgotten' ($log | ConvertTo-Json -Depth 3 -Compress)
     Check ($log.ok -and (@($log.lines.Text) -join "`n") -like '*Web interface started*') 'log: the server''s own lines for the Activity box'
 
@@ -1250,6 +1258,7 @@ finally {
     if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }
     if ($null -ne $settingsBackup) { Set-Content -LiteralPath $settingsPath -Value $settingsBackup -Encoding UTF8 } else { Remove-Item -LiteralPath $settingsPath -Force -ErrorAction SilentlyContinue }
     Remove-Item -LiteralPath $outFile -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $ownTemp -Recurse -Force -ErrorAction SilentlyContinue
 }
 
 Write-Host ""

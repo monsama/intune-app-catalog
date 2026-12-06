@@ -805,6 +805,7 @@ let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false;
+  { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
   if (seq !== devOpenSeq) return;   // another device opened meanwhile
@@ -812,6 +813,12 @@ async function openDevicePage(id) {
   devCur = r.device;
   const d = r.device;
   $('devName').textContent = d.name;
+  // 2.45.0: what an update needs, on the button - its catalog apps with an older version (Intune's inventory), in one step.
+  { const n = (r.older || []).length, b = $('btnDevOlder');
+    b.textContent = n ? `Bring up to date (${n})...` : 'Up to date';
+    b.classList.toggle('primary', !!n);
+    setEnabled(b, n > 0 && !!d.entraId, !d.entraId ? 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.' : 'Every catalog app on it is on the current version (Intune\'s inventory).');
+    b.title = n ? `${nWord(n, 'catalog app')} with an older version on it: ${(r.older || []).map(x => `${x.app} ${x.version}`).join(', ')} - put it in their update groups in one step` : b.title; }
   $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.os, d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
   $('devGroupCount').textContent = r.groupsRead ? `(${(r.groups || []).length})` : '';

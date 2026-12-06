@@ -642,6 +642,7 @@ function renderWhere() {
 // Several apps selected: the panel stays (nothing shifts) with what they are and what can be done to all of them.
 function multiPanel(sel) {
   const p = $('appPanel'), names = sel.map(a => a.name), inIntune = sel.filter(a => a.hasAppId).length;
+  const noGroups = sel.filter(a => !ownGets(a).length && !(a.neededBy || []).length && !a.msHint).map(a => a.name);   // as makeReady counts them
   const btn = (text, title, run, primary) => el('button', { class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
   p.replaceChildren(
     el('div', { class: 'phead' }, el('h2', { text: `${sel.length} apps selected` }), el('button', { class: 'btn small ghost', text: 'Close', title: 'Select none and close this panel', onclick: () => { selected.clear(); renderApps(); updateViewButtons(); } })),
@@ -649,7 +650,10 @@ function multiPanel(sel) {
       el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { text: `${inIntune} of ${sel.length}` })),
       el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Managed' }), el('span', { text: `${sel.filter(a => a.managed).length} of ${sel.length}` })),
       el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Apps' }), el('span', { class: 'muted', text: names.slice(0, 12).join(', ') + (names.length > 12 ? `, ... ${names.length - 12} more` : '') }))),
-    el('div', { class: 'pacts' }, btn('Send to Intune', 'Create or update them in Intune', () => openDeploy(names), true),
+    // 2.45.0: several without groups of their own - their standard groups and the send in one step, first.
+    noGroups.length ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'No groups' }), el('span', { text: `${noGroups.length} of ${sel.length}` })) : '',
+    el('div', { class: 'pacts' }, noGroups.length ? btn(`Make ready (${noGroups.length})...`, `Standard groups for the ${nWord(noGroups.length, 'app')} without any (${noGroups.join(', ')}), then Send to Intune - said first, then done`, () => makeReady(noGroups), true) : '',
+      btn('Send to Intune', 'Create or update them in Intune', () => openDeploy(names), !noGroups.length),
       btn('Add groups...', 'Add groups to all of them', () => openGroupsBatch('add', names)), btn('Batch edit...', 'Change fields on all of them', () => openBatch(names)),
       // Opened here, under this button (2.38.95): it clicked the toolbar's More, and this click, going on up, closed the menu
       // it had just opened - nothing seemed to happen.

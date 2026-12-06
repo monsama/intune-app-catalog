@@ -382,6 +382,13 @@ try {
       check(v39.bell.n === 2 && v39.bell.badge === '2' && v39.bell.shown && v39.after, `${label}: the bell counts what failed and releases - not the rest - and clears when read (2.39.0)`, JSON.stringify(v39.bell));
       check(v39.cell === '12 · 2 failed', `${label}: Installed in the list shows the count and the failed (2.39.0)`, v39.cell);
       check(v39.none, `${label}: a search that matches nothing offers Show all apps (2.39.0)`);
+      // 2.45.0: the Devices page and an app's page in the screenshots and the layout checks, like every other page.
+      await page.evaluate(() => showView('devices'));
+      await noOverflow('Devices'); await unnamed('Devices'); await a11y('Devices'); await shot('devices');
+      await page.evaluate(() => { window.__apWas = apps; apps = [{ name: 'ZZ Page', version: '1.2.3', hasAppId: false, groups: [], requiredFor: ['SG-ZZ-Install'], availableFor: [], uninstallFor: [], excludeFor: [] }]; openAppPage('ZZ Page', 'overview'); });
+      await page.waitForTimeout(150);
+      await noOverflow('an app\'s page'); await unnamed('an app\'s page'); await a11y('an app\'s page'); await shot('apppage');
+      await page.evaluate(() => { $('btnApBack').click(); apps = window.__apWas; renderApps(); });
       // 2.38.132: a dependency not in Intune yet is said where it is ticked.
       const depNote = await page.evaluate(() => {
         const was = apps; apps = [{ name: 'ZZ Dep', hasAppId: false }, { name: 'ZZ Dep2', hasAppId: true }];
