@@ -374,6 +374,7 @@ $testableFunctionNames = @(
     "Format-InstallStatusError",
     "Format-InstallStatusTime",
     "ConvertTo-InstallStatusRow",
+    "Merge-InstallStatusDeviceRows",
     "Format-InstallStatusSummary",
     "Test-InstallStatusRowMatchesFilter",
     "Get-AppInstallStatusRows",
@@ -1862,6 +1863,24 @@ Assert-Equal ([datetime]::Parse("2026-09-17T08:14:32Z").ToLocalTime().ToString("
     "Format-InstallStatusTime: a UTC timestamp from Graph is shown in this machine's time zone"
 Assert-Equal "" (Format-InstallStatusTime "") "Format-InstallStatusTime: nothing stays nothing"
 Assert-Equal "not a date" (Format-InstallStatusTime "not a date") "Format-InstallStatusTime: anything unparseable is left as it came"
+
+# 2.41.1: the device's row and its user's row are one device; two users on one PC stay two rows; "E0" is no version.
+$mrA = [pscustomobject]@{ DeviceName = 'NB-1'; DeviceId = 'd1'; UserName = ''; State = 'Install Pending'; Detail = ''; ErrorCode = ''; Version = ''; Platform = ''; LastSeen = '2026-12-01 12:40' }
+$mrB = [pscustomobject]@{ DeviceName = 'NB-1'; DeviceId = 'd1'; UserName = 'ada@contoso.com'; State = 'Failed'; Detail = 'Office open'; ErrorCode = '0x0000426E (17006)'; Version = ''; Platform = ''; LastSeen = '2026-12-04 06:02' }
+$mrC = [pscustomobject]@{ DeviceName = 'PC-2'; DeviceId = 'd2'; UserName = 'bob@contoso.com'; State = 'Installed'; Detail = ''; ErrorCode = ''; Version = ''; Platform = ''; LastSeen = '2026-12-02 10:00' }
+$mrD = [pscustomobject]@{ DeviceName = 'PC-2'; DeviceId = 'd2'; UserName = 'eve@contoso.com'; State = 'Installed'; Detail = ''; ErrorCode = ''; Version = ''; Platform = ''; LastSeen = '2026-12-02 11:00' }
+$mrE = [pscustomobject]@{ DeviceName = 'PC-3'; DeviceId = 'd3'; UserName = ''; State = 'Installed'; Detail = ''; ErrorCode = ''; Version = ''; Platform = ''; LastSeen = '2026-12-05 09:00' }
+$mrF = [pscustomobject]@{ DeviceName = 'PC-3'; DeviceId = 'd3'; UserName = 'ada@contoso.com'; State = 'Failed'; Detail = ''; ErrorCode = '1'; Version = ''; Platform = ''; LastSeen = '2026-12-01 09:00' }
+$mr = @(Merge-InstallStatusDeviceRows @($mrA, $mrB, $mrC, $mrD, $mrE, $mrF))
+Assert-True ($mr.Count -eq 4) "Merge-InstallStatusDeviceRows: a device's row without a user folds into its user's row (got $($mr.Count))"
+Assert-True (@($mr | Where-Object { $_.DeviceName -eq 'NB-1' }).Count -eq 1 -and @($mr | Where-Object { $_.DeviceName -eq 'NB-1' })[0].State -eq 'Failed') "Merge-InstallStatusDeviceRows: the newer user report's state is kept"
+Assert-True (@($mr | Where-Object { $_.DeviceName -eq 'PC-2' }).Count -eq 2) "Merge-InstallStatusDeviceRows: two users on one shared PC stay two rows"
+$mr3 = @($mr | Where-Object { $_.DeviceName -eq 'PC-3' })
+Assert-True ($mr3.Count -eq 1 -and $mr3[0].State -eq 'Installed' -and $mr3[0].UserName -eq 'ada@contoso.com') "Merge-InstallStatusDeviceRows: a newer device report replaces the state, the user stays"
+Assert-Equal "" (ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = 'PC-9'; AppVersion = 'E0' })).Version "ConvertTo-InstallStatusRow: a code like E0 is no version"
+Assert-Equal "16.0.1" (ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = 'PC-9'; AppVersion = '16.0.1' })).Version "ConvertTo-InstallStatusRow: a version stays"
+$o17 = Get-InstallErrorInfo 17006
+Assert-True ($o17.meaning -like '*Office was open*' -and $o17.fix -notlike '*return code*') "Get-InstallErrorInfo: Office 17006 is explained, without the return-code advice"
 
 Assert-Equal "No install status reported for this app yet." (Format-InstallStatusSummary @()) `
     "Format-InstallStatusSummary: nothing reported yet"

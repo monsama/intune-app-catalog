@@ -5,10 +5,12 @@
   --ok: #166534; --ok-bg: #e7f6ec; --warn: #b45309; --warn-bg: #fdf3e2; --err: #c62828; --err-bg: #fdecec;
   --info: #1d4ed8; --row-alt: #fafbfc; --sel: #dbe8fa;
   --log: #1e1e1e; --log-fg: #d4d4d4;
+  /* Corners (2.41.1): --r-l boxes (cards, dialogs, panels, tables, toolbars), --r-m controls (buttons, fields, menus,
+     chips, notes), --r-s tags (pills, chips in a field); round only for dots, badges and progress bars. */
   --r-s: 3px; --r-m: 4px; --r-l: 6px;
   /* Design scale: three pill widths, four heading sizes, two small button heights, one box padding. */
   --pill-s: 6.5em; --pill-m: 10.5em; --pill-l: 16em;
-  --h-page: 20px; --h-title: 16px; --h-sec: 14px; --h-label: 13px;
+  --h-page: 18px; --h-title: 16px; --h-sec: 14px; --h-label: 13px;
   --btn-s: 26px; --btn-xs: 22px;
   --pad-box: 16px 18px;
   --shadow: 0 1px 2px rgba(16, 24, 40, .06), 0 1px 3px rgba(16, 24, 40, .08);
@@ -29,7 +31,7 @@
 html, body { height: 100%; }
 body { margin: 0; background: var(--bg); color: var(--fg); font: 14px/1.45 var(--ui); display: flex; flex-direction: column; }
 [hidden] { display: none !important; }
-h2 { font-size: 15px; margin: 0 0 4px; font-weight: 600; }
+h2 { font-size: var(--h-title); margin: 0 0 4px; font-weight: 600; }
 .muted { color: var(--muted); font-weight: 400; }
 
 /* ---- top bar ---- */
@@ -232,7 +234,7 @@ dialog .log:empty { display: none; }
 #checkGrid td.dif { max-width: 340px; min-width: 160px; }
 .difs { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px; margin: -2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; border-radius: var(--r-l); }
 .difs:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.dchip { font-size: 12px; line-height: 18px; padding: 1px 8px; border: 1px solid var(--bd); border-radius: 999px; background: var(--field, var(--surface)); white-space: nowrap; }
+.dchip { font-size: 12px; line-height: 18px; padding: 1px 8px; border: 1px solid var(--bd); border-radius: var(--r-s); background: var(--field, var(--surface)); white-space: nowrap; }
 .dchip.more { color: var(--muted); }
 .difs[aria-expanded="true"] .dchip, .difs:hover .dchip { border-color: var(--accent); }
 .dlines { display: grid; gap: 2px; }
@@ -338,7 +340,7 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .gsplitter::after { content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 40px; margin: -20px 0 0 -2px; border-radius: 2px; background: var(--muted); opacity: .55; }
 .gsplitter:hover::after, .gsplitter:focus-visible::after, .gsplitter.dragging::after { background: var(--accent); height: 64px; margin-top: -32px; }
 .gsplitter:hover::after, .gsplitter.dragging::after { opacity: 1; }
-.gsplitter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
+.gsplitter:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-m); }
 .gsplitter:focus-visible::after { opacity: 1; }
 .panel { background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); box-shadow: var(--shadow); padding: 12px 14px; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
 .panel .toolbar.tight input[type="search"], .toolbar.tight input[type="search"] { flex: 1; width: auto; min-width: 0; }
@@ -407,7 +409,7 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 /* The app's own question dialog (ask() in core.js). */
 dialog.ask { max-width: 520px; }
-dialog.ask h2 { font-size: 15px; line-height: 1.4; }
+dialog.ask h2 { font-size: var(--h-title); line-height: 1.4; }
 .asktext { white-space: pre-line; color: var(--fg); font-size: 13px; line-height: 1.5; margin: 8px 0 0; max-height: 50vh; overflow: auto; }
 #askInput { display: block; width: 100%; margin-top: 12px; }
 #askInput[hidden] { display: none; }
@@ -735,7 +737,7 @@ dialog.tray .log { max-height: 34vh; }
 .toast.withacts { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
 .toast .btn { background: var(--surface); color: var(--fg); border-color: transparent; }
 /* ---- chips: groups, apps, addresses ---- */
-.chipbox { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 36px; padding: 4px 6px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); cursor: text; margin-top: 4px; }
+.chipbox { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 36px; padding: 4px 6px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); cursor: text; margin-top: 4px; }
 .chipbox:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .chip.tag { display: inline-flex; align-items: center; gap: 2px; padding: 1px 4px 1px 9px; cursor: default; background: var(--accent-soft); border-color: transparent; color: var(--fg); max-width: 100%; }
 .chip.tag .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -757,7 +759,7 @@ label > .chipbox input.chipinput { margin-top: 0; }
 @media (max-width: 900px) { .ringrow, .profrow2 { grid-template-columns: 1fr; } .coderow { grid-template-columns: 90px 1fr auto; } }
 /* ---- the catalog and Intune ---- */
 .where { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.where .wchip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--bd); background: var(--surface); border-radius: var(--r-l); padding: 6px 12px; font: inherit; font-size: 13px; color: var(--fg); cursor: pointer; }
+.where .wchip { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--bd); background: var(--surface); border-radius: var(--r-m); padding: 6px 12px; font: inherit; font-size: 13px; color: var(--fg); cursor: pointer; }
 .where .wchip b { font-size: 16px; }
 .where .wchip[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .where .wchip.warn b { color: var(--warn); } .where .wchip.info b { color: var(--info); }
@@ -767,7 +769,7 @@ label > .chipbox input.chipinput { margin-top: 0; }
 /* ---- one row above the list: catalog vs Intune, other tenant, undo ---- */
 .appsbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .appsbar .where { flex: 1 1 auto; }
-.banner.slim { margin: 0; padding: 5px 6px 5px 12px; gap: 8px; border-radius: var(--r-l); font-size: 13px; flex: 0 1 auto; }
+.banner.slim { margin: 0; padding: 5px 6px 5px 12px; gap: 8px; border-radius: var(--r-m); font-size: 13px; flex: 0 1 auto; }
 .banner.slim .btn { padding: 3px 9px; }
 /* ---- the editor's section tabs ---- */
 .edtabs { position: sticky; top: -16px; z-index: 5; display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 12px; padding: 6px 0; background: var(--surface); border-bottom: 1px solid var(--bd); }
@@ -830,7 +832,7 @@ label .muted { font-weight: 400; }
 /* Dialogs: rounder, a deeper shadow, the page behind blurred a little. */
 dialog { border-color: var(--bd2); box-shadow: var(--shadow-lg); }
 dialog::backdrop { background: rgba(12, 16, 24, .42); backdrop-filter: blur(3px); }
-dialog > h2:first-child, dialog form > h2:first-child { font-size: 17px; margin-bottom: 8px; }
+dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title); margin-bottom: 8px; }
 @media (prefers-reduced-motion: no-preference) {
   dialog[open] { animation: dlgin .16s ease-out; }
   @keyframes dlgin { from { transform: translateY(6px) scale(.99); } }
@@ -858,7 +860,7 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: 17px; margin-
 .ready li.ok .mark { background: color-mix(in srgb, var(--ok) 18%, transparent); }
 .ready li.todo .mark { background: color-mix(in srgb, var(--warn) 18%, transparent); }
 #dlgApp .actions.split { background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: blur(6px); }
-#knownGroups, #filterNote { font-size: 11.5px; }
+#knownGroups, #filterNote { font-size: 12px; }
 
 /* Side panel and group lists: square chips that wrap long names. */
 .chip.static { padding: 3px 9px; background: var(--field); border-color: var(--bd2); }
@@ -982,7 +984,7 @@ input.qedit { padding: 3px 8px; font-size: 12px; width: 180px; }
 .btn.rowx:hover { color: var(--err); background: var(--err-bg); }
 /* The bar above every page: its name on the left, the theme and coffee buttons top right. */
 .pagebar { display: flex; align-items: center; gap: 12px; padding: 10px 16px 0; flex: none; min-height: 44px; }
-.pagetitle { font-size: 18px; font-weight: 600; letter-spacing: -.01em; }
+.pagetitle { font-size: var(--h-page); font-weight: 600; letter-spacing: -.01em; }
 .pagebtns { margin-left: auto; display: flex; gap: 4px; }
 .pagebtns .iconbtn { height: 34px; width: 36px; padding: 0; }
 @media (max-width: 640px) { .pagebar { padding: 8px 12px 0; } .pagetitle { font-size: 16px; } }
@@ -1003,7 +1005,7 @@ dialog .wctl > button.wc-close:hover, dialog .wctl > button.wc-close:focus-visib
 .wtitle.movable { cursor: move; user-select: none; }
 dialog.maxed { width: calc(100vw - 16px) !important; max-width: none !important; height: calc(100vh - 16px); max-height: none !important; margin: 8px; transform: none !important; }
 #dlgTray { position: fixed; inset: auto 16px 40px auto; margin: 0; padding: 0; z-index: 60; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-#dlgTray .tray-chip { display: inline-flex; align-items: center; border: 1px solid var(--bd); border-radius: var(--r-l); background: var(--surface); box-shadow: 0 6px 20px rgba(16, 24, 40, .18); font-size: 12px; overflow: hidden; position: relative; padding-left: 3px; }
+#dlgTray .tray-chip { display: inline-flex; align-items: center; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); box-shadow: 0 6px 20px rgba(16, 24, 40, .18); font-size: 12px; overflow: hidden; position: relative; padding-left: 3px; }
 #dlgTray .tray-chip::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
 #dlgTray button { border: 0; background: transparent; color: var(--fg); cursor: pointer; padding: 7px 10px; font: inherit; }
 #dlgTray .tray-open { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -1108,7 +1110,7 @@ dialog > #dlgTray { position: fixed; }
 .vwarn { color: var(--warn); }
 
 /* Side panel: the version as one steady field (pick to change). */
-.pverwrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.pverwrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pver { width: 100%; max-width: 260px; height: 30px; padding: 2px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pverx { font-size: 12px; }
 .pfacts .kv:has(.pver) { align-items: center; }
@@ -1204,7 +1206,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 .blockbar .bown { color: var(--muted); padding: 2px 0; }
 .blockbar .bhead .btn { margin-left: auto; }
 .blockbar .bkey { display: inline-flex; align-items: center; gap: 12px; }
-.blockbar .bkey .k { display: inline-flex; align-items: center; gap: 5px; }
+.blockbar .bkey .k { display: inline-flex; align-items: center; gap: 4px; }
 .blockbar .bkey .k::before, .blk .blab::before { content: ''; width: 12px; height: 12px; flex: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
 .blockbar .k.lock, .blk.lock { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='11' width='14' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 0 1 8 0v4'/%3E%3C/svg%3E"); }
 .blockbar .k.edit, .blk.edit, .blk.list { --ic: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20h4L19 9l-4-4L4 16z'/%3E%3C/svg%3E"); }
@@ -1215,24 +1217,24 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 .blk { display: grid; grid-template-columns: 170px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 40px; padding: 6px 12px; border-top: 1px solid var(--bd2); border-left: 3px solid transparent; }
 .brec > .blk:first-child { border-top: 0; }
 .blk .blab { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
-.blk .bval { font: 12.5px/1.5 var(--mono); color: var(--fg); overflow-wrap: anywhere; grid-column: 2; }
+.blk .bval { font: 12px/1.5 var(--mono); color: var(--fg); overflow-wrap: anywhere; grid-column: 2; }
 .blk.lock .bval { color: var(--muted); }
 /* Read-only values start where an input's text does (its 1px border + 8px padding) - one straight column (2.38.48). */
 .blk.lock .bval, .blk.link .bval, .blk.action .bval { padding-left: 11px; }
 .blk.edit, .blk.list { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .blk.edit .blab, .blk.list .blab { color: var(--accent); }
 .blk.edit .bval { grid-column: 2 / 4; }
-.blk.edit input, .blk.edit select, .blk .bchip input { display: block; width: 100%; margin: 0; height: 30px; padding: 0 8px; border: 1px solid var(--bd); border-radius: var(--r-s); background: var(--field, var(--surface)); color: var(--fg); font: 12.5px var(--mono); box-shadow: none; }
+.blk.edit input, .blk.edit select, .blk .bchip input { display: block; width: 100%; margin: 0; height: 30px; padding: 0 8px; border: 1px solid var(--bd); border-radius: var(--r-s); background: var(--field, var(--surface)); color: var(--fg); font: 12px var(--mono); box-shadow: none; }
 .blk .bchip input { display: inline-block; width: auto; height: 24px; border: 0; background: transparent; padding: 0 2px; }
 .blk input:focus, .blk select:focus { outline: none; border-color: var(--accent); box-shadow: var(--ring, 0 0 0 2px var(--accent-soft)); }
 .blk .bval.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; grid-column: 2 / 4; }
 .blk .bchip { display: inline-flex; align-items: center; height: 30px; padding: 0 4px 0 10px; border: 1px solid var(--accent); border-radius: var(--r-s); background: var(--surface); }
-.blk .bopt, .blk .bname { font: 600 12.5px var(--mono); color: var(--accent); }
+.blk .bopt, .blk .bname { font: 600 12px var(--mono); color: var(--accent); }
 .blk .bname { text-transform: uppercase; }
 .blk .beq { color: var(--muted); white-space: pre; }
 .blk .bx { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 0 6px; border-radius: var(--r-s); }
 .blk .bx:hover { color: var(--err); background: var(--err-bg); }
-.blk .bnone { color: var(--muted); font: 12.5px var(--mono); }
+.blk .bnone { color: var(--muted); font: 12px var(--mono); }
 .blk .badd { display: inline-flex; align-items: center; height: 30px; width: auto; margin: 0; padding: 0 10px; border: 1px dashed var(--accent); border-radius: var(--r-s); background: none; color: var(--accent); font: 600 12px var(--ui, inherit); cursor: pointer; }
 .blk .bgo { border: 0; background: none; color: var(--accent); font: 12px var(--ui, inherit); cursor: pointer; white-space: nowrap; padding: 4px 6px; border-radius: var(--r-s); }
 .blk .bgo:hover { background: var(--accent-soft); }
@@ -1476,7 +1478,7 @@ select option, select optgroup { background: var(--surface); color: var(--fg); f
    The page's name left, coffee and theme right, on the sidebar's colour with a hairline under it - it stays at
    the top while the page scrolls, and lines up with the sidebar's brand row. */
 .pagebar { position: sticky; top: 0; z-index: 15; height: 56px; min-height: 56px; padding: 0 20px; background: var(--surface); border-bottom: 1px solid var(--bd2); box-sizing: border-box; }
-.pagebar .pagetitle { font-size: 17px; }
+.pagebar .pagetitle { font-size: var(--h-page); }
 .pagebar + .banner, .pagebar ~ main > .view { margin-top: 0; }
 main > .view { padding-top: 16px; }
 @media (max-width: 640px) { .pagebar { height: 48px; min-height: 48px; padding: 0 12px; } }
@@ -1639,7 +1641,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #viewGroups.noconn .gsplitter { display: none; }
 #groupEmpty #btnGroupsSetup { margin-top: 8px; }
 /* A menu item that can't be used right now: why, under its name */
-.menu button[disabled] .why { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.35; white-space: normal; max-width: 260px; }
+.menu button[disabled] .why { display: block; margin-top: 2px; font-size: 12px; line-height: 1.35; white-space: normal; max-width: 260px; }
 
 /* The Intune App ID: an optional column, and in full in the side panel with Copy / Open in Intune */
 #grid.hide-6 tr > :nth-child(6) { display: none; }
@@ -1653,7 +1655,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #grid .whocell:hover { color: var(--accent); }
 #grid .whocell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
 .hovercard.gcard { width: min(460px, calc(100vw - 32px)); }
-.gcard .groles { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px 12px; padding: 4px 14px 12px; font-size: 12.5px; }
+.gcard .groles { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px 12px; padding: 4px 14px 12px; font-size: 13px; }
 .gcard .grole { color: var(--muted); display: flex; align-items: center; gap: 6px; align-self: start; padding-top: 3px; }
 .gcard .grole::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
 .gcard .grole.req::before { background: var(--ok); }
@@ -1662,7 +1664,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .gcard .grole.ex::before { background: var(--err); }
 .gcard .grole:not(.req):not(.av):not(.un):not(.ex)::before { visibility: hidden; }
 .gcard .gchips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+.gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .gcard .gchip.all { font-family: var(--ui); font-style: italic; }
 .gcard .gchip.upd { border-style: dashed; }
 .gcard .gmeta { color: var(--muted); padding-top: 3px; }
@@ -1673,7 +1675,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 /* Package, settings, groups (2.38.111): an icon each with when it was last sent - hover for the full time. */
 #grid td.sentcol .sentitems { display: inline-flex; gap: 10px; }
 /* One width each, room for the longest form (Oct 2025), so the three line up row under row (2.38.112). */
-#grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 5px; width: 7.2em; font-variant-numeric: tabular-nums; }
+#grid td.sentcol .sentitem { display: inline-flex; align-items: center; gap: 4px; width: 7.2em; font-variant-numeric: tabular-nums; }
 #grid td.sentcol .sentitem svg { flex: none; opacity: .75; }
 #grid td.sentcol .sentitem.none { opacity: .65; }
 #grid td.sentcol .sentitem.latest { color: var(--fg); }
@@ -1682,7 +1684,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 #grid td.appidcol { color: var(--muted); white-space: nowrap; }
 .pappid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
-.pappid code.appid { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; user-select: all; }
+.pappid code.appid { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; user-select: all; }
 .pappid .idacts { display: inline-flex; gap: 6px; }
 
 /* 2.33.0: the installer uploaded right in the editor */
@@ -1695,9 +1697,9 @@ body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 /* 2.34.0: an app's packages folder - uploads (installer, .zip, folder) and its files */
 #aPkgInfo.over { outline: 2px dashed var(--accent); outline-offset: 2px; }
 #aPkgInfo .pkgfiles { margin-top: 8px; }
-#aPkgInfo .pkgfiles summary { cursor: pointer; font-size: 12.5px; }
+#aPkgInfo .pkgfiles summary { cursor: pointer; font-size: 13px; }
 #aPkgInfo .pkgfiles ul { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow: auto; }
-#aPkgInfo .pkgfiles li { display: grid; grid-template-columns: minmax(0, 1fr) 5.5em 7.5em 1.6em; gap: 10px; align-items: center; padding: 3px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); font-size: 12.5px; }
+#aPkgInfo .pkgfiles li { display: grid; grid-template-columns: minmax(0, 1fr) 5.5em 7.5em 1.6em; gap: 10px; align-items: center; padding: 3px 0; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); font-size: 13px; }
 #aPkgInfo .pkgfiles .pfpath { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #aPkgInfo .pkgfiles li > :nth-child(2) { text-align: right; }
 #aPkgInfo .pkgfiles .bx { border: 0; background: none; color: inherit; cursor: pointer; font-size: 16px; line-height: 1; padding: 0 4px; border-radius: var(--r-s); }
@@ -1708,9 +1710,9 @@ body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 
 /* 2.35.0: Add and send's summary */
 #dlgAddDone .addfix { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-#dlgAddDone .addfix .why { font-size: 12.5px; }
+#dlgAddDone .addfix .why { font-size: 13px; }
 .why.pkgwarn { display: block; color: var(--warn); }
-.namewarn { grid-column: 1 / -1; margin: 4px 0 8px; padding: 6px 10px; border-radius: var(--r-s); background: var(--warn-bg); color: var(--warn); font-size: 12.5px; }
+.namewarn { grid-column: 1 / -1; margin: 4px 0 8px; padding: 6px 10px; border-radius: var(--r-s); background: var(--warn-bg); color: var(--warn); font-size: 13px; }
 /* 2.38.0: the starter set's categories in Add apps > From a list */
 #alGrid .grouprow td { font-size: 12px; font-weight: 600; color: var(--muted); padding-top: 14px; }
 #alGrid td .small { margin-top: 2px; }
@@ -1881,7 +1883,7 @@ dialog .wctl { z-index: 6; }
 /* Editor: Installs from - Winget, its own installer, the Microsoft Store (2.38.20). */
 .srcpick { display: flex; align-items: center; flex-wrap: wrap; gap: 0; margin: 12px 0 12px; }
 .srcpick .srclbl { font-size: 12px; color: var(--muted); margin-right: 10px; }
-.srcpick button { font: inherit; font-size: 12.5px; padding: 5px 12px; border: 1px solid var(--bd); background: var(--surface); color: var(--fg); cursor: pointer; margin-left: -1px; }
+.srcpick button { font: inherit; font-size: 13px; padding: 5px 12px; border: 1px solid var(--bd); background: var(--surface); color: var(--fg); cursor: pointer; margin-left: -1px; }
 .srcpick button:first-of-type { border-radius: var(--r-m) 0 0 var(--r-m); margin-left: 0; }
 .srcpick button:last-of-type { border-radius: 0 var(--r-m) var(--r-m) 0; }
 .srcpick button[aria-checked="true"] { background: var(--accent-soft); color: var(--info); border-color: var(--accent); position: relative; z-index: 1; font-weight: 600; }
@@ -2028,7 +2030,7 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
 .sendcard .slog .log { max-height: 26vh; margin-top: 6px; font-size: 11px; }
 .sendcard.folded { padding-top: 8px; padding-bottom: 8px; }
 .sendcard.folded .sfoot { display: none; }
-.sendstack .smore { pointer-events: auto; align-self: flex-end; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--bd); border-radius: 999px; padding: 4px 10px; box-shadow: var(--shadow); }
+.sendstack .smore { pointer-events: auto; align-self: flex-end; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); padding: 4px 10px; box-shadow: var(--shadow); }
 @media (max-width: 720px) { .sendstack { flex-direction: column-reverse; flex-wrap: nowrap; } .sendcard { width: auto; } }
 .rwhat .pill { margin-left: 8px; vertical-align: 1px; }
 #sec-about .cols > .col.wide { grid-column: 1 / -1; }
@@ -2050,7 +2052,7 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 #liPreview td.state { white-space: nowrap; }
 #liPreview td select { width: 8.5em; }
 #liPreview td:last-child { width: 9em; }
-#liPreview td .why.detail { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+#liPreview td .why.detail { font-family: var(--mono); font-size: 12px; word-break: break-all; }
 #dlgDeploy .sub + .tablewrap, #dlgDeploy .progress + .tablewrap { margin-top: 10px; }
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
 /* One width for the stage labels in narrower windows and with the side panel open too (2.38.99, replacing 2.38.66) -
@@ -2065,7 +2067,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 /* ---------------------------------------------------------------- 2.38.67: the editor, simplified */
 /* "Ready to send?" as a chip in the footer, on every part - its list opens above it. */
 #dlgApp .actions.split { position: sticky; }
-.readychip { border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--bd2)); background: color-mix(in srgb, var(--warn-bg) 60%, var(--surface)); color: var(--fg); border-radius: 999px; height: 30px; padding: 0 12px; font: inherit; font-size: 12.5px; cursor: pointer; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+.readychip { border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--bd2)); background: color-mix(in srgb, var(--warn-bg) 60%, var(--surface)); color: var(--fg); border-radius: var(--r-m); height: 30px; padding: 0 12px; font: inherit; font-size: 13px; cursor: pointer; max-width: 380px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
 .readychip:hover { border-color: var(--warn); }
 .readychip.allok { border-color: color-mix(in srgb, var(--ok) 35%, var(--bd2)); background: color-mix(in srgb, var(--ok-bg) 60%, var(--surface)); }
 .readychip:empty { display: none; }
@@ -2132,7 +2134,7 @@ pre.log .ltag.t-ok::before { content: '✓'; content: '✓' / 'OK:'; color: #7ee
 pre.log .ltag.t-warn::before { content: '⚠'; content: '⚠' / 'Warning:'; color: #f5c451; }
 pre.log .ltag.t-err::before { content: '✕'; content: '✕' / 'Error:'; color: #ff8a80; }
 pre.log .ltag.t-info::before { content: '•'; content: '•' / ''; color: #8b94a3; }
-pre.log .ln.lerr { color: #ffb4ab; background: rgba(255, 82, 82, .12); border-radius: 3px; margin: 0 -4px; padding: 0 4px; }
+pre.log .ln.lerr { color: #ffb4ab; background: rgba(255, 82, 82, .12); border-radius: var(--r-s); margin: 0 -4px; padding: 0 4px; }
 pre.log .ln.lwarn { color: #f5d08a; }
 pre.log .ln.lok { color: inherit; }
 pre.log .ln.ldetail { color: #8b94a3; }
@@ -2246,7 +2248,7 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 .sdfile > summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
 .sdfile .sdcount { font-weight: 400; color: var(--muted); margin-left: 8px; }
 .sdfile .sdcount .add { color: var(--ok); } .sdfile .sdcount .del { color: var(--err); }
-.sddiff { margin: 6px 0 0; padding: 6px 0; border: 1px solid var(--bd); border-radius: 6px; font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-x: auto; max-height: 50vh; overflow-y: auto; }
+.sddiff { margin: 6px 0 0; padding: 6px 0; border: 1px solid var(--bd); border-radius: var(--r-m); font-family: var(--mono); font-size: 12px; line-height: 1.45; overflow-x: auto; max-height: 50vh; overflow-y: auto; }
 .sddiff .dl { display: flex; white-space: pre; min-width: max-content; padding-right: 12px; }
 .sddiff .dl .ln { flex: 0 0 4.5em; text-align: right; padding-right: 10px; color: var(--muted); user-select: none; }
 .sddiff .dl .mk { flex: 0 0 1.5em; color: var(--muted); user-select: none; }
@@ -2258,14 +2260,14 @@ dialog .wbody, #appForm > .edbody, dialog.addapps > .asec { position: relative; 
 .ashint .linkbtn { color: var(--accent); text-decoration: underline; }
 /* Devices with an older version: the column heads sort (2.38.100). */
 #dlgOlder th .thsort { all: unset; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; }
-#dlgOlder th .thsort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+#dlgOlder th .thsort:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-s); }
 #dlgOlder th .thsort:hover { color: var(--fg); }
 #dlgOlder th[aria-sort="ascending"] .thsort::after { content: " \25B2"; font-size: 9px; }
 #dlgOlder th[aria-sort="descending"] .thsort::after { content: " \25BC"; font-size: 9px; }
 /* Devices with an older version: the app's own groups to choose from (2.38.100). */
 #dlgOlder .olpicks { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 2px; font-size: 12px; color: var(--muted); }
 #dlgOlder .olpicks .chip[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-#dlgOlder .olshared { margin: 6px 0; padding: 6px 10px; border-radius: 6px; background: var(--warn-bg); color: var(--warn); font-size: 12px; }
+#dlgOlder .olshared { margin: 6px 0; padding: 6px 10px; border-radius: var(--r-m); background: var(--warn-bg); color: var(--warn); font-size: 12px; }
 /* Updates > By device (2.38.101). */
 #dlgDevice .dvchoose { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 8px; }
 #dlgDevice .dvchoose label { flex: 1 1 16em; min-width: 0; }
@@ -2325,14 +2327,14 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .instbtn { display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; cursor: pointer; }
 .instbtn:hover .insttext, .instbtn:focus-visible .insttext { text-decoration: underline; }
 .ovbar.mini { width: 56px; height: 6px; }
-.insttext { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.insttext { font-size: 13px; font-variant-numeric: tabular-nums; }
 .insttext .err { color: var(--err); }
 @media (max-width: 1440px) { #grid tr > :nth-child(8) { display: none; } }
 /* Devices (2.39.0): the list's two lines per device, the groups as chips that open the group, the gap the splitter has elsewhere. */
 #devFound li .gn { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 #devFound li.sel { border-left-color: var(--accent); }
 .chipbox.ro { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; border: 0; background: none; min-height: 0; }
-.chip.linkchip { cursor: pointer; border: 1px solid var(--bd); background: var(--surface); color: inherit; font: inherit; font-size: 12.5px; padding: 3px 9px; border-radius: var(--r-s); }
+.chip.linkchip { cursor: pointer; border: 1px solid var(--bd); background: var(--surface); color: inherit; font: inherit; font-size: 13px; padding: 3px 9px; border-radius: var(--r-s); }
 .chip.linkchip:hover, .chip.linkchip:focus-visible { border-color: var(--accent); }
 .devsplit { grid-template-columns: 300px 12px minmax(0, 1fr); }
 #devDetail .gcardhead { display: flex; align-items: center; gap: 8px; }
@@ -2341,7 +2343,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 
 /* Notifications (2.39.0): the bell with its count, and its list under it. */
 .iconbtn.bell { position: relative; }
-.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #c62828; color: #fff; font-size: 10.5px; line-height: 16px; font-weight: 700; text-align: center; }
+.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #c62828; color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
 .bellmenu { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto; padding: 6px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow); }
 .bellmenu:focus { outline: none; }
 .bellmenu .bellhead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; border-bottom: 1px solid var(--bd2); margin-bottom: 4px; }
@@ -2356,7 +2358,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .vedit { margin-left: 6px; border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; padding: 0 3px; opacity: 0; border-radius: var(--r-s); }
 #grid tr:hover .vedit, #grid tr:focus-within .vedit, .vedit:focus-visible { opacity: 1; }
 .vedit:hover { color: var(--accent); background: var(--hover); }
-.vinput { width: 9em; padding: 3px 6px; font-size: 12.5px; }
+.vinput { width: 9em; padding: 3px 6px; font-size: 13px; }
 
 /* The dependency chain in the editor (2.39.0). */
 .deptree { margin-top: 8px; font-size: 13px; }
@@ -2367,7 +2369,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .deptree .pill { font-size: 11px; padding: 1px 7px; margin-left: 4px; }
 
 /* What Intune gets (2.39.0): folded under a new app in the Send dialog. */
-.sendsum { margin-top: 4px; font-size: 12.5px; }
+.sendsum { margin-top: 4px; font-size: 13px; }
 .sendsum summary { cursor: pointer; color: var(--accent); }
 .sendsum .sumrow { display: grid; grid-template-columns: 8.5em 1fr; gap: 8px; padding: 2px 0; }
 .sendsum .sumrow .mono { overflow-wrap: anywhere; font-size: 12px; }
@@ -2419,12 +2421,12 @@ td.wrapany { overflow-wrap: anywhere; }
 .apppanel .pcard .pnext > .muted { flex-basis: 100%; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .apppanel .pcard .timeline { margin: 0; }
 .apppanel .pfacts { gap: 14px; }
-.apppanel .psec { display: grid; gap: 7px; padding-top: 12px; border-top: 1px solid var(--bd2); }
+.apppanel .psec { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--bd2); }
 .apppanel .psec:first-child { border-top: 0; padding-top: 0; }
 .apppanel .psec > h3 { margin: 0 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .apppanel .kv { grid-template-columns: 100px 1fr; align-items: baseline; }
 .apppanel .pappid { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
-.apppanel .pappid code.appid { font-size: 11.5px; padding: 3px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
+.apppanel .pappid code.appid { font-size: 12px; padding: 3px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
 .apppanel .idacts { display: flex; gap: 6px; flex-wrap: wrap; }
 .apppanel .idacts .btn { height: var(--btn-xs); padding: 0 8px; font-size: 12px; }
 .apppanel .pacts { justify-content: flex-start; padding-top: 12px; }
@@ -2435,8 +2437,5 @@ td.wrapany { overflow-wrap: anywhere; }
 #dlgPick { width: min(560px, calc(100vw - 32px)); }
 #dlgPick .picklist { max-height: min(52vh, 420px); overflow: auto; margin-top: 4px; border: 1px solid var(--bd2); border-radius: var(--r-m); padding: 4px; }
 #dlgPick .picklist:empty { display: none; }
-/* 2.41.0: the list's two next steps as one split button - the step, and an arrow with the other one. */
-.splitbtn { display: inline-flex; align-items: stretch; }
-.splitbtn > .btn.next:first-child { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.splitbtn > .btn.splitarrow { min-width: 0; width: 22px; padding: 0; margin-left: -1px; border-top-left-radius: 0; border-bottom-left-radius: 0; font-size: 10px; }
-.stage .splitbtn > .btn.splitarrow { min-width: 0; }
+/* 2.41.1: the second next step is a plain button next to the first - sized to its text. */
+.stage .btn.small.next.also { min-width: 0; }

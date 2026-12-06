@@ -763,7 +763,11 @@ function Global:Update-WebAppQuick {
         if ($v.Length -gt 100) { return @{ ok = $false; error = 'That version is too long.' } }
         # No settings of its own yet: they start from the defaults (as Managed updates on does), now with this version.
         if (-not $a.metadata -and -not $a.wingetId) { return @{ ok = $false; error = "$name has no Intune details yet - set its version in the editor (Details)." } }
-        if ($a.managedUpdates -and $a.appId) { return @{ ok = $false; error = "$name has managed updates and is in Intune - a new version goes through Release new version (More)." } }
+        # 2.41.1: a winget app with managed updates that nobody gets (no groups of its own, no pilot) is raised in place - the
+        # same app in Intune, a new version: there is no one to release it to, and nothing to supersede.
+        $inPlace = [bool](Test-WebReleaseInPlace -App $a)
+        if ($a.managedUpdates -and $a.appId -and -not $inPlace) { return @{ ok = $false; error = "$name has managed updates and is in Intune - a new version goes through Release new version (More)." } }
+        if ($inPlace -and -not $v) { return @{ ok = $false; error = 'Which version?' } }
         if ($a.managedUpdates -and $v -and -not (Test-ReleaseVersionText $v)) { return @{ ok = $false; error = "'$v' isn't a version managed updates can pin (digits and dots, e.g. 24.08)." } }
         [void](Update-WebCatalogApp -Name $name -Change {
             param($x)
@@ -772,7 +776,7 @@ function Global:Update-WebAppQuick {
             [void](Set-ManagedAppPin $x)
         }.GetNewClosure())
         $scripts = if (-not $a.wingetId -and $v) { @(Update-WebMarkerVersion -Name $name -Version $v) } else { @() }
-        return @{ ok = $true; scripts = $scripts }
+        return @{ ok = $true; scripts = $scripts; inPlace = $inPlace }
     }
     return @{ ok = $false; error = 'That field cannot be changed here.' }
 }

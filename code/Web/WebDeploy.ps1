@@ -663,6 +663,9 @@ function Global:Get-WebInstallStatus {
     $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }
     if (-not $read.ok) { return $read }
     $report = $read.value
+    # One row per device for the dialog (2.41.1): the device's own row folded into its user's - only here, where it is shown;
+    # retire progress and the devices with it installed read every row as Intune gives them.
+    $report = @{ Rows = @(Merge-InstallStatusDeviceRows @($report.Rows)); Source = $report.Source; Truncated = $report.Truncated }
     # A managed Winget app (2.38.90): "not detected after install" is explained as the per-user copy it most often is.
     $mw = [bool]($a.managedUpdates -and $a.wingetId -and -not (Test-StoreProductId ([string]$a.wingetId)))
     $rows = @($report.Rows | ForEach-Object {

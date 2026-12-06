@@ -406,7 +406,7 @@ $('ovFailedOnly').addEventListener('change', renderOverview);
 $('btnOvRefresh').addEventListener('click', openOverview);
 
 // ---------------------------------------------------------------- managed updates: release, promote, withdraw
-let relName = '', relInfo = null;
+let relName = '', relInfo = null, relInPlace = false;
 async function openRelease(name) {
   if (wcResume('dlgRelease')) return;
   const r = await api('/api/release-info', { name });
@@ -430,10 +430,20 @@ async function openRelease(name) {
   $('relFast').checked = false; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
-  $('btnRelGo').disabled = !!r.detectionProblem || !!r.noGroups;
+  // Nobody gets it (2.41.1): a winget app is simply raised to the new version - the same app in Intune, nothing superseded.
+  relInPlace = !!r.inPlace;
+  $('btnRelGo').disabled = !!r.detectionProblem || (!!r.noGroups && !relInPlace);
   // Nowhere to go (2.38.125): said before anything is made in Intune.
-  if (r.noGroups) { $('relErr').textContent = r.noGroupsWhy || `${name} has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first.`; $('relErr').hidden = false; } $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
-  $('btnRelGo').title = noPilot ? 'Create the new version in Intune, superseding the current one, and give it the app\'s groups' : 'Create the new version in Intune, superseding the current one, and assign it to the pilot groups';
+  if (relInPlace) {
+    $('relText').textContent = `Now: ${r.current || '(no version)'} in Intune.${r.latest ? ` winget offers ${r.latest}.` : ''} It has no groups${(r.pilotGroups || []).length ? '' : ' and there are no pilot groups'}, so nobody gets it from this app yet: it is simply raised to the new version - the same app in Intune, its version, install command and detection updated. Nothing new is made, nothing superseded.`;
+    $('relGroups').textContent = r.noGroupsWhy && /depend/i.test(r.noGroupsWhy) ? 'Apps that depend on it keep pointing to it, and install the new version from now on.' : 'Give it groups later (Who gets it...) - from then on new versions go through a release.';
+    $('relFast').closest('label').hidden = true;
+    $('btnRelGo').textContent = 'Update to new version'; $('btnRelGo').title = 'Set the new version and send it to the app in Intune';
+  } else {
+  if (r.noGroups) { $('relErr').textContent = r.noGroupsWhy || `${name} has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first.`; $('relErr').hidden = false; } 
+  $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
+  }
+  if (!relInPlace) $('btnRelGo').title = noPilot ? 'Create the new version in Intune, superseding the current one, and give it the app\'s groups' : 'Create the new version in Intune, superseding the current one, and assign it to the pilot groups';
   $('btnRelClose').textContent = 'Cancel'; $('btnRelClose').hidden = false;
   $('dlgRelease').showModal(); $('relVersion').focus();
   // Winget apps: Pick... beside the version lists winget's versions (newest first); a package's version comes from its installer.
@@ -450,6 +460,14 @@ $('btnRelGo').addEventListener('click', async () => {
   const version = $('relVersion').value.trim(), name = relName;
   if (!version) { $('relErr').textContent = 'Type the version to release.'; $('relErr').hidden = false; return; }
   $('relErr').hidden = true; $('relLog').hidden = false; $('btnRelGo').disabled = true;
+  if (relInPlace) {
+    // The version in the catalog, then its settings sent to the app in Intune (the send card shows how it goes).
+    const q = await api('/api/app-quick', { name, field: 'appVersion', value: version });
+    if (!q.ok) { $('relErr').textContent = q.error; $('relErr').hidden = false; $('relLog').hidden = true; $('btnRelGo').disabled = false; return; }
+    $('btnRelGo').closest('dialog').close();
+    toast(`${name}: ${version} - sending it to Intune.`);
+    sendSettingsNow([name]); loadApps(); return;
+  }
   if (relInfo && relInfo.kind === 'package' && $('relBuild').checked) {
     // A script or PSADT app's scripts write the version its detection checks - brought to this version before the build.
     await api('/api/marker-version', { name, version });

@@ -135,10 +135,49 @@ function Global:ConvertTo-InstallStatusRow {
         State      = $state
         Detail     = $detail
         ErrorCode  = Format-InstallStatusError (Get-ReportColumnValue $Row @('ErrorCode', 'errorCode', 'HexErrorCode'))
-        Version    = Get-ReportColumnValue $Row @('AppVersion', 'appVersion', 'DisplayVersion', 'displayVersion')
+        # Only a version number (2.41.1): some apps' reports (Microsoft 365 Apps) carry codes like "E0" in this column.
+        Version    = $($v = Get-ReportColumnValue $Row @('AppVersion', 'appVersion', 'DisplayVersion', 'displayVersion'); if ("$v" -match '\d\.\d|^\d+$') { "$v" } else { '' })
         Platform   = Get-ReportColumnValue $Row @('Platform_loc', 'Platform', 'platform', 'DeviceModel')
         LastSeen   = Format-InstallStatusTime (Get-ReportColumnValue $Row @('LastModifiedDateTime', 'lastModifiedDateTime', 'LastSyncDateTime', 'lastSyncDateTime'))
     }
+}
+
+function Global:Merge-InstallStatusDeviceRows {
+    <#
+      Pure (2.41.1): Intune's report lists a device once for the device and once
+      per signed-in user - the same PC twice ("Install Pending" without a user,
+      "Failed" with one), and counted as two devices. A row without a user is
+      folded into the device's row with a user: the newer report's state wins,
+      the user and the device ID are kept from whichever has them. Two users on
+      one shared PC stay two rows.
+    #>
+    param([object[]]$Rows)
+    $all = @($Rows | Where-Object { $null -ne $_ })
+    $key = { param($r) $(if ([string]$r.DeviceId) { 'id:' + ([string]$r.DeviceId).ToLowerInvariant() } elseif ([string]$r.DeviceName) { 'name:' + ([string]$r.DeviceName).ToLowerInvariant() } else { '' }) }
+    $withUser = @{}
+    foreach ($r in $all) { $k = & $key $r; if ($k -and [string]$r.UserName) { if (-not $withUser.ContainsKey($k)) { $withUser[$k] = New-Object System.Collections.Generic.List[object] }; $withUser[$k].Add($r) } }
+    $out = New-Object System.Collections.Generic.List[object]
+    $merged = @{}
+    foreach ($r in $all) {
+        $k = & $key $r
+        if ($k -and -not [string]$r.UserName -and $withUser.ContainsKey($k)) {
+            # The newest row with a user takes it; its state is replaced only when the device's report is newer.
+            $t = @($withUser[$k] | Sort-Object { [string]$_.LastSeen } -Descending)[0]
+            if (-not $merged.ContainsKey($k)) { $merged[$k] = @($t, $r) } elseif ([string]$r.LastSeen -gt [string]$merged[$k][1].LastSeen) { $merged[$k] = @($t, $r) }
+            continue
+        }
+        $out.Add($r)
+    }
+    foreach ($k in @($merged.Keys)) {
+        $t = $merged[$k][0]; $d = $merged[$k][1]
+        if ([string]$d.LastSeen -gt [string]$t.LastSeen) {
+            $i = $out.IndexOf($t)
+            $n = [pscustomobject]@{ DeviceName = $(if ([string]$t.DeviceName) { $t.DeviceName } else { $d.DeviceName }); DeviceId = $(if ([string]$t.DeviceId) { $t.DeviceId } else { $d.DeviceId }); UserName = $t.UserName
+                State = $d.State; Detail = $d.Detail; ErrorCode = $d.ErrorCode; Version = $(if ([string]$d.Version) { $d.Version } else { $t.Version }); Platform = $(if ([string]$d.Platform) { $d.Platform } else { $t.Platform }); LastSeen = $d.LastSeen }
+            if ($i -ge 0) { $out[$i] = $n }
+        }
+    }
+    return $out.ToArray()
 }
 
 function Global:Get-AppInstallStatusRows {
