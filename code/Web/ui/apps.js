@@ -126,7 +126,8 @@ const filters = {
   custom: a => !a.wingetId,
   newer: a => !!a.newerOnWinget,
   // 2.42.0: what Updates has to do - a newer version to release, or a pilot to promote.
-  updtodo: a => !!a.newerOnWinget || !!a.pilotVersion,
+  // Only apps with managed updates (2.42.1) - the ones Updates lists; a newer winget version of another app is not its work.
+  updtodo: a => !!a.managed && (!!a.newerOnWinget || !!a.pilotVersion),
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
 };

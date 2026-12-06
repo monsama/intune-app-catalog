@@ -406,7 +406,7 @@ function placePageBtns() {
 addEventListener('resize', () => placePageBtns());
 // All apps | Updates (2.42.0) - the count of apps with something to do on the Updates side.
 function updSegCount() {
-  const n = (typeof apps !== 'undefined' ? apps : []).filter(a => a.newerOnWinget || a.pilotVersion).length;
+  const n = (typeof apps !== 'undefined' ? apps : []).filter(a => filters.updtodo(a)).length;
   if (n) $('segUpdates').dataset.count = String(n); else delete $('segUpdates').dataset.count;
   $('segUpdates').title = `Managed updates: what version everyone has, what is in pilot, and what's new${n ? ` - ${n} app${n === 1 ? '' : 's'} with a newer version or in pilot` : ''}`;
 }
