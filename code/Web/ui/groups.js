@@ -790,12 +790,12 @@ async function devSearch() {
   const q = $('devFind').value.trim(), seq = ++devSeq;
   if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; return; }
   if (q.length < 2) { $('devFound').replaceChildren(); $('devNote').textContent = 'Type the start of a PC\'s name - Intune\'s devices are searched as you type.'; return; }
-  if (!/^[\w.\- ]+$/.test(q)) { $('devNote').textContent = 'A device name has letters, digits, dots, dashes and spaces only.'; return; }
+  if (!/^[\w.\-@ ]+$/.test(q)) { $('devNote').textContent = 'Search with letters, digits, dots, dashes, @ and spaces only.'; return; }
   $('devNote').textContent = 'Searching...';
   const r = await api('/api/device-find', { query: q });
   if (seq !== devSeq) return;
   if (!r.ok) { $('devNote').textContent = r.error; $('devFound').replaceChildren(); return; }
-  $('devNote').textContent = r.devices.length ? `${r.devices.length} found${r.devices.length >= 20 ? ' - type more to narrow it down' : ''}.` : 'No device in Intune starts with that.';
+  $('devNote').textContent = r.devices.length ? `${r.devices.length} found${r.devices.length >= 20 ? ' - type more to narrow it down' : ''}.` : 'No device in Intune starts with that, and no user of one (sign-in or display name, 3 letters or more).';
   $('devFound').replaceChildren(...r.devices.map(d => {
     const li = el('li', { role: 'option', tabindex: '-1', 'aria-selected': String(!!devCur && devCur.id === d.id), class: devCur && devCur.id === d.id ? 'sel' : '' },
       el('span', { class: 'gn' }, el('span', { class: 'n', text: d.name }), el('span', { class: 'muted small', text: [d.user, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · ') })));
@@ -998,9 +998,9 @@ const pickAppSource = (only = () => true) => q => apps.filter(a => only(a) && (!
     disabled: a.msHint && !a.wingetId ? "Microsoft's own app in Intune - test it through its groups there" : '' }));
 // Intune's devices whose name starts with what is typed.
 const pickDeviceSource = async q => {
-  if (q.length < 2) return { items: [], note: 'Type the start of its name (2 letters or more).' };
-  if (!/^[\w.\- ]+$/.test(q)) return { items: [], note: 'A device name has letters, digits, dots, dashes and spaces only.' };
+  if (q.length < 2) return { items: [], note: 'Type the start of its name or its user (2 letters or more).' };
+  if (!/^[\w.\-@ ]+$/.test(q)) return { items: [], note: 'Search with letters, digits, dots, dashes, @ and spaces only.' };
   const r = await api('/api/device-find', { query: q });
   if (!r.ok) return { items: [], note: r.error };
-  return { items: r.devices.map(d => ({ value: d.id, label: d.name, sub: [d.user, d.os, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · ') })), note: r.devices.length ? (r.devices.length >= 20 ? '20 shown - type more to narrow it down.' : '') : 'No device in Intune starts with that.' };
+  return { items: r.devices.map(d => ({ value: d.id, label: d.name, sub: [d.user, d.os, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · ') })), note: r.devices.length ? (r.devices.length >= 20 ? '20 shown - type more to narrow it down.' : '') : 'No device in Intune starts with that, and no user of one (sign-in or display name, 3 letters or more).' };
 };

@@ -926,11 +926,35 @@ function Global:Find-WebDevices {
     # choose from (2.38.102, at most 5000), or those whose name starts with -query (at most 20).
     param($Data)
     $q = ([string]$Data.query).Trim()
-    if ($q -and ($q.Length -gt 60 -or $q -notmatch '^[\w.\- ]+$')) { return @{ ok = $false; error = 'A device name has letters, digits, dots, dashes and spaces only.' } }
+    # 2.45.5: a user's name or sign-in name finds their devices too (the primary user) - so @ is allowed; quotes still aren't.
+    if ($q -and ($q.Length -gt 80 -or $q -notmatch '^[\w.\-@ ]+$')) { return @{ ok = $false; error = 'Search with letters, digits, dots, dashes, @ and spaces only.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
         $sel = '&$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem'
-        if ($q) { $f = [Uri]::EscapeDataString("startswith(deviceName,'$($q.Replace("'", "''"))')"); return @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=$f$sel&`$top=20").value) }
+        if ($q) {
+            $lit = $q.Replace("'", "''")
+            $byName = New-Object System.Collections.Generic.List[object]
+            if ($q -notmatch '@') {
+                $f = [Uri]::EscapeDataString("startswith(deviceName,'$lit')")
+                try { foreach ($x in @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=$f$sel&`$top=20").value)) { if ($x) { $byName.Add($x) } } }
+                catch { if ("$($_.Exception.Message)" -match '^(401|403)\b' -or $q.Length -lt 3) { throw } }
+            }
+            # The primary user (2.45.5): by sign-in name or display name - each asked on its own, and one Intune doesn't
+            # take (not every filter is supported on every tenant) is left out rather than failing the search.
+            $byUser = New-Object System.Collections.Generic.List[object]
+            if ($q.Length -ge 3 -or $q -match '@') {
+                $filters = @("startswith(userPrincipalName,'$lit')", "startswith(userDisplayName,'$lit')")
+                if ($q -match '@') { $filters = @("userPrincipalName eq '$lit'") + $filters }
+                foreach ($uf in $filters) {
+                    try { foreach ($x in @((& $Graph ("https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=" + [Uri]::EscapeDataString($uf) + "$sel&`$top=20")).value)) { if ($x) { $byUser.Add($x) } } }
+                    catch { if ("$($_.Exception.Message)" -match '^(401|403)\b') { throw } }
+                }
+            }
+            $seen = @{}; $both = New-Object System.Collections.Generic.List[object]
+            foreach ($x in $byName) { if ($x -and [string]$x.id -and -not $seen.ContainsKey([string]$x.id)) { $seen[[string]$x.id] = 1; $both.Add($x) } }
+            foreach ($x in $byUser) { if ($x -and [string]$x.id -and -not $seen.ContainsKey([string]$x.id) -and $both.Count -lt 40) { $seen[[string]$x.id] = 1; $both.Add($x) } }
+            return $both.ToArray()
+        }
         $all = New-Object System.Collections.Generic.List[object]
         $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices?`$filter=" + [Uri]::EscapeDataString("operatingSystem eq 'Windows'") + "$sel&`$top=999"
         for ($pages = 0; $u -and $pages -lt 6; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $all.Add($x) } }; $u = [string]$page.'@odata.nextLink' }

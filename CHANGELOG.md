@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.45.5
+
+- **Find a device by its user**: the Devices page's search, and every place a device is picked (Test on a device, Put in a group), also finds devices by their primary user. Type the start of a sign-in name (`anna`), a whole one (`anna.muster@contoso.com`) or a display name (`Anna Muster`). Each result shows its user. Device names are still found by their start.
+
 ## 2.45.4
 
 - **Groups by name in every question about them**: as Make ready already does, the questions before these actions name the groups instead of saying "the pilot groups" or "the catalog's groups":
