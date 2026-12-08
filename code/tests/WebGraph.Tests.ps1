@@ -97,6 +97,9 @@ $answers = [ordered]@{
     # 2.38.101: Updates > By device - the devices whose name starts with what is typed, and one device's apps.
     "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
+    # 2.45.5: found by the primary user's sign-in name.
+    "GET beta/deviceManagement/managedDevices?`$filter=startswith(userPrincipalName,'three')&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
+            @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }) }
     "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=999" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     # 2.39.0: the Devices page - the device's groups, and the catalog apps they give it.
@@ -636,6 +639,8 @@ try {
     $das = Invoke-Api '/api/device-app-states' @{ id = $md1; apps = @($relOldName, 'No Such App') }
     $dasOne = if ($das.ok) { $das.states.$relOldName } else { $null }
     Check ($das.ok -and $dasOne -and [string]$dasOne.state -and -not ($das.states.PSObject.Properties.Name -contains 'No Such App')) 'device states (2.40.0): Intune''s state of a catalog app on the device (or "Not reported")' ($das | ConvertTo-Json -Compress -Depth 4)
+    $dvUser = Invoke-Api '/api/device-find' @{ query = 'three' }
+    Check ($dvUser.ok -and (@($dvUser.devices).name -join ',') -eq 'PC-OLD-3' -and @($dvUser.devices)[0].user -eq 'three@example.test') 'devices (2.45.5): found by the primary user''s sign-in name - filters Intune doesn''t answer are left out' ($dvUser | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
