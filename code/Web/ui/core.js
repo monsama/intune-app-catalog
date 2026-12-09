@@ -344,7 +344,8 @@ setInterval(pollServerLog, 2000);
 // What's worth knowing without watching the log: what failed or needs a look, and releases (released, promoted,
 // withdrawn, rolled back) - from the server's log, also the nightly run's. A count on the bell for what wasn't seen yet
 // (kept in this browser); the list opens under it.
-let bellItems = [], bellSeen = new Set();
+let bellItems = [], bellSeen = new Set(), bellCleared = new Set();
+try { bellCleared = new Set(JSON.parse(localStorage.getItem('bellCleared') || '[]')); } catch (e) { bellCleared = new Set(); }
 try { bellSeen = new Set(JSON.parse(localStorage.getItem('bellSeen') || '[]')); } catch (e) { bellSeen = new Set(); }
 const bellKey = l => `${l.Time}|${l.Text}`.slice(0, 200);
 function bellTake(l) {
@@ -353,6 +354,8 @@ function bellTake(l) {
     // Done, not "not released" (2.40.1: the nightly run's hold reasons counted as releases, every night).
     : (lvl === 'ok' || /^\s*\[OK\]/.test(t)) && /\b(released|promoted|withdrawn|rolled back|assigned to)\b/i.test(t) && !/\bnot (released|promoted)|on hold|would\b/i.test(t) ? 'ok' : '';
   if (!kind) return;
+  // Cleared (2.48.2): what came before stays away - also when the log is read again.
+  if (bellCleared.has(bellKey(l))) return;
   bellItems.unshift({ key: bellKey(l), time: l.Time, text: t.replace(/^\s*\[(OK|INFO|WARN|FAILED|ERROR)\]\s*/, ''), kind });
   if (bellItems.length > 60) bellItems.length = 60;
   bellBadge();
@@ -375,7 +378,8 @@ function bellMarkRead() {
   const render = () => {
     const fresh = new Set(bellItems.filter(x => !bellSeen.has(x.key)).map(x => x.key));
     menu.replaceChildren(el('div', { class: 'bellhead' }, el('b', { text: 'Notifications' }), el('span', { class: 'spacer' }),
-        el('button', { type: 'button', class: 'btn small', text: 'Mark all read', disabled: !fresh.size || null, onclick: () => { bellMarkRead(); render(); } })),
+        el('button', { type: 'button', class: 'btn small', text: 'Mark all read', disabled: !fresh.size || null, onclick: () => { bellMarkRead(); render(); } }),
+        el('button', { type: 'button', class: 'btn small', text: 'Clear', disabled: !bellItems.length || null, title: 'Empty the list - new ones still come in', onclick: () => { bellMarkRead(); for (const x of bellItems) bellCleared.add(x.key); try { localStorage.setItem('bellCleared', JSON.stringify([...bellCleared].slice(-300))); } catch (e) { } bellItems = []; bellBadge(); render(); } })),
       ...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
           el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), el('span', { class: 'bt', text: x.text }), el('span', { class: 'muted small', text: x.time })))
         : [el('p', { class: 'muted', text: 'Nothing yet - what fails, and releases, promotions and withdrawals, show here.' })]));

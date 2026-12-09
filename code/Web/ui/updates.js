@@ -4,7 +4,7 @@
 
 // Reading the counts asks Intune, so a tab switch reuses them for a minute (Reload always asks).
 // A load asked for while one is running isn't dropped: it runs once that one ends.
-let updRingGroups = [], updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {};
+let updSortKey = 'name', updSortDesc = false, updRingGroups = [], updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {};
 async function loadUpdates(force) {
   if (updLoading) { updAgain = updAgain || force !== false; return; }
   if (!force && updLoadedAt && Date.now() - updLoadedAt < 60000) return;
@@ -53,7 +53,12 @@ function renderUpdates() {
   // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
   const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
-  const rows = updRows.filter(match).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+  // Sorted by a header (2.48.2) - by name unless another is chosen; what to do first is on the tiles and Home.
+  const typeOf = x => x.refKind === 'office' ? 'Microsoft 365' : x.refKind === 'store' ? 'Store' : x.kind === 'winget' ? 'Winget' : 'Custom package';
+  const sv = x => ({ name: x.name, type: typeOf(x), managed: x.managed ? 0 : 1, current: x.current || '', devices: x.installed === null ? -1 : x.installed, failed: x.failed || 0,
+    release: x.pilot ? rank(x) : 9, available: x.available || '', older: x.older ? Number(x.older.devices) || 0 : 0, superseded: (x.previous || []).length }[updSortKey]);
+  const rows = updRows.filter(match).sort((a, b) => { const va = sv(a), vb = sv(b); const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true }); return (updSortDesc ? -c : c) || a.name.localeCompare(b.name); });
+  for (const th of document.querySelectorAll('#updGrid th[data-usort]')) { th.classList.toggle('sorted', th.dataset.usort === updSortKey); th.classList.toggle('desc', th.dataset.usort === updSortKey && updSortDesc); th.setAttribute('aria-sort', th.dataset.usort === updSortKey ? (updSortDesc ? 'descending' : 'ascending') : 'none'); }
   const label = { managedonly: 'with managed updates', pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
@@ -95,28 +100,40 @@ function renderUpdates() {
     const verdict = p && pillFor[p.action];
     const total = x.installed === null ? null : x.installed + x.failed + x.pending + x.notInstalled;
     // Nobody to give it to (2.43.0): the next step is who gets it - a button, not "0 of 0".
-    const devices = x.deployed && x.noOwnGroups && !total ? el('span', {}, el('span', { class: 'muted', text: 'nobody yet ' }), btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run()))
+    // Labels and buttons in their own columns (2.48.2): the count here, its next step with the other actions.
+    if (x.deployed && x.noOwnGroups && !total) acts.unshift(btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run()));
+    const devices = x.deployed && x.noOwnGroups && !total ? el('span', { class: 'muted', text: 'nobody yet' })
       : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
-      : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }), x.failed ? el('button', { type: 'button', class: 'pill err newer linkpill', text: `${x.failed} failed`, title: 'Why? Every device\'s state, and the errors explained', onclick: () => openStatus(x.name) }) : '');
+      : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }));
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
     // The row opens the app's page at Versions (2.43.0) - its buttons and links do their own thing.
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
-      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.managed ? '' : ' - not managed') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') }),
-        // Detection without a version (2.47.2): Intune can't tell its versions apart - no managed updates, no version reports.
-        x.detectionProblem ? el('span', { class: 'pill quiet', text: 'detection ignores version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }) : ''),
+      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') })),
+      el('td', { class: 'muted', text: typeOf(x) }),
+      el('td', { class: x.managed ? '' : 'muted', text: x.managed ? 'Managed' : 'Not managed' }),
       el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
-        !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && ['gone', 'notinwinget'].includes(x.download.status)
-        ? el('span', { class: 'pill err newer', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` })
-        : x.download && x.download.status === 'ok' ? el('span', { class: 'dlok', text: '✓', title: `Can still be downloaded (checked ${x.download.at})`, 'aria-label': 'Download checked' }) : ''),
+        !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && x.download.status === 'ok' ? el('span', { class: 'dlok', text: '✓', title: `Can still be downloaded (checked ${x.download.at})`, 'aria-label': 'Download checked' }) : ''),
       el('td', {}, devices),
+      el('td', { class: 'num' }, x.failed ? el('button', { type: 'button', class: 'linkbtn errtext', text: String(x.failed), title: 'Why? Every device\'s state, and the errors explained', onclick: () => openStatus(x.name) }) : el('span', { class: 'muted', text: '-' })),
       el('td', {}, p ? [el('span', { class: 'mono', text: p.version }), ' ', where, ' ', verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason }) : el('span', { class: 'muted', text: '(no counts yet)' }), el('div', { class: 'why', text: p.reason || `since ${p.at}` })] : el('span', { class: 'muted', text: '-' })),
       el('td', {}, x.available ? el('span', { class: 'pill info', text: x.available }) : el('span', { class: 'muted', text: '-' }), x.gate ? el('div', { class: 'why', text: `Test tenant: ${x.gate}` }) : ''),
       el('td', {}, x.older ? el('span', { title: x.older.versions.map(v => `${v.version}: ${v.devices}`).join('\n') }, el('button', { type: 'button', class: 'linkbtn', text: `${x.older.devices} device${x.older.devices === 1 ? '' : 's'}`, title: 'Which devices - and put them in a group that gets the current version', onclick: () => openOlder(x.name) }), el('div', { class: 'why', text: x.older.versions.slice(0, 3).map(v => `${v.version} (${v.devices})`).join(', ') + (x.older.versions.length > 3 ? ', ...' : '') })) : el('span', { class: 'muted', text: '-' })),
       el('td', { class: 'mono', text: x.previous.length ? x.previous.join(', ') : '-' }),
+      el('td', { class: 'notes' }, ...updNotes(x)),
       el('td', { class: 'act' }, el('div', { class: 'fixes' }, ...rowActions(acts))));
   }));
 }
 
+// What to know about an app, as quiet notes in their own column (2.48.2) - not beside its name.
+function updNotes(x) {
+  const n = [];
+  // Detection without a version (2.47.2): Intune can't tell its versions apart - no managed updates, no version reports.
+  if (x.detectionProblem) n.push(el('span', { class: 'pill quiet', text: 'detection ignores version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }));
+  if (x.download && ['gone', 'notinwinget'].includes(x.download.status)) n.push(el('span', { class: 'pill quiet errq', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` }));
+  if (x.ownRule) n.push(el('span', { class: 'pill quiet', text: 'own release rule', title: 'It has a release rule of its own (editor, Updates)' }));
+  if (x.autoRelease) n.push(el('span', { class: 'pill quiet', text: 'released automatically', title: 'The nightly run releases new versions of it by itself' }));
+  return n.length ? n : [el('span', { class: 'muted', text: '-' })];
+}
 // The next release ring: the release keeps its groups and gets the next ring's too.
 async function advanceRelease(name, p) {
   // The next ring's groups by name (2.45.4).
@@ -698,3 +715,10 @@ async function updManagedOn(name, refKind) {
   toast(r.ok ? (r.changed.length ? `Managed updates on for ${name}.` : `Managed updates not turned on - ${r.skipped.join('; ') || 'nothing to change'}.`) : r.error, !r.ok || !r.changed.length);
   loadApps(); loadUpdates(true);
 }
+// Sorting by a header (2.48.2): click again for the other way round; by name until another is chosen.
+document.querySelector('#updGrid thead').addEventListener('click', e => {
+  const th = e.target.closest('th[data-usort]'); if (!th) return;
+  if (updSortKey === th.dataset.usort) updSortDesc = !updSortDesc; else { updSortKey = th.dataset.usort; updSortDesc = false; }
+  renderUpdates();
+});
+for (const th of document.querySelectorAll('#updGrid th[data-usort]')) { th.tabIndex = 0; th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); th.click(); } }); }

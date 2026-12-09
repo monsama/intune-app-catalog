@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.48.2
+
+- **A calmer table**: labels and buttons have columns of their own, and the buttons there are one size.
+  - Updates: the app's name stands alone; Type (Winget, Custom package, Store, Microsoft 365), Updates (Managed or Not managed), Failed and Notes (detection ignores version, download gone, own release rule, released automatically) are columns; every button, Assignments included, is in the actions column at the right.
+  - Apps: the stage is a label only; its next step (Assignments, Prepare deployment, Send to Intune...) is a column of its own at the right.
+- **Sorting**: Updates sorts by any column header, by name until another is chosen (it was by what to do first - the tiles and Home show that). Apps sorts by its headers as before, by name by default.
+- **Back goes where you came from**: an app's page opened from Updates (the failed count, a name), Home or a device goes back there - its button says where ("← Updates").
+- **Devices lists every device**: the page shows every Windows device in Intune at once; typing narrows the list by the device's name, its user's name or sign-in name - anywhere in it, not only the start. With more devices than are read (6000), a search asks Intune too.
+- **Home, one item per app**: failed installs, a newer version, a release ready to go on or on hold - each app is its own item, with its own button (See why, Release 1.2..., Promote...). Any item can be put aside with ✕ once seen; it comes back when what it says changes (a new failure, another version), and "N put aside - show" brings them back by hand.
+- **Getting started can be hidden**: Hide in its heading; Ctrl+K, "Show Getting started", brings it back.
+- **Notifications can be cleared**: Clear empties the list; new ones still come in.
+- **A shorter, clearer app menu**: grouped as App, Send to Intune, Versions, Assignments, More and Remove. What the selected apps have nothing for isn't listed (Intune actions for apps not in Intune, Release for apps without managed updates, Get new installer when no winget package is watched, Prepare deployment when nothing is missing); what could apply after a step is still there, greyed out with the reason.
+- **Delete from Intune and catalog takes the older versions too**: an app's superseded and rolled-back versions in Intune are deleted first, then the app - it no longer stops with "still has versions in Intune". Only a version in pilot stops it (withdraw or promote it first), and the question says so.
+
 ## 2.48.1
 
 - **Calmer install bars**: no red and green. Installed is a quiet blue, failed a muted orange in hatching - a pair colour-blind eyes tell apart too. Pending is hatched grey, not installed plain grey; the "1 failed" text takes the same orange.

@@ -260,13 +260,13 @@ function renderApps() {
       whoCell(a),
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
-      sentCell(a), installCell(a));
+      sentCell(a), installCell(a), el('td', { class: 'nextcol' }, nextStepCell(a)));
     tr.addEventListener('click', e => selectRow(a.name, e));
     tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
   }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
-    ...(!list.length && apps.length && !showIntuneOnly ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '8', class: 'muted' }, 'No app matches the search and filter. ',
+    ...(!list.length && apps.length && !showIntuneOnly ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '9', class: 'muted' }, 'No app matches the search and filter. ',
       el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
   $('count').textContent = showIntuneOnly ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
@@ -1807,11 +1807,16 @@ function openMenu(x, y, right = false) {
     // Store and Microsoft 365 apps (2.38.23): Microsoft or the Store updates them - no managed updates or releases.
     const versioned = sel.some(a => !(a.wingetId && isStoreId(a.wingetId)) && !(a.office && !a.wingetId) && !(a.msHint && !a.wingetId));
     const never = {
-      package: !own, watchfetch: !own, replacepkg: !own, takeversion: !winget, filldetails: !winget, managed: !versioned, release: !versioned,
+      package: !own, replacepkg: !own || !anyId, filldetails: !winget, managed: !versioned,
       promote: !sel.some(a => a.pilotVersion), withdraw: !sel.some(a => a.pilotVersion),
       rollback: !sel.some(a => (a.previousVersions || []).length), cleanup: !sel.some(a => (a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length),
       // Intune's own non-Win32 types (2.38.42): nothing to package or to send settings to; Microsoft 365 is one per catalog.
-      pushsettings: sel.every(a => a.msHint && !a.wingetId), duplicate: sel.every(a => a.office && !a.wingetId),
+      pushsettings: sel.every(a => a.msHint && !a.wingetId) || !anyId, duplicate: sel.every(a => a.office && !a.wingetId),
+      // 2.48.2: a shorter menu - what only works for apps in Intune isn't listed when none of them is, nor what the
+      // selection has nothing for (no managed updates to release, no winget package watched, nothing left to prepare).
+      pull: !anyId, pushgroups: !anyId, status: !anyId, copyid: !anyId, clearid: !anyId, delete: !anyId, retire: !sel.some(a => a.hasAppId || a.retiringSince),
+      release: !versioned || !sel.some(a => a.managed && a.hasAppId), watchfetch: !own || !sel.some(a => a.watchWinget),
+      takeversion: !winget || !sel.some(a => a.wingetId && !(a.managed && a.hasAppId)), makeready: !sel.some(needsPreparing),
       // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
       ...(!$('viewApp').hidden ? { details: true, testdevice: true, batchedit: true, replacegroup: true } : {}),
     };
@@ -2000,18 +2005,29 @@ async function menuAction(act) {
     case 'deleteall': {
       const pool = sel();
       // Older versions still in Intune (managed updates) would be left there with nothing to find them by.
-      const kept = pool.filter(a => a.hasAppId && ((a.previousVersions || []).length || a.pilotVersion || (a.rolledBackVersions || []).length));
+      // 2.48.2: its older versions (superseded, rolled back) are deleted with it - only a version in pilot stops it (withdraw or promote it first).
+      const kept = pool.filter(a => a.hasAppId && a.pilotVersion);
+      const old = pool.filter(a => a.hasAppId && !a.pilotVersion && ((a.previousVersions || []).length || (a.rolledBackVersions || []).length));
       const go = pool.filter(a => !kept.includes(a)), inIntune = go.filter(a => a.hasAppId).map(a => a.name), onlyHere = go.filter(a => !a.hasAppId).map(a => a.name);
-      if (!go.length) { toast(`${kept.map(a => a.name).join(', ')} still ${kept.length === 1 ? 'has' : 'have'} versions in Intune (pilot or superseded) - use Retire, or Delete old versions first.`, true); return; }
+      if (!go.length) { toast(`${kept.map(a => `${a.name} has ${a.pilotVersion} in pilot`).join(', ')} - withdraw or promote it first (More > Withdraw version in pilot), then delete.`, true); return; }
       const list = go.map(a => a.name);
       if (!(await ask(`Delete ${list.length === 1 ? `"${list[0]}"` : `these ${list.length} apps`} from Intune and remove ${list.length === 1 ? 'it' : 'them'} from the catalog?\n\n${list.length > 1 ? list.slice(0, 15).join('\n') + (list.length > 15 ? `\n... and ${list.length - 15} more` : '') + '\n\n' : ''}`
         + `${inIntune.length ? `In Intune: ${nWord(inIntune.length, 'app')} and ${inIntune.length === 1 ? 'its' : 'their'} assignments are deleted - devices keep what is installed, but Intune stops managing it. ` : ''}`
         + 'The catalog files and packages folders go to the Backups folder.'
-        + (kept.length ? `\n\nNot included (versions still in Intune - use Retire): ${kept.map(a => a.name).join(', ')}.` : '')))) return;
+        + (old.length ? `\n\nTheir older versions in Intune go too: ${old.map(a => `${a.name} (${[...(a.previousVersions || []), ...(a.rolledBackVersions || [])].join(', ')})`).join('; ')}.` : '')
+        + (kept.length ? `\n\nNot included - a version in pilot (withdraw or promote it first): ${kept.map(a => `${a.name} ${a.pilotVersion}`).join(', ')}.` : '')))) return;
       let deleted = [];
       if (inIntune.length) {
         runDialog('Delete from Intune and catalog', inIntune.join(', '));
-        deleted = await runEach(inIntune, name => ({ name }), { path: '/api/delete-intune', log: 'runLog', startText: 'Deleting ' });
+        // The older versions first: Intune won't delete an app another one supersedes.
+        const oldFailed = new Set();
+        for (const a of old) {
+          logAppend($('runLog'), `Deleting ${a.name}'s older versions...\n`);
+          const c = await api('/api/release-cleanup', { name: a.name, all: true });
+          if (!c.ok || (c.failed || []).length) { oldFailed.add(a.name); logAppend($('runLog'), `[FAILED] ${a.name}: its older versions weren't all deleted - ${c.ok ? c.failed.join(', ') : c.error}. It is left as it is.\n`); }
+          else if ((c.removed || []).length) logAppend($('runLog'), `[OK] ${a.name}: deleted ${c.removed.join(', ')}\n`);
+        }
+        deleted = await runEach(inIntune.filter(n => !oldFailed.has(n)), name => ({ name }), { path: '/api/delete-intune', log: 'runLog', startText: 'Deleting ' });
       }
       const failed = inIntune.filter(n => !deleted.includes(n)).map(n => `${n}: kept in the catalog - deleting it in Intune (or saving that) failed, the log says which`);
       let gone = 0;

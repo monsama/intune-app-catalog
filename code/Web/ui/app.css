@@ -2532,3 +2532,36 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 #homeList li.att .attacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
 .attention .att:has(> .attacts) { grid-template-columns: 76px minmax(0, 1fr) auto auto; }
 @media (max-width: 900px) { .attention .att:has(> .attacts) { grid-template-columns: 76px minmax(0, 1fr) auto; } .attention .att > .attacts { grid-column: 2 / -1; justify-content: flex-start; } }
+/* 2.48.2: labels and buttons in columns of their own, one size throughout - a calmer table. */
+.grid th:not([data-sort]):not([data-usort]) { cursor: default; }
+.grid th[data-usort]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.errtext { color: var(--bar-fail); font-weight: 600; }
+.pill.quiet.errq { color: var(--bar-fail); border-color: color-mix(in srgb, var(--bar-fail) 45%, var(--bd)); }
+#updGrid td.notes { white-space: nowrap; }
+#updGrid td.notes .pill.quiet { margin: 1px 4px 1px 0; }
+#updGrid td.act { text-align: right; }
+#updGrid td.act .fixes { justify-content: flex-end; }
+#gridBody td.nextcol { width: 1%; white-space: nowrap; text-align: right; }
+#updGrid td.act .btn, #gridBody td.nextcol .btn, .gtable td.act .btn { height: var(--btn-xs); padding-block: 0; min-width: 10.5em; justify-content: center; text-align: center; }
+#updGrid td.act .btn.moreacts, #gridBody td.nextcol .btn.moreacts, .gtable td.act .btn.moreacts { min-width: var(--btn-xs); }
+#gridBody td.nextcol .stage { gap: 6px; }
+@media (max-width: 1000px) {
+  #updGrid tr > :nth-child(6), #updGrid tr > :nth-child(7) { display: revert; }
+  #updGrid tr > :nth-child(2), #updGrid tr > :nth-child(10) { display: none; }
+}
+/* 2.48.2: put aside on Home - a quiet ✕ at the end of each item, and one line to see them again. */
+#homeList .ackbtn { flex: none; color: var(--muted); }
+#homeList .ackbtn.iconbtn { width: var(--btn-xs); height: var(--btn-xs); padding: 0; display: inline-grid; place-items: center; }
+#homeList li.att.aside { border: 0; background: none; padding-block: 4px; }
+#homeSetup .hhead { display: flex; align-items: center; gap: 8px; }
+#homeSetup #btnSetupHide { margin-left: auto; }
+@media (min-width: 801px) { #homeList li.att { grid-template-columns: 76px minmax(0, 1fr); grid-auto-columns: auto; grid-auto-flow: column; } }
+#homeList li.att.aside { display: block; box-shadow: none; }
+/* 2.48.2: one line per row - and the actions stay in view at the right, however wide the table is. */
+#updGrid td, #updGrid th { white-space: nowrap; }
+#updGrid td.name .linkbtn { max-width: 22ch; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; display: inline-block; }
+#updGrid td.act, #updGrid th:last-child { position: sticky; right: 0; z-index: 2; background: var(--surface); box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .35); }
+#updGrid tr.rowlink:hover td.act { background: var(--hover); }
+#updGrid td .why { white-space: normal; }
+@media (max-width: 1800px) { #updGrid tr > :nth-child(10) { display: none; } }
+@media (max-width: 1500px) { #updGrid tr > :nth-child(2) { display: none; } }

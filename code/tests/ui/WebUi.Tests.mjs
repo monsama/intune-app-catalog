@@ -358,12 +358,13 @@ try {
       const v40 = await page.evaluate(async () => {
         const was = apps;
         apps = [{ name: 'ZZ Page', hasAppId: false, groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
-        openAppPage('ZZ Page', 'devices');
+        showView('apps'); openAppPage('ZZ Page', 'devices');
         const shown = !$('viewApp').hidden && $('viewApps').hidden && $('apTitle').textContent === 'ZZ Page';
         await new Promise(r => setTimeout(r, 100));
         const notSent = /Not in Intune yet/.test($('apBody').textContent);
         const tabSel = document.querySelector('.aptab[data-tab="devices"]').getAttribute('aria-selected');
-        $('btnApBack').click(); const back = $('viewApp').hidden && !$('viewApps').hidden;
+        // 2.48.2: back where it was opened from - the browser's own step back, which comes a moment later.
+        const label = $('btnApBack').textContent; $('btnApBack').click(); await new Promise(r => setTimeout(r, 300)); const back = $('viewApp').hidden && !$('viewApps').hidden && label === '← Apps';
         apps = was; renderApps();
         return { shown, notSent, tabSel, back };
       });
@@ -936,9 +937,9 @@ try {
         await page.click('#btnMore');
         const relTip = await page.getAttribute('[data-act="release"]', 'title');
         check(await page.isDisabled('[data-act="release"]') && /managed updates on/i.test(relTip || ''), `${label}: Release new version is off for an app without managed updates, and says why`, relTip);
-        // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is.
+        // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is. 2.48.2: Release only for apps with managed updates.
         check(await page.evaluate(() => { const v = a => !document.querySelector(`#appMenu [data-act="${a}"]`).hidden;
-          return !v('watchfetch') && !v('package') && !v('promote') && v('takeversion') && v('release') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
+          return !v('watchfetch') && !v('package') && !v('promote') && v('takeversion') && !v('release') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
           `${label}: the menu leaves out what can't apply to a Winget app; Fill in details from winget works`);
         await page.keyboard.press('Escape');
         // 2.38.0: Escape gives focus back to what opened the menu; the arrow keys skip what it hides.

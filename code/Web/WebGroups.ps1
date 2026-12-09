@@ -946,7 +946,7 @@ function Global:Find-WebDevices {
     if ($q -and ($q.Length -gt 80 -or $q -notmatch '^[\w.\-@ ]+$')) { return @{ ok = $false; error = 'Search with letters, digits, dots, dashes, @ and spaces only.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
-        $sel = '&$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem'
+        $sel = '&$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem'
         if ($q) {
             $lit = $q.Replace("'", "''")
             $byName = New-Object System.Collections.Generic.List[object]
@@ -984,7 +984,7 @@ function Global:Find-WebDevices {
             $ls = $_.lastSyncDateTime
             $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
             $t = [datetime]::MinValue; if ([datetime]::TryParse($ls, [ref]$t) -and $t.Year -le 2001) { $ls = '' }
-            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $ls; os = [string]$_.operatingSystem } } | Sort-Object { $_.name })
+            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; userName = [string]$_.userDisplayName; lastSync = $ls; os = [string]$_.operatingSystem } } | Sort-Object { $_.name })
     return @{ ok = $true; devices = $list; truncated = $more }
 }
 

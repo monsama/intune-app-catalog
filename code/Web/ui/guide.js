@@ -108,11 +108,16 @@ function stageCell(a) {
   const pill = s.key === 'unsent'
     ? unsentPill(a, s)
     : el('span', { class: 'pill ' + s.cls, text: s.label, title: [s.label, s.why, a.status ? 'Status: ' + a.status : ''].filter(Boolean).join('\n') });
-  if (!s.next) return pill;
+  return pill;
+}
+// Its next step in a column of its own (2.48.2): the stage is a label, the buttons line up at the right in one size.
+function nextStepCell(a) {
+  const s = stageOf(a);
+  if (!s.next) return '';
   const main = el('button', { class: 'btn small next', text: s.next.label, title: s.next.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.next.run(); } });
-  if (!s.also) return el('span', { class: 'stage' }, pill, main);
+  if (!s.also) return el('span', { class: 'stage' }, main);
   // 2.41.1: the second step is its own button next to it (not behind an arrow) - shown on every screen width.
-  return el('span', { class: 'stage' }, pill, main, el('button', { class: 'btn small next also', type: 'button', text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); }, ondblclick: e => e.stopPropagation() }));
+  return el('span', { class: 'stage' }, main, el('button', { class: 'btn small next also', type: 'button', text: s.also.label, title: s.also.title, tabindex: '-1', onclick: e => { e.stopPropagation(); s.also.run(); }, ondblclick: e => e.stopPropagation() }));
 }
 
 function unsentPill(a, s) {
@@ -436,8 +441,11 @@ $('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preve
 function renderSetup(steps) {
   const left = (steps || []).filter(s => !s.done), go = { 'settings:connection': () => showSettings('connection'), 'settings:packaging': () => showSettings('packaging'), 'settings:updates': () => showSettings('updates'),
     'settings:automation': () => showSettings('automation'), 'settings:permissions': checkPermissionsNow, add: () => openAdd(), 'apps:notdeployed': () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); } };
-  $('homeSetup').hidden = !steps || !left.length;
-  if (!steps || !left.length) return;
+  // Put away by hand (2.48.2): it stays away in this browser - Ctrl+K "Show Getting started" brings it back.
+  let off = false; try { off = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
+  $('homeSetup').hidden = !steps || !left.length || off;
+  if (!steps || !left.length || off) return;
+  if (!$('btnSetupHide')) $('setupTitle').after(el('button', { type: 'button', class: 'btn small ghost', id: 'btnSetupHide', text: 'Hide', title: 'Put Getting started away - Ctrl+K, "Show Getting started", brings it back', onclick: () => { try { localStorage.setItem('setupHidden', '1'); } catch (e) { } $('homeSetup').hidden = true; toast('Getting started is put away - Ctrl+K, "Show Getting started", brings it back.'); } }));
   const done = steps.length - left.length;
   $('setupTitle').textContent = `Getting started - ${done} of ${steps.length} done`;
   $('setupBar').style.width = Math.round(100 * done / steps.length) + '%';
@@ -852,12 +860,17 @@ async function updateStarterScripts(a) {
 // Everything about one app on one page: Overview (the side panel's facts and quick edits), Devices (Intune's install
 // state on each), Versions (releases and the catalog's earlier versions) and Test (its test group and how the install
 // went there). Edit, Test on a device, Make ready and More in its head.
-let apName = '', apTab = 'overview', apSeq = 0;
+let apName = '', apTab = 'overview', apSeq = 0, apFrom = null;
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
+  // Where it was opened from (2.48.2): Back goes there - Updates, Home, a device - not always to the Apps list.
+  const from = history.state && history.state.view !== 'app' ? history.state : null;
   // The Apps list underneath isn't a step of its own (sweep 2.47.0): Back from the app's page goes where it was opened from.
   if ($('viewApps').hidden) { const was = navFromHistory; navFromHistory = true; try { showView('apps'); } finally { navFromHistory = was; } }
   apName = name; apTab = tab || 'overview';
+  apFrom = from && navCurrent && navCurrent.n !== undefined ? from : null;
+  const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Updates', groups: 'Groups', checks: 'Checks', settings: 'Settings' }[apFrom.view] || 'Back') : 'Apps';
+  $('btnApBack').textContent = '← ' + fromName; $('btnApBack').title = apFrom ? `Back to ${fromName}` : 'Back to the list of apps';
   selected.clear(); selected.add(name); lastClicked = name;
   $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;
   $('pageTitle').textContent = name; $('appSeg').hidden = true;
@@ -1014,6 +1027,8 @@ for (const b of document.querySelectorAll('.aptab')) {
   });
 }
 function appPageBack() {
+  // Opened from another page in this window: the browser's own step back restores it as it was (filter, scroll).
+  if (apFrom && history.state && history.state.view === 'app' && history.state.n > 0) { history.back(); return; }
   const n = apName; showView('apps'); renderApps(); document.title = $('pageTitle').dataset.base || document.title.replace(/^.* - /, '');
   const row = document.querySelector(`#gridBody tr[data-name="${CSS.escape(n)}"] input.rowpick`); if (row) row.focus();
 }

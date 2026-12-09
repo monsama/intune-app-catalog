@@ -276,6 +276,11 @@ async function loadHome(fresh) {
   renderHome();
 }
 let homeIntuneWaiting = false;
+// Put aside on Home (2.48.2): an item someone has seen stays away until what it says changes (kept in this browser).
+let homeAck = new Set(), homeShowAck = false;
+try { homeAck = new Set(JSON.parse(localStorage.getItem('homeAck') || '[]')); } catch (e) { homeAck = new Set(); }
+const homeAckKey = i => `${i.level}|${i.title}|${i.text}`.slice(0, 300);
+function homeAckSave() { try { localStorage.setItem('homeAck', JSON.stringify([...homeAck].slice(-300))); } catch (e) { } }
 function renderHome() {
   const r = homeLocal; if (!r) return;
   const order = { err: 0, warn: 1, ok: 2, info: 3 };
@@ -288,6 +293,10 @@ function renderHome() {
   const setupOpen = setup.some(s => !s.done);
   const items = [...r.items.filter(x => !(setupOpen && ((x.go === 'settings:connection' && x.title === 'Not connected') || x.go === 'settings:permissions'))),
     ...((homeIntune && homeIntune.items) || []).filter(x => !(setupOpen && x.go === 'settings:permissions'))].map((x, n) => [x, n]).sort((a, b) => (order[a[0].level] ?? 3) - (order[b[0].level] ?? 3) || a[1] - b[1]).map(x => x[0]);
+  // Put aside: left out unless shown - only those that still say the same (a new failure brings it back).
+  const asideAll = items.filter(i => homeAck.has(homeAckKey(i)));
+  for (const k of [...homeAck]) if (!items.some(i => homeAckKey(i) === k) && homeIntune) homeAck.delete(k);
+  if (!homeShowAck) for (const i of asideAll) items.splice(items.indexOf(i), 1);
   renderSetup(setup);
   const reading = homeIntuneWaiting && !homeIntune && r.connected !== false ? ' Reading install counts from Intune...' : '';
   // Not set up yet (2.38.34): not "nothing needs a look" while the guide is open.
@@ -311,8 +320,12 @@ function renderHome() {
     return el('li', { class: 'att ' + i.level + (busy ? ' busy' : ''), 'data-row': i.go || '', 'aria-busy': String(busy) }, el('span', { class: 'pill fixw ' + p[0], text: p[1] }), el('div', { class: 'body' }, el('b', { text: i.title }), el('span', { class: 'muted', text: i.text })),
       // The action for each app right here (2.47.0) - its page or the page of all of them stays one click further.
       (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (['promote', 'release', 'advance'].includes(x.do) ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
-      w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, w[1]) }, busy ? homeWorking() : w[0]) : ''); })
+      w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, w[1]) }, busy ? homeWorking() : w[0]) : '',
+      homeAck.has(homeAckKey(i)) ? el('button', { type: 'button', class: 'btn small ghost ackbtn', text: 'Bring back', title: 'Show it among the others again', onclick: () => { homeAck.delete(homeAckKey(i)); homeAckSave(); renderHome(); } })
+        : el('button', { type: 'button', class: 'btn small ghost iconbtn ackbtn', 'aria-label': `Put aside: ${i.title}`, title: 'Seen - put it aside. It comes back when it changes (a new failure, another version).', text: '✕', onclick: () => { homeAck.add(homeAckKey(i)); homeAckSave(); renderHome(); } })); })
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
+  // What was put aside: one line to see it again (2.48.2).
+  if (asideAll.length) $('homeList').append(el('li', { class: 'att aside' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAck ? 'Hide what was put aside' : `${nWord(asideAll.length, 'item')} put aside - show`, onclick: () => { homeShowAck = !homeShowAck; renderHome(); } })));
 }
 // 2.38.67: no Reload button on Home - F5, or Check everything now, looks again.
 $('btnHomeAdd').addEventListener('click', () => openAdd());
@@ -329,12 +342,12 @@ let palItems = [], palActive = 0;
 function palCommands() {
   const v = (name, view) => ({ label: name, hint: 'Page', run: () => showView(view) });
   const cat = (label, act) => ({ label, hint: 'Catalog', run: () => { showView('apps'); document.querySelector(`[data-cact="${act}"]`).click(); } });
-  return [v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
+  return [{ label: 'Show Getting started', hint: 'Home', run: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } showView('home'); loadHome(); } }, v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
     // 2.39.0: straight to the action - a device, a group, an app made ready.
     { label: 'Find a device (PC) by name', hint: 'Devices', run: () => { showView('devices'); $('devFind').focus(); } },
     ...[...new Set(apps.flatMap(a => a.groups || []))].filter(g => !/^\[All /.test(g)).sort().map(g => ({ label: `Group ${g}`, hint: 'Groups', run: () => { showView('groups'); openGroup(g); } })),
     // Only for apps something is still missing on (2.39.0 sweep: two entries per app drowned the rest).
-    ...apps.filter(a => !a.hasAppId || a.unsent || !ownGets(a).length).map(a => ({ label: `Prepare deployment: ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
+    ...apps.filter(needsPreparing).map(a => ({ label: `Prepare deployment: ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
     ...apps.filter(a => !ownGets(a).length && !(a.neededBy || []).length).map(a => ({ label: `Standard groups for ${a.name}`, hint: 'Action', run: () => openStdGroups([a.name], false) })),
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
     { label: 'Settings: Updates - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run & alerts', hint: 'Page', run: () => showSettings('automation') },
