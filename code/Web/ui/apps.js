@@ -167,7 +167,7 @@ function whoCell(a) {
   const n = (a.requiredFor || []).length + (a.availableFor || []).length + (a.uninstallFor || []).length;
   // A dependency (2.38.133): it goes with the apps that need it - not "nobody", which the stage contradicted.
   if (!n && (a.neededBy || []).length) return el('td', { class: 'muted', text: `with ${a.neededBy.length === 1 ? a.neededBy[0] : nWord(a.neededBy.length, 'app')}`, title: `Installed with ${a.neededBy.join(' · ')} - a dependency needs no group of its own` });
-  if (!n) return el('td', { class: 'muted', text: 'nobody yet' });
+  if (!n) return el('td', { class: 'muted', text: '-', title: 'No assignments yet - nobody gets it' });
   const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'} - show its assignments`, text: `${n} group${n === 1 ? '' : 's'}` });
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
   return el('td', {}, hoverCardOn(b, still => { if (still()) whoCard(b, a); }));

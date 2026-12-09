@@ -102,7 +102,7 @@ function renderUpdates() {
     // Nobody to give it to (2.43.0): the next step is who gets it - a button, not "0 of 0".
     // Labels and buttons in their own columns (2.48.2): the count here, its next step with the other actions.
     if (x.deployed && x.noOwnGroups && !total) acts.unshift(btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run()));
-    const devices = x.deployed && x.noOwnGroups && !total ? el('span', { class: 'muted', text: 'nobody yet' })
+    const devices = x.deployed && x.noOwnGroups && !total ? el('span', { class: 'muted', text: '-', title: 'No assignments yet - nobody gets it' })
       : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }));
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';

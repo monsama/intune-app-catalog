@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.48.5
+
+- **"-" instead of "nobody yet"**: an app without assignments shows a plain dash in the Assignments column, Updates' Devices on it and Add apps' summary - like every other empty cell. Pointing at it says why.
+- **Needs attention over the full width** on Home; the shortcuts are under it.
+- **Pick a group shows the names in full**: in Put the device in which group? (and every other pick list without a type label) the names had only a narrow column and broke after a few letters.
+- **Send cards beside a running step's log**: with a step's log open at the bottom right (Standard groups, Package), the Send assignments / Send to Intune cards sit to its left at the bottom - not floating over the side panel in the middle of the page.
+- **Renaming a group keeps the apps in step with Intune**: Rename on the Groups page renamed the group in Entra ID and in every catalog app - but what was last sent kept the old name, so those apps showed "Changes to send: its groups" although Intune (which assigns by the group's ID) already had the renamed group. What was sent now follows the rename too.
+- **Layout sweep - what else overlapped or squeezed**:
+  - Home at 801-900px: the per-app buttons sat on top of the status label.
+  - Updates: the release timeline (Pilot > Ring 1 > Everyone) spilled into the Available column; the sticky actions cell lost the row stripe.
+  - The notifications list was hidden under the run tray, send cards and minimized windows.
+  - Minimized-window chips covered the run tray's Close button, and a maximized dialog's footer.
+  - Send cards went into the wrong dialog when a step's log opened over another dialog, and floated mid-page on narrow windows.
+  - Apps > Only in Intune: the rows filled every column (they stopped after Stage); Add to catalog is in the next-step column.
+  - Editor on narrow windows: package file names got their room back.
+  - An app's Devices tab: device and sign-in names break between words, not after every few letters.
+
 ## 2.48.4
 
 - **The log is open everywhere**: Checks, Send to Intune and Read from Intune showed theirs folded away, every other step open. Now each shows it the same way - always there, "The log appears here when it runs" until it does.
