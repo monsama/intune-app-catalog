@@ -2525,7 +2525,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* An app's page (2.45.0): its tab's content sits on the page - not in a framed box with another box inside. */
 .apbody.panel { border: 0; box-shadow: none; background: none; padding: 0; }
 /* An app's page uses the whole width (2.45.0): its sections side by side, as many columns as fit. */
-.apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
+.apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
 .apbody .apoverview .pfacts > .psec { border-top: 0; padding-top: 0; }
 /* Home (2.47.0): an item's actions for each app, before the button to the page. */
 #homeList li.att .attacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
