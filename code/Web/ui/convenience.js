@@ -304,13 +304,13 @@ function renderHome() {
   const where = { 'settings:connection': ['Settings', () => showSettings('connection')], 'settings:permissions': ['Check permissions', checkPermissionsNow], 'settings:defaults': ['Settings', () => showSettings('defaults')], 'settings:updates': ['Settings', () => showSettings('updates')], 'settings:automation': ['Settings', () => showSettings('automation')], 'settings:packaging': ['Settings', () => showSettings('packaging')],
     'apps:notdeployed': ['Show them', () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); }], 'apps:all': ['Apps', () => showView('apps')],
     updates: ['Updates', () => showView('updates')], checks: ['Checks', () => showView('checks')],
-    'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Take winget's versions", takeVersionsForManaged], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
+    'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
   $('homeList').replaceChildren(...(items.length ? items.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);
     return el('li', { class: 'att ' + i.level + (busy ? ' busy' : ''), 'data-row': i.go || '', 'aria-busy': String(busy) }, el('span', { class: 'pill fixw ' + p[0], text: p[1] }), el('div', { class: 'body' }, el('b', { text: i.title }), el('span', { class: 'muted', text: i.text })),
       // The action for each app right here (2.47.0) - its page or the page of all of them stays one click further.
-      (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (x.do === 'promote' || x.do === 'release' ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
+      (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (['promote', 'release', 'advance'].includes(x.do) ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
       w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, w[1]) }, busy ? homeWorking() : w[0]) : ''); })
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
 }
@@ -417,7 +417,7 @@ $('btnMxSave').addEventListener('click', async () => {
   const r = await api('/api/assignments-set', { changes });
   if (!r.ok) { toast(r.error, true); return; }
   toast(`${nWord(changes.length, 'change')} saved to ${nWord(r.apps.length, 'app')} in the catalog.`, false, [
-    { label: 'Send groups', run: () => { const names = r.apps.filter(n => (apps.find(a => a.name === n) || {}).hasAppId); if (names.length) { showView('apps'); selected.clear(); names.forEach(n => selected.add(n)); renderApps(); $('btnPush').click(); } else toast('None of them is in Intune yet - Send them to Intune.'); } },
+    { label: 'Send assignments', run: () => { const names = r.apps.filter(n => (apps.find(a => a.name === n) || {}).hasAppId); if (names.length) { showView('apps'); selected.clear(); names.forEach(n => selected.add(n)); renderApps(); $('btnPush').click(); } else toast('None of them is in Intune yet - Send them to Intune.'); } },
     { label: 'Undo', run: () => undoLast() }]);
   await loadApps(); await openMatrix();
 });
@@ -471,7 +471,7 @@ async function wauSwitch() {
   const managedDefault = !(prefs && prefs.defaults && prefs.defaults.wingetInstallMethod === 'Winget');
   const noV = p.apps.filter(a => !a.hasVersion).map(a => a.app), dep = p.apps.filter(a => a.deployed).map(a => a.app);
   if (!(await ask(`Switch ${nWord(p.apps.length, 'app')} from Winget-AutoUpdate to ${managedDefault ? 'managed updates' : 'the winget command'}?\n\n${p.apps.slice(0, 12).map(a => a.app).join(', ')}${p.apps.length > 12 ? ', ...' : ''}\n\n` +
-    (managedDefault ? `Each installs its App version with winget from then on, and new versions go to the pilot groups first.` : 'Each installs with the winget command from then on (Settings: Winget apps install with).') + ` Their dependency on Winget-AutoUpdate is removed.` +
+    (managedDefault ? `Each installs its App version with winget from then on, and new versions go ${releaseRoute()}.` : 'Each installs with the winget command from then on (Settings: Winget apps install with).') + ` Their dependency on Winget-AutoUpdate is removed.` +
     (managedDefault && noV.length ? ` ${noV.length} have no App version yet - those in Intune install the newest until then, the others can't be sent until they have one (Pin newest in their side panel).` : '') +
     (dep.length ? ` The ${dep.length} in Intune get the new commands sent.` : ''), { ok: 'Switch them' }))) return;
   const r = await api('/api/wau-switch', {});
@@ -501,11 +501,12 @@ async function portalStore() {
 }
 
 // Home's actions on one app (2.47.0): each asks first, as from Updates.
-function homeActTitle(x) { return { release: `Release ${x.app}'s new version (pilot groups first) - asked first`, promote: `Give ${x.app}'s release to everyone - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
+function homeActTitle(x) { return { release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
 function homeAct(x) {
   if (!apps.some(a => a.name === x.app)) { toast(`${x.app} isn't in the catalog any more - Reload.`, true); return; }
   if (x.do === 'release') openRelease(x.app);
   else if (x.do === 'promote') promoteRelease(x.app);
+  else if (x.do === 'advance') { if (x.pilot) advanceRelease(x.app, x.pilot); else openAppPage(x.app, 'versions'); }
   else if (x.do === 'send') openDeploy([x.app]);
   else if (x.do === 'faildevices') openAppPage(x.app, 'devices');
 }

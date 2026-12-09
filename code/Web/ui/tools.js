@@ -12,7 +12,7 @@ function openReplace({ names = [], old = '' }) {
   const used = [...new Set(pool.flatMap(a => a.groups || []))].sort((a, b) => a.localeCompare(b));
   if (!used.length) { toast('None of these apps is assigned to a group.', true); return; }
   $('rpTitle').textContent = names.length ? `Replace a group on ${names.length} app${names.length === 1 ? '' : 's'}` : 'Replace a group';
-  $('rpText').textContent = 'Every assignment to the old group - Required, Available, Uninstall and Excluded - names the new one instead, in the catalog. Entra ID isn\'t touched (Rename on the Groups page renames a group there). Send groups sends it to Intune.';
+  $('rpText').textContent = 'Every assignment to the old group - Required, Available, Uninstall and Excluded - names the new one instead, in the catalog. Entra ID isn\'t touched (Rename on the Groups page renames a group there). Send assignments sends it to Intune.';
   $('rpOld').replaceChildren(...used.map(g => el('option', { value: g, text: g })));
   if (old && used.some(g => g.toLowerCase() === old.toLowerCase())) $('rpOld').value = used.find(g => g.toLowerCase() === old.toLowerCase());
   const known = [...new Set(apps.flatMap(a => a.groups || []).concat((prefs && prefs.favoriteGroups) || []))].sort();
@@ -32,7 +32,7 @@ $('btnReplaceGo').addEventListener('click', async () => {
   toast(`Replaced ${oldName} with ${newName} on ${nWord(r.changed.length, 'app')} in the catalog.`);
   await loadApps();
   if (groupsLoaded) { await loadGroups(); if (group && group.name.toLowerCase() === oldName.toLowerCase()) openGroup(newName); }
-  if (r.deployed.length && await ask(`Send groups for the ${nWord(r.deployed.length, 'deployed app')} now?\n\n${r.deployed.join('\n')}`, { ok: 'Send groups', danger: false })) openPushGroups(r.deployed);
+  if (r.deployed.length && await ask(`Send assignments for the ${nWord(r.deployed.length, 'deployed app')} now?\n\n${r.deployed.join('\n')}`, { ok: 'Send assignments', danger: false })) openPushGroups(r.deployed);
 });
 
 // ---------------------------------------------------------------- CSV export and import
@@ -102,7 +102,7 @@ $('btnCsvGo').addEventListener('click', async () => {
     toast(`Settings sent for ${done.length} of ${nWord(meta.length, 'app')}.`, done.length < meta.length);
   }
   keepWidth($('btnCsvGo')); $('btnCsvGo').textContent = 'Done'; $('btnCsvGo').disabled = false; $('btnCsvClose').hidden = true;
-  if (grp.length && await ask(`Send groups for the ${nWord(grp.length, 'deployed app')} whose groups changed?\n\n${grp.join('\n')}`, { ok: 'Send groups', danger: false })) { $('dlgCsv').close(); openPushGroups(grp); }
+  if (grp.length && await ask(`Send assignments for the ${nWord(grp.length, 'deployed app')} whose groups changed?\n\n${grp.join('\n')}`, { ok: 'Send assignments', danger: false })) { $('dlgCsv').close(); openPushGroups(grp); }
 });
 
 // ---------------------------------------------------------------- export and import of apps (2.38.65)
@@ -363,8 +363,8 @@ async function openTenantSetup() {
       [[`Send ${ready.length} app${ready.length === 1 ? '' : 's'}...`, 'Opens Send to Intune for the apps that are ready - nothing starts until you confirm there', () => openDeploy(ready.length ? ready : r.notDeployed)],
         ...(r.sharedMissing ? [['Open Packaging', 'Settings > Packaging & folders: download the packaging tool and build the shared Winget package', () => { $('dlgTenantSetup').close(); showSettings('packaging'); }]] : [])]),
     step(4, 'Send the groups', states[3], 'No app in Intune has groups to send.',
-      `${r.pushGroups.length} deployed app${r.pushGroups.length === 1 ? ' has' : 's have'} groups in the catalog. Deploys push them already (Settings > Apps & defaults); Send groups compares the catalog with Intune and shows what would change - "nothing to change" means it's done.`, list(r.pushGroups),
-      [['Send groups...', 'Compare the catalog\'s groups with Intune, then apply', () => openPushGroups(r.pushGroups)]]));
+      `${r.pushGroups.length} deployed app${r.pushGroups.length === 1 ? ' has' : 's have'} groups in the catalog. Deploys push them already (Settings > Apps & defaults); Send assignments compares the catalog with Intune and shows what would change - "nothing to change" means it's done.`, list(r.pushGroups),
+      [['Send assignments...', 'Compare the catalog\'s groups with Intune, then apply', () => openPushGroups(r.pushGroups)]]));
 }
 $('btnTsRefresh').addEventListener('click', openTenantSetup);
 $('btnTenantSetup').addEventListener('click', openTenantSetup);
@@ -497,7 +497,7 @@ async function promoteRelease(name) {
   const info = await api('/api/release-info', { name });
   const st = info.ok && info.pilotStatus;
   const verdict = st && st.ok ? `Pilot: ${st.reason}${st.action === 'promote' ? ' The release rule says it is ready.' : st.action === 'advance' ? ' The release rule says it is ready for the next ring - promoting now skips the remaining rings.' : st.action === 'hold' ? ' The release rule says: hold.' : ' The release rule says: wait.'}\n\n` : '';
-  if (!(await ask(`Promote ${name} ${a.pilotVersion} to everyone?\n\n${verdict}The version in pilot gets the catalog's groups (${appGroupsText(a)}) and becomes the current one (named "${name}" in Intune); ${a.version || 'the current version'} loses its assignments and is kept in Intune as superseded. Devices that have it are updated to ${a.pilotVersion}.\n\nCheck its install status on the pilot devices first (More > Install status...).`, { ok: 'Promote', danger: false }))) return;
+  if (!(await ask(`Promote ${name} ${a.pilotVersion} to everyone?\n\n${verdict}The version in pilot gets the catalog's groups (${appGroupsText(a)}) and becomes the current one (named "${name}" in Intune); ${a.version || 'the current version'} loses its assignments and is kept in Intune as superseded. Devices that have it are updated to ${a.pilotVersion}.\n\nCheck its install status on the pilot devices first (its page, Devices tab).`, { ok: 'Promote', danger: false }))) return;
   runDialog(`Promote ${name} ${a.pilotVersion}`, 'Assigning the new release to the catalog\'s groups, then taking them off the old one.');
   const p = await releaseStep({ name, flow: 'promote' }, '/api/release-flow', 'runLog', `Promoting ${name} ${a.pilotVersion}...`);
   const r = p.after || {};
