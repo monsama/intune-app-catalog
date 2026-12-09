@@ -6,6 +6,7 @@
 - **Needs attention over the full width** on Home; the shortcuts are under it.
 - **Pick a group shows the names in full**: in Put the device in which group? (and every other pick list without a type label) the names had only a narrow column and broke after a few letters.
 - **Send cards beside a running step's log**: with a step's log open at the bottom right (Standard groups, Package), the Send assignments / Send to Intune cards sit to its left at the bottom - not floating over the side panel in the middle of the page.
+- **Renaming a group keeps the apps in step with Intune**: Rename on the Groups page renamed the group in Entra ID and in every catalog app - but what was last sent kept the old name, so those apps showed "Changes to send: its groups" although Intune (which assigns by the group's ID) already had the renamed group. What was sent now follows the rename too.
 - **Layout sweep - what else overlapped or squeezed**:
   - Home at 801-900px: the per-app buttons sat on top of the status label.
   - Updates: the release timeline (Pilot > Ring 1 > Everyone) spilled into the Available column; the sticky actions cell lost the row stripe.

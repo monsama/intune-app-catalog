@@ -442,6 +442,35 @@ function Global:Start-WebGroupJob {
     return (Start-WebStepJob -ScriptContent $Global:App.EmbeddedGroupManagerScript -Name 'groupmanager' -ConfigJson ($config | ConvertTo-Json -Depth 5) -ResultPath $resultPath -Kind $kind -After $after)
 }
 
+function Global:Update-WebSentStampsGroupRename {
+    # The groups recorded as sent (sent.json) with -Old replaced by -New, and their fingerprint taken again the way
+    # Get-WebAppSentHashes takes it - an app that was in step with Intune stays in step.
+    param([string]$Old, [string]$New)
+    $o = $Old.Trim().ToLowerInvariant(); $n = $New.Trim().ToLowerInvariant()
+    if (-not $o -or -not $n -or $o -eq $n) { return }
+    $map = Read-WebSentStamps; $changed = $false
+    foreach ($k in @($map.Keys)) {
+        $gv = [string]$map[$k].gv
+        if (-not $gv) { continue }
+        $was = $gv | ConvertFrom-Json
+        $g = [ordered]@{}; $hit = $false
+        foreach ($p in @($was.PSObject.Properties)) {
+            if ($p.Name -in 'r', 'a', 'u', 'x') {
+                if (@(@($p.Value) | Where-Object { ([string]$_).Trim().ToLowerInvariant() -eq $o }).Count) { $hit = $true }
+                $list = @(@($p.Value) | ForEach-Object { $v = ([string]$_).Trim().ToLowerInvariant(); if ($v -eq $o) { $n } else { $v } } | Where-Object { $_ } | Sort-Object -Unique)
+                # As Get-WebAppSentValues' pipeline gives it: none -> null, one -> the name itself, more -> a list.
+                $g[$p.Name] = if (-not $list.Count) { $null } elseif ($list.Count -eq 1) { $list[0] } else { $list }
+            }
+            else { $g[$p.Name] = $p.Value }
+        }
+        if (-not $hit) { continue }
+        $map[$k].gv = ConvertTo-Json -InputObject $g -Compress -Depth 10
+        $map[$k].g = Get-WebTextSha256 (ConvertTo-Json -InputObject $g -Compress -Depth 4)
+        $changed = $true
+    }
+    if ($changed) { [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject (ConvertTo-WebSentStampFile $map) -Depth 4), (New-Object System.Text.UTF8Encoding($false))) }
+}
+
 function Global:Complete-WebGroupRename {
     # After Entra ID renamed the group (by its id): every app that named it follows, and the favourites.
     param([hashtable]$After)
@@ -454,6 +483,9 @@ function Global:Complete-WebGroupRename {
         Backup-WebAppFile $file
         Save-WebAppJson -File $file -App $a -Text "Group renamed: $($After.OldName) -> $($After.NewName)"
     }
+    # What was last sent follows too (2.48.5): Intune assigns by the group's ID, so it has the renamed group already -
+    # without this every app that names it showed "Changes to send: groups", as if the catalog no longer matched Intune.
+    try { Update-WebSentStampsGroupRename -Old ([string]$After.OldName) -New ([string]$After.NewName) } catch { Write-Log "[WARN] What was last sent still names $($After.OldName): $($_.Exception.Message)" }
     # The settings that name groups follow too - favourites, the pilot groups, the release rings and the profiles.
     # (A pilot step would otherwise create the old name again, as an empty group.)
     $old = [string]$After.OldName; $new = [string]$After.NewName
