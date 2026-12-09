@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.48.5
+
+- **"-" instead of "nobody yet"**: an app without assignments shows a plain dash in the Assignments column, Updates' Devices on it and Add apps' summary - like every other empty cell. Pointing at it says why.
+- **Needs attention over the full width** on Home; the shortcuts are under it.
+- **Pick a group shows the names in full**: in Put the device in which group? (and every other pick list without a type label) the names had only a narrow column and broke after a few letters.
+- **Send cards beside a running step's log**: with a step's log open at the bottom right (Standard groups, Package), the Send assignments / Send to Intune cards sit to its left at the bottom - not floating over the side panel in the middle of the page.
+
 ## 2.48.4
 
 - **The log is open everywhere**: Checks, Send to Intune and Read from Intune showed theirs folded away, every other step open. Now each shows it the same way - always there, "The log appears here when it runs" until it does.

@@ -503,11 +503,11 @@ async function showAddSummary(names) {
   const r = await api('/api/deploy-plan', { names });
   if (!r.ok) { toast(r.error, true); return; }
   const fieldFor = reason => /detection rule/i.test(reason) ? 'xType' : /App version|fixed version/i.test(reason) ? 'mAppVersion' : /install command/i.test(reason) ? 'mInstallCommand' : '';
-  const who = n => { const a = apps.find(x => x.name === n); if (!a) return ''; const g = a.groups || []; return a.required + a.available ? `${g.slice(0, 3).join(', ')}${g.length > 3 ? ` and ${g.length - 3} more` : ''}` : 'nobody yet'; };
+  const who = n => { const a = apps.find(x => x.name === n); if (!a) return ''; const g = a.groups || []; return a.required + a.available ? `${g.slice(0, 3).join(', ')}${g.length > 3 ? ` and ${g.length - 3} more` : ''}` : '-'; };
   const ready = r.apps.filter(a => a.ready).map(a => a.name);
   const buildable = reason => /package \(\.intunewin\)|isn't built/i.test(reason) && !/shared Winget/i.test(reason);
   $('adDoneRows').replaceChildren(...r.apps.map(a => el('tr', {},
-    el('td', { text: a.name }), el('td', { class: who(a.name) === 'nobody yet' ? 'muted' : '', text: who(a.name) }),
+    el('td', { text: a.name }), el('td', { class: who(a.name) === '-' ? 'muted' : '', text: who(a.name), title: who(a.name) === '-' ? 'No assignments yet - nobody gets it' : '' }),
     el('td', {}, a.ready && (a.warnings || []).length ? el('span', { class: 'addfix' }, el('span', { class: 'pill fixw warn', text: 'Ready - check' }), ...a.warnings.map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })),
         el('button', { type: 'button', class: 'btn small', text: 'Fix...', title: 'Open it in the editor', onclick: async () => { $('dlgAddDone').close(); await openEditor(a.name); } }))
       : a.ready ? el('span', { class: 'pill fixw ok', text: a.replacesLob ? 'Ready - as Win32' : 'Ready' })

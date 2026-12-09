@@ -2568,3 +2568,10 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* 2.48.3: What Intune gets - a link in the row, the details in a card. */
 .sendsumbtn { font-size: 13px; margin-top: 2px; }
 .hovercard.sendsumcard .sendsum { margin: 0; }
+/* 2.48.5: Needs attention over the full width - the shortcuts under it. */
+.homegrid { grid-template-columns: minmax(0, 1fr); }
+/* 2.48.5: beside a tray dialog (its log at the bottom right), not floating above it in the middle of the page. */
+@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; right: calc(min(560px, 100vw - 32px) + 32px); max-width: 340px; flex-direction: column-reverse; flex-wrap: nowrap; } }
+/* 2.48.5: Pick a group - without a kind label the name has the whole row (it was squeezed into the label's 64px). */
+#dlgPick .picklist li:not(:has(> .mtype)) { grid-template-columns: minmax(0, 1fr) auto; }
+#dlgPick #pickQuery { width: 100%; box-sizing: border-box; }
