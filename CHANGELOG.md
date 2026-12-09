@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.48.0
+
+- **Intune's own words**: "Who gets it" is now **Assignments** everywhere (list column, editor tab, side panel, Add apps, Updates, guides), as in the Intune portal. "Make ready" is now **Prepare deployment**: it creates the standard groups and then sends the app to Intune, so the name says both.
+
 ## 2.47.2
 
 - **Language choice for Firefox and Thunderbird in Recommended**: winget has a package per language (for example `Mozilla.Firefox.de`), and the default one is English (US). Add apps now offers the languages winget really has, read live and never fixed in the code, and preselects the browser's language when winget has it.

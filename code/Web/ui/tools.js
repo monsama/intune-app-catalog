@@ -436,7 +436,7 @@ async function openRelease(name) {
   // Nowhere to go (2.38.125): said before anything is made in Intune.
   if (relInPlace) {
     $('relText').textContent = `Now: ${r.current || '(no version)'} in Intune.${r.latest ? ` winget offers ${r.latest}.` : ''} It has no groups${(r.pilotGroups || []).length ? '' : ' and there are no pilot groups'}, so nobody gets it from this app yet: it is simply raised to the new version - the same app in Intune, its version, install command and detection updated. Nothing new is made, nothing superseded.`;
-    $('relGroups').textContent = r.noGroupsWhy && /depend/i.test(r.noGroupsWhy) ? 'Apps that depend on it keep pointing to it, and install the new version from now on.' : 'Give it groups later (Who gets it...) - from then on new versions go through a release.';
+    $('relGroups').textContent = r.noGroupsWhy && /depend/i.test(r.noGroupsWhy) ? 'Apps that depend on it keep pointing to it, and install the new version from now on.' : 'Give it groups later (Assignments...) - from then on new versions go through a release.';
     $('relFast').closest('label').hidden = true;
     $('btnRelGo').textContent = 'Update to new version'; $('btnRelGo').title = 'Set the new version and send it to the app in Intune';
   } else {

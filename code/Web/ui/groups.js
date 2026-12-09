@@ -746,7 +746,7 @@ async function makeReady(names) {
     toSend.length ? `• Send to Intune: ${toSend.join(', ')} - packages built first where needed, with their groups` : '',
     unsent.length ? `• Send what Intune doesn't have yet: ${unsent.map(a => `${a.name} (${a.unsent.replace(',', ' and ')})`).join(', ')}` : ''].filter(Boolean);
   if (!lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
-  if (!(await ask(`Make ${names.length === 1 ? names[0] : nWord(names.length, 'app')} ready?\n\n${lines_.join('\n')}`, { ok: 'Make ready', danger: false }))) return;
+  if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
   // 1. Standard groups: made in Entra ID when not there, then added to each app in the catalog.
   if (noGroups.length) {
     const got = await applyStdGroups(noGroups.map(a => a.name));
@@ -754,7 +754,7 @@ async function makeReady(names) {
     // Without its group it isn't sent - it would reach nobody (said, not done quietly).
     const left = noGroups.filter(a => !got.includes(a.name)).map(a => a.name);
     if (left.length) {
-      toast(`${left.join(', ')} didn't get ${left.length === 1 ? 'its group' : 'their groups'} - not sent. The log says why; Make ready again once it is fixed.`, true);
+      toast(`${left.join(', ')} didn't get ${left.length === 1 ? 'its group' : 'their groups'} - not sent. The log says why; Prepare deployment again once it is fixed.`, true);
       for (const n of left) { const i = toSend.indexOf(n); if (i >= 0) toSend.splice(i, 1); }
       noGroups.splice(0, noGroups.length, ...noGroups.filter(a => got.includes(a.name)));
     }

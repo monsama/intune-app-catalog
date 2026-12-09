@@ -93,7 +93,7 @@
         <div class="mhead">Columns</div>
         <label class="chk" title="Shown on windows wider than 1600 pixels"><input type="checkbox" data-col="2" checked>Source <span class="muted">(wide windows)</span></label>
         <label class="chk"><input type="checkbox" data-col="3" checked>Version</label>
-        <label class="chk"><input type="checkbox" data-col="4" checked>Who gets it</label>
+        <label class="chk"><input type="checkbox" data-col="4" checked>Assignments</label>
         <label class="chk"><input type="checkbox" data-col="5" checked>Stage</label>
         <label class="chk"><input type="checkbox" data-col="6">Intune App ID</label>
         <label class="chk" title="What was last sent to Intune from here, and when"><input type="checkbox" data-col="7" checked>Sent to Intune</label>
@@ -133,7 +133,7 @@
           <th data-sort="name" title="The app's name in the catalog (and in Intune). Click a header to sort.">App</th>
           <th data-sort="wingetId" title="Where it installs from: a winget package, or a custom installer">Source</th>
           <th data-sort="version" title="Which version devices get: a lock and the version when it's pinned (managed updates - an arrow when winget has a newer one to release), or newest when it isn't (winget's version today in grey).">Version</th>
-          <th data-sort="groups" title="Who gets it - hover for the groups by role">Who gets it</th>
+          <th data-sort="groups" title="Assignments - hover for the groups by role">Assignments</th>
           <th data-sort="status" title="Where the app is: Draft, Ready to send, In Intune, In pilot, Everyone - or Needs a look, Other tenant, Microsoft app, Retire. The button is its next step.">Stage</th>
           <th data-sort="appId" title="The app's Intune App ID (its first characters - hover for all of it)">App ID</th>
           <th data-sort="sent" title="What was last sent to Intune from here, and when - the package, its settings or its groups. Hover for all three.">Sent to Intune</th>
@@ -358,7 +358,7 @@
       <span class="spacer"></span>
       <button class="btn" id="btnApEdit" title="Open it in the editor">Edit</button>
       <button class="btn" id="btnApTest" title="Install it on one PC first, through Intune - the PC goes into its test group">Test on a device...</button>
-      <button class="btn" id="btnApReady" title="What it still needs: its standard groups, then Send to Intune">Make ready...</button>
+      <button class="btn" id="btnApReady" title="What it still needs: its standard groups, then Send to Intune">Prepare deployment...</button>
       <button class="btn" id="btnApMore" aria-haspopup="menu" title="Every action for this app">More ▾</button>
     </div>
     <div class="aptabs" role="tablist" aria-label="Parts of the app's page">
@@ -601,7 +601,7 @@
             <label title="Required installs get a deadline this many days after a release reaches a group: users can install it earlier from the Company Portal, and it's forced at the deadline. 0: as soon as possible">Install deadline <span class="muted">(days, 0 = at once)</span><input id="rpDeadline" type="number" min="0" max="30" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
             <label title="When the installer asks for a restart: how long the user may put it off. 0: Intune's default">Restart grace period <span class="muted">(minutes, 0 = default)</span><input id="rpGrace" type="number" min="0" max="20160" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           </div>
-          <label class="inline" title="What Windows shows when Intune installs an app for a Required group - every app's, not only releases. An app can choose its own in the editor (Who gets it). Sent with the app's groups.">Notifications on the device <span class="muted">(Required installs)</span> <select id="rpNotif"><option value="showAll">Show all</option><option value="showReboot">Only restarts</option><option value="hideAll">Hide all</option></select></label>
+          <label class="inline" title="What Windows shows when Intune installs an app for a Required group - every app's, not only releases. An app can choose its own in the editor (Assignments). Sent with the app's groups.">Notifications on the device <span class="muted">(Required installs)</span> <select id="rpNotif"><option value="showAll">Show all</option><option value="showReboot">Only restarts</option><option value="hideAll">Hide all</option></select></label>
           <h3>Release window <span class="muted">(automatic releases and promotions only)</span></h3>
           <div class="daypick" role="group" aria-label="Days the nightly run may release and promote">
             <label class="chk"><input type="checkbox" data-rday="1">Mon</label><label class="chk"><input type="checkbox" data-rday="2">Tue</label><label class="chk"><input type="checkbox" data-rday="3">Wed</label><label class="chk"><input type="checkbox" data-rday="4">Thu</label><label class="chk"><input type="checkbox" data-rday="5">Fri</label><label class="chk"><input type="checkbox" data-rday="6">Sat</label><label class="chk"><input type="checkbox" data-rday="0">Sun</label>
@@ -791,7 +791,7 @@
 <div class="menu" id="appMenu" role="menu" hidden>
   <div class="mhead" role="presentation">App</div>
   <button role="menuitem" data-act="details" title="Its page: overview, the devices that have it, versions and its test">Details...</button>
-  <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Make ready...</button>
+  <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Prepare deployment...</button>
   <button role="menuitem" data-act="testdevice" title="Install it on one PC first, through Intune: the PC goes into its test group, which is Required for it">Test on a device...</button>
   <hr>
   <div class="mhead" role="presentation">Package &amp; Intune</div>
@@ -992,7 +992,7 @@
 <dialog id="dlgAddDone" class="wide" aria-labelledby="adDoneTitle">
   <h2 id="adDoneTitle">Added - send to Intune?</h2>
   <p class="sub" id="adDoneSub">What is ready goes to Intune with its groups. What still lacks something says what - Fix opens the editor there.</p>
-  <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th>Who gets it</th><th>Ready?</th></tr></thead><tbody id="adDoneRows"></tbody></table></div>
+  <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th>Assignments</th><th>Ready?</th></tr></thead><tbody id="adDoneRows"></tbody></table></div>
   <div class="actions end"><button class="btn" id="adDoneClose">Not now</button><button class="btn primary" id="adDoneSend">Send</button></div>
 </dialog>
 <dialog id="dlgWatched" class="wide" aria-labelledby="wtTitle">

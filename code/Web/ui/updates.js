@@ -87,7 +87,7 @@ function renderUpdates() {
     const verdict = p && pillFor[p.action];
     const total = x.installed === null ? null : x.installed + x.failed + x.pending + x.notInstalled;
     // Nobody to give it to (2.43.0): the next step is who gets it - a button, not "0 of 0".
-    const devices = x.deployed && x.noOwnGroups && !total ? el('span', {}, el('span', { class: 'muted', text: 'nobody yet ' }), btn('Who gets it...', 'Choose its groups (the editor, Who gets it)', () => whoGetsItStep({ name: x.name }).run()))
+    const devices = x.deployed && x.noOwnGroups && !total ? el('span', {}, el('span', { class: 'muted', text: 'nobody yet ' }), btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run()))
       : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }), x.failed ? el('button', { type: 'button', class: 'pill err newer linkpill', text: `${x.failed} failed`, title: 'Why? Every device\'s state, and the errors explained', onclick: () => openStatus(x.name) }) : '');
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';

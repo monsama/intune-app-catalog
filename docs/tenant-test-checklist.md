@@ -152,7 +152,7 @@ blocks and the code editor (section 10c).
 ## 8b. Assignment filters, history, built-in packages
 
 - [ ] Create a filter in Intune (Tenant administration > Filters). In an
-      app's *Who gets it*, pick it (the list offers the tenant's filters),
+      app's *Assignments*, pick it (the list offers the tenant's filters),
       save, **Send groups only**: in the portal, every included group has
       the filter, the excluded group none. Checks reports no difference;
       change the filter mode to *exclude* and it reports one.

@@ -35,7 +35,7 @@ function openAdd(src, file) {
 }
 // Who gets the new apps, as one line (2.31.0) - Choose brings out the profile, the groups and the favourites.
 // A field of the form (2.44.0): its label, what it is now in a box, and Choose... beside it.
-document.querySelector('#dlgAdd .addgroups').prepend(el('div', { class: 'foldsum whofield', id: 'adSum' }, el('span', { class: 'fslabel', text: 'Who gets it' }), el('span', { class: 'fstext' }),
+document.querySelector('#dlgAdd .addgroups').prepend(el('div', { class: 'foldsum whofield', id: 'adSum' }, el('span', { class: 'fslabel', text: 'Assignments' }), el('span', { class: 'fstext' }),
   el('button', { type: 'button', class: 'btn', text: 'Choose...', 'aria-label': 'Choose who gets the new apps', onclick: () => { document.querySelector('#dlgAdd .addgroups').classList.remove('folded'); ($('adRequiredChips') || $('adRequired')).focus(); } })));
 function addGroupsSummary() {
   const r = addLines('adRequired'), a = addLines('adAvailable'), list = l => l.length > 3 ? `${l.slice(0, 3).join(', ')} and ${l.length - 3} more` : l.join(', ');
