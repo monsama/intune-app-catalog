@@ -334,7 +334,7 @@ function palCommands() {
     { label: 'Find a device (PC) by name', hint: 'Devices', run: () => { showView('devices'); $('devFind').focus(); } },
     ...[...new Set(apps.flatMap(a => a.groups || []))].filter(g => !/^\[All /.test(g)).sort().map(g => ({ label: `Group ${g}`, hint: 'Groups', run: () => { showView('groups'); openGroup(g); } })),
     // Only for apps something is still missing on (2.39.0 sweep: two entries per app drowned the rest).
-    ...apps.filter(a => !a.hasAppId || a.unsent || !ownGets(a).length).map(a => ({ label: `Make ready ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
+    ...apps.filter(a => !a.hasAppId || a.unsent || !ownGets(a).length).map(a => ({ label: `Prepare deployment: ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
     ...apps.filter(a => !ownGets(a).length && !(a.neededBy || []).length).map(a => ({ label: `Standard groups for ${a.name}`, hint: 'Action', run: () => openStdGroups([a.name], false) })),
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
     { label: 'Settings: Updates - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run & alerts', hint: 'Page', run: () => showSettings('automation') },
@@ -406,7 +406,7 @@ function renderMatrix() {
   // No groups at all (or none matching): say why, instead of a bare list of names.
   if (!groups.length) {
     $('mxGrid').replaceChildren(el('tbody', {}, el('tr', {}, el('td', { class: 'mxempty' }, el('b', { text: mx.groups.length ? 'No group matches the filter.' : 'No app has a group yet.' }),
-      el('span', { class: 'muted', text: mx.groups.length ? ' Clear "Filter groups" to see them all.' : ' Give apps groups in the editor (Who gets it) or with Add groups - each group becomes a column here.' })))));
+      el('span', { class: 'muted', text: mx.groups.length ? ' Clear "Filter groups" to see them all.' : ' Give apps groups in the editor (Assignments) or with Add groups - each group becomes a column here.' })))));
   } else $('mxGrid').replaceChildren(el('thead', {}, head), el('tbody', {}, ...body));
   $('mxNote').textContent = mxChanges.size ? `${nWord(mxChanges.size, 'change')} not saved yet.` : '';
   setEnabled($('btnMxSave'), mxChanges.size > 0, 'Change some cells first.');

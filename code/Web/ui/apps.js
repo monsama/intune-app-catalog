@@ -161,14 +161,14 @@ function installCell(a) {
     el('span', { class: 'insttext' }, el('span', { text: String(c.installed) }), c.failed ? el('span', { class: 'err', text: ` · ${c.failed} failed` }) : ''));
   return el('td', { class: 'instcol' }, b);
 }
-// Who gets it (2.38.113): "4 groups" opens a card with the groups by role, the filter and the notifications.
+// Assignments (2.38.113): "4 groups" opens a card with the groups by role, the filter and the notifications.
 function whoCell(a) {
   // The groups that get it - not the excluded ones (2.38.115: they counted, and an app with only an exclusion said "1 group").
   const n = (a.requiredFor || []).length + (a.availableFor || []).length + (a.uninstallFor || []).length;
   // A dependency (2.38.133): it goes with the apps that need it - not "nobody", which the stage contradicted.
   if (!n && (a.neededBy || []).length) return el('td', { class: 'muted', text: `with ${a.neededBy.length === 1 ? a.neededBy[0] : nWord(a.neededBy.length, 'app')}`, title: `Installed with ${a.neededBy.join(' · ')} - a dependency needs no group of its own` });
   if (!n) return el('td', { class: 'muted', text: 'nobody yet' });
-  const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'} - show who gets it`, text: `${n} group${n === 1 ? '' : 's'}` });
+  const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'} - show its assignments`, text: `${n} group${n === 1 ? '' : 's'}` });
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
   return el('td', {}, hoverCardOn(b, still => { if (still()) whoCard(b, a); }));
 }
@@ -181,7 +181,7 @@ function whoCard(b, a) {
   const req = a.requiredFor || [], av = a.availableFor || [], un = a.uninstallFor || [], ex = a.excludeFor || [];
   const filter = a.assignmentFilter ? `${a.assignmentFilter} (${a.assignmentFilterMode === 'exclude' ? 'these don\'t get it' : 'only these get it'})` : '';
   const parts = [nWord(req.length + av.length + un.length, 'group'), ex.length ? `${ex.length} excluded` : '', filter ? `filter: ${a.assignmentFilter}` : ''].filter(Boolean);
-  hcOpenBody(b, { cls: 'gcard', title: `${a.name} - who gets it`, sub: parts.join(' · '),
+  hcOpenBody(b, { cls: 'gcard', title: `${a.name} - assignments`, sub: parts.join(' · '),
     body: el('div', { class: 'groles' }, ...row('Required', 'req', chips(req)), ...row('Available', 'av', chips(av)), ...row('Uninstall', 'un', chips(un)), ...row('Excluded', 'ex', chips(ex)),
       ...(filter ? row('Filter', '', el('span', { class: 'gmeta', text: filter })) : []),
       ...(a.notif ? row('Notifications', '', el('span', { class: 'gmeta', text: `${notifWord(a.notif)} ${a.notifOwn ? '(the app\'s own)' : '(from Settings)'}` })) : [])),

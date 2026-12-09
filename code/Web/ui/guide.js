@@ -1,15 +1,15 @@
 // Build and send (2.38.128): the package built, then Send to Intune opened for it - one step instead of two.
 function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([name]); }); }
-// No group gets it (2.38.130): the next step is choosing who - the editor at Who gets it; sending would change nothing.
+// No group gets it (2.38.130): the next step is choosing who - the editor at Assignments; sending would change nothing.
 // 2.38.131: the app's own groups in one go - made in Entra ID and added to it (Settings: Name of standard groups).
-// Who gets it (2.40.1): its Required and Available groups - not its test group while a test runs (one PC isn't "who").
+// Assignments (2.40.1): its Required and Available groups - not its test group while a test runs (one PC isn't "who").
 // One colour per install state (2.40.1: the same state had different colours on the app page and the Devices page).
 function stateClass(state, waiting) { const s = String(state || ''); return /^installed/i.test(s) ? 'ok' : /fail|error/i.test(s) ? 'err' : waiting || /not applicable|not installed|not reported|waiting|not sent/i.test(s) ? 'muted' : 'info'; }
 function ownGets(a) { const t = String(a.testGroup || '').toLowerCase(); return [...(a.requiredFor || []), ...(a.availableFor || [])].filter(g => !t || String(g).toLowerCase() !== t); }
 // 2.39.0: everything it still needs in one go - its standard groups, then Send to Intune with them.
-const makeReadyStep = a => ({ label: 'Make ready...', title: 'Its standard groups (install, uninstall), then Send to Intune with them - said first, then done', run: () => makeReady([a.name]) });
+const makeReadyStep = a => ({ label: 'Prepare deployment...', title: 'Its standard groups (install, uninstall), then Send to Intune with them - said first, then done', run: () => makeReady([a.name]) });
 const stdGroupsStep = a => ({ label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
-const whoGetsItStep = a => ({ label: 'Who gets it...', title: 'Choose its groups (the editor, Who gets it) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
+const whoGetsItStep = a => ({ label: 'Assignments...', title: 'Choose its groups (the editor, Assignments) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
 const buildSendStep = a => ({ label: 'Build and send', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
 // Intune App Catalog - web interface: finding the way. Each app's stage and next step, the
 // side panel, "Ready to deploy?" in the editor, getting started, the "?" explanations, the
@@ -76,7 +76,7 @@ function stageOf(a) {
     const deps = a.neededBy || [], depWho = deps.length === 1 ? deps[0] : `${deps.length} apps`;
     if (deps.length && !ownGets(a).length) return { key: 'ready', label: 'Ready - dependency', cls: 'info', why: `${deps.join(', ')} depend${deps.length === 1 ? 's' : ''} on it - it needs no group: Intune installs it with ${deps.length === 1 ? 'that app' : 'them'}. Not in Intune yet (sending ${depWho} sends it first).`, next: { label: 'Send to Intune', title: 'Create it in Intune - no group needed, it goes with the apps that depend on it', run: () => openDeploy([a.name]) } };
     // As the editor's "Ready to send?" list: no group yet means Intune would have it for nobody.
-    if (!ownGets(a).length) return { key: 'ready', label: 'Ready - no groups', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Who gets it is in the editor.', next: whoGetsItStep(a), also: makeReadyStep(a) };   // 2.38.25: no Groups... button in the list - Who gets it is set in the editor or the side panel
+    if (!ownGets(a).length) return { key: 'ready', label: 'Ready - no groups', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Assignments are in the editor.', next: whoGetsItStep(a), also: makeReadyStep(a) };   // 2.38.25: no Groups... button in the list - Assignments are set in the editor or the side panel
     return { key: 'ready', label: 'Ready to send', cls: 'info', why: 'Everything is set - not in Intune yet.', next: { label: 'Send to Intune', title: 'Create it in Intune', run: () => openDeploy([a.name]) } };
   }
   if (a.pilotVersion) {
@@ -89,11 +89,11 @@ function stageOf(a) {
   // An own package watching winget (2.36.0): the new installer is fetched first, then released.
   // In Intune (2.38.28): said as what it is for the devices - released (and which version), deployed, an update waiting,
   // or in Intune for nobody - not "Everyone" for an app no group gets.
-  // Who gets it: Required and Available - an Uninstall or Excluded group alone gives it to nobody (2.38.31).
+  // Assignments: Required and Available - an Uninstall or Excluded group alone gives it to nobody (2.38.31).
   const gets = ownGets(a);
   // A dependency (2.38.132): in Intune for the apps that need it - fine without groups.
   if (!gets.length && (a.neededBy || []).length) return { key: 'everyone', label: 'In Intune - dependency', cls: 'ok', why: `In Intune for ${a.neededBy.join(', ')} - Intune installs it with ${a.neededBy.length === 1 ? 'that app' : 'them'}; it needs no group of its own.` };
-  if (!gets.length) return { key: 'everyone', label: 'In Intune - no groups', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set who gets it in the editor or the side panel.', next: whoGetsItStep(a), also: makeReadyStep(a) };
+  if (!gets.length) return { key: 'everyone', label: 'In Intune - no groups', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set its assignments in the editor or the side panel.', next: whoGetsItStep(a), also: makeReadyStep(a) };
   const gw = gets.length === 1 ? gets[0] : `${gets.length} groups`;
   if (a.managed && a.newerOnWinget && !a.wingetId && a.watchWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget (${a.watchWinget}) has ${a.wingetVersion}.`, next: { label: 'Get new installer...', title: `Download ${a.wingetVersion} into its folder, then release it`, run: () => fetchWatched(a.name) } };
   if (a.managed && a.newerOnWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget has ${a.wingetVersion} - release it to the pilot groups first.`, next: { label: 'Release...', title: `Release ${a.wingetVersion} to the pilot groups first`, run: () => openRelease(a.name) } };
@@ -265,7 +265,7 @@ function panelSections(p, s, into) {
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
   const where = { Version: 0, Updates: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2 };
-  const secs = ['Version', 'In Intune', 'Who gets it'].map(t => el('section', { class: 'psec' }, el('h3', { text: t })));
+  const secs = ['Version', 'In Intune', 'Assignments'].map(t => el('section', { class: 'psec' }, el('h3', { text: t })));
   const rest = [];
   for (const kv of [...facts.children]) {
     const k = kv.querySelector && kv.querySelector(':scope > .k');
@@ -497,7 +497,7 @@ function renderWhere() {
   const [dLeft, dRight] = dsec.querySelectorAll(':scope > .formgrid > section');
   // 2.38.67: five parts - what the app is, how its versions reach devices, who gets it, what Intune shows, how it installs.
   // 2.38.73: and a sixth - when and in which order (requirements, dependencies, supersedence), out of Install & detection.
-  const names = ['App', 'Updates', 'Who gets it', 'Details', 'Install', 'Detection', 'Requirements'];
+  const names = ['App', 'Updates', 'Assignments', 'Details', 'Install', 'Detection', 'Requirements'];
   const pageOf = new Map();
   // Install & detection holds all of how it installs: the commands, the detection rule, the requirements, then the
   // dependencies and supersedence (moved under the requirements - one column, in the order they are looked at).
@@ -652,7 +652,7 @@ function multiPanel(sel) {
       el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Apps' }), el('span', { class: 'muted', text: names.slice(0, 12).join(', ') + (names.length > 12 ? `, ... ${names.length - 12} more` : '') }))),
     // 2.45.0: several without groups of their own - their standard groups and the send in one step, first.
     noGroups.length ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'No groups' }), el('span', { text: `${noGroups.length} of ${sel.length}` })) : '',
-    el('div', { class: 'pacts' }, noGroups.length ? btn(`Make ready (${noGroups.length})...`, `Standard groups for the ${nWord(noGroups.length, 'app')} without any (${noGroups.join(', ')}), then Send to Intune - said first, then done`, () => makeReady(noGroups), true) : '',
+    el('div', { class: 'pacts' }, noGroups.length ? btn(`Prepare deployment (${noGroups.length})...`, `Standard groups for the ${nWord(noGroups.length, 'app')} without any (${noGroups.join(', ')}), then Send to Intune - said first, then done`, () => makeReady(noGroups), true) : '',
       btn('Send to Intune', 'Create or update them in Intune', () => openDeploy(names), !noGroups.length),
       btn('Add groups...', 'Add groups to all of them', () => openGroupsBatch('add', names)), btn('Batch edit...', 'Change fields on all of them', () => openBatch(names)),
       // Opened here, under this button (2.38.95): it clicked the toolbar's More, and this click, going on up, closed the menu
@@ -928,7 +928,7 @@ async function apRender() {
   body.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
   if (apTab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
   if (apTab === 'devices') {
-    if (!a.hasAppId) { body.replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Not in Intune yet' }), el('p', { text: 'Once it is sent, every device that gets it shows here - installed, failed (with the error explained), pending.' }), el('button', { class: 'btn primary', text: 'Make ready...', onclick: () => makeReady([a.name]) }))); return; }
+    if (!a.hasAppId) { body.replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Not in Intune yet' }), el('p', { text: 'Once it is sent, every device that gets it shows here - installed, failed (with the error explained), pending.' }), el('button', { class: 'btn primary', text: 'Prepare deployment...', onclick: () => makeReady([a.name]) }))); return; }
     const r = await api('/api/install-status', { name: a.name });
     if (seq !== apSeq) return;
     if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
