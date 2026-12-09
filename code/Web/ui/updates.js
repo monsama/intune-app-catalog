@@ -72,11 +72,13 @@ function renderUpdates() {
       // Without managed updates (2.47.0): nothing is released from here - a newer installer is sent; managed updates can be turned on.
       if (x.available) acts.push(btn(`Send ${x.available}...`, `The installer in its folder is ${x.available} - send it to Intune`, () => openDeploy([x.name])));
       if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name)));
-      if (['winget', 'package'].includes(x.refKind)) acts.push(btn('Managed updates on...', 'Pin a version and release new ones through Updates (pilot first)', () => updManagedOn(x.name)));
+      // Only where it can work (2.47.2): a package whose detection doesn't compare a version can't tell releases apart.
+      if (x.refKind === 'winget' || (x.refKind === 'package' && !x.detectionProblem)) acts.push(btn('Managed updates on...', 'Pin a version and release new ones through Updates (pilot first)', () => updManagedOn(x.name, x.refKind)));
     }
     else if (x.deployed) {
       // Nobody gets it (2.43.0): raised in place - said on the button.
-      if (x.inPlace) acts.push(btn(x.available ? `Update to ${x.available}...` : 'Update...', 'Nobody gets it yet: the app in Intune is raised to the new version - no pilot needed', () => openRelease(x.name)));
+      // Only when there is a newer version (2.47.2) - no "Update..." with nothing to update to.
+      if (x.inPlace) { if (x.available) acts.push(btn(`Update to ${x.available}...`, 'Nobody gets it yet: the app in Intune is raised to the new version - no pilot needed', () => openRelease(x.name))); }
       else acts.push(btn('Release...', x.available ? `Release ${x.available} to the pilot groups` : 'Release a new version to the pilot groups', () => openRelease(x.name)));
       if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name)));
       if (x.previous.length) acts.push(btn('Roll back...', `Back to ${x.previous[x.previous.length - 1]}`, () => rollbackRelease(x.name)));
@@ -91,7 +93,9 @@ function renderUpdates() {
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
     // The row opens the app's page at Versions (2.43.0) - its buttons and links do their own thing.
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
-      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.managed ? '' : ' - not managed') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') })),
+      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.managed ? '' : ' - not managed') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') }),
+        // Detection without a version (2.47.2): Intune can't tell its versions apart - no managed updates, no version reports.
+        x.detectionProblem ? el('span', { class: 'pill warn', text: 'detection ignores version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }) : ''),
       el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
         !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && ['gone', 'notinwinget'].includes(x.download.status)
         ? el('span', { class: 'pill err newer', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` })
@@ -670,10 +674,10 @@ $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpd
 
 
 // 2.47.0: managed updates on for one app from the Updates list - asked first, as from the Apps page.
-async function updManagedOn(name) {
+async function updManagedOn(name, refKind) {
   const pilotsText = await pilotGroupsText();
-  if (!(await ask(`Managed updates on for ${name}?\n\nIt then installs exactly its App version, and new versions go to ${pilotsText} first. A winget app takes winget's current version as its version (Home asks).`, { ok: 'Turn on', danger: false }))) return;
+  if (!(await ask(`Managed updates on for ${name}?\n\nIt then installs exactly its App version, and new versions go to ${pilotsText} first.${refKind === 'winget' ? ' It takes winget\'s current version as its version.' : ' New versions come from the installer in its folder.'}`, { ok: 'Turn on', danger: false }))) return;
   const r = await api('/api/managed-updates', { names: [name], on: true });
-  toast(r.ok ? (r.changed.length ? `Managed updates on for ${name}.` : `${name}: ${r.skipped.join(', ') || 'not changed'}.`) : r.error, !r.ok);
+  toast(r.ok ? (r.changed.length ? `Managed updates on for ${name}.` : `Managed updates not turned on - ${r.skipped.join('; ') || 'nothing to change'}.`) : r.error, !r.ok || !r.changed.length);
   loadApps(); loadUpdates(true);
 }

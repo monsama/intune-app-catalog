@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.47.2
+
+- **Language choice for Firefox and Thunderbird in Recommended**: winget has a package per language (for example `Mozilla.Firefox.de`), and the default one is English (US). Add apps now offers the languages winget really has, read live and never fixed in the code, and preselects the browser's language when winget has it.
+- **Detection without a version is shown**: an own package whose detection rule doesn't compare a version (a file or script that only checks that it is there) carries "detection ignores version" in Updates. Intune can't tell its versions apart, so it can't have managed updates, and devices on an older version count as installed.
+- **"Update to …" only when there is one**: Updates no longer shows a bare "Update..." button for an app nobody gets yet when no newer version is there.
+- **Managed updates on only where it works**: the button is no longer offered for such packages. Before, it asked and then changed nothing. The question no longer mentions winget for packages, and a skip says why.
+
 ## 2.47.1
 
 - **Install bars without optical illusions**: no colour touches another, so none is judged against its neighbour. Each part stands on its own with a neutral gap around it, which removes the simultaneous contrast that made the same red look different beside amber or green. There are only two hues: green for installed and red for failed. Pending is grey hatching and not installed is plain grey, so the parts are told apart by pattern as well, which helps with colour blindness too.
