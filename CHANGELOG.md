@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.46.2
+
+- **The nightly report covers every app in Intune**: the apps without managed updates are in it too. Nothing is released for them; the report only says:
+  - Microsoft 365 Apps: Microsoft updates it on its channel.
+  - A Store app: the Store updates it.
+  - A winget app without a pinned version: it installs the newest anyway.
+  - A script with no version: it installs the newest when it installs.
+  - An own package (MSI, EXE): whether a newer installer waits in its folder, and how many installs on devices are older than its version, with the versions from Intune's inventory.
+
+  These lines don't count as something to look at, raise no alert, and are only counted in the daily summary.
+- **"To look at" means something to do**: the count on a run no longer includes the catalog backup, a possible clean-up or what was done (released, raised, promoted), only what needs a person.
+
 ## 2.46.1
 
 - **The log stays after updating a group of older devices**: in "devices with an older version", Update the group (and Stop keeping it current) read the device list again when done and emptied the log with it, so what happened couldn't be read. The list is still read again, but the log now stays until the dialog is opened afresh.
