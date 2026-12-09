@@ -6,6 +6,15 @@
 - **Needs attention over the full width** on Home; the shortcuts are under it.
 - **Pick a group shows the names in full**: in Put the device in which group? (and every other pick list without a type label) the names had only a narrow column and broke after a few letters.
 - **Send cards beside a running step's log**: with a step's log open at the bottom right (Standard groups, Package), the Send assignments / Send to Intune cards sit to its left at the bottom - not floating over the side panel in the middle of the page.
+- **Layout sweep - what else overlapped or squeezed**:
+  - Home at 801-900px: the per-app buttons sat on top of the status label.
+  - Updates: the release timeline (Pilot > Ring 1 > Everyone) spilled into the Available column; the sticky actions cell lost the row stripe.
+  - The notifications list was hidden under the run tray, send cards and minimized windows.
+  - Minimized-window chips covered the run tray's Close button, and a maximized dialog's footer.
+  - Send cards went into the wrong dialog when a step's log opened over another dialog, and floated mid-page on narrow windows.
+  - Apps > Only in Intune: the rows filled every column (they stopped after Stage); Add to catalog is in the next-step column.
+  - Editor on narrow windows: package file names got their room back.
+  - An app's Devices tab: device and sign-in names break between words, not after every few letters.
 
 ## 2.48.4
 

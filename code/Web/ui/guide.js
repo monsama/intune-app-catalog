@@ -479,8 +479,9 @@ function intuneOnlyRows(q) {
   if (!showIntuneOnly) return [];
   return intuneOnly().win.filter(x => !q || x.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).map(x => el('tr', { class: 'ghost', title: `In Intune only (App ID ${x.id}) - not managed by the catalog` },
     el('td', { class: 'name', text: x.name }), el('td', { class: 'mono src', text: typeName(x.type) }), el('td', {}), el('td', { class: 'muted', text: '-' }),
-    el('td', {}, el('span', { class: 'stage' }, el('span', { class: 'pill muted', text: 'Only in Intune' }),
-      el('button', { class: 'btn small next', text: 'Add to catalog', title: 'Read its settings and groups from Intune into the catalog', onclick: e => { e.stopPropagation(); addFromIntune([{ appId: x.id, app: x.name }]); } })))));
+    // Every column of the grid (sweep 2.48.5) - the label in Stage, its button in the next-step column, as for catalog apps.
+    el('td', { class: 'stagecol' }, el('span', { class: 'pill muted', text: 'Only in Intune' })), el('td', { class: 'mono appidcol', text: x.id ? String(x.id).slice(0, 8) + '…' : '', title: x.id || '' }), el('td'), el('td', { class: 'instcol' }),
+    el('td', { class: 'nextcol' }, el('button', { class: 'btn small next', text: 'Add to catalog', title: 'Read its settings and groups from Intune into the catalog', onclick: e => { e.stopPropagation(); addFromIntune([{ appId: x.id, app: x.name }]); } }))));
 }
 function renderWhere() {
   const bar = $('whereBar');
@@ -693,7 +694,9 @@ function sendStack() {
 // under its backdrop - their logs unreadable, Close not pressable (as the minimized-window tray does).
 function placeSendStack() {
   const s = $('sendStack'); if (!s) return;
-  const top = [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop();
+  // The topmost modal dialog (sweep 2.48.5: the last in the page's order isn't always the one on top) - as placeToast does.
+  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(d => d.open && d.matches(':modal') && !d.classList.contains('minimized')).pop()
+    || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop();
   const host = top || document.body;
   if (s.parentElement !== host) host.append(s);
   // Above the dialog's footer (2.38.71): its buttons along the bottom (Save, Cancel, the ready chip) stay free.
