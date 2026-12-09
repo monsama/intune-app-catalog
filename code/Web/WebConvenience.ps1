@@ -325,7 +325,7 @@ function Global:Get-WebAttentionIntune {
     if (-not $Fresh -and $c -and $c.Sig -eq $sig -and ([DateTime]::UtcNow - $c.At).TotalSeconds -lt 45) { return $c.Value }
     $items = New-Object System.Collections.Generic.List[object]
     # -acts (2.47.0): the action for each app right on the line - Release, Promote, its failed devices - no detour via Updates.
-    $add = { param($level, $title, $text, $go, $acts) $items.Add([ordered]@{ level = $level; title = $title; text = $text; go = $go; acts = @($acts | Where-Object { $_ } | Select-Object -First 3) }) }
+    $add = { param($level, $title, $text, $go, $acts) $ac = @($acts | Where-Object { $_ } | Select-Object -First 3); $items.Add([ordered]@{ level = $level; title = $title; text = $text; go = $go; acts = $ac; app = $(if ($ac.Count -eq 1 -and $ac[0].app) { [string]$ac[0].app } else { '' }) }) }
     $configured = [bool](Test-GraphCredentialsConfigured -Quiet)
     $apps = @((Read-WebCatalogRecords).Apps)
     $summary = $null
@@ -334,11 +334,17 @@ function Global:Get-WebAttentionIntune {
             $ov = Get-WebUpdatesOverview -NoInventory
             if ($ov.ok) {
                 $summary = $ov.summary
-                if ($ov.summary.held) { & $add 'err' "$(Format-Count ($ov.summary.held) 'release') on hold" ((@($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -eq 'hold' } | ForEach-Object { $_.name }) -join ', ') + ' - too many devices failed.') 'updates' @($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -eq 'hold' } | ForEach-Object { [ordered]@{ do = 'faildevices'; app = $_.name; label = "$($_.name): why on hold" } }) }
-                if ($ov.summary.ready) { & $add 'ok' "$(Format-Count ($ov.summary.ready) 'release') ready to go on" ((@($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -in 'promote', 'advance' } | ForEach-Object { "$($_.name) $($_.pilot.version)" }) -join ', ')) 'updates' @($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -in 'promote', 'advance' } | ForEach-Object { if ($_.pilot.action -eq 'advance') { [ordered]@{ do = 'advance'; app = $_.name; label = "Next ring: $($_.name) $($_.pilot.version)..."; pilot = $_.pilot } } else { [ordered]@{ do = 'promote'; app = $_.name; label = "Promote $($_.name) $($_.pilot.version)..." } } }) }
-                if ($ov.summary.available) { & $add 'info' "$(Format-Count ($ov.summary.available) 'newer version') available" ((@($ov.rows | Where-Object { $_.available -and -not $_.pilot } | ForEach-Object { "$($_.name) $($_.available)" }) -join ', ')) 'updates' @($ov.rows | Where-Object { $_.available -and -not $_.pilot -and -not ($_.managed -and ($_.detectionProblem -or $_.gate -or ($_.noGroups -and -not $_.inPlace))) } | ForEach-Object { [ordered]@{ do = $(if ($_.managed) { 'release' } else { 'send' }); app = $_.name; label = "$(if ($_.managed) { if ($_.inPlace) { 'Update' } else { 'Release' } } else { 'Send' }) $($_.name) $($_.available)..." } }) }
-                $failing = @($ov.rows | Where-Object { [int]$_.failed -gt 0 })
-                if ($failing.Count) { & $add 'warn' "Failed installs on $(Format-Count (($failing | ForEach-Object { [int]$_.failed } | Measure-Object -Sum).Sum) 'device')" ((@($failing | Select-Object -First 5 | ForEach-Object { "$($_.name) ($($_.failed))" }) -join ', ')) 'updates' @($failing | ForEach-Object { [ordered]@{ do = 'faildevices'; app = $_.name; label = "$($_.name): failed devices" } }) }
+                # One item per app (2.48.2): each with its own action, and each can be put aside on its own.
+                foreach ($x in @($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -eq 'hold' })) {
+                    & $add 'err' "$($x.name) $($x.pilot.version): release on hold" "$(if ($x.pilot.reason) { [string]$x.pilot.reason } else { 'Too many devices failed.' })" '' @([ordered]@{ do = 'faildevices'; app = $x.name; label = 'See why' }) }
+                foreach ($x in @($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -in 'promote', 'advance' })) {
+                    $act = if ($x.pilot.action -eq 'advance') { [ordered]@{ do = 'advance'; app = $x.name; label = 'Next ring...'; pilot = $x.pilot } } else { [ordered]@{ do = 'promote'; app = $x.name; label = 'Promote...' } }
+                    & $add 'ok' "$($x.name) $($x.pilot.version): ready to go on" "$(if ($x.pilot.reason) { [string]$x.pilot.reason } else { 'The release rule says it is ready.' })" '' @($act) }
+                foreach ($x in @($ov.rows | Where-Object { $_.available -and -not $_.pilot -and -not ($_.managed -and ($_.detectionProblem -or $_.gate -or ($_.noGroups -and -not $_.inPlace))) })) {
+                    $verb = if ($x.managed) { if ($x.inPlace) { 'Update' } else { 'Release' } } else { 'Send' }
+                    & $add 'info' "$($x.name): $($x.available) available" "$(if ($x.current) { "It is on $($x.current) now." } else { 'A newer version is there.' })" '' @([ordered]@{ do = $(if ($x.managed) { 'release' } else { 'send' }); app = $x.name; label = "$verb $($x.available)..." }) }
+                foreach ($x in @($ov.rows | Where-Object { [int]$_.failed -gt 0 })) {
+                    & $add 'warn' "$($x.name): $(Format-Count ([int]$x.failed) 'failed install')" "Intune reports the install failed on $(Format-Count ([int]$x.failed) 'device') - its page says which and why." '' @([ordered]@{ do = 'faildevices'; app = $x.name; label = 'See why' }) }
             }
         }
         catch { }

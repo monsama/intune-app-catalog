@@ -95,12 +95,12 @@ $answers = [ordered]@{
     "GET beta/deviceManagement/managedDevices/$md3" = @{ id = $md3; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev1'&`$select=id" = @{ value = @(@{ id = $oldEntra1 }) }
     # 2.38.101: Updates > By device - the devices whose name starts with what is typed, and one device's apps.
-    "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
+    "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     # 2.45.5: found by the primary user's sign-in name.
-    "GET beta/deviceManagement/managedDevices?`$filter=startswith(userPrincipalName,'three')&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
+    "GET beta/deviceManagement/managedDevices?`$filter=startswith(userPrincipalName,'three')&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }) }
-    "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,lastSyncDateTime,operatingSystem&`$top=999" = @{ value = @(
+    "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem&`$top=999" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     # 2.39.0: the Devices page - the device's groups, and the catalog apps they give it.
     "GET v1.0/devices/$oldEntra1/transitiveMemberOf" = @{ value = @(@{ id = $groupId; displayName = 'SG-ZZ-Exists' }) }

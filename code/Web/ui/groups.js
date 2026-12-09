@@ -787,25 +787,53 @@ function devShown() {
   let b = $('btnDevSetup'); if (!b) { b = el('button', { type: 'button', class: 'btn primary', id: 'btnDevSetup', text: 'Set up the connection', onclick: () => $('connBadge').click() }); p.after(b); }
   b.hidden = !off;
   if (!devCur && !off) $('devFind').focus();
+  if (!off) devSearch();
 }
-async function devSearch() {
-  const q = $('devFind').value.trim(), seq = ++devSeq;
-  if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; return; }
-  if (q.length < 2) { $('devFound').replaceChildren(); $('devNote').textContent = 'Type the start of a PC\'s name - Intune\'s devices are searched as you type.'; return; }
-  if (!/^[\w.\-@ ]+$/.test(q)) { $('devNote').textContent = 'Search with letters, digits, dots, dashes, @ and spaces only.'; return; }
-  $('devNote').textContent = 'Searching...';
-  const r = await api('/api/device-find', { query: q });
-  if (seq !== devSeq) return;
-  if (!r.ok) { $('devNote').textContent = r.error; $('devFound').replaceChildren(); return; }
-  $('devNote').textContent = r.devices.length ? `${r.devices.length} found${r.devices.length >= 20 ? ' - type more to narrow it down' : ''}.` : 'No device in Intune starts with that, and no user of one (sign-in or display name, 3 letters or more).';
-  $('devFound').replaceChildren(...r.devices.map(d => {
+// Every Windows device listed at once (2.48.2) - the search narrows the list as you type, in the browser. Read once per
+// visit of the page (at most 6000 - beyond that a search also asks Intune, for the ones not in the list).
+let devAll = null, devAllMore = false, devAllLoading = null;
+async function devLoadAll(fresh) {
+  if (devAll && !fresh) return devAll;
+  if (devAllLoading) return devAllLoading;
+  $('devNote').textContent = 'Reading the devices from Intune...';
+  devAllLoading = (async () => {
+    const r = await api('/api/device-find', { query: '' });
+    devAllLoading = null;
+    if (!r.ok) { $('devNote').textContent = r.error; return null; }
+    devAll = r.devices; devAllMore = !!r.truncated;
+    return devAll;
+  })();
+  return devAllLoading;
+}
+function devRender(list, note) {
+  $('devNote').textContent = note;
+  $('devFound').replaceChildren(...list.slice(0, 500).map(d => {
     const li = el('li', { role: 'option', tabindex: '-1', 'aria-selected': String(!!devCur && devCur.id === d.id), class: devCur && devCur.id === d.id ? 'sel' : '' },
-      el('span', { class: 'gn' }, el('span', { class: 'n', text: d.name }), el('span', { class: 'muted small', text: [d.user, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · ') })));
+      el('span', { class: 'gn' }, el('span', { class: 'n', text: d.name }), el('span', { class: 'muted small', text: [d.userName || d.user, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · '), title: d.user || '' })));
     const go = () => { for (const x of $('devFound').children) { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); } li.classList.add('sel'); li.setAttribute('aria-selected', 'true'); openDevicePage(d.id); };
     li.addEventListener('click', go);
     li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (li.nextElementSibling || li).focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling || $('devFind')).focus(); } });
     return li;
   }));
+}
+async function devSearch() {
+  const q = $('devFind').value.trim().toLowerCase(), seq = ++devSeq;
+  if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; return; }
+  const all = await devLoadAll();
+  if (seq !== devSeq) return;
+  if (!all) { $('devFound').replaceChildren(); return; }
+  // Name, sign-in name or user name - anywhere in it, not only its start.
+  const hit = !q ? all : all.filter(d => [d.name, d.user, d.userName].some(v => String(v || '').toLowerCase().includes(q)));
+  const shown = Math.min(hit.length, 500);
+  let note = !q ? `${all.length} device${all.length === 1 ? '' : 's'}${devAllMore ? ' (the first ones Intune lists - search to find others)' : ''} - type to narrow the list.`
+    : hit.length ? `${hit.length} of ${all.length}${hit.length > shown ? ` - the first ${shown} shown, type more to narrow it down` : ''}.` : 'No device matches - its name, its user\'s name or sign-in name.';
+  // More devices than were read: Intune is asked too, for those not in the list.
+  if (q && devAllMore && q.length >= 2 && /^[\w.\-@ ]+$/.test(q)) {
+    const r = await api('/api/device-find', { query: $('devFind').value.trim() });
+    if (seq !== devSeq) return;
+    if (r.ok) { const have = new Set(hit.map(d => d.id)); for (const d of r.devices) if (!have.has(d.id)) hit.push(d); note = hit.length ? `${hit.length} found.` : note; }
+  }
+  devRender(hit, note);
 }
 $('devFind').addEventListener('input', () => { clearTimeout(devTimer); devTimer = setTimeout(devSearch, 350); });
 $('devFind').addEventListener('keydown', e => {
