@@ -3,7 +3,7 @@
   --bg: #f5f6f8; --surface: #fff; --fg: #1c1f24; --muted: #5d636b; --bd: #d9dde3; --bd2: #e9ecf0;
   --accent: #1565c0; --accent-fg: #fff; --accent-soft: #e8f0fb; --hover: #eef4fc;
   --ok: #166534; --ok-bg: #e7f6ec; --warn: #b45309; --warn-bg: #fdf3e2; --err: #c62828; --err-bg: #fdecec;
-  --info: #1d4ed8; --row-alt: #fafbfc; --sel: #dbe8fa;
+  --info: #1d4ed8; --bar-ok: #3d6fae; --bar-fail: #c27a2c; --row-alt: #fafbfc; --sel: #dbe8fa;
   --log: #1e1e1e; --log-fg: #d4d4d4;
   /* Corners (2.41.1): --r-l boxes (cards, dialogs, panels, tables, toolbars), --r-m controls (buttons, fields, menus,
      chips, notes), --r-s tags (pills, chips in a field); round only for dots, badges and progress bars. */
@@ -22,7 +22,7 @@
   --bg: #16181c; --surface: #1f2228; --fg: #e6e8eb; --muted: #aab1bb; --bd: #363b44; --bd2: #2b2f36;
   --accent: #4f8fe0; --accent-fg: #0b1a2e; --accent-soft: #1f3350; --hover: #26303d;
   --ok: #4ade80; --ok-bg: #16301f; --warn: #fbbf24; --warn-bg: #352a12; --err: #f87171; --err-bg: #3a1c1c;
-  --info: #7aa7f5; --row-alt: #22262c; --sel: #24406a;
+  --info: #7aa7f5; --bar-ok: #5f8fcf; --bar-fail: #c98a45; --row-alt: #22262c; --sel: #24406a;
   --shadow: 0 1px 2px rgba(0, 0, 0, .4);
   color-scheme: dark;
 }
@@ -106,6 +106,8 @@ main { flex: 1; min-height: 0; display: flex; }
 .pill { display: inline-block; font-size: 12px; padding: 2px 9px; border-radius: var(--r-s); white-space: nowrap; }
 .pill.ok { background: var(--ok-bg); color: var(--ok); }
 .pill.warn { background: var(--warn-bg); color: var(--warn); }
+/* A quiet note next to a name (2.48.1): no bright colour - it informs, it doesn't alarm. */
+.pill.quiet { background: transparent; color: var(--muted); border: 1px solid var(--bd); margin-left: 6px; font-weight: 500; }
 .pill.linkpill { border: 0; cursor: pointer; font-family: inherit; }
 .pill.linkpill:hover { text-decoration: underline; }
 .errsum { background: var(--err-bg); border-radius: var(--r-m); padding: 8px 12px; margin: 0 0 10px; }
@@ -520,8 +522,8 @@ td .pill.newer { margin-left: 6px; }
    around it, and only two hues: green installed, red failed. Pending is grey hatching, not installed plain grey -
    told apart by pattern too, not by colour alone. */
 .ovbar { gap: 2px; }
-.ovbar .ok { background: var(--ok); }
-.ovbar .err { background: var(--err); }
+.ovbar .ok { background: var(--bar-ok); }
+.ovbar .err { background: repeating-linear-gradient(135deg, var(--bar-fail) 0 2px, color-mix(in srgb, var(--bar-fail) 35%, transparent) 2px 4px); }
 .ovbar .info { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 4px); opacity: .8; }
 .ovbar .none { background: var(--muted); opacity: .35; }
 #histCompare h3 { margin: 16px 0 0; font-size: var(--h-sec); }
@@ -2335,7 +2337,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .instbtn:hover .insttext, .instbtn:focus-visible .insttext { text-decoration: underline; }
 .ovbar.mini { width: 56px; height: 6px; }
 .insttext { font-size: 13px; font-variant-numeric: tabular-nums; }
-.insttext .err { color: var(--err); }
+.insttext .err { color: var(--bar-fail); }
 @media (max-width: 1440px) { #grid tr > :nth-child(8) { display: none; } }
 /* Devices (2.39.0): the list's two lines per device, the groups as chips that open the group, the gap the splitter has elsewhere. */
 #devFound li .gn { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }

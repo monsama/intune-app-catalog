@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.48.1
+
+- **Calmer install bars**: no red and green. Installed is a quiet blue and failed a muted orange in hatching, a pair that colour-blind eyes tell apart too. Pending is hatched grey, not installed plain grey. The "1 failed" text next to the bar takes the same orange.
+- **"detection ignores version" is a quiet note**: grey outline, no bright colour, with space before it.
+- **Release... only with something to release**: Updates offers Release only when a newer version is there, like Update to. Its tooltip says where it goes: the pilot groups first (named), or everyone at once when there are none.
+- **"Turn on managed updates..."** instead of "Managed updates on..." in Updates and the empty Updates page.
+
 ## 2.48.0
 
 - **Intune's own words**: "Who gets it" is now **Assignments** everywhere (list column, editor tab, side panel, Add apps, Updates, guides), as in the Intune portal. "Make ready" is now **Prepare deployment**: it creates the standard groups and then sends the app to Intune, so the name says both.
