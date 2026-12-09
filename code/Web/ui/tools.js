@@ -393,7 +393,7 @@ function renderOverview() {
   $('ovRows').replaceChildren(...(rows.length ? rows.map(x => {
     const all = x.installed + x.failed + x.pending + x.notInstalled;
     // Widths through the DOM: the page's CSP refuses style attributes.
-    const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.width = (100 * v / all).toFixed(1) + '%'; return s; };
+    const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.flex = `${v} 1 0`; s.style.minWidth = '3px'; return s; };
     return el('tr', {}, el('td', { class: 'name', text: x.name }),
       ...(x.known ? [num(x.installed, 'ok'), num(x.failed, 'err'), num(x.pending, 'info'), num(x.notInstalled), num(x.notApplicable)]
         : [el('td', { colspan: 5, class: 'muted', text: 'Intune had no counts for this app.' })]),
