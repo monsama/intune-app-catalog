@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.48.6
+
+- **Send assignments clears a left-over "Changes to send"**: when its comparison finds that Intune already has an app's assignments - nothing to change - that is noted as sent, so the app no longer shows "Changes to send: its groups". Before, only an actual send noted it, and with several apps selected (or a group renamed before 2.48.5) the note stayed although nothing differed.
+
 ## 2.48.5
 
 - **"-" instead of "nobody yet"**: an app without assignments shows a plain dash in the Assignments column, Updates' Devices on it and Add apps' summary - like every other empty cell. Pointing at it says why.

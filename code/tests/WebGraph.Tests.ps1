@@ -447,6 +447,21 @@ try {
         $udReq = @($ud.rows | Where-Object { $_.field -eq 'Required for' }) | Select-Object -First 1
         Check ($ud.ok -and -not $ud.fromHistory -and $udReq -and $udReq.now -like '*sg-zz-later*' -and $udReq.sent -notlike '*sg-zz-later*' -and @($ud.rows).Count -eq 1) 'changes to send: what changed since the send, field by field' ($ud | ConvertTo-Json -Compress -Depth 4)
 
+        # 2.48.6: one app's Send assignments (AfterDeploy - the queue's single send) clears its Changes to send too.
+        $rowOf0 = { param($n) @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $n }) | Select-Object -First 1 }
+        # Groups Intune's stand-in knows: SG-ZZ-Later (not there) out again, and the available group taken off - still a change.
+        $adApp = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app
+        $adApp.requiredFor = @(@($adApp.requiredFor) | Where-Object { $_ -ne 'SG-ZZ-Later' }); $adApp.availableFor = @()
+        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $adApp })
+        $adBefore = [string](& $rowOf0 $linkedName).unsent
+        $ad = Invoke-Api '/api/push-start' @{ names = @($linkedName); mode = 'AfterDeploy' }
+        $adDone = Wait-TestJob $ad.job
+        $adAfter = [string](& $rowOf0 $linkedName).unsent
+        Check ($ad.ok -and $adDone.Poll.result.success -and $adBefore -eq 'groups' -and $adAfter -eq '') 'changes to send (2.48.6): one app''s Send assignments clears it' "$adBefore -> $adAfter $($adDone.Log)"
+        $sentApp = (Invoke-Api '/api/app-get' @{ name = $linkedName }).app
+        $sentApp.requiredFor = @(@($sentApp.requiredFor) + 'SG-ZZ-Later2')
+        [void](Invoke-Api '/api/app-save' @{ originalName = $linkedName; app = $sentApp })
+
         # 2.38.83: what was sent belongs to the app - removed and added again under its name, it starts fresh (it showed
         # the old one's groups as "Changes to send"); linked to another Intune app, the old one's record doesn't count.
         $rowOf = { param($n) @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $n }) | Select-Object -First 1 }
