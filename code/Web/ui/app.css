@@ -2657,3 +2657,9 @@ input[list] { background-image: linear-gradient(45deg, transparent 50%, var(--mu
 /* Devices: the "via" line shorter, the app name keeps its room. */
 #devApps .why { max-width: 24ch; }
 #devApps td:first-child { min-width: 14ch; }
+/* 2.49.0: Updates keeps room to spare on every window (and every font): the release's current stage only and no
+   Superseded column below 2200px, names and action buttons capped - their full text in the tooltip. */
+@media (max-width: 2200px) { #updGrid tr > :nth-child(10) { display: none; } #updGrid td .timeline li:not(.now) { display: none; } }
+#updGrid td.name .linkbtn { max-width: min(32ch, 13vw); }
+#updGrid td.act .btn:not(.moreacts) { max-width: 13em; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1600px) { #updGrid td.name .linkbtn { max-width: 12vw; } #updGrid td.act .btn:not(.moreacts) { max-width: 10.5em; min-width: 0; } }
