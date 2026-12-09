@@ -381,7 +381,7 @@ function Global:Invoke-ManagedUpdateRun {
             $ov = Get-WebUpdatesOverview -NoInventory
             if ($ov.ok -and $ov.connected) {
                 $trend = [ordered]@{ onCurrentPercent = $ov.summary.onCurrentPercent; devices = $ov.summary.devices
-                    apps = @(@($ov.rows) | Where-Object { $null -ne $_.onCurrentPercent } | ForEach-Object { [ordered]@{ app = $_.name; version = $_.current; percent = $_.onCurrentPercent } }) }
+                    apps = @(@($ov.rows) | Where-Object { $_.managed -and $null -ne $_.onCurrentPercent } | ForEach-Object { [ordered]@{ app = $_.name; version = $_.current; percent = $_.onCurrentPercent } }) }
             }
         }
         catch { Write-Log "[WARN] Managed updates: the device counts for the trend couldn't be read: $($_.Exception.Message)" }
@@ -791,7 +791,7 @@ function Global:Send-WebMonthlyReport {
     $d = Get-MonthlyReportData -Reports $reports -Month $Month
     $enc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
     $ov = $null; try { $ov = Get-WebUpdatesOverview -NoInventory } catch { }
-    $appRows = if ($ov -and $ov.ok) { @($ov.rows | ForEach-Object { "<tr><td>$(& $enc $_.name)</td><td>$(& $enc $_.current)</td><td>$(if ($null -ne $_.onCurrentPercent) { & $enc "$($_.onCurrentPercent) %" } else { '-' })</td><td>$(if ($_.pilot) { & $enc "$($_.pilot.version) ($($_.pilot.action))" } else { '-' })</td></tr>" }) } else { @() }
+    $appRows = if ($ov -and $ov.ok) { @($ov.rows | Where-Object { $_.managed } | ForEach-Object { "<tr><td>$(& $enc $_.name)</td><td>$(& $enc $_.current)</td><td>$(if ($null -ne $_.onCurrentPercent) { & $enc "$($_.onCurrentPercent) %" } else { '-' })</td><td>$(if ($_.pilot) { & $enc "$($_.pilot.version) ($($_.pilot.action))" } else { '-' })</td></tr>" }) } else { @() }
     $evRows = @($d.events | ForEach-Object { "<tr><td>$(& $enc $_.at)</td><td>$(& $enc $_.app)</td><td>$(& $enc $_.outcome)</td><td>$(& $enc $_.text)</td></tr>" })
     $html = @"
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Managed updates $(& $enc $Month)</title>

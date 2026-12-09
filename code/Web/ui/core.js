@@ -429,20 +429,23 @@ $('appSeg').addEventListener('keydown', e => {
 });
 // Back and forward (2.47.0): the pages and an app's page are steps in the browser's history - the mouse's back and
 // forward buttons (and Alt+Left/Right) move between them. A step taken by going back or forward isn't added again.
-let navFromHistory = false, navCurrent = null;
+let navFromHistory = false, navCurrent = null, navRestoring = false;
+// Each step carries its place (n) - so a step taken while a dialog is open can be undone exactly, back or forward.
 function navPush(st) {
   if (navFromHistory) return;
   const cur = history.state;
-  if (cur && cur.view === st.view && (cur.app || '') === (st.app || '')) { if ((cur.tab || '') !== (st.tab || '')) history.replaceState(st, ''); navCurrent = history.state; return; }
-  if (!cur) history.replaceState(st, ''); else history.pushState(st, '');
-  navCurrent = st;
+  if (cur && cur.view === st.view && (cur.app || '') === (st.app || '')) { if ((cur.tab || '') !== (st.tab || '')) history.replaceState({ ...st, n: cur.n || 0 }, ''); navCurrent = history.state; return; }
+  if (!cur || cur.n === undefined) history.replaceState({ ...st, n: 0 }, ''); else history.pushState({ ...st, n: (navCurrent ? navCurrent.n : cur.n) + 1 }, '');
+  navCurrent = history.state;
 }
 addEventListener('popstate', e => {
   const st = e.state; if (!st || !st.view) return;
-  // A dialog open: back closes it (as Escape would - it may ask first), the page stays where it is.
+  // The step that undid a step taken with a dialog open: nothing more to do.
+  if (navRestoring) { navRestoring = false; return; }
+  // A dialog open: back (or forward) closes it (as Escape would - it may ask first), and the page stays where it is.
   const open = [...document.querySelectorAll('dialog[open]')].pop();
   if (open) {
-    history.pushState(navCurrent, '');
+    if (navCurrent && typeof st.n === 'number' && typeof navCurrent.n === 'number' && st.n !== navCurrent.n) { navRestoring = true; history.go(navCurrent.n - st.n); }
     const c = new Event('cancel', { cancelable: true }); open.dispatchEvent(c); if (!c.defaultPrevented) open.close();
     return;
   }

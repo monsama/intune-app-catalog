@@ -16,8 +16,15 @@
 
   Nothing is released for these apps automatically. The first tile filters to the apps with managed updates.
 - **One rule for "the version devices should have"**: an app's page (Versions), the Updates list and "devices with an older version" now judge alike. For a winget app without managed updates, that is winget's newest, not the catalog's version from the day it was added.
+- **Actions right on Home**: Needs attention offers the step for each app on its line, so it isn't a detour through Updates:
+  - Release (or Update, or Send for an app without managed updates) for a newer version.
+  - Promote for a release that is ready.
+  - Why, or Failed, which opens the app's page with its devices for a release on hold or failed installs.
+
+  Each one asks first, as from Updates. Up to three per line; the button to the page stays.
+- **Counted as before**: the share of devices on the current version, the nightly trend, the monthly report and the compliance CSV stay with the apps that have managed updates (a pinned version). The others have no pinned version, so their "installed" says nothing about which version.
 - **Install bars without the shimmer**: the failed part of the Installed bar is no longer red right beside blue. The colours are green installed, a softer red failed, amber pending and grey not installed, with a hairline between the parts.
-- **Back and forward**: the mouse's back and forward buttons (and Alt+Left/Right) move between pages and an app's page. With a dialog open, back closes the dialog (as Escape would) and the page stays.
+- **Back and forward**: the mouse's back and forward buttons (and Alt+Left/Right) move between pages and an app's page. Back from an app's page goes to where it was opened from. With a dialog open, back or forward closes the dialog (as Escape would) and the page stays.
 
 ## 2.46.2
 

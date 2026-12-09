@@ -212,7 +212,9 @@ function Global:Get-WebUpdatesOverview {
             available = $available; previous = @(Get-WebPreviousReleases $a | ForEach-Object { [string]$_.version }) }
     }
     $rows = @($rows)
-    $withCounts = @($rows | Where-Object { $null -ne $_.installed })
+    # The share on the current version (and the trend, the monthly report) is of the apps with managed updates only
+    # (sweep 2.47.0): an app without them has no pinned version - its "installed" says nothing about which version.
+    $withCounts = @($rows | Where-Object { $_.managed -and $null -ne $_.installed })
     $installed = ($withCounts | ForEach-Object { [int]$_.installed } | Measure-Object -Sum).Sum
     $total = ($withCounts | ForEach-Object { [int]$_.installed + [int]$_.failed + [int]$_.pending + [int]$_.notInstalled } | Measure-Object -Sum).Sum
     $olderDevices = (@($rows | Where-Object { $_.older } | ForEach-Object { [int]$_.older.devices }) | Measure-Object -Sum).Sum

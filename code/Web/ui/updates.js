@@ -19,7 +19,7 @@ async function loadUpdates(force) {
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
     updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name);
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
-    $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
+    $('updNote').textContent = `${r.summary.managed} app${r.summary.managed === 1 ? '' : 's'} with managed updates${r.rows.length > r.summary.managed ? `, ${r.rows.length - r.summary.managed} in Intune without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
     const s = r.summary;
     // 2.43.0: a tile with something in it filters the table to it (again: all); a zero is quiet.
     const tile = (n, label, cls, title, key) => {
@@ -246,6 +246,10 @@ $('btnUpdDownloads').addEventListener('click', async () => {
   } finally { b.disabled = false; }
 });
 $('btnUpdExport').addEventListener('click', () => {
+  // A compliance report of the pinned versions: the apps with managed updates (sweep 2.47.0 - the others have none).
+  exportUpdatesCsv(updRows.filter(x => x.managed));
+});
+function exportUpdatesCsv(updRows) {
   if (!updRows.length) { toast('Nothing to export.', true); return; }
   const q = v => { const t = v === null || v === undefined ? '' : String(v); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : `"${t.replace(/"/g, '""')}"`; };
   // A compliance report: per app whether it meets the bar (90 % of devices on the pinned version, and that version still downloadable), then a totals row.
@@ -262,7 +266,7 @@ $('btnUpdExport').addEventListener('click', () => {
   const a = el('a', { href: url, download: `compliance-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
   toast(`Compliance report for ${nWord(updRows.length, 'app')} saved to your Downloads folder.`);
-});
+}
 // After a release action's dialogs close, the page shows the new state.
 for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => { if (!$('viewUpdates').hidden) setTimeout(() => loadUpdates(true), 300); });
 

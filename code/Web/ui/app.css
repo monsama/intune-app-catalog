@@ -2522,3 +2522,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* An app's page uses the whole width (2.45.0): its sections side by side, as many columns as fit. */
 .apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
 .apbody .apoverview .pfacts > .psec { border-top: 0; padding-top: 0; }
+/* Home (2.47.0): an item's actions for each app, before the button to the page. */
+#homeList li.att .attacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.attention .att:has(> .attacts) { grid-template-columns: 76px minmax(0, 1fr) auto auto; }
+@media (max-width: 900px) { .attention .att:has(> .attacts) { grid-template-columns: 76px minmax(0, 1fr) auto; } .attention .att > .attacts { grid-column: 2 / -1; justify-content: flex-start; } }

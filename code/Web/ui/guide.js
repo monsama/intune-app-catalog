@@ -853,7 +853,8 @@ async function updateStarterScripts(a) {
 let apName = '', apTab = 'overview', apSeq = 0;
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
-  if ($('viewApps').hidden) showView('apps');
+  // The Apps list underneath isn't a step of its own (sweep 2.47.0): Back from the app's page goes where it was opened from.
+  if ($('viewApps').hidden) { const was = navFromHistory; navFromHistory = true; try { showView('apps'); } finally { navFromHistory = was; } }
   apName = name; apTab = tab || 'overview';
   selected.clear(); selected.add(name); lastClicked = name;
   $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;
