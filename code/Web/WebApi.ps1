@@ -662,6 +662,16 @@ function Global:Get-WebJobPoll {
                     $part = switch ([string]$job.Step) { 'createapp' { 's' } 'createstoreapp' { 's' } 'createofficeapp' { 's' } 'targetedassign' { 'g' } 'batchassign' { 'g' } default { '' } }
                     if ($part) { try { Set-WebSentStamp -Names @($job.HistoryApps) -Part $part -Snapshots $job.SentSnap } catch { Write-Log "[WARN] Couldn't note what was sent: $($_.Exception.Message)" } }
                 }
+                # Send assignments' comparison found nothing to change for an app (2.48.5): Intune has what the catalog says, so
+                # that is what was sent - "Changes to send" left over (a group renamed before 2.48.5, a send whose note was
+                # lost) goes away without sending anything.
+                if ($response.result -and $response.result.success -and [string]$job.Step -eq 'batchassign' -and [string]$job.Mode -like 'Push groups (Preview*') {
+                    try {
+                        $same = @(@($response.result.data) | Where-Object { $_ -and [string]$_.AppName -and -not @($_.ToAdd).Count -and -not @($_.ToRemove).Count -and -not @($_.Settings).Count -and -not @($_.Unresolved).Count } | ForEach-Object { [string]$_.AppName })
+                        if ($same.Count) { Set-WebSentStamp -Names $same -Part 'g' }
+                    }
+                    catch { Write-Log "[WARN] Couldn't note what Intune has: $($_.Exception.Message)" }
+                }
                 if ($response.result -and $response.result.success) {
                     foreach ($n in @($job.HistoryApps)) { Add-WebHistoryEntry -App $n -Kind 'intune' -Text ([string]$job.Mode) -Source $(if ($job.HistorySource) { [string]$job.HistorySource } else { 'This app' }) }
                 }
