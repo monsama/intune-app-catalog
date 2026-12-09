@@ -516,10 +516,14 @@ td .pill.newer { margin-left: 6px; }
 .plan.ov td.num.ok { color: var(--ok); } .plan.ov td.num.err { color: var(--err); font-weight: 600; } .plan.ov td.num.info { color: var(--info); }
 .ovbar { display: flex; width: 120px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--bd2); }
 .ovbar span { display: block; height: 100%; }
-/* 2.47.0: no red right beside blue (they shimmer) - green installed, a softer red failed, amber pending, grey not installed,
-   with a hairline between the parts. */
-.ovbar .ok { background: var(--ok); } .ovbar .err { background: color-mix(in srgb, var(--err) 85%, var(--surface)); } .ovbar .info { background: color-mix(in srgb, var(--warn) 80%, var(--surface)); } .ovbar .none { background: var(--muted); opacity: .45; }
-.ovbar span + span { border-left: 1px solid var(--surface); }
+/* 2.47.1: no colour judged against another (simultaneous contrast) - each part stands on its own with a neutral gap
+   around it, and only two hues: green installed, red failed. Pending is grey hatching, not installed plain grey -
+   told apart by pattern too, not by colour alone. */
+.ovbar { gap: 2px; }
+.ovbar .ok { background: var(--ok); }
+.ovbar .err { background: var(--err); }
+.ovbar .info { background: repeating-linear-gradient(135deg, var(--muted) 0 2px, transparent 2px 4px); opacity: .8; }
+.ovbar .none { background: var(--muted); opacity: .35; }
 #histCompare h3 { margin: 16px 0 0; font-size: var(--h-sec); }
 
 /* ---- sweep: sticky editor buttons, setup states, group description ---- */

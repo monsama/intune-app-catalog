@@ -154,7 +154,7 @@ function installCell(a) {
   if (!a.hasAppId) return el('td', { class: 'instcol muted', text: '' });
   if (!c) return el('td', { class: 'instcol muted', text: instCounts ? '-' : '…', title: instErr ? `Not read from Intune: ${instErr}` : instCounts ? 'Intune had no counts for it' : 'Reading from Intune...' });
   const all = c.installed + c.failed + c.pending + c.notInstalled;
-  const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.width = (100 * v / all).toFixed(1) + '%'; return s; };
+  const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.flex = `${v} 1 0`; s.style.minWidth = '3px'; return s; };
   const tip = `${c.installed} installed, ${c.failed} failed, ${c.pending} pending, ${c.notInstalled} not installed${instAt ? ` (read ${instAt})` : ''} - click for the devices`;
   const b = el('button', { type: 'button', class: 'instbtn', title: tip, 'aria-label': `${a.name}: ${tip}`, onclick: e => { e.stopPropagation(); if (typeof openStatus === 'function') openStatus(a.name); } },
     el('span', { class: 'ovbar mini' }, seg(c.installed, 'ok'), seg(c.failed, 'err'), seg(c.pending, 'info'), seg(c.notInstalled, 'none')),

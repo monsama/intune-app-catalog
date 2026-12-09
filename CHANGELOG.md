@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.47.1
+
+- **Install bars without optical illusions**: no colour touches another, so none is judged against its neighbour. Each part stands on its own with a neutral gap around it, which removes the simultaneous contrast that made the same red look different beside amber or green. There are only two hues: green for installed and red for failed. Pending is grey hatching and not installed is plain grey, so the parts are told apart by pattern as well, which helps with colour blindness too.
+
 ## 2.47.0
 
 - **Updates shows every app in Intune**: not only those with managed updates. Each row shows its devices (Intune's install counts) and its installs on devices older than the version they should have, from Intune's inventory, whether Intune installed them or not. The version they should have is:
