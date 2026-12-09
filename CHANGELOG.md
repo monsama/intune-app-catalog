@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.48.3
+
+- **winget search on the server finds every package**: packages without a short name (moniker) - language packages like `Mozilla.Firefox.de` and many others - weren't found by Add apps' winget search in the server version.
+- **What Intune gets opens in a card**: in Send to Intune it is a link that shows the install and uninstall commands, detection and groups in a card on hover (click keeps it open) - the list stays one line per app.
+- **No language choice in Recommended any more**: Firefox, Firefox ESR and Thunderbird are added as they are. A language package is still one step away: search winget for it (for example `Mozilla.Firefox.de`), or change the Winget ID in the editor.
+
 ## 2.48.2
 
 - **A calmer table**: labels and buttons have columns of their own, and the buttons there are one size.
