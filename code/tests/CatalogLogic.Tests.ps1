@@ -249,6 +249,7 @@ $testableFunctionNames = @(
     "ConvertTo-PsLiteral",
     "Get-InstalledNamePattern",
     "Get-InventoryVersionSummary",
+    "Get-InventoryNameSuggestions",
     "Get-InventoryVersionState",
     "Get-InventoryVersionKey",
     "Get-OfficeAppKeys",
@@ -1892,6 +1893,14 @@ $invE = @(@{ displayName = 'TeamViewer'; version = '15.60.3'; deviceCount = 42; 
 $invS = Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.60.3'
 Assert-True ((@($invS.Rows).version -join ',') -eq '15.60.3,15.52.1,(no version)' -and $invS.Rows[0].devices -eq 43 -and $invS.Rows[0].state -eq 'current' -and $invS.Rows[1].state -eq 'older' -and $invS.Rows[2].state -eq '' -and $invS.Devices -eq 54 -and $invS.Others[0].name -eq 'TeamViewer Host') "Get-InventoryVersionSummary: versions added up, newest first, compared; another product apart"
 Assert-True (@((Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '').Rows | Where-Object { $_.state }).Count -eq 0 -and (Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.50').Rows[0].state -eq 'newer') "Get-InventoryVersionSummary: no reference - no verdict; ahead of it - newer"
+# 2.49.0: names that look like the app, when the inventory has nothing under its own - every word in them, most devices first.
+$sgE = @(@{ displayName = 'Adobe Acrobat (64-bit)'; deviceCount = 30 }, @{ displayName = 'Adobe Acrobat (64-bit)'; deviceCount = 2 }, @{ displayName = 'Adobe Genuine Service'; deviceCount = 40 },
+    @{ displayName = 'Mozilla Firefox (x64 de)'; deviceCount = 12 }, @{ displayName = 'Mozilla Maintenance Service'; deviceCount = 12 })
+$sg1 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Adobe Acrobat Reader (64-bit)' -WingetId 'Adobe.Acrobat.Reader.64-bit')
+$sg2 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Firefox' -WingetId 'Mozilla.Firefox')
+Assert-True ($sg1.Count -eq 1 -and $sg1[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg1[0].devices -eq 32 -and $sg2.Count -eq 1 -and $sg2[0].name -eq 'Mozilla Firefox (x64 de)' -and $sg2[0].devices -eq 12) 'Get-InventoryNameSuggestions: most of the app''s words, or all of its package''s - not a name sharing only the vendor' (($sg1 + $sg2) | ConvertTo-Json -Compress)
+$sg3 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Acrobat' -WingetId '')
+Assert-True ($sg3.Count -eq 1 -and $sg3[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg3[0].devices -eq 32) 'Get-InventoryNameSuggestions: one name once, its devices added up' ($sg3 | ConvertTo-Json -Compress)
 # Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.
 $ivs = @(@('15.60.3.0', '15.60.3', 'current'), @('v15.60.3', '15.60.3', 'current'), @('15.60.3', '15.60', 'current'), @('2024.1.0.1234', '2024.1', 'current'), @('4.8.1', '4.8.1.610', 'current'),
     @('8.6', '8.6.1', 'older'), @('15.9', '15.60.3', 'older'), @('16.0', '15.60.3', 'newer'), @('Unknown', '1.0', ''), @('latest', '15.60.3', ''), @('1.0-beta', '1.0', ''),

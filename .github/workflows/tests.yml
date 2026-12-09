@@ -152,6 +152,9 @@ jobs:
           npx playwright install --with-deps chromium
       - name: WebUi.Tests.mjs
         run: node code/tests/ui/WebUi.Tests.mjs --shots "$RUNNER_TEMP/ui-shots"
+      - name: Layout.Tests.mjs
+        if: always()
+        run: node code/tests/ui/Layout.Tests.mjs --shots "$RUNNER_TEMP/ui-shots/layout"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -123,7 +123,7 @@
     <div class="banner warn slim" id="tenantBanner" role="region" aria-label="App IDs not in this tenant" hidden>
       <span id="tenantBannerText"></span>
       <button class="btn small" id="btnTenantShow" title="Show only the apps whose App ID this tenant doesn't know">Show them</button>
-      <button class="btn small primary" id="btnTenantSetup" title="Clear the old App IDs, create the groups, deploy and send groups - step by step">Set up this tenant...</button>
+      <button class="btn small primary" id="btnTenantSetup" title="Clear the old App IDs, create the groups, send the apps and their assignments - step by step">Set up this tenant...</button>
     </div>
     </div>
     <div class="appsplit">
@@ -134,7 +134,7 @@
           <th data-sort="wingetId" title="Where it installs from: a winget package, or a custom installer">Source</th>
           <th data-sort="version" title="Which version devices get: a lock and the version when it's pinned (managed updates - an arrow when winget has a newer one to release), or newest when it isn't (winget's version today in grey).">Version</th>
           <th data-sort="groups" title="Assignments - hover for the groups by role">Assignments</th>
-          <th data-sort="status" title="Where the app is: Draft, Ready to send, In Intune, In pilot, Everyone - or Needs a look, Other tenant, Microsoft app, Retire. The button is its next step.">Stage</th>
+          <th data-sort="status" title="Where the app is: Draft, Ready to send, In Intune, In pilot, Everyone - or Needs a look, Other tenant, Microsoft app, Retire. Its next step is the button at the right of the row.">Stage</th>
           <th data-sort="appId" title="The app's Intune App ID (its first characters - hover for all of it)">App ID</th>
           <th data-sort="sent" title="What was last sent to Intune from here, and when - the package, its settings or its groups. Hover for all three.">Sent to Intune</th>
           <th data-sort="installed" title="How many devices have it installed, failed or pending - from Intune, read at most every 10 minutes. Click a bar for the devices.">Installed</th>
@@ -199,7 +199,7 @@
     </section>
     <div class="tablewrap" tabindex="0" aria-label="Apps with managed updates">
       <table class="grid" id="updGrid">
-        <thead><tr><th data-usort="name" title="The app's name in the catalog. Click a header to sort.">App</th><th data-usort="type" title="Where it installs from">Type</th><th data-usort="managed" title="Managed updates: a pinned version, new ones released through the pilot - or not managed">Updates</th><th data-usort="current" title="The version everyone gets">Current</th><th data-usort="devices" title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th data-usort="failed" title="Devices where the install failed - click for why">Failed</th><th data-usort="release" title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th data-usort="available" title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th data-usort="older" title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th data-usort="superseded" title="Earlier releases kept in Intune for rollback">Superseded</th><th title="What to know about it: its detection, its own release rule, its download">Notes</th><th><span class="sr">Actions</span></th></tr></thead>
+        <thead><tr><th data-usort="name" title="The app's name in the catalog. Sorted by name - click a header to sort by it, again for the other way round.">App</th><th data-usort="type" title="Where it installs from">Source</th><th data-usort="managed" title="Managed updates: a pinned version, new ones released through the pilot">Managed updates</th><th data-usort="current" title="The version everyone gets">Current</th><th data-usort="devices" title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th data-usort="failed" title="Devices where the install failed - click for why">Failed</th><th data-usort="release" title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th data-usort="available" title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th data-usort="older" title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th data-usort="superseded" title="Earlier releases kept in Intune for rollback">Superseded</th><th title="What to know about it: its detection, its own release rule, its download">Notes</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody id="updBody"></tbody>
       </table>
       <div class="empty" id="updEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M5 21h14"/></svg><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Turn on managed updates. The pilot groups and the release rule are in Settings &gt; Updates.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
@@ -331,7 +331,7 @@
       <div class="panel side">
         <div class="toolbar tight"><input type="search" id="devFind" placeholder="Device name or user" aria-label="Narrow the list: a device's name, or its primary user's name or sign-in name" aria-controls="devFound" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></div>
         <p class="muted small" id="devNote" role="status">Every Windows device in Intune - type to narrow the list.</p>
-        <ul class="glist" id="devFound" role="listbox" aria-label="Devices found"></ul>
+        <ul class="glist" id="devFound" role="listbox" aria-label="Devices"></ul>
       </div>
       <div></div>
       <section class="panel" id="devPane">
@@ -804,8 +804,6 @@
   <button role="menuitem" data-act="pushgroups" title="Send only the groups (assignments) to Intune - not the settings or the package">Send assignments only</button>
   <button role="menuitem" data-act="package" title="Build the .intunewin for apps with a custom installer">Build package (.intunewin)</button>
   <button role="menuitem" data-act="replacepkg" title="Upload the built package under the app as it is in Intune - same version, other files (also with managed updates)">Replace package...</button>
-  <button role="menuitem" data-act="pull" title="Read the apps' settings and groups from Intune into the catalog - you choose per field">Read from Intune...</button>
-  <button role="menuitem" data-act="filldetails" title="Publisher, description, links and developer from winget - and the owner from Settings - where they are still empty. Never the App version.">Fill in details from winget</button>
   <hr>
   <div class="mhead" role="presentation">Versions</div>
   <button role="menuitem" data-act="managed" title="Turn managed updates on or off for the selected Winget apps">Turn on managed updates...</button>
@@ -823,7 +821,9 @@
   <button role="menuitem" data-act="removegroups" title="Remove groups from all selected apps in the catalog">Remove groups...</button>
   <button role="menuitem" data-act="replacegroup" title="Swap one group for another on the selected apps, in every role">Replace a group in these apps...</button>
   <hr>
-  <div class="mhead" role="presentation">More</div>
+  <div class="mhead" role="presentation">Catalog</div>
+  <button role="menuitem" data-act="pull" title="Read the apps' settings and groups from Intune into the catalog - you choose per field">Read from Intune...</button>
+  <button role="menuitem" data-act="filldetails" title="Publisher, description, links and developer from winget - and the owner from Settings - where they are still empty. Never the App version.">Fill in details from winget</button>
   <button role="menuitem" data-act="batchedit" title="Change the same fields on all selected apps in the catalog">Batch edit...</button>
   <button role="menuitem" data-act="export" title="The selected apps with their settings, groups, icon and package files as one .zip - Catalog > Import library adds them on another instance">Export...</button>
   <button role="menuitem" data-act="copyid" title="Copy the app's Intune App ID">Copy App ID</button>
@@ -832,7 +832,7 @@
   <div class="mhead" role="presentation">Remove</div>
   <button role="menuitem" data-act="retire" class="danger" title="Take the app out of use: uninstall it from its groups' devices, then delete it from Intune and archive it - step by step">Retire...</button>
   <button role="menuitem" data-act="delete" class="danger" title="Delete the selected apps from Intune - the catalog keeps them; asked first">Delete from Intune...</button>
-  <button role="menuitem" data-act="deleteall" class="danger" title="Delete the selected apps from Intune, then remove them from the catalog - asked first">Delete from Intune and catalog...</button>
+  <button role="menuitem" data-act="deleteall" class="danger" title="Delete the selected apps from Intune with their older versions (superseded, rolled back), then remove them from the catalog - asked first. A version in pilot must be withdrawn or promoted first">Delete from Intune and catalog...</button>
   <button role="menuitem" data-act="remove" class="danger" title="Remove the app from the catalog only - Intune keeps it">Remove from catalog...</button>
 </div>
 <div class="menu" id="catalogMenu" role="menu" hidden>
@@ -1581,7 +1581,7 @@
 
 <dialog id="dlgGroupAssign" class="wide">
   <h2 id="gaTitle">Assign apps</h2>
-  <p class="sub">Adds the group to the ticked apps in the catalog. Intune changes when you send groups.</p>
+  <p class="sub">Adds the group to the ticked apps in the catalog. Intune changes when you send assignments.</p>
   <label class="inline">Assignment <select id="gaRole"><option value="requiredFor">Required</option><option value="availableFor">Available</option><option value="uninstallFor">Uninstall</option><option value="excludeFor">Excluded</option></select></label>
   <div class="depbox tall" id="gaPick"></div>
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnGroupAssignGo" title="Add the group to the ticked apps in the catalog">Assign</button></div>
@@ -1635,7 +1635,7 @@
   <h2 id="gbTitle">Add groups</h2>
   <p class="sub" id="gbText"></p>
   <div class="groups4" id="gbRoles"></div>
-  <label class="chk"><input type="checkbox" id="gbPush" checked>Then send groups for the apps already in Intune</label>
+  <label class="chk"><input type="checkbox" id="gbPush" checked>Then send assignments for the apps already in Intune</label>
   <p class="formerror" id="gbErr" hidden></p>
   <pre class="log" id="gbLog" tabindex="0" role="log" hidden></pre>
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnGbGo" title="Change the groups in the catalog - Send assignments sends them to Intune">Apply</button></div>

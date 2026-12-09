@@ -634,8 +634,11 @@ function Global:Remove-WebOldReleases {
     $rolled = @(@($a.releases) | Where-Object { $_ -and $_.state -eq 'rolledback' })
     # -all (2.48.2): every one of them, none kept - before the app itself is deleted from Intune (Delete from Intune and catalog).
     # Always a list (Windows PowerShell 5.1 unrolls what an if returns - one release would be counted by its keys).
-    $old = @($(if ($Data.all) { @($prev) + $rolled } else { @($(if ($prev.Count -gt 1) { $prev | Select-Object -First ($prev.Count - 1) })) + $rolled }) | Where-Object { $_ })
-    $keptVersions = @($(if (-not $Data.all -and $prev.Count) { $prev[-1].version }))
+    # -all only where nothing is in pilot, and only when asked for as such (sweep 2.49.0): not "false" as text.
+    $all = $Data.all -eq $true
+    if ($all -and @(@($a.releases) | Where-Object { $_ -and $_.state -eq 'pilot' }).Count) { return @{ ok = $false; error = "$($a.appName) has a version in pilot - withdraw or promote it first." } }
+    $old = @($(if ($all) { @($prev) + $rolled } else { @($(if ($prev.Count -gt 1) { $prev | Select-Object -First ($prev.Count - 1) })) + $rolled }) | Where-Object { $_ })
+    $keptVersions = @($(if (-not $all -and $prev.Count) { $prev[-1].version }))
     if (-not $old.Count) { return @{ ok = $true; removed = @(); failed = @(); kept = $keptVersions } }
     if ($Data.planOnly) { return @{ ok = $true; plan = @($old | ForEach-Object { $_.version }); removed = @(); failed = @(); kept = $keptVersions } }
     $removed = New-Object System.Collections.Generic.List[string]

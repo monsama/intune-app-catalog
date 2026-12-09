@@ -668,6 +668,10 @@ function Global:Get-WebJobPoll {
                 if ($response.result -and $response.result.success -and [string]$job.Step -eq 'batchassign' -and [string]$job.Mode -like 'Push groups (Preview*') {
                     try {
                         $same = @(@($response.result.data) | Where-Object { $_ -and [string]$_.AppName -and -not @($_.ToAdd).Count -and -not @($_.ToRemove).Count -and -not @($_.Settings).Count -and -not @($_.Unresolved).Count } | ForEach-Object { [string]$_.AppName })
+                        # Only apps still as they were compared - same Intune app, same groups (sweep 2.49.0).
+                        $snapP = $job.PreviewSnap; $nowApps = @((Read-WebCatalogRecords).Apps)
+                        $same = @($same | Where-Object { $n = $_; $was = if ($snapP) { $snapP[$n] } else { $null }; $now = $nowApps | Where-Object { $_.appName -eq $n } | Select-Object -First 1
+                            $was -and $now -and [string]$now.appId -eq $was.appId -and (ConvertTo-Json -InputObject (Get-WebAppSentValues $now).g -Compress -Depth 4) -eq $was.g })
                         if ($same.Count) { Set-WebSentStamp -Names $same -Part 'g' }
                     }
                     catch { Write-Log "[WARN] Couldn't note what Intune has: $($_.Exception.Message)" }

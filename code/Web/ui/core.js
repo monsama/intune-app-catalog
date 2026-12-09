@@ -378,11 +378,11 @@ function bellMarkRead() {
   const render = () => {
     const fresh = new Set(bellItems.filter(x => !bellSeen.has(x.key)).map(x => x.key));
     menu.replaceChildren(el('div', { class: 'bellhead' }, el('b', { text: 'Notifications' }), el('span', { class: 'spacer' }),
-        el('button', { type: 'button', class: 'btn small', text: 'Mark all read', disabled: !fresh.size || null, onclick: () => { bellMarkRead(); render(); } }),
-        el('button', { type: 'button', class: 'btn small', text: 'Clear', disabled: !bellItems.length || null, title: 'Empty the list - new ones still come in', onclick: () => { bellMarkRead(); for (const x of bellItems) bellCleared.add(x.key); try { localStorage.setItem('bellCleared', JSON.stringify([...bellCleared].slice(-300))); } catch (e) { } bellItems = []; bellBadge(); render(); } })),
+        el('button', { type: 'button', class: 'btn small', text: 'Mark all read', title: 'Take the count off the bell - the list stays', disabled: !fresh.size || null, onclick: () => { bellMarkRead(); render(); } }),
+        el('button', { type: 'button', class: 'btn small', text: 'Clear', disabled: !bellItems.length || null, title: 'Remove these from the list for good (in this browser) - new ones still come in; the log keeps them', onclick: () => { bellMarkRead(); for (const x of bellItems) bellCleared.add(x.key); try { localStorage.setItem('bellCleared', JSON.stringify([...bellCleared].slice(-300))); } catch (e) { } bellItems = []; bellBadge(); render(); } })),
       ...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
           el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), el('span', { class: 'bt', text: x.text }), el('span', { class: 'muted small', text: x.time })))
-        : [el('p', { class: 'muted', text: 'Nothing yet - what fails, and releases, promotions and withdrawals, show here.' })]));
+        : [el('p', { class: 'muted', text: (bellCleared.size ? 'Nothing new' : 'Nothing yet') + ' - what fails, and releases, promotions and withdrawals, show here.' })]));
   };
   $('btnBell').addEventListener('click', e => {
     e.stopPropagation();

@@ -76,7 +76,7 @@ function stageOf(a) {
     const deps = a.neededBy || [], depWho = deps.length === 1 ? deps[0] : `${deps.length} apps`;
     if (deps.length && !ownGets(a).length) return { key: 'ready', label: 'Ready - dependency', cls: 'info', why: `${deps.join(', ')} depend${deps.length === 1 ? 's' : ''} on it - it needs no group: Intune installs it with ${deps.length === 1 ? 'that app' : 'them'}. Not in Intune yet (sending ${depWho} sends it first).`, next: { label: 'Send to Intune', title: 'Create it in Intune - no group needed, it goes with the apps that depend on it', run: () => openDeploy([a.name]) } };
     // As the editor's "Ready to send?" list: no group yet means Intune would have it for nobody.
-    if (!ownGets(a).length) return { key: 'ready', label: 'Ready - no groups', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Assignments are in the editor.', next: whoGetsItStep(a), also: makeReadyStep(a) };   // 2.38.25: no Groups... button in the list - Assignments are set in the editor or the side panel
+    if (!ownGets(a).length) return { key: 'ready', label: 'Ready - no assignments', cls: 'warn', why: 'Everything else is set - but no group gets it yet, so in Intune nobody would have it. Assignments are in the editor.', next: whoGetsItStep(a), also: makeReadyStep(a) };   // 2.38.25: no Groups... button in the list - Assignments are set in the editor or the side panel
     return { key: 'ready', label: 'Ready to send', cls: 'info', why: 'Everything is set - not in Intune yet.', next: { label: 'Send to Intune', title: 'Create it in Intune', run: () => openDeploy([a.name]) } };
   }
   if (a.pilotVersion) {
@@ -93,7 +93,7 @@ function stageOf(a) {
   const gets = ownGets(a);
   // A dependency (2.38.132): in Intune for the apps that need it - fine without groups.
   if (!gets.length && (a.neededBy || []).length) return { key: 'everyone', label: 'In Intune - dependency', cls: 'ok', why: `In Intune for ${a.neededBy.join(', ')} - Intune installs it with ${a.neededBy.length === 1 ? 'that app' : 'them'}; it needs no group of its own.` };
-  if (!gets.length) return { key: 'everyone', label: 'In Intune - no groups', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set its assignments in the editor or the side panel.', next: whoGetsItStep(a), also: makeReadyStep(a) };
+  if (!gets.length) return { key: 'everyone', label: 'In Intune - no assignments', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set its assignments in the editor or the side panel.', next: whoGetsItStep(a), also: makeReadyStep(a) };
   const gw = gets.length === 1 ? gets[0] : `${gets.length} groups`;
   if (a.managed && a.newerOnWinget && !a.wingetId && a.watchWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget (${a.watchWinget}) has ${a.wingetVersion}.`, next: { label: 'Get new installer...', title: `Download ${a.wingetVersion} into its folder, then release it`, run: () => fetchWatched(a.name) } };
   if (a.managed && a.newerOnWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget has ${a.wingetVersion} - release it ${releaseRoute()}.`, next: { label: 'Release...', title: `Release ${a.wingetVersion} ${releaseRoute()}`, run: () => openRelease(a.name) } };
@@ -445,7 +445,7 @@ function renderSetup(steps) {
   let off = false; try { off = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
   $('homeSetup').hidden = !steps || !left.length || off;
   if (!steps || !left.length || off) return;
-  if (!$('btnSetupHide')) $('setupTitle').after(el('button', { type: 'button', class: 'btn small ghost', id: 'btnSetupHide', text: 'Hide', title: 'Put Getting started away - Ctrl+K, "Show Getting started", brings it back', onclick: () => { try { localStorage.setItem('setupHidden', '1'); } catch (e) { } $('homeSetup').hidden = true; toast('Getting started is put away - Ctrl+K, "Show Getting started", brings it back.'); } }));
+  if (!$('btnSetupHide')) $('setupTitle').after(el('button', { type: 'button', class: 'btn small ghost', id: 'btnSetupHide', text: 'Hide', title: 'Hide Getting started in this browser - Show on Home, or Ctrl+K "Show Getting started", brings it back', onclick: () => { try { localStorage.setItem('setupHidden', '1'); } catch (e) { } $('homeSetup').hidden = true; toast('Getting started is hidden - Show on Home brings it back.'); renderHome(); } }));
   const done = steps.length - left.length;
   $('setupTitle').textContent = `Getting started - ${done} of ${steps.length} done`;
   $('setupBar').style.width = Math.round(100 * done / steps.length) + '%';
@@ -869,17 +869,18 @@ function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|De
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
   // Where it was opened from (2.48.2): Back goes there - Updates, Home, a device - not always to the Apps list.
-  const from = history.state && history.state.view !== 'app' ? history.state : null;
+  // ...also after the browser's own Back/Forward (sweep 2.49.0): the app's step keeps where it came from.
+  const from = history.state && history.state.view !== 'app' ? history.state : (history.state && history.state.view === 'app' && history.state.app === name && history.state.from) || null;
   // The Apps list underneath isn't a step of its own (sweep 2.47.0): Back from the app's page goes where it was opened from.
   if ($('viewApps').hidden) { const was = navFromHistory; navFromHistory = true; try { showView('apps'); } finally { navFromHistory = was; } }
   apName = name; apTab = tab || 'overview';
   apFrom = from && navCurrent && navCurrent.n !== undefined ? from : null;
-  const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Updates', groups: 'Groups', checks: 'Checks', settings: 'Settings' }[apFrom.view] || 'Back') : 'Apps';
-  $('btnApBack').textContent = '← ' + fromName; $('btnApBack').title = apFrom ? `Back to ${fromName}` : 'Back to the list of apps';
+  const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Updates', groups: 'Groups', checks: 'Checks', settings: 'Settings', devices: 'Devices', scripts: 'Platform scripts' }[apFrom.view] || 'Back') : 'Apps';
+  $('btnApBack').textContent = '← ' + fromName; $('btnApBack').title = !apFrom ? 'Back to the list of apps' : fromName === 'Back' ? 'Back to the previous page' : `Back to ${fromName}`;
   selected.clear(); selected.add(name); lastClicked = name;
   $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;
   $('pageTitle').textContent = name; $('appSeg').hidden = true;
-  navPush({ view: 'app', app: name, tab: apTab });   // an app's page is neither All apps nor Updates (2.42.0)
+  navPush({ view: 'app', app: name, tab: apTab, from: apFrom ? { view: apFrom.view } : null });   // an app's page is neither All apps nor Updates (2.42.0)
   apRender();
   $('btnApBack').focus();
 }
@@ -900,7 +901,13 @@ async function apInventory(a, box, seq) {
   const head = el('p', { class: 'muted' }, `Matched by the name "${r.name}" on devices${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
   if (!r.rows.length) {
     box.replaceChildren(head, el('p', { text: `Intune's inventory has no app named "${r.name}" on any device${r.truncated ? ' in the part it read' : ''}.` }),
-      r.others.length ? el('p', { class: 'muted small', text: `Names starting the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')} - if one of them is this app, Change... the name.` }) : '');
+      r.others.length ? el('p', { class: 'muted small', text: `Names starting the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')} - if one of them is this app, Change... the name.` }) : '',
+      // Names that look like it (2.49.0) - one click makes it the app's name on devices.
+      (r.suggestions || []).length ? el('div', { class: 'invsuggest' }, el('span', { class: 'muted', text: 'Is it one of these? ' }), ...r.suggestions.map(sg => el('button', { type: 'button', class: 'btn small', text: `${sg.name} (${sg.devices})`, title: `Use "${sg.name}" as ${a.name}'s name on devices - its versions are then read under it`, onclick: async () => {
+        const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: sg.name });
+        if (!q.ok) { toast(q.error, true); return; }
+        toast(`${a.name} is matched by "${sg.name}" on devices now.`); await loadApps(); if (apName === a.name) apRender();
+      } }))) : '');
     return;
   }
   const older = r.rows.filter(x => x.state === 'older').reduce((n, x) => n + x.devices, 0);

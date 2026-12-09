@@ -1098,6 +1098,39 @@ function Global:Get-InventoryVersionState {
     if ($c -eq 1) { return 'newer' } elseif ($c -eq -1) { return 'older' } elseif ($c -eq 0) { return 'current' } else { return '' }
 }
 
+function Global:Get-InventoryNameSuggestions {
+    <#
+      Pure (2.49.0): when Intune's inventory has nothing under an app's name, the names it does have that look like
+      the app - most of the words of the app's name (or all of its winget package's name) found in them, ranked by how many
+      devices have them. "Adobe Acrobat Reader (64-bit)" -> "Adobe Acrobat (64-bit)"; "Notepad++" -> "Notepad++ (64-bit
+      x64)". Versions and architectures in a name don't count as words. @(@{ name; devices }), at most -Max.
+    #>
+    param($Entries, [string]$AppName, [string]$WingetId, [int]$Max = 5)
+    $noise = @('x64', 'x86', 'arm64', '64', '32', 'bit', '64-bit', '32-bit', 'the', 'for', 'and', 'by', 'version', 'edition', 'app', 'apps', 'windows', 'win')
+    $words = {
+        param([string]$t)
+        @(([string]$t).ToLowerInvariant() -split '[^a-z0-9+#]+' | Where-Object { $_ -and $_.Length -ge 2 -and $_ -notmatch '^\d+$' -and $noise -notcontains $_ } | Select-Object -Unique)
+    }
+    $want = @(& $words $AppName)
+    # The package's own name ("Mozilla.Firefox" -> firefox) as a second way to look.
+    $pkg = @(if ($WingetId -match '\.') { & $words ((([string]$WingetId) -split '\.' | Select-Object -Skip 1) -join ' ') })
+    if (-not $want.Count -and -not $pkg.Count) { return @() }
+    $by = @{}
+    foreach ($e in @($Entries)) {
+        if (-not $e -or -not [string]$e.displayName) { continue }
+        $n = ([string]$e.displayName).Trim()
+        $have = @(& $words $n)
+        # Most of the app's words (two of three: "Acrobat Reader" is installed as "Adobe Acrobat"), or all of its package's.
+        $appShare = if ($want.Count) { @($want | Where-Object { $have -contains $_ }).Count / $want.Count } else { 0 }
+        $hitPkg = $pkg.Count -and -not @($pkg | Where-Object { $have -notcontains $_ }).Count
+        if ($appShare -lt 0.6 -and -not $hitPkg) { continue }
+        $score = [Math]::Max($appShare, $(if ($hitPkg) { 1 } else { 0 }))
+        if (-not $by.ContainsKey($n)) { $by[$n] = @{ devices = 0; score = $score } }
+        $by[$n].devices += [int]$e.deviceCount
+    }
+    return @($by.Keys | Sort-Object @{ Expression = { $by[$_].score }; Descending = $true }, @{ Expression = { $by[$_].devices }; Descending = $true }, @{ Expression = { $_.Length } } | Select-Object -First $Max | ForEach-Object { [ordered]@{ name = $_; devices = $by[$_].devices } })
+}
+
 function Global:Get-InventoryVersionSummary {
     <#
       Pure (2.46.0): what Intune's inventory (detectedApps) says is on devices for one app - the versions, how often

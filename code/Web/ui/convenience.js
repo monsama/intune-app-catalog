@@ -279,7 +279,8 @@ let homeIntuneWaiting = false;
 // Put aside on Home (2.48.2): an item someone has seen stays away until what it says changes (kept in this browser).
 let homeAck = new Set(), homeShowAck = false;
 try { homeAck = new Set(JSON.parse(localStorage.getItem('homeAck') || '[]')); } catch (e) { homeAck = new Set(); }
-const homeAckKey = i => `${i.level}|${i.title}|${i.text}`.slice(0, 300);
+// One app's item by what it is (sweep 2.49.0) - its title names the app, version and kind; the text holds live counts.
+const homeAckKey = i => (i.app ? `${i.level}|${i.title}` : `${i.level}|${i.title}|${i.text}`).slice(0, 300);
 function homeAckSave() { try { localStorage.setItem('homeAck', JSON.stringify([...homeAck].slice(-300))); } catch (e) { } }
 function renderHome() {
   const r = homeLocal; if (!r) return;
@@ -290,18 +291,23 @@ function renderHome() {
   const setup = (r.setup || []).map(s => perm.length && s.go === 'settings:connection' && s.done
     ? { ...s, done: false, go: 'settings:permissions', title: 'Grant the missing permissions', button: 'Check permissions',
         text: `Connected - but ${perm.length} permission${perm.length === 1 ? ' is' : 's are'} missing in Entra ID. Check permissions lists ${perm.length === 1 ? 'it' : 'them'} and how to add ${perm.length === 1 ? 'it' : 'them'}.`, tip: perm.join('\n') } : s);
-  const setupOpen = setup.some(s => !s.done);
+  // Hidden by hand (sweep 2.49.0): Home then says what Getting started would have - the connection, the permissions, how far.
+  let setupHidden = false; try { setupHidden = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
+  const setupLeft = setup.filter(s => !s.done).length;
+  const setupOpen = setup.some(s => !s.done) && !setupHidden;
   const items = [...r.items.filter(x => !(setupOpen && ((x.go === 'settings:connection' && x.title === 'Not connected') || x.go === 'settings:permissions'))),
     ...((homeIntune && homeIntune.items) || []).filter(x => !(setupOpen && x.go === 'settings:permissions'))].map((x, n) => [x, n]).sort((a, b) => (order[a[0].level] ?? 3) - (order[b[0].level] ?? 3) || a[1] - b[1]).map(x => x[0]);
   // Put aside: left out unless shown - only those that still say the same (a new failure brings it back).
   const asideAll = items.filter(i => homeAck.has(homeAckKey(i)));
-  for (const k of [...homeAck]) if (!items.some(i => homeAckKey(i) === k) && homeIntune) homeAck.delete(k);
+  // Forgotten only when Intune was read fully (sweep 2.49.0): a failed read listed no per-app items, and every put-aside one came back.
+  if (homeIntune && homeIntune.overviewOk !== false) for (const k of [...homeAck]) if (!items.some(i => homeAckKey(i) === k)) homeAck.delete(k);
   if (!homeShowAck) for (const i of asideAll) items.splice(items.indexOf(i), 1);
   renderSetup(setup);
   const reading = homeIntuneWaiting && !homeIntune && r.connected !== false ? ' Reading install counts from Intune...' : '';
   // Not set up yet (2.38.34): not "nothing needs a look" while the guide is open.
   // The count is on Needs attention already (2.38.67) - the line says what it doesn't.
-  $('homeNote').textContent = (items.length ? (r.lastRun ? `Last managed-updates run ${fmtWhen(r.lastRun)}.` : 'What needs a look, and where to fix it.') : setupOpen ? 'Not set up yet - Getting started shows the next step.' : 'Nothing needs a look right now.') + reading;
+  const asideN = items.filter(i => homeAck.has(homeAckKey(i))).length;
+  $('homeNote').textContent = (items.length > asideN || (homeShowAck && items.length) ? (r.lastRun ? `Last managed-updates run ${fmtWhen(r.lastRun)}.` : 'What needs a look, and where to fix it.') : setupOpen ? 'Not set up yet - Getting started shows the next step.' : asideN ? `Nothing new - ${asideN} put aside.` : 'Nothing needs a look right now.') + reading;
   $('homeCount').textContent = items.length ? String(items.length) : '';
   const s = homeIntune && homeIntune.summary, stat = (n, l, cls) => el('div', { class: 'stat ' + (cls || '') }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: l }));
   // An empty catalog: three zeros say nothing - Getting started is what's there to do.
@@ -322,10 +328,12 @@ function renderHome() {
       (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (['promote', 'release', 'advance'].includes(x.do) ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
       w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, w[1]) }, busy ? homeWorking() : w[0]) : '',
       homeAck.has(homeAckKey(i)) ? el('button', { type: 'button', class: 'btn small ghost ackbtn', text: 'Bring back', title: 'Show it among the others again', onclick: () => { homeAck.delete(homeAckKey(i)); homeAckSave(); renderHome(); } })
-        : el('button', { type: 'button', class: 'btn small ghost iconbtn ackbtn', 'aria-label': `Put aside: ${i.title}`, title: 'Seen - put it aside. It comes back when it changes (a new failure, another version).', text: '✕', onclick: () => { homeAck.add(homeAckKey(i)); homeAckSave(); renderHome(); } })); })
-    : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
+        : el('button', { type: 'button', class: 'btn small ghost iconbtn ackbtn', 'aria-label': `Put aside: ${i.title}`, title: 'Seen - put it aside in this browser. It comes back when it changes (a new failure, another version).', text: '✕', onclick: () => { homeAck.add(homeAckKey(i)); homeAckSave(); renderHome(); } })); })
+    : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : asideAll.length ? 'Seen' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : asideAll.length ? 'Nothing new' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : asideAll.length ? 'Everything left is put aside - it shows again when it changes.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
+  // Getting started hidden with steps left (sweep 2.49.0): one quiet line says so, with the way back.
+  if (setupHidden && setupLeft) $('homeList').prepend(el('li', { class: 'att aside' }, el('span', { class: 'muted', text: `Getting started is hidden - ${nWord(setupLeft, 'step')} left. ` }), el('button', { type: 'button', class: 'linkbtn', text: 'Show', onclick: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } renderHome(); } })));
   // What was put aside: one line to see it again (2.48.2).
-  if (asideAll.length) $('homeList').append(el('li', { class: 'att aside' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAck ? 'Hide what was put aside' : `${nWord(asideAll.length, 'item')} put aside - show`, onclick: () => { homeShowAck = !homeShowAck; renderHome(); } })));
+  if (asideAll.length) $('homeList').append(el('li', { class: 'att aside' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAck ? 'Hide the ones put aside' : `Show ${asideAll.length} put aside`, onclick: () => { homeShowAck = !homeShowAck; renderHome(); } })));
 }
 // 2.38.67: no Reload button on Home - F5, or Check everything now, looks again.
 $('btnHomeAdd').addEventListener('click', () => openAdd());
@@ -342,7 +350,8 @@ let palItems = [], palActive = 0;
 function palCommands() {
   const v = (name, view) => ({ label: name, hint: 'Page', run: () => showView(view) });
   const cat = (label, act) => ({ label, hint: 'Catalog', run: () => { showView('apps'); document.querySelector(`[data-cact="${act}"]`).click(); } });
-  return [{ label: 'Show Getting started', hint: 'Home', run: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } showView('home'); loadHome(); } }, v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
+  let sgHidden = false; try { sgHidden = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
+  return [...(sgHidden ? [{ label: 'Show Getting started', hint: 'Home', run: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } showView('home'); loadHome(); } }] : []), v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
     // 2.39.0: straight to the action - a device, a group, an app made ready.
     { label: 'Find a device (PC) by name', hint: 'Devices', run: () => { showView('devices'); $('devFind').focus(); } },
     ...[...new Set(apps.flatMap(a => a.groups || []))].filter(g => !/^\[All /.test(g)).sort().map(g => ({ label: `Group ${g}`, hint: 'Groups', run: () => { showView('groups'); openGroup(g); } })),
