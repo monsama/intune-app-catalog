@@ -267,13 +267,14 @@ $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
 // Devices with an older version (2.38.84): which ones, and a group for them that the app is assigned to - kept current
 // by the nightly run (Start-WebOlderGroup, Update-WebOlderGroups).
 let olderData = null;
-async function openOlder(name) {
+// keepLog (2.46.1): read again after an action - its log stays, so what happened can be read; a fresh open clears it.
+async function openOlder(name, keepLog) {
   olderData = null; olderSort = { key: '', dir: 1 };
   // Nothing of the last time shown while reading - or when it can't be read (2.38.85: a failed read showed "0 devices").
   $('olTitle').textContent = `${name}: devices with an older version`;
   $('olSub').textContent = 'Reading Intune\'s inventory...';
   $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'Reading Intune\'s inventory...' })));
-  $('olNotes').hidden = true; $('olLog').hidden = true; $('olLog').textContent = '';
+  $('olNotes').hidden = true; if (!keepLog) { $('olLog').hidden = true; $('olLog').textContent = ''; }
   document.querySelector('#dlgOlder .olgroup').hidden = true;
   $('btnOlderGo').disabled = true; $('btnOlderCsv').disabled = true; $('btnOlderGo').textContent = 'Put them in the group';
   if (!$('dlgOlder').open) $('dlgOlder').showModal();
@@ -408,7 +409,7 @@ $('btnOlderRemove').addEventListener('click', async () => {
   const gone = sent && x.inEntra ? await step({ mode: 'Delete', name: x.group }, '/api/group-job', `Deleting ${x.group}...`) : x.inEntra ? false : true;
   toast(sent && gone ? `${x.group} is removed - ${x.app} no longer has it.` : !sent ? `${x.group} is taken off ${x.app}, but sending its groups failed - Send groups from the app, then delete the group (Groups).` : `${x.group} is taken off ${x.app}, but deleting it in Entra ID failed - delete it on the Groups page.`, !(sent && gone));
   $('btnOlderRemove').disabled = false;
-  if ($('dlgOlder').open) openOlder(r.app);
+  if ($('dlgOlder').open) openOlder(r.app, true);
   if (typeof loadApps === 'function') loadApps();
 });
 $('btnOlderGo').addEventListener('click', () => olderGo(false));
@@ -430,7 +431,7 @@ function olderGo(confirmExisting) {
     // One message (2.38.96), and the dialog read again only if it is still open - not opened again over other work.
     const done = sentOk => {
       toast(sentOk === false ? `${group}: the devices with an older version of ${r.app} are in it, but sending ${r.app}'s groups failed - Send groups from the app.` : `${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`, sentOk === false);
-      if ($('dlgOlder').open) openOlder(r.app); else $('btnOlderGo').disabled = false;
+      if ($('dlgOlder').open) openOlder(r.app, true); else $('btnOlderGo').disabled = false;
       if (typeof loadApps === 'function') loadApps();
     };
     if (assign && r.deployed) runJob({ names: [r.app], mode: 'Apply' }, ok2 => done(!!ok2), { path: '/api/push-start', log: 'olLog', startText: `Sending ${r.app}'s groups...`, wait: true, waitNote: false });

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.46.1
+
+- **The log stays after updating a group of older devices**: in "devices with an older version", Update the group (and Stop keeping it current) read the device list again when done and emptied the log with it, so what happened couldn't be read. The list is still read again, but the log now stays until the dialog is opened afresh.
+
 ## 2.46.0
 
 - **What is on devices, for every app**: an app's page, Versions, now starts with **On devices (Intune's inventory)**. It lists every version Intune's inventory found and how many devices have each, compared with the version they should have:
