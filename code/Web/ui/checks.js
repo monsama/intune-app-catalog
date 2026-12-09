@@ -20,7 +20,7 @@ function setCheckAreas() {
 function checkJob(path, body, label) {
   return new Promise(resolve => {
     // The log opens by itself only when a stage fails - otherwise it stays folded, and the findings get the room.
-    runJob(body, (ok, res, after) => { if (!(ok && after && after.ok)) $('checkLogBox').open = true; resolve(ok && after && after.ok ? after : null); }, { path, log: 'checkLog', startText: label, wait: true }).then(started => { if (!started) resolve(null); });
+    runJob(body, (ok, res, after) => { resolve(ok && after && after.ok ? after : null); }, { path, log: 'checkLog', startText: label, wait: true }).then(started => { if (!started) resolve(null); });
   });
 }
 async function runChecks(names) {
@@ -31,7 +31,7 @@ async function runChecks(names) {
   const hadRows = shownFindings().length > 0;
   $('checkGrid').classList.add('checking'); $('checkBody').inert = true; $('checkAll').disabled = true; $('checkFilter').disabled = true;
   const b = $('btnRunChecks'); b.disabled = true; b.textContent = 'Checking...';
-  $('checkLogBox').open = false; $('checkLog').textContent = '';
+ $('checkLog').textContent = '';
   const only = names && names.length ? { names } : {};
   try {
     $('checkNotes').textContent = 'Reading the catalog, Intune and Entra ID...';

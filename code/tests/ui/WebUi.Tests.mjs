@@ -286,8 +286,8 @@ try {
         review: [{ app: 'ZZ Pull', diffs: [{ field: 'Required for', local: '', intune: '[All devices]' }, { field: 'Publisher', local: 'Old Name Ltd', intune: 'New Name Ltd' }] }] }); return Promise.resolve(true); };
         openPull(['ZZ Pull']);`);
       await page.waitForSelector('#dlgPull[open] #pullReview tr[data-field]');
-      const pull0 = await page.evaluate(() => ({ picks: [...document.querySelectorAll('#pullReview tr[data-field]')].map(t => t.dataset.pick).join(','), btn: document.getElementById('btnPullApply').textContent, log: document.getElementById('pullLogBox').open, blank: /\(empty\)/.test(document.getElementById('pullReview').textContent) }));
-      check(pull0.picks === 'intune,intune' && /2 from Intune, 0 kept/.test(pull0.btn) && !pull0.log && pull0.blank, `${label}: Read from Intune - Intune's value is picked for each field, the log folded`, JSON.stringify(pull0));
+      const pull0 = await page.evaluate(() => ({ picks: [...document.querySelectorAll('#pullReview tr[data-field]')].map(t => t.dataset.pick).join(','), btn: document.getElementById('btnPullApply').textContent, blank: /\(empty\)/.test(document.getElementById('pullReview').textContent) }));
+      check(pull0.picks === 'intune,intune' && /2 from Intune, 0 kept/.test(pull0.btn) && pull0.blank, `${label}: Read from Intune - Intune's value is picked for each field`, JSON.stringify(pull0));
       await page.click('#pullReview tr[data-field="Publisher"] td.pick[data-side="catalog"]');
       const pull1 = await page.evaluate(() => ({ picks: [...document.querySelectorAll('#pullReview tr[data-field]')].map(t => t.dataset.pick).join(','), btn: document.getElementById('btnPullApply').textContent }));
       check(pull1.picks === 'intune,catalog' && /1 from Intune, 1 kept/.test(pull1.btn), `${label}: Read from Intune - clicking the catalog's value keeps it`, JSON.stringify(pull1));
@@ -296,10 +296,10 @@ try {
       await a11y('Read from Intune');
       await page.evaluate(`document.getElementById('dlgPull').close(); runJob = window.__runJob;`);
       // 2.38.8: every log colours its lines; a failure opens a folded log.
-      await page.evaluate(() => { const l = document.getElementById('pullLog'); document.getElementById('pullLogBox').open = false; l.textContent = '== Step ==\n  [OK] Connected.\n  [WARN] Slow.\n[FAILED] Graph said no.\n[GRAPH] GET /x -> FAILED (9 ms): nope\n'; });
+      await page.evaluate(() => { const l = document.getElementById('pullLog'); l.textContent = '== Step ==\n  [OK] Connected.\n  [WARN] Slow.\n[FAILED] Graph said no.\n[GRAPH] GET /x -> FAILED (9 ms): nope\n'; });
       await page.waitForFunction(() => document.querySelectorAll('#pullLog .lerr').length === 2);
-      const logc = await page.evaluate(() => ({ err: document.querySelectorAll('#pullLog .lerr').length, warn: document.querySelectorAll('#pullLog .lwarn').length, ok: document.querySelectorAll('#pullLog .lok').length, open: document.getElementById('pullLogBox').open, text: document.getElementById('pullLog').textContent.split('\n').length }));
-      check(logc.err === 2 && logc.warn === 1 && logc.ok === 1 && logc.open && logc.text === 6, `${label}: logs colour failures, warnings and OK lines, and a failure opens the log`, JSON.stringify(logc));
+      const logc = await page.evaluate(() => ({ err: document.querySelectorAll('#pullLog .lerr').length, warn: document.querySelectorAll('#pullLog .lwarn').length, ok: document.querySelectorAll('#pullLog .lok').length, text: document.getElementById('pullLog').textContent.split('\n').length }));
+      check(logc.err === 2 && logc.warn === 1 && logc.ok === 1 && logc.text === 6, `${label}: logs colour failures, warnings and OK lines`, JSON.stringify(logc));
       await page.evaluate(() => { document.getElementById('pullLog').textContent = ''; });
       await page.keyboard.press('Control+k');
       await page.waitForSelector('#dlgPalette[open]');
@@ -835,8 +835,9 @@ try {
         // 2.38.56: Working... goes to where the running step writes - the Checks page with its log open, not the empty tray.
         const chipGo = await page.evaluate(() => {
           const was = jobLogId, chip = document.getElementById('jobChip'); jobLogId = 'checkLog'; chip.hidden = false;
-          document.getElementById('checkLogBox').open = false; chip.click();
-          const r = document.body.dataset.view === 'checks' && document.getElementById('checkLogBox').open && !document.getElementById('dlgRun').open;
+          chip.click();
+          // 2.48.3: the log is open everywhere - the chip only brings its page up.
+          const r = document.body.dataset.view === 'checks' && !document.getElementById('dlgRun').open;
           jobLogId = was; chip.hidden = true; showView('apps'); return r;
         });
         check(chipGo, `${label}: Working... shows the running step's own log (Checks), not the empty run tray`);

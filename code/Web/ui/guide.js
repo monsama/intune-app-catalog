@@ -861,6 +861,8 @@ async function updateStarterScripts(a) {
 // state on each), Versions (releases and the catalog's earlier versions) and Test (its test group and how the install
 // went there). Edit, Test on a device, Make ready and More in its head.
 let apName = '', apTab = 'overview', apSeq = 0, apFrom = null;
+// Intune's detail for a device's state in a column of its own (2.48.4) - its empty codes ("E0", "Detail 0") left out.
+function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+)$/i.test(t) ? '' : t; }
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
   // Where it was opened from (2.48.2): Back goes there - Updates, Home, a device - not always to the Apps list.
@@ -953,15 +955,15 @@ async function apRender() {
       const q = filter.value.trim().toLowerCase();
       const rows = r.rows.filter(x => !q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q));
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
-        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), x.detail ? el('span', { class: 'why', text: x.detail }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
+        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
-        : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
+        : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
     filter.addEventListener('input', draw); draw();
     body.replaceChildren(el('p', { class: 'muted', text: statusSummaryText(r) }),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' })))))] : [],
-      filter, el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)));
+      filter, el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)));
     return;
   }
   if (apTab === 'versions') {

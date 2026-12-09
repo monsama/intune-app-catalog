@@ -244,7 +244,7 @@
         <button class="btn primary" id="btnRunChecksEmpty" type="button">Run checks</button>
       </div>
     </div>
-    <details class="logbox" id="checkLogBox"><summary>Log</summary><pre class="log" id="checkLog" tabindex="0" role="log"></pre></details>
+    <pre class="log reserve" id="checkLog" tabindex="0" role="log" aria-label="Log"></pre>
   </section>
 
   <!-- ============ Groups ============ -->
@@ -1183,7 +1183,7 @@
   <p class="sub">New apps are created; apps that already have an App ID get their settings updated. In dependency order, one after another. The App ID is saved to the catalog as each one finishes.</p>
   <div class="progress" id="deployProgress" aria-live="polite" hidden><div class="bar"><span id="deployBar"></span></div><span id="deployProgressText"></span></div>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th>Action</th><th>Status</th></tr></thead><tbody id="deployRows"></tbody></table></div>
-  <details class="logbox"><summary>Log</summary><pre class="log" id="deployLog" tabindex="0" role="log"></pre></details>
+  <pre class="log reserve" id="deployLog" tabindex="0" role="log" aria-label="Log"></pre>
   <div class="actions end">
     <button class="btn" id="btnDeployStop" hidden title="Finish the app that is running, then stop - the rest stay as they are">Stop after this app</button>
     <button class="btn" id="btnDeployRetry" hidden title="Run the apps that failed again, and those skipped because of them">Retry failed</button>
@@ -1219,7 +1219,7 @@
   <h2>Read from Intune</h2>
   <p class="sub" id="pullText">Reading the apps from Intune...</p>
   <div id="pullReview"></div>
-  <details class="logbox" id="pullLogBox"><summary>Log</summary><pre class="log" id="pullLog" tabindex="0" role="log"></pre></details>
+  <pre class="log reserve" id="pullLog" tabindex="0" role="log" aria-label="Log"></pre>
   <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnPullApply" hidden title="Write the chosen values into the catalog - Intune does not change">Save to catalog</button></div>
 </dialog>
 
