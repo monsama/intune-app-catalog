@@ -639,6 +639,15 @@ try {
     $das = Invoke-Api '/api/device-app-states' @{ id = $md1; apps = @($relOldName, 'No Such App') }
     $dasOne = if ($das.ok) { $das.states.$relOldName } else { $null }
     Check ($das.ok -and $dasOne -and [string]$dasOne.state -and -not ($das.states.PSObject.Properties.Name -contains 'No Such App')) 'device states (2.40.0): Intune''s state of a catalog app on the device (or "Not reported")' ($das | ConvertTo-Json -Compress -Depth 4)
+    # 2.46.0: an app's versions on devices (its page, Versions) - compared with its pinned version; another product with
+    # the same start of the name isn't counted; a count lists its devices.
+    $inv = Invoke-Api '/api/app-inventory' @{ name = $relOldName }
+    $invRow = { param($v) @($inv.rows | Where-Object { $_.version -eq $v }) | Select-Object -First 1 }
+    Check ($inv.ok -and (@($inv.rows).version -join ',') -eq '2.0,1.5,1.0' -and (& $invRow '2.0').state -eq 'current' -and (& $invRow '1.5').state -eq 'older' -and (& $invRow '1.0').devices -eq 2 -and $inv.devices -eq 55 -and @($inv.others | Where-Object { $_.name -eq "$relOldName Helper" }).Count -eq 1 -and $inv.reference -eq '2.0') 'inventory (2.46.0): the versions on devices, compared with its pinned version; another product left out' ($inv | ConvertTo-Json -Compress -Depth 4)
+    $invDev = Invoke-Api '/api/app-inventory-devices' @{ name = $relOldName; version = '1.0' }
+    Check ($invDev.ok -and (@($invDev.devices).name -join ',') -eq 'PC-OLD-1,PC-OLD-3') 'inventory (2.46.0): the devices with one version' ($invDev | ConvertTo-Json -Compress -Depth 4)
+    $invName = Invoke-Api '/api/app-quick' @{ name = $relOldName; field = 'detectedName'; value = "bad`tname" }
+    Check (-not $invName.ok) 'inventory (2.46.0): a name on devices with control characters is refused'
     $dvUser = Invoke-Api '/api/device-find' @{ query = 'three' }
     Check ($dvUser.ok -and (@($dvUser.devices).name -join ',') -eq 'PC-OLD-3' -and @($dvUser.devices)[0].user -eq 'three@example.test') 'devices (2.45.5): found by the primary user''s sign-in name - filters Intune doesn''t answer are left out' ($dvUser | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'

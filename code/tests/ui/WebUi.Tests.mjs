@@ -389,6 +389,21 @@ try {
       await page.waitForTimeout(150);
       await noOverflow('an app\'s page'); await unnamed('an app\'s page'); await a11y('an app\'s page'); await shot('apppage');
       await page.evaluate(() => { $('btnApBack').click(); apps = window.__apWas; renderApps(); });
+      // 2.46.0: Versions shows what Intune's inventory has on devices, compared with the version they should have.
+      const invUi = await page.evaluate(async () => {
+        const was = apps, wasApi = api;
+        apps = [{ name: 'ZZ Inv', version: '2.0', hasAppId: true, groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+        api = (path, body) => path === '/api/app-inventory' ? Promise.resolve({ ok: true, app: 'ZZ Inv', name: 'ZZ Inv', nameIsOwn: false, reference: '2.0', referenceWhat: "the catalog's version", installerWaiting: '',
+          rows: [{ version: '2.0', devices: 40, state: 'current', names: ['ZZ Inv'] }, { version: '1.5', devices: 3, state: 'older', names: ['ZZ Inv'] }], devices: 43, others: [{ name: 'ZZ Inv Helper', devices: 2 }], truncated: false })
+          : path === '/api/app-get' ? Promise.resolve({ ok: true, app: { releases: [] } }) : path === '/api/app-backups' ? Promise.resolve({ ok: true, backups: [] }) : wasApi(path, body);
+        openAppPage('ZZ Inv', 'versions');
+        for (let i = 0; i < 40 && !document.querySelector('.apinvtable'); i++) await new Promise(r => setTimeout(r, 50));
+        const t = document.querySelector('.apinv') ? document.querySelector('.apinv').textContent : '';
+        const pills = [...document.querySelectorAll('.apinvtable .pill')].map(p => p.textContent).join(',');
+        $('btnApBack').click(); apps = was; api = wasApi; renderApps();
+        return { t, pills };
+      });
+      check(/3 on an older version than 2\.0/.test(invUi.t) && invUi.pills === 'current,older' && /ZZ Inv Helper \(2\)/.test(invUi.t), `${label}: an app's Versions shows the versions on devices, compared - another product apart (2.46.0)`, JSON.stringify(invUi));
       // 2.38.132: a dependency not in Intune yet is said where it is ticked.
       const depNote = await page.evaluate(() => {
         const was = apps; apps = [{ name: 'ZZ Dep', hasAppId: false }, { name: 'ZZ Dep2', hasAppId: true }];

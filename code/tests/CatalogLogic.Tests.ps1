@@ -248,6 +248,9 @@ $testableFunctionNames = @(
     "Get-AppUpdateOffer",
     "ConvertTo-PsLiteral",
     "Get-InstalledNamePattern",
+    "Get-InventoryVersionSummary",
+    "Get-InventoryVersionState",
+    "Get-InventoryVersionKey",
     "Get-OfficeAppKeys",
     "Get-OfficeProducts",
     "Get-StoreIdFromSync",
@@ -1883,6 +1886,21 @@ $mr3 = @($mr | Where-Object { $_.DeviceName -eq 'PC-3' })
 Assert-True ($mr3.Count -eq 1 -and $mr3[0].State -eq 'Installed' -and $mr3[0].UserName -eq 'ada@contoso.com') "Merge-InstallStatusDeviceRows: a newer device report replaces the state, the user stays"
 Assert-Equal "" (ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = 'PC-9'; AppVersion = 'E0' })).Version "ConvertTo-InstallStatusRow: a code like E0 is no version"
 Assert-Equal "16.0.1" (ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = 'PC-9'; AppVersion = '16.0.1' })).Version "ConvertTo-InstallStatusRow: a version stays"
+# 2.46.0: the versions on devices from the inventory - same version under two names added up, another product apart.
+$invE = @(@{ displayName = 'TeamViewer'; version = '15.60.3'; deviceCount = 42; id = 'a' }, @{ displayName = 'TeamViewer 15'; version = '15.52.1'; deviceCount = 9; id = 'b' },
+    @{ displayName = 'TeamViewer Host'; version = '15.60.3'; deviceCount = 3; id = 'd' }, @{ displayName = 'TeamViewer'; version = '15.60.3'; deviceCount = 1; id = 'e' }, @{ displayName = 'TeamViewer'; version = ''; deviceCount = 2; id = 'f' })
+$invS = Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.60.3'
+Assert-True ((@($invS.Rows).version -join ',') -eq '15.60.3,15.52.1,(no version)' -and $invS.Rows[0].devices -eq 43 -and $invS.Rows[0].state -eq 'current' -and $invS.Rows[1].state -eq 'older' -and $invS.Rows[2].state -eq '' -and $invS.Devices -eq 54 -and $invS.Others[0].name -eq 'TeamViewer Host') "Get-InventoryVersionSummary: versions added up, newest first, compared; another product apart"
+Assert-True (@((Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '').Rows | Where-Object { $_.state }).Count -eq 0 -and (Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.50').Rows[0].state -eq 'newer') "Get-InventoryVersionSummary: no reference - no verdict; ahead of it - newer"
+# Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.
+$ivs = @(@('15.60.3.0', '15.60.3', 'current'), @('v15.60.3', '15.60.3', 'current'), @('15.60.3', '15.60', 'current'), @('2024.1.0.1234', '2024.1', 'current'), @('4.8.1', '4.8.1.610', 'current'),
+    @('8.6', '8.6.1', 'older'), @('15.9', '15.60.3', 'older'), @('16.0', '15.60.3', 'newer'), @('Unknown', '1.0', ''), @('latest', '15.60.3', ''), @('1.0-beta', '1.0', ''))
+$ivBad = @($ivs | Where-Object { (Get-InventoryVersionState $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0]) vs $($_[1])" })
+Assert-True (-not $ivBad.Count) "Get-InventoryVersionState: current, older, newer - and no verdict for a version that isn't plain numbers" ($ivBad -join '; ')
+$ivM = Get-InventoryVersionSummary -Entries @(@{ displayName = 'X'; version = '2.0'; deviceCount = 4 }, @{ displayName = 'X'; version = '2.0.0'; deviceCount = 2 }, @{ displayName = 'X'; version = 'latest'; deviceCount = 1 }) -Name 'X' -Reference '2.0'
+Assert-True (@($ivM.Rows).Count -eq 2 -and $ivM.Rows[0].devices -eq 6 -and $ivM.Rows[1].version -eq 'latest' -and $ivM.Rows[1].state -eq '') "Get-InventoryVersionSummary: 2.0 and 2.0.0 are one row; a text version last, without a verdict"
+$ivO = Get-InventoryVersionSummary -Entries @(@{ displayName = 'Microsoft 365 Apps for enterprise - en-us'; version = '16.0.1'; deviceCount = 3 }, @{ displayName = 'Microsoft 365 Apps for enterprise - de-de'; version = '16.0.1'; deviceCount = 2 }) -Name 'Microsoft 365 Apps for enterprise' -Reference '' -LanguageSuffix
+Assert-True ($ivO.Rows[0].devices -eq 5) "Get-InventoryVersionSummary: Microsoft 365 Apps' languages are the one app"
 $o17 = Get-InstallErrorInfo 17006
 Assert-True ($o17.meaning -like '*Office was open*' -and $o17.fix -notlike '*return code*') "Get-InstallErrorInfo: Office 17006 is explained, without the return-code advice"
 

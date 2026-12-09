@@ -274,6 +274,89 @@ function Global:Get-WebOlderOnDevices {
     return $out
 }
 
+function Global:Get-WebInventoryEntries {
+    # Intune's inventory rows (detectedApps) whose name starts with -Name: every page (at most 20 - 20,000 rows).
+    # Runs inside Invoke-WebGraph. 401/403 are thrown (the permission is said by the caller).
+    param([scriptblock]$Graph, [string]$Name)
+    $found = New-Object System.Collections.Generic.List[object]
+    $uri = "https://graph.microsoft.com/beta/deviceManagement/detectedApps?`$filter=" + [Uri]::EscapeDataString("startswith(displayName,'" + $Name.Replace("'", "''") + "')") + "&`$select=id,displayName,version,deviceCount&`$top=999"
+    for ($pages = 0; $uri -and $pages -lt 20; $pages++) {
+        $page = & $Graph $uri
+        foreach ($d in @($page.value)) { if ($d) { $found.Add($d) } }
+        $uri = [string]$page.'@odata.nextLink'
+    }
+    return @{ Entries = $found.ToArray(); Truncated = [bool]$uri }
+}
+
+function Global:Get-WebAppInventory {
+    <#
+      An app's page, Versions (2.46.0): what Intune's inventory says is on devices - every version and how many
+      devices have it - for any app (winget, own package, script, with or without managed updates), compared with
+      the version devices should have where one is known:
+        managed updates -> its pinned version; own package -> the catalog's version (and the installer waiting in
+        its folder, when newer); winget without managed updates -> winget's newest; a script app -> none (the
+        versions are shown as they are).
+    #>
+    param($Data)
+    $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
+    if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Not connected - set up the connection (Settings > Connection) to read the inventory.' } }
+    # Microsoft 365 Apps (Intune's own Office app): listed once per language ("Microsoft 365 Apps for enterprise - en-us").
+    $office = [bool]($a.office -and -not $a.wingetId)
+    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$a.appName }
+    $catalogVersion = [string]$(if ($a.metadata) { $a.metadata.appVersion })
+    $wk = [string]$a.wingetId
+    $store = [bool]($wk -and (Test-StoreProductId $wk))
+    $kind = if ($office) { 'office' } elseif ($store) { 'store' } elseif ($wk) { 'winget' } elseif ($catalogVersion) { 'package' } else { 'noversion' }
+    $ref = ''; $refWhat = ''
+    if ($a.managedUpdates -and $catalogVersion) { $ref = $catalogVersion; $refWhat = 'its pinned version (managed updates)' }
+    elseif (-not $wk -and -not $office -and $catalogVersion) { $ref = $catalogVersion; $refWhat = "the catalog's version" }
+    elseif ($wk -and -not (Test-StoreProductId $wk) -and $Global:App.WingetLatest) { $l = [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()]; if ($l) { $ref = $l; $refWhat = "winget's newest (it installs the newest)" } }
+    # An own package's newer installer, waiting in its folder - said, so "older" isn't read as "the catalog is behind".
+    $waiting = ''
+    if (-not $wk -and -not $office -and $catalogVersion) { try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile); if ($inst.version -and (Compare-AppVersionText $catalogVersion ([string]$inst.version)) -eq 1) { $waiting = [string]$inst.version } } catch { } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $name }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $sum = Get-InventoryVersionSummary -Entries @($read.value.Entries) -Name $name -Reference $ref -LanguageSuffix:$office
+    return @{ ok = $true; app = [string]$a.appName; name = $name; kind = $kind; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
+        rows = @($sum.Rows | ForEach-Object { [ordered]@{ version = $_.version; devices = $_.devices; state = $_.state; names = @($_.names) } }); devices = $sum.Devices
+        others = @($sum.Others | Select-Object -First 15); truncated = [bool]$read.value.Truncated }
+}
+
+function Global:Get-WebAppInventoryDevices {
+    # The devices Intune's inventory has with one version of an app (the Versions tab's count, clicked) - at most 500.
+    param($Data)
+    $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
+    $version = ([string]$Data.version).Trim()
+    if (-not $version -or $version.Length -gt 100) { return @{ ok = $false; error = 'Which version?' } }
+    $office = [bool]($a.office -and -not $a.wingetId)
+    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$a.appName }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $sum = Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $name).Entries) -Name $name -Reference '' -LanguageSuffix:$office
+        $row = @($sum.Rows | Where-Object { $_.version -eq $version }) | Select-Object -First 1
+        $devices = New-Object System.Collections.Generic.List[object]; $seen = @{}; $more = $false
+        :ids foreach ($id in @(if ($row) { $row.ids })) {
+            # The inventory's ID goes into the address escaped (sweep 2.46.0).
+            $u = "https://graph.microsoft.com/beta/deviceManagement/detectedApps/$([Uri]::EscapeDataString([string]$id))/managedDevices?`$select=id,deviceName,userPrincipalName,lastSyncDateTime"
+            for ($p = 0; $u; $p++) {
+                # Cut off (5 pages of one entry, or 500 devices in all): said, and nothing more is read (sweep 2.46.0).
+                if ($p -ge 5 -or $devices.Count -ge 500) { $more = $true; break ids }
+                $page = & $Graph $u
+                foreach ($m in @($page.value)) { if ($m -and [string]$m.id -and -not $seen.ContainsKey([string]$m.id)) { if ($devices.Count -ge 500) { $more = $true; break ids }; $seen[[string]$m.id] = 1; $devices.Add($m) } }
+                $u = [string]$page.'@odata.nextLink'
+            }
+        }
+        @{ Devices = $devices.ToArray(); More = $more }
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $list = @(@($read.value.Devices) | ForEach-Object {
+            $ls = $_.lastSyncDateTime; $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
+            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $ls } } | Sort-Object { $_.name })
+    return @{ ok = $true; version = $version; devices = $list; truncated = [bool]$read.value.More }
+}
+
 function Global:Get-WebUpdatesTrend {
     <#
       The Updates page's trend: from the nightly runs' reports (the last 60

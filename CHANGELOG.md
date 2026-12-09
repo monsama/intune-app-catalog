@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.46.0
+
+- **What is on devices, for every app**: an app's page, Versions, now starts with **On devices (Intune's inventory)**. It lists every version Intune's inventory found and how many devices have each, compared with the version they should have:
+  - With managed updates: its pinned version.
+  - An own package (EXE, MSI, script with a version): the catalog's version. When a newer installer is already waiting in its folder, it says so.
+  - A winget app without managed updates: winget's newest.
+  - A script with no version (TeamViewer, downloaded at install): the versions as they are, without a verdict.
+
+  Each version is marked current, older or newer. "15.60.3", "15.60.3.0" and "v15.60.3" count as one version, and a shorter version that matches (4.8.1 for 4.8.1.610) as the same. Text such as "Unknown" gets no verdict instead of a wrong one. Clicking a count lists those devices (name, user, last sync), and each one opens its page on Devices. This works for all apps, not only those with managed updates.
+- **Microsoft 365 Apps** are matched under all their languages ("Microsoft 365 Apps for enterprise - en-us", "- de-de", ...). They are shown without a verdict, since Microsoft updates them on their channel. A Store app says the Store updates it.
+- **Matched reliably, and adjustable**: only entries whose name is the app's count. "TeamViewer" also matches "TeamViewer 15" and "TeamViewer 15.60 (x64)", but not "TeamViewer Host" or "TeamViewer Meeting Add-in". Those are listed apart as not counted, so a wrong match is visible. When the inventory names the app differently, **Change...** sets its name on devices right there.
+
 ## 2.45.5
 
 - **Find a device by its user**: the Devices page's search, and every place a device is picked (Test on a device, Put in a group), also finds devices by their primary user. Type the start of a sign-in name (`anna`), a whole one (`anna.muster@contoso.com`) or a display name (`Anna Muster`). Each result shows its user. Device names are still found by their start.

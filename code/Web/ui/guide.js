@@ -861,6 +861,53 @@ function openAppPage(name, tab) {
   apRender();
   $('btnApBack').focus();
 }
+// An app's page, Versions (2.46.0): what Intune's inventory says is on devices - every version, how many devices have
+// it, and how it compares with the version they should have (where one is known). A count lists its devices.
+async function apInventory(a, box, seq) {
+  const r = await api('/api/app-inventory', { name: a.name });
+  if (seq !== apSeq || !box.isConnected) return;
+  if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
+  const stateWord = { current: ['ok', 'current'], older: ['warn', 'older'], newer: ['info', 'newer'] };
+  const rename = el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'The name the app has in Intune\'s inventory (Apps > Monitor > Discovered apps), when it isn\'t the catalog\'s', onclick: async () => {
+    const v = await ask(`The name ${a.name} has on devices\n\nAs Intune's inventory lists it (Apps > Monitor > Discovered apps) - "TeamViewer" also finds "TeamViewer 15" or "TeamViewer 15.60 (x64)", not "TeamViewer Host". Empty: the catalog's name.`, { ok: 'Save', input: r.name, danger: false });
+    if (v === null || v === undefined || v === false) return;
+    const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: String(v) });
+    if (!q.ok) { toast(q.error, true); return; }
+    await loadApps(); if (apName === a.name) apRender();
+  } });
+  const head = el('p', { class: 'muted' }, `Matched by the name "${r.name}" on devices${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
+  if (!r.rows.length) {
+    box.replaceChildren(head, el('p', { text: `Intune's inventory has no app named "${r.name}" on any device${r.truncated ? ' in the part it read' : ''}.` }),
+      r.others.length ? el('p', { class: 'muted small', text: `Names starting the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')} - if one of them is this app, Change... the name.` }) : '');
+    return;
+  }
+  const older = r.rows.filter(x => x.state === 'older').reduce((n, x) => n + x.devices, 0);
+  // Found N times - a device listed under two names or with two versions counts twice (sweep 2.46.0: not "N devices").
+  const found = `Found ${r.devices} time${r.devices === 1 ? '' : 's'} on devices`;
+  const noRef = { office: 'Microsoft updates it on its channel', store: 'the Microsoft Store updates it', winget: 'winget\'s newest isn\'t known yet (Check winget for new versions)', noversion: 'it has no version in the catalog (a script that installs the newest, for one)' }[r.kind] || 'no version is known';
+  const sumText = r.reference ? `${found}; ${older ? `${older} on an older version than ${r.reference}` : `all on ${r.reference} or newer`} (${r.referenceWhat}).` : `${found}. No version to compare with - ${noRef}: the versions as they are.`;
+  const list = el('div', { class: 'apinvdevs' });
+  let listSeq = 0;
+  const devBtn = x => el('button', { type: 'button', class: 'linkbtn', text: String(x.devices), title: `The devices with ${x.version}`, onclick: async () => {
+    const mine = ++listSeq;
+    list.replaceChildren(el('p', { class: 'muted', text: `Reading the devices with ${x.version}...` }));
+    const d = await api('/api/app-inventory-devices', { name: a.name, version: x.version });
+    // Another count clicked meanwhile, or the page left: that answer counts, not this one (sweep 2.46.0).
+    if (mine !== listSeq || !list.isConnected) return;
+    if (!d.ok) { list.replaceChildren(el('p', { class: 'muted', text: d.error })); return; }
+    list.replaceChildren(el('h4', { text: `${x.version}: ${d.devices.length}${d.truncated ? '+' : ''} device${d.devices.length === 1 ? '' : 's'}` }),
+      el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, ...['Device', 'User', 'Last sync'].map(h => el('th', { text: h })))),
+        el('tbody', {}, ...d.devices.map(v => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: v.name || '(no name)', title: 'Its page on Devices', onclick: () => { showView('devices'); openDevicePage(v.id); } })), el('td', { text: v.user || '-' }), el('td', { text: v.lastSync ? fmtWhen(v.lastSync) : '-' })))))));
+  } });
+  box.replaceChildren(head, el('p', { text: sumText }),
+    r.installerWaiting ? el('p', { class: 'muted small', text: `The installer in its folder is ${r.installerWaiting} - newer than the catalog's ${r.reference}, not sent yet (Release new version or Send to Intune).` }) : '',
+    el('div', { class: 'tablewrap' }, el('table', { class: 'plan apinvtable' }, el('thead', {}, el('tr', {}, ...['Version', 'Found', ''].map(h => el('th', { text: h })))),
+      el('tbody', {}, ...r.rows.map(x => el('tr', {}, el('td', { class: 'mono', text: x.version, title: x.names.join(', ') }), el('td', { class: 'num' }, devBtn(x)),
+        el('td', {}, stateWord[x.state] ? el('span', { class: 'pill ' + stateWord[x.state][0], text: stateWord[x.state][1] }) : '')))))),
+    r.others.length ? el('p', { class: 'muted small', text: `Not counted - other products named the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')}.` }) : '',
+    r.truncated ? el('p', { class: 'muted small', text: 'The inventory has more entries than were read - the counts are of those read.' }) : '',
+    list);
+}
 function apHead(a) {
   $('apIcon').replaceChildren(iconFor(a)); $('apTitle').textContent = a.name;
   const s = stageOf(a);
@@ -905,7 +952,9 @@ async function apRender() {
     if (seq !== apSeq) return;
     const rel = (g.ok && g.app.releases) || [];
     const stateWord = { pilot: 'In pilot', current: 'Everyone', superseded: 'Superseded', rolledback: 'Rolled back', withdrawn: 'Withdrawn' };
+    const inv = el('div', { class: 'apinv' }, el('p', { class: 'muted', text: 'Reading Intune\'s inventory of apps on devices...' }));
     body.replaceChildren(
+      el('h3', { text: 'On devices (Intune\'s inventory)' }), inv,
       el('h3', { text: 'In Intune' }),
       el('p', { class: 'muted', text: a.version ? `Devices get ${a.version}${a.managed ? ' (pinned - managed updates)' : ''}.` : a.wingetId ? 'The newest winget version.' : 'No version set.' }),
       rel.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Version' }), el('th', { text: 'State' }), el('th', { text: 'Since' }))),
@@ -916,6 +965,7 @@ async function apRender() {
         el('tbody', {}, ...b.backups.slice(0, 30).map(x => el('tr', {}, el('td', { text: backupWhen(x) }), el('td', { text: x.changed.length ? x.changed.map(c => fieldLabel[c] || c).join(', ') : 'nothing - same as now' }))))))
         : el('p', { class: 'muted small', text: 'None kept yet - one is kept each time it is saved.' }),
       el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'History and restore...', title: 'Compare an earlier version or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
+    apInventory(a, inv, seq);
     return;
   }
   if (apTab === 'test') {
