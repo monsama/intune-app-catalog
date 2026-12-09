@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.48.7
+
+- **GUI review with realistic data at 2000, 1440 and 1000 pixels** - what looked squeezed, cut off or uneven:
+  - Apps: the list fits its width again - the next-step buttons were off-screen to the right (names capped shorter, Sent items as wide as their text, two next steps stacked, long versions wrap).
+  - Updates: headings may wrap, names get more room; on narrower windows the Updates column is left out and a release shows its current stage only. The actions column has one clean dividing line, and a lone button lines up with the others.
+  - An app's page: the overview uses the full width in roomier columns, without a flat white box; Versions' tables are as wide as their content; its stage looks as in the list; links look like links.
+  - An empty log takes one line instead of a 200-pixel black area (Checks, Groups, Release).
+  - Groups: the group list grows on wide windows, long group names no longer break over three lines; Apps in the catalog gives the names more room.
+  - Devices: a narrower device list on smaller windows, the apps table gets the room; the inventory labels are one width.
+  - Home: the buttons in Needs attention are one width; the shortcuts sit side by side.
+  - Checks: the area label is left-aligned and medium width like every other label.
+  - Dialogs: footers reach the right edge; disabled buttons look the same everywhere; the editor and other wide dialogs get more room on wide windows (group names were cut); Send assignments shows group names whole.
+  - Settings: fields are as wide as useful, not the whole page; "Install time" has the same arrow as every list.
+
 ## 2.48.6
 
 - **Send assignments clears a left-over "Changes to send"**: when its comparison finds that Intune already has an app's assignments - nothing to change - that is noted as sent, so the app no longer shows "Changes to send: its groups". Before, only an actual send noted it, and with several apps selected (or a group renamed before 2.48.5) the note stayed although nothing differed.
