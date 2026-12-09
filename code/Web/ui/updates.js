@@ -54,7 +54,7 @@ function renderUpdates() {
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
   const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
   // Sorted by a header (2.48.2) - by name unless another is chosen; what to do first is on the tiles and Home.
-  const typeOf = x => x.refKind === 'office' ? 'Microsoft 365' : x.refKind === 'store' ? 'Store' : x.kind === 'winget' ? 'Winget' : 'Custom package';
+  const typeOf = x => x.refKind === 'office' ? 'Microsoft 365 Apps' : x.refKind === 'store' ? 'Store' : x.kind === 'winget' ? 'Winget' : 'Custom installer';
   const sv = x => ({ name: x.name, type: typeOf(x), managed: x.managed ? 0 : 1, current: x.current || '', devices: x.installed === null ? -1 : x.installed, failed: x.failed || 0,
     release: x.pilot ? rank(x) : 9, available: x.available || '', older: x.older ? Number(x.older.devices) || 0 : 0, superseded: (x.previous || []).length }[updSortKey]);
   const rows = updRows.filter(match).sort((a, b) => { const va = sv(a), vb = sv(b); const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true }); return (updSortDesc ? -c : c) || a.name.localeCompare(b.name); });
@@ -110,7 +110,7 @@ function renderUpdates() {
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
       el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') })),
       el('td', { class: 'muted', text: typeOf(x) }),
-      el('td', { class: x.managed ? '' : 'muted', text: x.managed ? 'Managed' : 'Not managed' }),
+      el('td', { class: x.managed ? '' : 'muted', text: x.managed ? 'On' : 'Off' }),
       el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
         !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && x.download.status === 'ok' ? el('span', { class: 'dlok', text: '✓', title: `Can still be downloaded (checked ${x.download.at})`, 'aria-label': 'Download checked' }) : ''),
       el('td', {}, devices),

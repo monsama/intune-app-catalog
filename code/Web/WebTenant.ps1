@@ -315,10 +315,10 @@ function Global:Get-WebAppWithReference {
 function Global:Get-WebInventoryEntries {
     # Intune's inventory rows (detectedApps) whose name starts with -Name: every page (at most 20 - 20,000 rows).
     # Runs inside Invoke-WebGraph. 401/403 are thrown (the permission is said by the caller).
-    param([scriptblock]$Graph, [string]$Name)
+    param([scriptblock]$Graph, [string]$Name, [int]$MaxPages = 20)
     $found = New-Object System.Collections.Generic.List[object]
     $uri = "https://graph.microsoft.com/beta/deviceManagement/detectedApps?`$filter=" + [Uri]::EscapeDataString("startswith(displayName,'" + $Name.Replace("'", "''") + "')") + "&`$select=id,displayName,version,deviceCount&`$top=999"
-    for ($pages = 0; $uri -and $pages -lt 20; $pages++) {
+    for ($pages = 0; $uri -and $pages -lt $MaxPages; $pages++) {
         $page = & $Graph $uri
         foreach ($d in @($page.value)) { if ($d) { $found.Add($d) } }
         $uri = [string]$page.'@odata.nextLink'
@@ -348,7 +348,17 @@ function Global:Get-WebAppInventory {
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $name }.GetNewClosure()
     if (-not $read.ok) { return $read }
     $sum = Get-InventoryVersionSummary -Entries @($read.value.Entries) -Name $name -Reference $ref -LanguageSuffix:$office
-    return @{ ok = $true; app = [string]$a.appName; name = $name; kind = $kind; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
+    # Nothing under its name (2.49.0): names that look like it, to pick with one click - looked up by the first word of
+    # its name and of its winget package's (two pages each at most), as Intune lists them.
+    $suggest = @()
+    if (-not @($sum.Rows).Count -and -not $office) {
+        $starts = @(@(([string]$a.appName -split '[^A-Za-z0-9+#]+' | Where-Object { $_.Length -ge 3 } | Select-Object -First 1), $(if ($wk -match '\.') { ($wk -split '\.')[0] }), $(if ($wk -match '\.') { ($wk -split '\.')[1] })) | Where-Object { $_ -and $_.Length -ge 3 } | Select-Object -Unique)
+        if ($starts.Count) {
+            $more = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) $all = New-Object System.Collections.Generic.List[object]; foreach ($w in $starts) { foreach ($e in @((Get-WebInventoryEntries -Graph $Graph -Name $w -MaxPages 2).Entries)) { $all.Add($e) } }; $all.ToArray() }.GetNewClosure()
+            if ($more.ok) { $suggest = @(Get-InventoryNameSuggestions -Entries @($more.value) -AppName ([string]$a.appName) -WingetId $wk | Where-Object { $_.name -ne $name }) }
+        }
+    }
+    return @{ ok = $true; suggestions = @($suggest); app = [string]$a.appName; name = $name; kind = $kind; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
         rows = @($sum.Rows | ForEach-Object { [ordered]@{ version = $_.version; devices = $_.devices; state = $_.state; names = @($_.names) } }); devices = $sum.Devices
         others = @($sum.Others | Select-Object -First 15); truncated = [bool]$read.value.Truncated }
 }

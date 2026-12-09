@@ -329,20 +329,29 @@ function Global:Get-WebAttentionIntune {
     $configured = [bool](Test-GraphCredentialsConfigured -Quiet)
     $apps = @((Read-WebCatalogRecords).Apps)
     $summary = $null
+    # Whether Intune's overview was read (sweep 2.49.0) - Home forgets put-aside items only after a read that worked.
+    $overviewOk = $true
     if ($configured -and @($apps | Where-Object { $_.managedUpdates }).Count) {
+        $overviewOk = $false
         try {
             $ov = Get-WebUpdatesOverview -NoInventory
             if ($ov.ok) {
+                $overviewOk = $true
                 $summary = $ov.summary
                 # One item per app (2.48.2): each with its own action, and each can be put aside on its own.
                 foreach ($x in @($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -eq 'hold' })) {
                     & $add 'err' "$($x.name) $($x.pilot.version): release on hold" "$(if ($x.pilot.reason) { [string]$x.pilot.reason } else { 'Too many devices failed.' })" '' @([ordered]@{ do = 'faildevices'; app = $x.name; label = 'See why' }) }
                 foreach ($x in @($ov.rows | Where-Object { $_.pilot -and $_.pilot.action -in 'promote', 'advance' })) {
                     $act = if ($x.pilot.action -eq 'advance') { [ordered]@{ do = 'advance'; app = $x.name; label = 'Next ring...'; pilot = $x.pilot } } else { [ordered]@{ do = 'promote'; app = $x.name; label = 'Promote...' } }
-                    & $add 'ok' "$($x.name) $($x.pilot.version): ready to go on" "$(if ($x.pilot.reason) { [string]$x.pilot.reason } else { 'The release rule says it is ready.' })" '' @($act) }
-                foreach ($x in @($ov.rows | Where-Object { $_.available -and -not $_.pilot -and -not ($_.managed -and ($_.detectionProblem -or $_.gate -or ($_.noGroups -and -not $_.inPlace))) })) {
+                    & $add 'ok' "$($x.name) $($x.pilot.version): $(if ($x.pilot.action -eq 'advance') { 'ready for the next ring' } else { 'ready to promote' })" "$(if ($x.pilot.reason) { [string]$x.pilot.reason } else { 'The release rule says it is ready.' })" '' @($act) }
+                # Newer versions: one item per app up to five; more than that is one item (sweep 2.49.0) - a calm Home.
+                $avail = @($ov.rows | Where-Object { $_.available -and -not $_.pilot -and -not ($_.managed -and ($_.detectionProblem -or $_.gate -or ($_.noGroups -and -not $_.inPlace))) })
+                if ($avail.Count -gt 5) { & $add 'info' "$(Format-Count $avail.Count 'newer version') available" ((@($avail | Select-Object -First 6 | ForEach-Object { "$($_.name) $($_.available)" }) -join ', ') + $(if ($avail.Count -gt 6) { ', ...' } else { '' })) 'updates' @() }
+                else {
+                foreach ($x in $avail) {
                     $verb = if ($x.managed) { if ($x.inPlace) { 'Update' } else { 'Release' } } else { 'Send' }
                     & $add 'info' "$($x.name): $($x.available) available" "$(if ($x.current) { "It is on $($x.current) now." } else { 'A newer version is there.' })" '' @([ordered]@{ do = $(if ($x.managed) { 'release' } else { 'send' }); app = $x.name; label = "$verb $($x.available)..." }) }
+                }
                 foreach ($x in @($ov.rows | Where-Object { [int]$_.failed -gt 0 })) {
                     & $add 'warn' "$($x.name): $(Format-Count ([int]$x.failed) 'failed install')" "Intune reports the install failed on $(Format-Count ([int]$x.failed) 'device') - its page says which and why." '' @([ordered]@{ do = 'faildevices'; app = $x.name; label = 'See why' }) }
             }
@@ -366,7 +375,7 @@ function Global:Get-WebAttentionIntune {
             ' - in Entra ID: Add required permissions... adds them (Settings > Connection; on the server: Entra setup script...).') 'settings:permissions'
     }
     $order = @{ err = 0; warn = 1; ok = 2; info = 3 }
-    $value = @{ ok = $true; items = @($items | Sort-Object { $order[$_.level] }); summary = $summary; permMissing = @($permMissing | ForEach-Object { [string]$_.name }) }
+    $value = @{ ok = $true; overviewOk = $overviewOk; items = @($items | Sort-Object { $order[$_.level] }); summary = $summary; permMissing = @($permMissing | ForEach-Object { [string]$_.name }) }
     $Global:App.HomeIntuneCache = @{ At = [DateTime]::UtcNow; Sig = $sig; Value = $value }
     return $value
 }

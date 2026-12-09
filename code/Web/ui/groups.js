@@ -250,7 +250,7 @@ async function deleteGroups(names) {
 async function unassignGroups(names) {
   if (!names.length) return;
   const users = [...new Set(groups.filter(g => names.some(n => lc(n) === lc(g.name))).flatMap(g => g.uses.map(u => u.app)))];
-  if (!(await ask(`Remove ${names.length === 1 ? `"${names[0]}"` : names.length + ' groups'} from ${nWord(users.length, 'app')} in the catalog?\n\n${names.length > 1 ? names.join('\n') + '\n\n' : ''}Every assignment to ${names.length === 1 ? 'it' : 'them'} goes: Required, Available, Uninstall and Excluded. Entra ID keeps the group${names.length === 1 ? '' : 's'}; Intune changes when you send groups. Each app's file is backed up first.`))) return;
+  if (!(await ask(`Remove ${names.length === 1 ? `"${names[0]}"` : names.length + ' groups'} from ${nWord(users.length, 'app')} in the catalog?\n\n${names.length > 1 ? names.join('\n') + '\n\n' : ''}Every assignment to ${names.length === 1 ? 'it' : 'them'} goes: Required, Available, Uninstall and Excluded. Entra ID keeps the group${names.length === 1 ? '' : 's'}; Intune changes when you send assignments. Each app's file is backed up first.`))) return;
   const roles = {}; for (const k of Object.keys(ROLES)) roles[k] = names;
   const r = await api('/api/batch-groups', { mode: 'remove', names: users, roles });
   if (!r.ok) { toast(r.error, true); return; }
@@ -369,7 +369,7 @@ function renderUses(uses) {
 $('gUsesFilter').addEventListener('input', () => group && renderUses(group.uses || []));
 async function unassignOne(u) {
   const name = group.name, field = roleField(u.role);
-  if (!(await ask(`Remove ${name} from ${u.app}?\n\nOnly its ${u.role} assignment in the catalog changes. Intune changes when you send groups.`))) return;
+  if (!(await ask(`Remove ${name} from ${u.app}?\n\nOnly its ${u.role} assignment in the catalog changes. Intune changes when you send assignments.`))) return;
   const r = await api('/api/batch-groups', { mode: 'remove', names: [u.app], roles: { [field]: [name] } });
   if (!r.ok) { toast(r.error, true); return; }
   toast(r.deployed.length ? `Unassigned. ${u.app} is in Intune - send its groups to apply it there.` : 'Unassigned in the catalog.', false, r.deployed.length ? [{ label: 'Send assignments', run: () => openPushGroups([u.app]) }] : []);
@@ -787,7 +787,7 @@ function devShown() {
   let b = $('btnDevSetup'); if (!b) { b = el('button', { type: 'button', class: 'btn primary', id: 'btnDevSetup', text: 'Set up the connection', onclick: () => $('connBadge').click() }); p.after(b); }
   b.hidden = !off;
   if (!devCur && !off) $('devFind').focus();
-  if (!off) devSearch();
+  if (!off) { devAll = null; devSearch(); }
 }
 // Every Windows device listed at once (2.48.2) - the search narrows the list as you type, in the browser. Read once per
 // visit of the page (at most 6000 - beyond that a search also asks Intune, for the ones not in the list).
@@ -818,6 +818,8 @@ function devRender(list, note) {
 }
 async function devSearch() {
   const q = $('devFind').value.trim().toLowerCase(), seq = ++devSeq;
+  // The connection not read yet (Devices opened first after a reload): asked again in a moment, not "not set up".
+  if (typeof state === 'undefined' || !state) { setTimeout(() => { if (seq === devSeq) devSearch(); }, 400); return; }
   if (!devConnected()) { $('devNote').textContent = 'Devices are read from Intune once the connection is set up (Settings > Connection).'; return; }
   const all = await devLoadAll();
   if (seq !== devSeq) return;
@@ -825,13 +827,13 @@ async function devSearch() {
   // Name, sign-in name or user name - anywhere in it, not only its start.
   const hit = !q ? all : all.filter(d => [d.name, d.user, d.userName].some(v => String(v || '').toLowerCase().includes(q)));
   const shown = Math.min(hit.length, 500);
-  let note = !q ? `${all.length} device${all.length === 1 ? '' : 's'}${devAllMore ? ' (the first ones Intune lists - search to find others)' : ''} - type to narrow the list.`
-    : hit.length ? `${hit.length} of ${all.length}${hit.length > shown ? ` - the first ${shown} shown, type more to narrow it down` : ''}.` : 'No device matches - its name, its user\'s name or sign-in name.';
+  let note = !q ? (devAllMore ? `The first ${all.length} devices Intune lists - type to narrow the list (a search also asks Intune for the others).` : `${nWord(all.length, 'device')}${all.length > shown ? ` - the first ${shown} shown` : ''} - type to narrow the list.`)
+    : hit.length ? `${hit.length} of ${all.length}${hit.length > shown ? ` - the first ${shown} shown, type more to narrow it down` : ''}.` : `No device name, user or sign-in name contains "${$('devFind').value.trim()}".`;
   // More devices than were read: Intune is asked too, for those not in the list.
   if (q && devAllMore && q.length >= 2 && /^[\w.\-@ ]+$/.test(q)) {
     const r = await api('/api/device-find', { query: $('devFind').value.trim() });
     if (seq !== devSeq) return;
-    if (r.ok) { const have = new Set(hit.map(d => d.id)); for (const d of r.devices) if (!have.has(d.id)) hit.push(d); note = hit.length ? `${hit.length} found.` : note; }
+    if (r.ok) { const have = new Set(hit.map(d => d.id)); for (const d of r.devices) if (!have.has(d.id)) hit.push(d); note = hit.length ? `${hit.length} of ${all.length} and more from Intune.` : note; }
   }
   devRender(hit, note);
 }

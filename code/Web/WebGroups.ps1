@@ -433,6 +433,10 @@ function Global:Start-WebGroupJob {
             $problem = Test-WebGroupName $new; if ($problem) { return @{ ok = $false; error = $problem } }
             if ([string]$Data.groupId -notmatch $guid) { return @{ ok = $false; error = 'Load the group first.' } }
             if ($new -ceq $name) { return @{ ok = $false; error = 'That is the name it already has.' } }
+            # The old name must be this group's (sweep 2.49.0): a stale page or two groups of one name would rename one in
+            # Entra ID and another in the catalog - and what was sent would follow the wrong one.
+            $known = (Read-WebGroupIdStore)[$name.Trim().ToLowerInvariant()]
+            if ($known -and [string]$known -ne [string]$Data.groupId) { return @{ ok = $false; error = "$name is another group in Entra ID than the one opened - reload Groups and open it again." } }
             $config.GroupId = [string]$Data.groupId; $config.NewGroupName = $new
             $after = @{ Kind = 'grouprename'; OldName = $name; NewName = $new }
             $kind = "Rename group $name to $new"

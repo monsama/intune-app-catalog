@@ -1245,7 +1245,7 @@ function placeMenu(m, x, y, right = false) {
   if (right) x -= r.width;
   m.style.left = Math.max(8, Math.min(x, innerWidth - r.width - 8)) + 'px';
   m.style.top = Math.max(8, Math.min(y, innerHeight - r.height - 8)) + 'px';
-  const first = m.querySelector('button:not(:disabled)'); if (first) first.focus();
+  const first = m.querySelector('button:not(:disabled):not([hidden])'); if (first) first.focus();
 }
 // Arrow keys move between a menu's items, Home and End to the first and last (2.38.0) - only items that are shown
 // and can be used (the More menu hides what can't apply). True when it handled the key.
@@ -1822,7 +1822,7 @@ function openMenu(x, y, right = false) {
       release: !versioned || !sel.some(a => a.managed && a.hasAppId), watchfetch: !own || !sel.some(a => a.watchWinget),
       takeversion: !winget || !sel.some(a => a.wingetId && !(a.managed && a.hasAppId)), makeready: !sel.some(needsPreparing),
       // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
-      ...(!$('viewApp').hidden ? { details: true, testdevice: true, batchedit: true, replacegroup: true } : {}),
+      ...(!$('viewApp').hidden ? { details: true, testdevice: true, batchedit: true, replacegroup: true, edit: true, makeready: true, status: true } : {}),
     };
     for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = !!never[b.dataset.act];
   } else for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = false;
@@ -2018,12 +2018,14 @@ async function menuAction(act) {
       if (!(await ask(`Delete ${list.length === 1 ? `"${list[0]}"` : `these ${list.length} apps`} from Intune and remove ${list.length === 1 ? 'it' : 'them'} from the catalog?\n\n${list.length > 1 ? list.slice(0, 15).join('\n') + (list.length > 15 ? `\n... and ${list.length - 15} more` : '') + '\n\n' : ''}`
         + `${inIntune.length ? `In Intune: ${nWord(inIntune.length, 'app')} and ${inIntune.length === 1 ? 'its' : 'their'} assignments are deleted - devices keep what is installed, but Intune stops managing it. ` : ''}`
         + 'The catalog files and packages folders go to the Backups folder.'
-        + (old.length ? `\n\nTheir older versions in Intune go too: ${old.map(a => `${a.name} (${[...(a.previousVersions || []), ...(a.rolledBackVersions || [])].join(', ')})`).join('; ')}.` : '')
+        + (old.length ? `\n\n${old.length === 1 ? 'Its' : 'Their'} older versions in Intune are deleted too: ${old.map(a => `${a.name} (${[...(a.previousVersions || []), ...(a.rolledBackVersions || [])].join(', ')})`).join('; ')}. - first, so should deleting the app itself fail, they are gone already.` : '')
         + (kept.length ? `\n\nNot included - a version in pilot (withdraw or promote it first): ${kept.map(a => `${a.name} ${a.pilotVersion}`).join(', ')}.` : '')))) return;
       let deleted = [];
       if (inIntune.length) {
         runDialog('Delete from Intune and catalog', inIntune.join(', '));
-        // The older versions first: Intune won't delete an app another one supersedes.
+        // The older versions first: Intune won't delete an app another one supersedes. Not while another action runs
+        // (sweep 2.49.0): a release or send on the same app could still be changing its versions.
+        while (jobRunning) await new Promise(r => setTimeout(r, 1000));
         const oldFailed = new Set();
         for (const a of old) {
           logAppend($('runLog'), `Deleting ${a.name}'s older versions...\n`);
@@ -2031,7 +2033,9 @@ async function menuAction(act) {
           if (!c.ok || (c.failed || []).length) { oldFailed.add(a.name); logAppend($('runLog'), `[FAILED] ${a.name}: its older versions weren't all deleted - ${c.ok ? c.failed.join(', ') : c.error}. It is left as it is.\n`); }
           else if ((c.removed || []).length) logAppend($('runLog'), `[OK] ${a.name}: deleted ${c.removed.join(', ')}\n`);
         }
-        deleted = await runEach(inIntune.filter(n => !oldFailed.has(n)), name => ({ name }), { path: '/api/delete-intune', log: 'runLog', startText: 'Deleting ' });
+        const toDelete = inIntune.filter(n => !oldFailed.has(n));
+        if (toDelete.length) deleted = await runEach(toDelete, name => ({ name }), { path: '/api/delete-intune', log: 'runLog', startText: 'Deleting ' });
+        else runHead = null;   // nothing started - the next action doesn't take this title
       }
       const failed = inIntune.filter(n => !deleted.includes(n)).map(n => `${n}: kept in the catalog - deleting it in Intune (or saving that) failed, the log says which`);
       let gone = 0;

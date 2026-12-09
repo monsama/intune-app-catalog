@@ -418,6 +418,11 @@ function Global:Start-WebPushGroups {
     if ($mode -eq 'Apply') { $gid = Add-WebGroupIdsToConfig $config; if ($gid) { return @{ ok = $false; error = $gid } } }
     $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedBatchAssignScript -Name 'batchassign' -ConfigJson ($config | ConvertTo-Json -Depth 8) -ResultPath $resultPath -Kind "Push groups ($mode, $(Format-Count ($apps.Count) 'app'))" -Apps $(if ($mode -eq 'Apply') { @($apps | ForEach-Object { [string]$_.appName }) } else { @() })
     if ($started.ok) { Write-Log "[INFO] Push groups - $(if ($mode -eq 'Apply') { 'applying' } else { 'previewing' }) for $(Format-Count ($apps.Count) 'app')..." }
+    # What the comparison compared (sweep 2.49.0): its "nothing to change" is noted as sent only for apps still like this.
+    if ($started.ok -and $mode -eq 'Preview' -and $Global:App.WebJobs.ContainsKey([string]$started.job)) {
+        $snap = @{}; foreach ($x in $apps) { $snap[[string]$x.appName] = @{ appId = [string]$x.appId; g = (ConvertTo-Json -InputObject (Get-WebAppSentValues $x).g -Compress -Depth 4) } }
+        $Global:App.WebJobs[[string]$started.job].PreviewSnap = $snap
+    }
     return $started
 }
 
