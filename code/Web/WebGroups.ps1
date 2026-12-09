@@ -780,7 +780,11 @@ function Global:Get-WebOlderDevices {
     param($Data)
     $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
-    if (-not ($a.metadata -and [string]$a.metadata.appVersion)) { return @{ ok = $false; error = "$($a.appName) has no version in the catalog to compare with." } }
+    # 2.47.0: the version its devices should have, as everywhere (Get-WebAppReference) - for a winget app without managed
+    # updates winget's newest, not the catalog's version of the day it was added.
+    $rf = Get-WebAppReference $a
+    if (-not $rf.Version) { return @{ ok = $false; error = "$($a.appName) has no version to compare with$(switch ($rf.Kind) { 'office' { ' - Microsoft updates it on its channel' } 'store' { ' - the Store updates it' } 'winget' { " - winget's newest isn't known yet (Check winget for new versions)" } default { '' } })." } }
+    $orig = $a; $a = Get-WebAppWithReference $orig $rf.Version $rf.Name
     # Read at most every 10 minutes per app and version (2.38.116): the dialog, putting devices in its group and the
     # nightly run read the same inventory - each read is several Graph calls, and Intune throttles its inventory (429).
     $ck = "$($a.appName)|$($a.metadata.appVersion)|$($a.appId)".ToLowerInvariant()
@@ -792,6 +796,7 @@ function Global:Get-WebOlderDevices {
         if (-not $read.ok) { return $read }
         if ($read.value.Complete) { $Global:App.OlderReadCache[$ck] = @{ At = (Get-Date); Value = (Copy-WebOlderRead $read.value) } }
     }
+    $ref = [string]$a.metadata.appVersion; $a = $orig
     $link = (Get-WebOlderGroupLinks)[[string]$a.appName]
     $group = if ($link) { $link.group } else { Get-WebOlderGroupSuggestion $a.appName }
     $assigned = @(@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count -gt 0
@@ -803,7 +808,7 @@ function Global:Get-WebOlderDevices {
     # apps' detection may only check that it is there, so their "Installed" proves nothing - the inventory decides.
     $installed = Get-WebInstalledDeviceIds -App $a
     $devices = @(@($read.value.Devices) | ForEach-Object { $_.inGroup = [bool]($_.entraId -and $tracked -contains [string]$_.entraId); $_.installed = [bool]($installed -and $installed.ContainsKey(([string]$_.id).ToLowerInvariant())); $_ })
-    return @{ ok = $true; app = [string]$a.appName; current = [string]$a.metadata.appVersion; devices = $devices; note = [string]$read.value.Note
+    return @{ ok = $true; app = [string]$a.appName; current = $ref; devices = $devices; note = [string]$read.value.Note
         complete = [bool]$read.value.Complete; group = $group; linked = [bool]$link; only = [bool]($link -and $link.only); assigned = $assigned; deployed = [bool]$a.appId
         # The groups it is Required for (2.38.100) - devices can go in one of those instead of a group of their own.
         stay = [bool]($link -and $link.stay); requiredFor = @(@($a.requiredFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }); suggestion = (Get-WebOlderGroupSuggestion $a.appName)

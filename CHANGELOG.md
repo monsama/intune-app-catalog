@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.47.0
+
+- **Updates shows every app in Intune**: not only those with managed updates. Each row shows its devices (Intune's install counts) and its installs on devices older than the version they should have, from Intune's inventory, whether Intune installed them or not. The version they should have is:
+  - managed updates: the pinned version
+  - own package: the catalog's version
+  - winget app without managed updates: winget's newest
+
+  Microsoft 365, Store apps and scripts with no version have none, and say so.
+
+  An app without managed updates shows "not managed" and offers:
+  - **Send** when a newer installer waits in its folder
+  - **Update older devices...** to put the devices with an older version in a group that gets it
+  - **Managed updates on...**
+
+  Nothing is released for these apps automatically. The first tile filters to the apps with managed updates.
+- **One rule for "the version devices should have"**: an app's page (Versions), the Updates list and "devices with an older version" now judge alike. For a winget app without managed updates, that is winget's newest, not the catalog's version from the day it was added.
+- **Install bars without the shimmer**: the failed part of the Installed bar is no longer red right beside blue. The colours are green installed, a softer red failed, amber pending and grey not installed, with a hairline between the parts.
+- **Back and forward**: the mouse's back and forward buttons (and Alt+Left/Right) move between pages and an app's page. With a dialog open, back closes the dialog (as Escape would) and the page stays.
+
 ## 2.46.2
 
 - **The nightly report covers every app in Intune**: the apps without managed updates are in it too. Nothing is released for them; the report only says:
