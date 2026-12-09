@@ -781,7 +781,7 @@ function Global:Update-WebAppQuick {
     # 2.46.0: the name it has in Intune's inventory of apps on devices - set from its page's Versions tab.
     if ($field -eq 'detectedName') {
         $v = ([string]$Data.value).Trim()
-        if ($v.Length -gt 200 -or $v -match '[\x00-\x1f]') { return @{ ok = $false; error = 'That name is too long, or has characters a name on devices doesn''t.' } }
+        if ($v.Length -gt 100 -or $v -match '[\x00-\x1f]') { return @{ ok = $false; error = 'That name is too long, or has characters a name on devices doesn''t.' } }
         if ($v -ieq [string]$a.appName) { $v = '' }
         [void](Update-WebCatalogApp -Name $name -Change { param($x) if ($x.PSObject.Properties['detectedName']) { $x.detectedName = $v } elseif ($v) { $x | Add-Member -NotePropertyName detectedName -NotePropertyValue $v } }.GetNewClosure())
         return @{ ok = $true }

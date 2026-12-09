@@ -882,11 +882,18 @@ async function apInventory(a, box, seq) {
     return;
   }
   const older = r.rows.filter(x => x.state === 'older').reduce((n, x) => n + x.devices, 0);
-  const sumText = r.reference ? `${r.devices} device${r.devices === 1 ? '' : 's'} have it; ${older ? `${older} on an older version than ${r.reference}` : `all on ${r.reference} or newer`} (${r.referenceWhat}).` : `${r.devices} device${r.devices === 1 ? '' : 's'} have it. No version to compare with - ${a.wingetId ? 'winget\'s newest isn\'t known yet (Check winget)' : 'it has no version in the catalog (a script that installs the newest, for one)'}: the versions as they are.`;
+  // Found N times - a device listed under two names or with two versions counts twice (sweep 2.46.0: not "N devices").
+  const found = `Found ${r.devices} time${r.devices === 1 ? '' : 's'} on devices`;
+  const noRef = { office: 'Microsoft updates it on its channel', store: 'the Microsoft Store updates it', winget: 'winget\'s newest isn\'t known yet (Check winget for new versions)', noversion: 'it has no version in the catalog (a script that installs the newest, for one)' }[r.kind] || 'no version is known';
+  const sumText = r.reference ? `${found}; ${older ? `${older} on an older version than ${r.reference}` : `all on ${r.reference} or newer`} (${r.referenceWhat}).` : `${found}. No version to compare with - ${noRef}: the versions as they are.`;
   const list = el('div', { class: 'apinvdevs' });
+  let listSeq = 0;
   const devBtn = x => el('button', { type: 'button', class: 'linkbtn', text: String(x.devices), title: `The devices with ${x.version}`, onclick: async () => {
+    const mine = ++listSeq;
     list.replaceChildren(el('p', { class: 'muted', text: `Reading the devices with ${x.version}...` }));
     const d = await api('/api/app-inventory-devices', { name: a.name, version: x.version });
+    // Another count clicked meanwhile, or the page left: that answer counts, not this one (sweep 2.46.0).
+    if (mine !== listSeq || !list.isConnected) return;
     if (!d.ok) { list.replaceChildren(el('p', { class: 'muted', text: d.error })); return; }
     list.replaceChildren(el('h4', { text: `${x.version}: ${d.devices.length}${d.truncated ? '+' : ''} device${d.devices.length === 1 ? '' : 's'}` }),
       el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, ...['Device', 'User', 'Last sync'].map(h => el('th', { text: h })))),
@@ -894,11 +901,11 @@ async function apInventory(a, box, seq) {
   } });
   box.replaceChildren(head, el('p', { text: sumText }),
     r.installerWaiting ? el('p', { class: 'muted small', text: `The installer in its folder is ${r.installerWaiting} - newer than the catalog's ${r.reference}, not sent yet (Release new version or Send to Intune).` }) : '',
-    el('div', { class: 'tablewrap' }, el('table', { class: 'plan apinvtable' }, el('thead', {}, el('tr', {}, ...['Version', 'Devices', ''].map(h => el('th', { text: h })))),
+    el('div', { class: 'tablewrap' }, el('table', { class: 'plan apinvtable' }, el('thead', {}, el('tr', {}, ...['Version', 'Found', ''].map(h => el('th', { text: h })))),
       el('tbody', {}, ...r.rows.map(x => el('tr', {}, el('td', { class: 'mono', text: x.version, title: x.names.join(', ') }), el('td', { class: 'num' }, devBtn(x)),
         el('td', {}, stateWord[x.state] ? el('span', { class: 'pill ' + stateWord[x.state][0], text: stateWord[x.state][1] }) : '')))))),
     r.others.length ? el('p', { class: 'muted small', text: `Not counted - other products named the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')}.` }) : '',
-    r.truncated ? el('p', { class: 'muted small', text: 'The inventory has more entries than were read - the counts are of the first 20,000.' }) : '',
+    r.truncated ? el('p', { class: 'muted small', text: 'The inventory has more entries than were read - the counts are of those read.' }) : '',
     list);
 }
 function apHead(a) {

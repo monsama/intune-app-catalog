@@ -301,20 +301,24 @@ function Global:Get-WebAppInventory {
     $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Not connected - set up the connection (Settings > Connection) to read the inventory.' } }
-    $name = if ([string]$a.detectedName) { [string]$a.detectedName } else { [string]$a.appName }
+    # Microsoft 365 Apps (Intune's own Office app): listed once per language ("Microsoft 365 Apps for enterprise - en-us").
+    $office = [bool]($a.office -and -not $a.wingetId)
+    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$a.appName }
     $catalogVersion = [string]$(if ($a.metadata) { $a.metadata.appVersion })
     $wk = [string]$a.wingetId
+    $store = [bool]($wk -and (Test-StoreProductId $wk))
+    $kind = if ($office) { 'office' } elseif ($store) { 'store' } elseif ($wk) { 'winget' } elseif ($catalogVersion) { 'package' } else { 'noversion' }
     $ref = ''; $refWhat = ''
     if ($a.managedUpdates -and $catalogVersion) { $ref = $catalogVersion; $refWhat = 'its pinned version (managed updates)' }
-    elseif (-not $wk -and $catalogVersion) { $ref = $catalogVersion; $refWhat = "the catalog's version" }
+    elseif (-not $wk -and -not $office -and $catalogVersion) { $ref = $catalogVersion; $refWhat = "the catalog's version" }
     elseif ($wk -and -not (Test-StoreProductId $wk) -and $Global:App.WingetLatest) { $l = [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()]; if ($l) { $ref = $l; $refWhat = "winget's newest (it installs the newest)" } }
     # An own package's newer installer, waiting in its folder - said, so "older" isn't read as "the catalog is behind".
     $waiting = ''
-    if (-not $wk -and $catalogVersion) { try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile); if ($inst.version -and (Compare-AppVersionText $catalogVersion ([string]$inst.version)) -eq 1) { $waiting = [string]$inst.version } } catch { } }
+    if (-not $wk -and -not $office -and $catalogVersion) { try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile); if ($inst.version -and (Compare-AppVersionText $catalogVersion ([string]$inst.version)) -eq 1) { $waiting = [string]$inst.version } } catch { } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $name }.GetNewClosure()
     if (-not $read.ok) { return $read }
-    $sum = Get-InventoryVersionSummary -Entries @($read.value.Entries) -Name $name -Reference $ref
-    return @{ ok = $true; app = [string]$a.appName; name = $name; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
+    $sum = Get-InventoryVersionSummary -Entries @($read.value.Entries) -Name $name -Reference $ref -LanguageSuffix:$office
+    return @{ ok = $true; app = [string]$a.appName; name = $name; kind = $kind; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
         rows = @($sum.Rows | ForEach-Object { [ordered]@{ version = $_.version; devices = $_.devices; state = $_.state; names = @($_.names) } }); devices = $sum.Devices
         others = @($sum.Others | Select-Object -First 15); truncated = [bool]$read.value.Truncated }
 }
@@ -326,18 +330,21 @@ function Global:Get-WebAppInventoryDevices {
     if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
     $version = ([string]$Data.version).Trim()
     if (-not $version -or $version.Length -gt 100) { return @{ ok = $false; error = 'Which version?' } }
-    $name = if ([string]$a.detectedName) { [string]$a.detectedName } else { [string]$a.appName }
+    $office = [bool]($a.office -and -not $a.wingetId)
+    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$a.appName }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
-        $sum = Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $name).Entries) -Name $name -Reference ''
+        $sum = Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $name).Entries) -Name $name -Reference '' -LanguageSuffix:$office
         $row = @($sum.Rows | Where-Object { $_.version -eq $version }) | Select-Object -First 1
         $devices = New-Object System.Collections.Generic.List[object]; $seen = @{}; $more = $false
-        foreach ($id in @(if ($row) { $row.ids })) {
-            if ([string]$id -notmatch '^[\w\-=+/]+$') { continue }
-            $u = "https://graph.microsoft.com/beta/deviceManagement/detectedApps/$id/managedDevices?`$select=id,deviceName,userPrincipalName,lastSyncDateTime"
-            for ($p = 0; $u -and $p -lt 5; $p++) {
+        :ids foreach ($id in @(if ($row) { $row.ids })) {
+            # The inventory's ID goes into the address escaped (sweep 2.46.0).
+            $u = "https://graph.microsoft.com/beta/deviceManagement/detectedApps/$([Uri]::EscapeDataString([string]$id))/managedDevices?`$select=id,deviceName,userPrincipalName,lastSyncDateTime"
+            for ($p = 0; $u; $p++) {
+                # Cut off (5 pages of one entry, or 500 devices in all): said, and nothing more is read (sweep 2.46.0).
+                if ($p -ge 5 -or $devices.Count -ge 500) { $more = $true; break ids }
                 $page = & $Graph $u
-                foreach ($m in @($page.value)) { if ($m -and [string]$m.id -and -not $seen.ContainsKey([string]$m.id)) { if ($devices.Count -ge 500) { $more = $true; break }; $seen[[string]$m.id] = 1; $devices.Add($m) } }
+                foreach ($m in @($page.value)) { if ($m -and [string]$m.id -and -not $seen.ContainsKey([string]$m.id)) { if ($devices.Count -ge 500) { $more = $true; break ids }; $seen[[string]$m.id] = 1; $devices.Add($m) } }
                 $u = [string]$page.'@odata.nextLink'
             }
         }
