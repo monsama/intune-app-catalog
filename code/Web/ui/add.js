@@ -2,7 +2,8 @@
 // Loaded after apps.js (openEditor, loadApps, releaseStep, runDialog live there).
 'use strict';
 
-let alItems = [], alPicked = new Set();
+// alLang (2.47.2): the language package picked for an app with languages (Firefox) - base ID -> the ID to add.
+let alItems = [], alPicked = new Set(), alLang = new Map(), alLangCache = new Map();
 let addExclude = [];   // a profile's excluded groups (no field of their own in the dialog - the summary says them)
 let addSrc = 'winget', awPickedBy = { winget: new Map(), store: new Map() }, awPicked = awPickedBy.winget, awTimer = 0, awSeq = 0, aiUpload = null, aiInfo = null, asTemplates = [];
 const addLines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -23,7 +24,7 @@ function openAdd(src, file) {
   if (dp) { mergeLines('adRequired', dp.required); mergeLines('adAvailable', dp.available); addExclude = [...dp.exclude]; }
   $('adRequired').dispatchEvent(new Event('input')); $('adAvailable').dispatchEvent(new Event('input'));
   document.querySelector('#dlgAdd .addgroups').classList.add('folded'); addGroupsSummary();
-  alItems = []; alPicked.clear(); $('alRows').replaceChildren(); $('alNote').textContent = ''; $('alAll').checked = false; $('alSearch').value = ''; $('alSearchRow').hidden = true;
+  alItems = []; alPicked.clear(); alLang.clear(); $('alRows').replaceChildren(); $('alNote').textContent = ''; $('alAll').checked = false; $('alSearch').value = ''; $('alSearchRow').hidden = true;
   const favs = (prefs && prefs.favoriteGroups) || [];
   $('adFavs').replaceChildren(...(favs.length ? [el('span', { class: 'muted', text: 'Favourites:' }), ...favs.map(g => el('button', { type: 'button', class: 'chip', text: g, title: `Add ${g} to Required for (Shift: Available for)`, onclick: e => addGroup(e.shiftKey ? 'adAvailable' : 'adRequired', g) }))] : []));
   if (!$('dlgAdd').open) $('dlgAdd').showModal();
@@ -429,7 +430,7 @@ async function doAdd(send) {
   try {
     try { localStorage.setItem('addLastSrc', addSrc); } catch (e) { }   // the next Add apps opens on this kind
     if (addSrc === 'winget' || addSrc === 'store' || addSrc === 'list') {
-      const items = addSrc !== 'list' ? [...awPicked.values()].map(x => ({ id: x.id, name: x.name, version: x.version, publisher: x.publisher || '' })) : [...alPicked].map(id => { const x = alItems.find(i => i.id === id) || {}; return x.category === 'Microsoft' || isStoreId(id) ? { id, name: x.name } : { id }; });   // Store apps: winget has no name for them
+      const items = addSrc !== 'list' ? [...awPicked.values()].map(x => ({ id: x.id, name: x.name, version: x.version, publisher: x.publisher || '' })) : [...alPicked].map(base => { const id = alLang.get(base) || base; const x = alItems.find(i => i.id === base) || {}; return x.category === 'Microsoft' || isStoreId(id) ? { id, name: x.name } : { id }; });   // Store apps: winget has no name for them
       const note = addSrc !== 'list' ? 'awNote' : 'alNote', added = [], skipped = [], noDetails = [];
       let notAdded = [], batchErr = '';
       // Five at a time: each asks winget for its details, and the page shows how far it got.
@@ -557,6 +558,22 @@ async function readList(body) {
 }
 // Search the list (2.38.33): name, ID, category and the why - every word must match; ticks stay as they are.
 const alMatch = x => { const q = $('alSearch').value.trim().toLowerCase(); if (!q) return true; const hay = [x.name, x.id, x.category, x.why].join(' ').toLowerCase(); return q.split(/\s+/).every(w => hay.includes(w)); };
+function langPick(x) {
+  const sel = el('select', { class: 'langpick', 'aria-label': `${x.name}: language`, title: 'The language it installs in - winget has a package per language' }, el('option', { value: x.id, text: 'English (US)' }));
+  const fill = list => {
+    for (const l of list) sel.append(el('option', { value: l.id, text: l.lang }));
+    if (!alLang.has(x.id)) { const nav = (navigator.language || '').toLowerCase(), base = nav.split('-')[0];
+      const hit = list.find(l => l.lang.toLowerCase() === nav) || list.find(l => l.lang.toLowerCase() === base);
+      if (hit && !/^en(-us)?$/.test(nav)) alLang.set(x.id, hit.id); }
+    sel.value = alLang.get(x.id) || x.id;
+  };
+  sel.addEventListener('change', () => { if (sel.value === x.id) alLang.delete(x.id); else alLang.set(x.id, sel.value); });
+  sel.addEventListener('click', e => e.stopPropagation());
+  const cached = alLangCache.get(x.id);
+  if (cached) fill(cached);
+  else api('/api/winget-languages', { id: x.id, prefer: [...new Set((navigator.languages || [navigator.language || '']).flatMap(l => { const [a, b] = String(l).split('-'); return b ? [`${a.toLowerCase()}-${b.toUpperCase()}`, a.toLowerCase()] : [a.toLowerCase()]; }))] }).then(r => { const list = r.ok ? r.languages : []; alLangCache.set(x.id, list); if (sel.isConnected) fill(list); });
+  return sel;
+}
 function renderList() {
   let cat = '';
   $('alSearchRow').hidden = !alItems.length;
@@ -574,6 +591,8 @@ function renderList() {
     const head = x.category && x.category !== cat ? [el('tr', { class: 'grouprow' }, el('td', { colspan: 3, text: (cat = x.category) }))] : [];
     const what = x.name ? el('td', {}, el('b', { text: x.name }), ' ', x.recommended ? el('span', { class: 'pill info', text: 'common', title: 'Nearly every organisation deploys it' }) : '', ' ', el('span', { class: 'mono muted', text: x.id === 'Microsoft.365Apps.Intune' ? "Intune's Office app" : x.id.startsWith('IntuneAppCatalog.') ? 'script app' : isStoreId(x.id) ? `Store ${x.id}` : x.id }), x.why ? el('div', { class: 'muted small clamp2', text: x.why, title: x.why }) : '')
       : el('td', { class: 'mono', text: x.id });
+    // Its language (2.47.2): the packages winget has of it, asked once - the browser's language picked when winget has it.
+    if (x.languages && !x.inCatalog && what.tagName === 'TD') what.append(' ', langPick(x));
     return [...head, el('tr', { class: x.inCatalog ? 'dim' : '' }, el('td', { class: 'chk' }, box), what, el('td', { text: x.inCatalog || '-' }))];
   }));
 }
