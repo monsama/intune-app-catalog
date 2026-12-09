@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.48.4
+
+- **The log is open everywhere**: Checks, Send to Intune and Read from Intune showed theirs folded away, every other step open. Now each shows it the same way - always there, "The log appears here when it runs" until it does.
+- **Device details in their own column**: on an app's Devices tab, Intune's detail for a device's state (for example why it is pending) has a Details column of its own instead of a line under the state - and its empty codes like "E0" aren't shown.
+
 ## 2.48.3
 
 - **winget search on the server finds every package**: packages without a short name (moniker) - language packages like `Mozilla.Firefox.de` and many others - weren't found by Add apps' winget search in the server version.

@@ -2070,15 +2070,15 @@ function pullPick(tr, side) {
 function openPull(names) {
   if (wcResume('dlgPull')) return;
   $('pullText').textContent = `Reading ${names.length === 1 ? names[0] : names.length + ' apps'} from Intune... Anything that matches (or the catalog has no value for) is taken at once; whatever differs is shown here to choose.`;
-  $('pullReview').replaceChildren(); $('pullLog').textContent = ''; $('pullLogBox').open = false; $('btnPullApply').hidden = true; pullPending = '';
+  $('pullReview').replaceChildren(); $('pullLog').textContent = ''; $('btnPullApply').hidden = true; pullPending = '';
   $('dlgPull').showModal(); $('dlgPull').querySelector('[data-close]').focus();
   runJob({ names }, (ok, res, after) => {
-    if (!ok || !after) { $('pullText').textContent = 'Reading from Intune failed - the log says why.'; $('pullLogBox').open = true; return; }
+    if (!ok || !after) { $('pullText').textContent = 'Reading from Intune failed - the log says why.'; return; }
     const msg = [];
     if (after.applied && after.applied.length) msg.push(`Taken from Intune: ${after.applied.join(', ')}.`);
     // Applied at once (nothing to choose): Checks asks again about them.
     if (after.applied && after.applied.length && typeof checksRefresh === 'function') checksRefresh(after.applied);
-    if (after.failed && after.failed.length) { msg.push(`Could not read: ${after.failed.join('; ')}.`); $('pullLogBox').open = true; }
+    if (after.failed && after.failed.length) { msg.push(`Could not read: ${after.failed.join('; ')}.`); }
     const review = after.review || [];
     if (review.length) msg.push('These differ - click the value to keep for each (Intune’s is picked). Nothing in Intune changes.');
     else if (!msg.length) msg.push('The catalog already matches Intune - nothing to change.');
