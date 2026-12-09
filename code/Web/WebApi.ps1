@@ -975,6 +975,8 @@ function Global:Invoke-WebApi {
         '/api/older-group'      { return (Start-WebOlderGroup $Data) }
         '/api/older-group-remove' { return (Remove-WebOlderGroup $Data) }
         '/api/device-find'      { return (Find-WebDevices $Data) }
+        '/api/app-inventory'    { return (Get-WebAppInventory $Data) }
+        '/api/app-inventory-devices' { return (Get-WebAppInventoryDevices $Data) }
         '/api/device-apps'      { return (Get-WebDeviceApps $Data) }
         '/api/device-app-states' { return (Get-WebDeviceAppStates $Data) }
         '/api/test-device'      { return (Get-WebTestDevice $Data) }

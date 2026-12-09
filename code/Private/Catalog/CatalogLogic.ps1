@@ -1066,6 +1066,45 @@ function Global:Test-InventoryVersionOlder {
     return $true
 }
 
+function Global:Get-InventoryVersionSummary {
+    <#
+      Pure (2.46.0): what Intune's inventory (detectedApps) says is on devices for one app - the versions, how many
+      devices have each, and how each compares with -Reference (the version devices should have, if one is known).
+      -Entries: detectedApps rows (displayName, version, deviceCount, id). -Name: the app's name on devices; only rows
+      whose name is it (Get-InstalledNamePattern) count - "<name> Helper" or "<name> Meeting Add-in" is another
+      product and is listed in -Others, so a wrong name is easy to spot.
+      Returns @{ Rows = @(@{ version; devices; ids; names; state }); Devices; Others }; state is current | older |
+      newer | '' (no reference, or a version that can't be compared). Rows: newest version first.
+    #>
+    param([object[]]$Entries, [string]$Name, [string]$Reference)
+    $same = Get-InstalledNamePattern $Name
+    $byVer = [ordered]@{}; $others = @{}
+    foreach ($e in @($Entries | Where-Object { $_ })) {
+        $dn = ([string]$e.displayName).Trim()
+        if ($dn -notmatch $same) { if ($dn) { $others[$dn] = [int]$others[$dn] + [int]$e.deviceCount }; continue }
+        $v = ([string]$e.version).Trim(); if (-not $v) { $v = '(no version)' }
+        if (-not $byVer.Contains($v)) { $byVer[$v] = @{ version = $v; devices = 0; ids = New-Object System.Collections.Generic.List[string]; names = New-Object System.Collections.Generic.List[string] } }
+        $byVer[$v].devices += [int]$e.deviceCount
+        if ([string]$e.id) { $byVer[$v].ids.Add([string]$e.id) }
+        if (-not $byVer[$v].names.Contains($dn)) { $byVer[$v].names.Add($dn) }
+    }
+    $ref = ([string]$Reference).Trim()
+    $rows = @(foreach ($k in @($byVer.Keys)) {
+            $r = $byVer[$k]
+            $state = if (-not $ref -or $r.version -eq '(no version)') { '' } elseif (Test-InventoryVersionOlder $r.version $ref) { 'older' } elseif ((Compare-AppVersionText $ref $r.version) -eq 1) { 'newer' } else { 'current' }
+            [ordered]@{ version = $r.version; devices = [int]$r.devices; ids = @($r.ids); names = @($r.names); state = $state }
+        })
+    # Newest first (insertion before the first version it is newer than); "(no version)" last.
+    $sorted = New-Object System.Collections.Generic.List[object]
+    foreach ($r in @($rows | Where-Object { $_.version -ne '(no version)' })) {
+        $i = 0
+        while ($i -lt $sorted.Count -and (Compare-AppVersionText $sorted[$i].version $r.version) -ne 1) { $i++ }
+        $sorted.Insert($i, $r)
+    }
+    foreach ($r in @($rows | Where-Object { $_.version -eq '(no version)' })) { $sorted.Add($r) }
+    return @{ Rows = $sorted.ToArray(); Devices = [int](($rows | ForEach-Object { $_.devices } | Measure-Object -Sum).Sum); Others = @($others.Keys | Sort-Object | ForEach-Object { [ordered]@{ name = $_; devices = $others[$_] } }) }
+}
+
 function Global:Get-InstalledNamePattern {
     # Pure: a regex for a product's name as Windows lists it - the name itself, or followed by a version ("2.1", "v2.1",
     # "Version 2.1" - 2.38.18) or "(x64)" - not "<name> Meeting Add-in", another product.

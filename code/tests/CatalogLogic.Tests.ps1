@@ -248,6 +248,7 @@ $testableFunctionNames = @(
     "Get-AppUpdateOffer",
     "ConvertTo-PsLiteral",
     "Get-InstalledNamePattern",
+    "Get-InventoryVersionSummary",
     "Get-OfficeAppKeys",
     "Get-OfficeProducts",
     "Get-StoreIdFromSync",
@@ -1883,6 +1884,12 @@ $mr3 = @($mr | Where-Object { $_.DeviceName -eq 'PC-3' })
 Assert-True ($mr3.Count -eq 1 -and $mr3[0].State -eq 'Installed' -and $mr3[0].UserName -eq 'ada@contoso.com') "Merge-InstallStatusDeviceRows: a newer device report replaces the state, the user stays"
 Assert-Equal "" (ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = 'PC-9'; AppVersion = 'E0' })).Version "ConvertTo-InstallStatusRow: a code like E0 is no version"
 Assert-Equal "16.0.1" (ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = 'PC-9'; AppVersion = '16.0.1' })).Version "ConvertTo-InstallStatusRow: a version stays"
+# 2.46.0: the versions on devices from the inventory - same version under two names added up, another product apart.
+$invE = @(@{ displayName = 'TeamViewer'; version = '15.60.3'; deviceCount = 42; id = 'a' }, @{ displayName = 'TeamViewer 15'; version = '15.52.1'; deviceCount = 9; id = 'b' },
+    @{ displayName = 'TeamViewer Host'; version = '15.60.3'; deviceCount = 3; id = 'd' }, @{ displayName = 'TeamViewer'; version = '15.60.3'; deviceCount = 1; id = 'e' }, @{ displayName = 'TeamViewer'; version = ''; deviceCount = 2; id = 'f' })
+$invS = Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.60.3'
+Assert-True ((@($invS.Rows).version -join ',') -eq '15.60.3,15.52.1,(no version)' -and $invS.Rows[0].devices -eq 43 -and $invS.Rows[0].state -eq 'current' -and $invS.Rows[1].state -eq 'older' -and $invS.Rows[2].state -eq '' -and $invS.Devices -eq 54 -and $invS.Others[0].name -eq 'TeamViewer Host') "Get-InventoryVersionSummary: versions added up, newest first, compared; another product apart"
+Assert-True (@((Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '').Rows | Where-Object { $_.state }).Count -eq 0 -and (Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.50').Rows[0].state -eq 'newer') "Get-InventoryVersionSummary: no reference - no verdict; ahead of it - newer"
 $o17 = Get-InstallErrorInfo 17006
 Assert-True ($o17.meaning -like '*Office was open*' -and $o17.fix -notlike '*return code*') "Get-InstallErrorInfo: Office 17006 is explained, without the return-code advice"
 
