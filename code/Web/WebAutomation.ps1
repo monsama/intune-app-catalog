@@ -332,6 +332,28 @@ function Global:Invoke-ManagedUpdateRun {
             }
             # The groups of devices with an older version (2.38.84): devices added, the ones up to date taken out.
             foreach ($g in @(Update-WebOlderGroups -Auto:([bool]$policy.AutoOlderGroups))) { & $say $g.app $g.outcome $g.text; if ($g.outcome -eq 'failed') { $failed++ } }
+            # 2.46.2: the apps in Intune without managed updates - in the report too, so it covers every app: what updates
+            # each one, a newer installer waiting in an own package's folder, and its installs on devices older than the
+            # catalog's version (Intune's inventory). Nothing is released for them - that stays a person's Send to Intune.
+            try {
+                $unmanaged = @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.managedUpdates -and $_.appId -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })
+                $own = @($unmanaged | Where-Object { -not $_.wingetId -and -not $_.office -and $_.metadata -and $_.metadata.appVersion })
+                $olderOwn = @{}
+                if ($own.Count) { $inv = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebOlderOnDevices -Graph $Graph -Apps $own }.GetNewClosure(); if ($inv.ok -and $inv.value) { $olderOwn = $inv.value } }
+                foreach ($a in $unmanaged) {
+                    $wk = [string]$a.wingetId; $cur = [string]$(if ($a.metadata) { $a.metadata.appVersion })
+                    if ($a.office -and -not $wk) { & $say $a.appName 'unmanaged' 'Microsoft 365 Apps - Microsoft updates it on its update channel.'; continue }
+                    if ($wk -and (Test-StoreProductId $wk)) { & $say $a.appName 'unmanaged' 'A Microsoft Store app - the Store updates it.'; continue }
+                    if ($wk) { & $say $a.appName 'unmanaged' "Installs winget's newest version when it installs - nothing to release (managed updates are off)."; continue }
+                    if (-not $cur) { & $say $a.appName 'unmanaged' 'No version in the catalog - it installs the newest when it installs. Its page (Versions) shows the versions on devices.'; continue }
+                    $inst = $null; try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile) } catch { }
+                    if ($inst -and $inst.version -and (Compare-AppVersionText $cur ([string]$inst.version)) -eq 1) { & $say $a.appName 'available' "The installer in its folder is $($inst.version) (in Intune: $cur) - managed updates are off: Send to Intune sends it." }
+                    else { & $say $a.appName 'unmanaged' "$cur - no newer installer in its folder (managed updates are off)." }
+                    $o = $olderOwn[[string]$a.appName]
+                    if ($o -and [int]$o.devices) { & $say $a.appName 'older' "$($o.devices) install$(if ([int]$o.devices -ne 1) { 's' }) on devices older than $cur (Intune's inventory): $((@($o.versions) | Select-Object -First 4 | ForEach-Object { "$($_.version) ($($_.devices))" }) -join ', ')." }
+                }
+            }
+            catch { & $say '(other apps)' 'failed' "The apps without managed updates couldn't be looked at: $(Get-InnermostErrorMessage $_.Exception)"; $failed++ }
             if ($policy.MonthlyReport) {
                 $lastMonth = (Get-Date).AddMonths(-1).ToString('yyyy-MM')
                 if (-not (Test-Path -LiteralPath (Join-Path $reportDir "monthly-$lastMonth.html"))) {
