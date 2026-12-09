@@ -437,6 +437,8 @@ function hcOpenBody(b, m) {
   const c = hcCard();
   if (hcFor && hcFor !== b) hcFor.setAttribute('aria-expanded', 'false');
   hcFor = b; b.setAttribute('aria-expanded', 'true');
+  // In the dialog it belongs to (2.48.3): a modal dialog sits above the page, and a card left there would be hidden behind it.
+  const host = b.closest('dialog') || document.body; if (c.parentElement !== host) host.append(c);
   c.className = 'hovercard' + (m.cls ? ' ' + m.cls : '');
   c.setAttribute('aria-label', m.title);
   c.replaceChildren(

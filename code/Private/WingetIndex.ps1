@@ -122,7 +122,7 @@ function Global:Find-WingetIndexPackage {
         if ($q.Length -gt 100) { $q = $q.Substring(0, 100) }
         # LIKE with \ as the escape: % and _ the user typed are just characters.
         $like = ConvertTo-SqlText ('%' + ($q -replace '([\\%_])', '\$1') + '%')
-        $ids = "SELECT DISTINCT m.id FROM manifest m JOIN ids i ON i.rowid = m.id JOIN names n ON n.rowid = m.name JOIN monikers k ON k.rowid = m.moniker WHERE i.id LIKE $like ESCAPE '\' OR n.name LIKE $like ESCAPE '\' OR k.moniker LIKE $like ESCAPE '\' LIMIT 200"
+        $ids = "SELECT DISTINCT m.id FROM manifest m JOIN ids i ON i.rowid = m.id JOIN names n ON n.rowid = m.name LEFT JOIN monikers k ON k.rowid = m.moniker WHERE i.id LIKE $like ESCAPE '\' OR n.name LIKE $like ESCAPE '\' OR k.moniker LIKE $like ESCAPE '\' LIMIT 200"
         $rows = Invoke-WingetIndexQuery "$select WHERE m.id IN ($ids)"
     }
     $out = New-Object System.Collections.Generic.List[object]

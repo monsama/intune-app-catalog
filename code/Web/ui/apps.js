@@ -1465,13 +1465,17 @@ function deployProgress() {
   $('deployProgressText').textContent = `${res.length} of ${ready.length}` + [[n('ok'), 'done'], [n('failed'), 'failed'], [n('skipped'), 'skipped'], [n('stopped'), 'not started']].filter(x => x[0]).map(x => ` - ${x[0]} ${x[1]}`).join('');
 }
 $('btnDeploy').addEventListener('click', () => openDeploy([...selected]));
-function sendSummary(s) {
+function sendSummary(s, name) {
+  // What Intune gets (2.48.3): a link that opens it in a card on hover or click - the row stays one line.
   const row = (k, v) => v ? el('div', { class: 'sumrow' }, el('span', { class: 'muted', text: k }), el('span', { class: 'mono', text: v })) : '';
   const g = (k, l) => l && l.length ? row(k, l.join(', ')) : '';
-  return el('details', { class: 'sendsum' }, el('summary', { text: 'What Intune gets' }),
-    row('Version', s.version), row('Publisher', s.publisher), row('Install', s.install), row('Uninstall', s.uninstall), row('Detection', s.detection),
-    g('Required for', s.required), g('Available for', s.available), g('Uninstall for', s.uninstallFor), g('Dependencies', s.dependencies),
-    !(s.required || []).length && !(s.available || []).length ? el('div', { class: 'muted small', text: 'No group gets it - in Intune for nobody until one does (or another app depends on it).' }) : '');
+  const nobody = !(s.required || []).length && !(s.available || []).length;
+  const b = el('button', { type: 'button', class: 'linkbtn sendsumbtn', text: 'What Intune gets', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
+  return hoverCardOn(b, () => hcOpenBody(b, { title: `${name || 'This app'} - what Intune gets`, sub: s.version ? `version ${s.version}` : '', cls: 'sendsumcard',
+    body: el('div', { class: 'sendsum' }, row('Version', s.version), row('Publisher', s.publisher), row('Install', s.install), row('Uninstall', s.uninstall), row('Detection', s.detection),
+      g('Required for', s.required), g('Available for', s.available), g('Uninstall for', s.uninstallFor), g('Dependencies', s.dependencies),
+      nobody ? el('div', { class: 'muted small', text: 'No group gets it - in Intune for nobody until one does (or another app depends on it).' }) : ''),
+    note: 'Click to keep it open · Esc closes' }));
 }
 async function openDeploy(names, opts = {}) {
   // Whether it opened (2.40.1): Test on a device says it was sent only when it was.
@@ -1490,7 +1494,7 @@ async function openDeploy(names, opts = {}) {
       // 2.38.132: a dependency not in Intune yet comes along, sent first - the app needs it there.
       a.neededBy ? el('span', { class: 'why', text: `Sent first - ${a.neededBy} depends on it and it isn't in Intune yet.` }) : '',
       // 2.39.0: a new app - what Intune gets, folded, before it is sent.
-      !a.update && a.ready && a.summary ? sendSummary(a.summary) : ''),
+      !a.update && a.ready && a.summary ? el('div', {}, sendSummary(a.summary, a.name)) : ''),
     el('td', {}, a.ready ? el('span', { class: 'pill fixw muted', text: 'Waiting' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));

@@ -431,29 +431,6 @@ function Global:Find-WebWinget {
     return @{ ok = $true; rows = @($rows | Select-Object -First 100 | ForEach-Object { [ordered]@{ name = $_.Name; id = $_.Id; version = $_.Version; source = $_.Source } }) }
 }
 
-function Global:Get-WebWingetLanguages {
-    <#
-      2.47.2: the language packages winget has of one (Mozilla.Firefox -> Mozilla.Firefox.de, .fr, .en-GB, ...) - read
-      from winget, not a list kept here. A language is the ID plus ".xx" or ".xx-YY" in lower/upper case as winget names
-      them; "Mozilla.Firefox.ESR" (upper case) is another product, not a language.
-    #>
-    param($Data)
-    $id = ([string]$Data.id).Trim()
-    if ($id -notmatch '^[A-Za-z0-9][\w.\-]{1,99}$') { return @{ ok = $false; error = 'Not a winget ID.' } }
-    try { $rows = @(Find-WingetPackage -Query $id) } catch { return @{ ok = $false; error = $_.Exception.Message } }
-    $rx = '^' + [regex]::Escape($id) + '\.([a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?)$'
-    $langs = New-Object System.Collections.Generic.List[string]
-    foreach ($r in $rows) { if ([string]$r.Id -cmatch $rx) { $langs.Add(([string]$r.Id -creplace $rx, '$1')) } }
-    # The search returns 50 at most - the languages asked for (-prefer: the browser's) are looked up one by one, so they
-    # are there however many languages winget has.
-    foreach ($p in @(@($Data.prefer) | ForEach-Object { [string]$_ } | Where-Object { $_ -cmatch '^[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?$' } | Select-Object -First 6)) {
-        if ($langs -ccontains $p) { continue }
-        try { if (@(Find-WingetPackage -Query "$id.$p" | Where-Object { [string]$_.Id -ieq "$id.$p" }).Count) { $langs.Add($p) } } catch { }
-    }
-    $langs = @($langs | Sort-Object -Unique)
-    return @{ ok = $true; id = $id; languages = @($langs | ForEach-Object { [ordered]@{ id = "$id.$_"; lang = $_ } }) }
-}
-
 function Global:Find-WebStoreApps {
     <#
       Add apps > Microsoft Store (2.38.13): the Store's own catalog, as winget's msstore source asks it - on the server

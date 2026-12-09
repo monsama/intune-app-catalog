@@ -2565,3 +2565,6 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 #updGrid td .why { white-space: normal; }
 @media (max-width: 1800px) { #updGrid tr > :nth-child(10) { display: none; } }
 @media (max-width: 1500px) { #updGrid tr > :nth-child(2) { display: none; } }
+/* 2.48.3: What Intune gets - a link in the row, the details in a card. */
+.sendsumbtn { font-size: 13px; margin-top: 2px; }
+.hovercard.sendsumcard .sendsum { margin: 0; }
