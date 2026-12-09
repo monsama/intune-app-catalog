@@ -855,7 +855,7 @@ async function openDevicePage(id) {
   devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
   const mine = new Set(rows.map(x => x.app));
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
-  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version }), el('td', { class: 'mono', text: x.current || '-' })))
+  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version, title: x.why ? `Older, but ${x.why}` : '' }), el('td', { class: 'mono', text: x.current || '-' })))
     : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
 }
 // Intune's own state of each of them on this device (2.40.0) - read after the table is drawn (one report each).

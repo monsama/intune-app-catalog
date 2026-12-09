@@ -467,7 +467,15 @@ addEventListener('popstate', e => {
   finally { navFromHistory = false; navCurrent = history.state; }
 });
 // The mouse's own back and forward buttons, where the window doesn't turn them into history steps by itself.
-addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); if (e.button === 3) history.back(); else history.forward(); } });
+// Only when the browser didn't take the step itself (sweep 2.48.1): one that does and still sends the click would go two steps.
+let navPopAt = 0;
+addEventListener('popstate', () => { navPopAt = Date.now(); });
+addEventListener('mouseup', e => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault();
+  const at = Date.now(), back = e.button === 3;
+  setTimeout(() => { if (navPopAt < at - 300) { if (back) history.back(); else history.forward(); } }, 150);
+});
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
   if (![...document.querySelectorAll('.tab[data-view]')].some(b => b.dataset.view === v)) v = 'home';

@@ -434,6 +434,13 @@ function Global:Read-WebPackageList {
         if ($o365) { $have[(Get-OfficeStarterId).ToLowerInvariant()] = [string]$o365.appName }
         # The clean-up apps (2.38.58): by their name.
         foreach ($c in @(Get-ScriptStarterAppSet)) { $hit = @($all | Where-Object { ([string]$_.appName) -eq [string]$c.name }) | Select-Object -First 1; if ($hit) { $have[([string]$c.id).ToLowerInvariant()] = [string]$hit.appName } }
+        # Language packages (sweep 2.48.1): "Mozilla.Firefox.de" in the catalog is Firefox from the set - not added twice.
+        foreach ($st in @(Get-StarterAppSet | Where-Object { $_.languages })) {
+            $k0 = ([string]$st.id).ToLowerInvariant(); if ($have.ContainsKey($k0)) { continue }
+            $rx = '^' + [regex]::Escape([string]$st.id) + '\.[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?$'
+            $hit = @($all | Where-Object { [string]$_.wingetId -cmatch $rx }) | Select-Object -First 1
+            if ($hit) { $have[$k0] = [string]$hit.appName }
+        }
         return @{ ok = $true; starter = $true; items = @(Get-StarterAppSet | ForEach-Object { $k = ([string]$_.id).ToLowerInvariant()
             [ordered]@{ id = $_.id; name = $_.name; category = $_.category; recommended = [bool]$_.recommended; languages = [bool]$_.languages; why = $_.why; inCatalog = $(if ($have.ContainsKey($k)) { $have[$k] } else { '' }) } }) }
     }

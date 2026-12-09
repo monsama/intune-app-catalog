@@ -52,7 +52,7 @@ function renderUpdates() {
   const pillFor = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] };
   // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
-  const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+  const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
   const rows = updRows.filter(match).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const label = { managedonly: 'with managed updates', pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
   $('updFilterBar').hidden = !updFilter;
@@ -646,7 +646,9 @@ async function updReleaseAll() {
       const inst = (info.ok && info.installer) || {};
       const why = !info.ok ? info.error : info.detectionProblem ? `its detection rule can't tell versions apart: ${info.detectionProblem}` : !inst.found ? `no installer in ${inst.folder || 'its folder'}` : inst.version !== x.available ? `the installer in its folder is ${inst.version || 'of no version'}, not ${x.available} - Reload Updates` : '';
       if (why) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - ${why}\n`); failed.push(x.name); continue; }
-      await api('/api/marker-version', { name: x.name, version: x.available });
+      // Its scripts must check the new version before the package is built (sweep 2.48.1) - else the release detects the old one.
+      const mv = await api('/api/marker-version', { name: x.name, version: x.available });
+      if (!mv.ok) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - its scripts couldn't be set to ${x.available}: ${mv.error}\n`); failed.push(x.name); continue; }
       const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
       if (!built.ok) { failed.push(x.name); continue; }
       const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);

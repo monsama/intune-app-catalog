@@ -470,7 +470,8 @@ $('btnRelGo').addEventListener('click', async () => {
   }
   if (relInfo && relInfo.kind === 'package' && $('relBuild').checked) {
     // A script or PSADT app's scripts write the version its detection checks - brought to this version before the build.
-    await api('/api/marker-version', { name, version });
+    const mv = await api('/api/marker-version', { name, version });
+    if (!mv.ok) { $('relErr').textContent = `Its scripts couldn't be set to ${version}: ${mv.error}`; $('relErr').hidden = false; $('btnRelGo').disabled = false; return; }
     const built = await releaseStep({ names: [name] }, '/api/package-start', 'relLog', `Building ${name}'s package...`);
     if (!built.ok) { $('relErr').textContent = built.error || 'Building the package failed - see the log.'; $('relErr').hidden = false; $('btnRelGo').disabled = false; return; }
   }

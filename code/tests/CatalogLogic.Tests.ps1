@@ -1894,7 +1894,9 @@ Assert-True ((@($invS.Rows).version -join ',') -eq '15.60.3,15.52.1,(no version)
 Assert-True (@((Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '').Rows | Where-Object { $_.state }).Count -eq 0 -and (Get-InventoryVersionSummary -Entries $invE -Name 'TeamViewer' -Reference '15.50').Rows[0].state -eq 'newer') "Get-InventoryVersionSummary: no reference - no verdict; ahead of it - newer"
 # Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.
 $ivs = @(@('15.60.3.0', '15.60.3', 'current'), @('v15.60.3', '15.60.3', 'current'), @('15.60.3', '15.60', 'current'), @('2024.1.0.1234', '2024.1', 'current'), @('4.8.1', '4.8.1.610', 'current'),
-    @('8.6', '8.6.1', 'older'), @('15.9', '15.60.3', 'older'), @('16.0', '15.60.3', 'newer'), @('Unknown', '1.0', ''), @('latest', '15.60.3', ''), @('1.0-beta', '1.0', ''))
+    @('8.6', '8.6.1', 'older'), @('15.9', '15.60.3', 'older'), @('16.0', '15.60.3', 'newer'), @('Unknown', '1.0', ''), @('latest', '15.60.3', ''), @('1.0-beta', '1.0', ''),
+    # Sweep 2.48.1: a trailing .0 doesn't make it fewer parts - 4.8.1.0 is older than 4.8.1.610.
+    @('4.8.1.0', '4.8.1.610', 'older'), @('1.2.3.0', '1.2.3.4', 'older'), @('1.2.30000000000000000000001', '1.2.30000000000000000000001', 'current'))
 $ivBad = @($ivs | Where-Object { (Get-InventoryVersionState $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0]) vs $($_[1])" })
 Assert-True (-not $ivBad.Count) "Get-InventoryVersionState: current, older, newer - and no verdict for a version that isn't plain numbers" ($ivBad -join '; ')
 $ivM = Get-InventoryVersionSummary -Entries @(@{ displayName = 'X'; version = '2.0'; deviceCount = 4 }, @{ displayName = 'X'; version = '2.0.0'; deviceCount = 2 }, @{ displayName = 'X'; version = 'latest'; deviceCount = 1 }) -Name 'X' -Reference '2.0'

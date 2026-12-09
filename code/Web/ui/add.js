@@ -571,7 +571,7 @@ function langPick(x) {
   sel.addEventListener('click', e => e.stopPropagation());
   const cached = alLangCache.get(x.id);
   if (cached) fill(cached);
-  else api('/api/winget-languages', { id: x.id, prefer: [...new Set((navigator.languages || [navigator.language || '']).flatMap(l => { const [a, b] = String(l).split('-'); return b ? [`${a.toLowerCase()}-${b.toUpperCase()}`, a.toLowerCase()] : [a.toLowerCase()]; }))] }).then(r => { const list = r.ok ? r.languages : []; alLangCache.set(x.id, list); if (sel.isConnected) fill(list); });
+  else api('/api/winget-languages', { id: x.id, prefer: [...new Set((navigator.languages || [navigator.language || '']).flatMap(l => { const [a, b] = String(l).split('-'); return b ? [`${a.toLowerCase()}-${b.toUpperCase()}`, a.toLowerCase()] : [a.toLowerCase()]; }))] }).then(r => { const list = r.ok ? r.languages : []; if (r.ok) alLangCache.set(x.id, list); if (sel.isConnected) fill(list); });
   return sel;
 }
 function renderList() {

@@ -192,7 +192,7 @@ function Global:Get-WebUpdatesOverview {
             if ($inst.version -and (Compare-AppVersionText $current $inst.version) -eq 1) { $available = $inst.version }
         }
         $tried = if ($cur) { $cur.installed + $cur.failed + $cur.pending + $cur.notInstalled } else { 0 }
-        [ordered]@{ name = [string]$a.appName; kind = $(if ($a.wingetId) { 'winget' } else { 'package' }); deployed = [bool]$a.appId; current = $current
+        [ordered]@{ name = [string]$a.appName; kind = $(if ($a.wingetId) { 'winget' } elseif ($rf.Kind -eq 'office') { 'office' } else { 'package' }); deployed = [bool]$a.appId; current = $current
             managed = [bool]$a.managedUpdates; refKind = $rf.Kind; reference = $rf.Version; referenceWhat = $rf.What
             installed = $(if ($cur) { $cur.installed } else { $null }); failed = $(if ($cur) { $cur.failed } else { $null }); pending = $(if ($cur) { $cur.pending } else { $null })
             notInstalled = $(if ($cur) { $cur.notInstalled } else { $null }); onCurrentPercent = $(if ($tried) { [Math]::Round(100.0 * $cur.installed / $tried, 1) } else { $null })
@@ -205,7 +205,7 @@ function Global:Get-WebUpdatesOverview {
             noOwnGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
             # Release all (sweep 2.43.0): only a version the server releases - not one withdrawn or rolled back before.
             blocked = [bool]($available -and @($a.blockedVersions) -contains $available)
-            detectionProblem = $(if (-not $a.wingetId) { [string](Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule })) } else { '' })
+            detectionProblem = $(if (-not $a.wingetId -and $rf.Kind -in 'package', 'managed') { [string](Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule })) } else { '' })
             # The last check of the pinned version's download (Check downloads, the nightly run).
             download = $(if ($a.managedUpdates -and $a.wingetId -and $current) { $dc = (Get-WebDownloadChecks)["$($a.wingetId)|$current"]; if ($dc) { [ordered]@{ status = [string]$dc.status; text = [string]$dc.text; at = [string]$dc.at; latestOnly = [bool]$dc.latestOnly } } else { $null } } else { $null })
             older = $(if ($older.ContainsKey($nameKey)) { $older[$nameKey] } else { $null })
