@@ -108,7 +108,7 @@ function updateCheckActions() {
   const count = a => namesWith(sel, a).length;
   const set = (id, a, label) => { const n = count(a); setEnabled($(id), !(checksRunning || jobRunning) && n > 0, checksRunning || jobRunning ? 'Wait for the running check or job to finish.' : `Tick findings that offer ${label}.`); $(id).textContent = n > 1 ? `${label} (${n})` : label; };
   { const n = groupsOf(sel).length; setEnabled($('btnFixCreateGroups'), !(checksRunning || jobRunning) && n > 0, checksRunning || jobRunning ? 'Wait for the running check or job to finish.' : 'Tick findings about groups that don\'t exist in Entra ID.'); $('btnFixCreateGroups').textContent = n > 1 ? `Create groups (${n})` : 'Create group'; }
-  set('btnFixPull', 'Pull', 'Take from Intune'); set('btnFixPushSettings', 'PushMetadata', 'Send settings'); set('btnFixPushGroups', 'PushGroups', 'Send groups');
+  set('btnFixPull', 'Pull', 'Take from Intune'); set('btnFixPushSettings', 'PushMetadata', 'Send settings'); set('btnFixPushGroups', 'PushGroups', 'Send assignments');
   const busy = checksRunning || jobRunning ? 'Wait for the running check or job to finish.' : '';
   setEnabled($('btnFixAdd'), !busy && sel.some(f => (f.actions || []).includes('AddToCatalog')), busy || 'Tick findings that are "In Intune, not in the catalog".');
   setEnabled($('btnFixRecheck'), !busy && sel.length > 0, busy || 'Tick one or more findings first.');
@@ -157,7 +157,7 @@ function fixButtons(f) {
     else if (a === 'EditApp') btn('Edit', () => openEditor(name));
     else if (a === 'Pull') btn('Take from Intune', () => openPull([name]), 'Intune is right: take its settings and groups into the catalog');
     else if (a === 'PushMetadata') btn('Send settings', () => pushSettings([name]), 'The catalog is right: send its settings to Intune');
-    else if (a === 'PushGroups') btn('Send groups', () => openPushGroups([name]), 'The catalog is right: send its groups to Intune');
+    else if (a === 'PushGroups') btn('Send assignments', () => openPushGroups([name]), 'The catalog is right: send its assignments to Intune');
     else if (a === 'AddToCatalog') btn('Add to catalog', () => addFromIntune([f]));
     else if (a === 'FindWingetId') btn('Find Winget ID', () => openWinget(f.app, async id => { if (await fix('SetWingetId', id)) runChecks([name]); }));
     else if (a === 'SetNotifications' && f.data && f.data.Intune) btn('Use Intune\u2019s', () => fix(a, f.data.Intune), `Keep what Intune has (${f.intune}) as the app's own setting`);
@@ -311,14 +311,14 @@ function renderCompare() {
     el('button', { class: 'btn small', text: '›', 'aria-label': 'Next', disabled: cmpAt === cmpList.length - 1, onclick: () => { cmpAt++; renderCompare(); } })] : []));
   $('cmpFixes').replaceChildren(...cmpFixButtons(f, 'btn', () => $('dlgCompare').close()));
 }
-// "Take from Intune" / "Send settings" / "Send groups" for one finding - in Compare and in the hover card.
+// "Take from Intune" / "Send settings" / "Send assignments" for one finding - in Compare and in the hover card.
 function cmpFixButtons(f, cls, before) {
   const name = f.catalogName || f.app, acts = f.actions || [];
   const go = fn => () => { before(); fn(); };
   return [
     ...(acts.includes('Pull') ? [el('button', { class: cls, text: 'Take from Intune', title: 'Intune is right: take its values into the catalog', onclick: go(() => openPull([name])) })] : []),
     ...(acts.includes('PushMetadata') ? [el('button', { class: cls, text: 'Send settings', title: 'The catalog is right: send its settings to Intune', onclick: go(() => pushSettings([name])) })] : []),
-    ...(acts.includes('PushGroups') ? [el('button', { class: cls, text: 'Send groups', title: 'The catalog is right: send its groups to Intune', onclick: go(() => openPushGroups([name])) })] : [])];
+    ...(acts.includes('PushGroups') ? [el('button', { class: cls, text: 'Send assignments', title: 'The catalog is right: send its assignments to Intune', onclick: go(() => openPushGroups([name])) })] : [])];
 }
 
 // ---------------------------------------------------------------- "Differs": a chip per field + a hover card (2.38.4)

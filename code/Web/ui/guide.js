@@ -7,10 +7,10 @@ function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([nam
 function stateClass(state, waiting) { const s = String(state || ''); return /^installed/i.test(s) ? 'ok' : /fail|error/i.test(s) ? 'err' : waiting || /not applicable|not installed|not reported|waiting|not sent/i.test(s) ? 'muted' : 'info'; }
 function ownGets(a) { const t = String(a.testGroup || '').toLowerCase(); return [...(a.requiredFor || []), ...(a.availableFor || [])].filter(g => !t || String(g).toLowerCase() !== t); }
 // 2.39.0: everything it still needs in one go - its standard groups, then Send to Intune with them.
-const makeReadyStep = a => ({ label: 'Prepare deployment...', title: 'Its standard groups (install, uninstall), then Send to Intune with them - said first, then done', run: () => makeReady([a.name]) });
+const makeReadyStep = a => ({ label: 'Prepare deployment...', title: 'Adds its standard groups (install, uninstall), then sends it to Intune - you confirm first', run: () => makeReady([a.name]) });
 const stdGroupsStep = a => ({ label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
 const whoGetsItStep = a => ({ label: 'Assignments...', title: 'Choose its groups (the editor, Assignments) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
-const buildSendStep = a => ({ label: 'Build and send', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
+const buildSendStep = a => ({ label: 'Build and send to Intune', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
 // Intune App Catalog - web interface: finding the way. Each app's stage and next step, the
 // side panel, "Ready to deploy?" in the editor, getting started, the "?" explanations, the
 // release timeline, and the job tray. Loaded last but one (before app.js starts the page).
@@ -31,7 +31,7 @@ async function takeVersionFor(a) {
 const isWauApp = a => /^\s*(Romanitho\.)?winget[\s\-_.]*auto[\s\-_]*update\s*$/i.test(a.name || '') || /^Romanitho\.Winget-AutoUpdate$/i.test(a.wingetId || '');
 // How the app gets new versions, in words - the same for the stage, the panel and the editor.
 function updatesText(a, managed) {
-  if (managed) return 'managed - pilot first';
+  if (managed) return pilotGroupsKnown && !pilotGroupsKnown.length ? 'managed - released to everyone at once' : 'managed - pilot first';
   if (a.msHint && !a.wingetId) return 'Microsoft keeps it updated (created in Intune)';
   if (a.office && !a.wingetId) return 'Microsoft keeps it updated on its update channel';
   if (a.wingetId && isStoreId(a.wingetId)) return 'the Microsoft Store keeps it updated';
@@ -62,13 +62,13 @@ function stageOf(a) {
   if (own && a.hasAppId && a.packageReplace) return { key: 'pkgsend', label: 'New package to send', cls: 'warn', why: `Its package was built again from changed files${a.packageBuilt ? ` (${fmtWhen(a.packageBuilt)})` : ''} - Intune still has the old one. Managed updates: a send doesn't upload it; Replace package does (same version). A new version goes through Release new version.`,
     next: { label: 'Replace package', title: 'Upload the package under the app as it is in Intune', run: () => replacePackageNow(a.name) } };
   if (own && a.hasAppId && a.packageToSend) return { key: 'pkgsend', label: 'New package to send', cls: 'warn', why: `Its package was built again from changed files${a.packageBuilt ? ` (${fmtWhen(a.packageBuilt)})` : ''} - Intune still installs the old one. Send to Intune uploads it.`,
-    next: { label: 'Send', title: 'Send it to Intune with the new package', run: () => onApp(a, 'deploy') } };
+    next: { label: 'Send to Intune', title: 'Send it to Intune with the new package', run: () => onApp(a, 'deploy') } };
   // Changed in the catalog since it was last sent: the send it needs is the next step.
   if (a.hasAppId && a.unsent) {
     const s = a.unsent.split(','), what = s.map(x => x === 'settings' ? 'its settings' : 'its groups').join(' and ');
     return { key: 'unsent', label: 'Changes to send', cls: 'warn', why: `Changed in the catalog since it was last sent: ${what}. Intune still has the old ones.`,
       next: s.includes('settings') ? { label: 'Send settings', title: 'Send its settings to Intune (no package upload, groups untouched)', run: () => sendSettingsNow([a.name]) }
-        : { label: 'Send groups', title: 'Send its groups to Intune', run: () => sendGroupsNow([a.name]) } };
+        : { label: 'Send assignments', title: 'Send its assignments to Intune', run: () => sendGroupsNow([a.name]) } };
   }
   if (!a.hasAppId) {
     if (a.managed && !own && !a.version) return { key: 'draft', label: 'Draft', cls: 'muted', why: 'Managed updates: it needs the version to start from.', next: { label: 'Pin newest', title: "Pin winget's newest version (another one: Version in the side panel)", run: () => takeVersionFor(a) } };
@@ -96,11 +96,11 @@ function stageOf(a) {
   if (!gets.length) return { key: 'everyone', label: 'In Intune - no groups', cls: 'warn', why: 'It is in Intune, but no group gets it - no device has it from there. Set its assignments in the editor or the side panel.', next: whoGetsItStep(a), also: makeReadyStep(a) };
   const gw = gets.length === 1 ? gets[0] : `${gets.length} groups`;
   if (a.managed && a.newerOnWinget && !a.wingetId && a.watchWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget (${a.watchWinget}) has ${a.wingetVersion}.`, next: { label: 'Get new installer...', title: `Download ${a.wingetVersion} into its folder, then release it`, run: () => fetchWatched(a.name) } };
-  if (a.managed && a.newerOnWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget has ${a.wingetVersion} - release it to the pilot groups first.`, next: { label: 'Release...', title: `Release ${a.wingetVersion} to the pilot groups first`, run: () => openRelease(a.name) } };
+  if (a.managed && a.newerOnWinget) return { key: 'everyone', label: `Update ${a.wingetVersion}`, cls: 'info', why: `${gw} ${a.version ? `have ${a.version}` : 'have it'}; winget has ${a.wingetVersion} - release it ${releaseRoute()}.`, next: { label: 'Release...', title: `Release ${a.wingetVersion} ${releaseRoute()}`, run: () => openRelease(a.name) } };
   // 2.38.66: one word for both - "Released" (managed updates) and "Deployed" (the others) meant the same: in Intune, the
   // groups have it. How new versions come is in the tooltip.
   return { key: 'everyone', label: a.version ? `In Intune ${a.version}` : 'In Intune', cls: 'ok',
-    why: a.managed ? `In Intune for ${gw}: ${a.version || 'its version'} on every ring; new versions go to the pilot groups first.` : `In Intune for ${gw} - ${updatesText(a, false)}.` };
+    why: a.managed ? `In Intune for ${gw}: ${a.version || 'its version'} on every ring; new versions go ${releaseRoute()}.` : `In Intune for ${gw} - ${updatesText(a, false)}.` };
 }
 function stageCell(a) {
   const s = stageOf(a);
@@ -130,7 +130,7 @@ function unsentPill(a, s) {
       note: r.fromHistory ? 'From the change history - it was last sent by an earlier version · Esc closes' : 'Long values are shortened here · Esc closes',
       buttons: [
         ...(parts.includes('settings') ? [el('button', { type: 'button', class: 'btn small primary', text: 'Send settings', onclick: () => { hcClose(); sendSettingsNow([a.name]); } })] : []),
-        ...(parts.includes('groups') ? [el('button', { type: 'button', class: 'btn small' + (parts.includes('settings') ? '' : ' primary'), text: 'Send groups', onclick: () => { hcClose(); sendGroupsNow([a.name]); } })] : []),
+        ...(parts.includes('groups') ? [el('button', { type: 'button', class: 'btn small' + (parts.includes('settings') ? '' : ' primary'), text: 'Send assignments', onclick: () => { hcClose(); sendGroupsNow([a.name]); } })] : []),
         el('button', { type: 'button', class: 'btn small', text: 'Edit', onclick: () => { hcClose(); openEditor(a.name); } })] });
   });
 }
@@ -276,8 +276,10 @@ function panelSections(p, s, into) {
 }
 function releaseTimeline(current, fast, rings) {
   const names = rings || ['Pilot', ...((prefs && prefs.releaseRings) || []).map(r => r.name)];
-  const all = fast ? ['Pilot (fast track)', 'Everyone'] : [...names, 'Everyone'];
-  const at = current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current;
+  // No pilot groups set and nothing in a ring now (sweep 2.48.1): a release goes to everyone at once - no Pilot stage to show.
+  const noPilot = !rings && Array.isArray(pilotGroupsKnown) && !pilotGroupsKnown.length && !((prefs && prefs.releaseRings) || []).length && (current < 0 || current >= 99);
+  const all = noPilot ? ['Everyone'] : fast ? ['Pilot (fast track)', 'Everyone'] : [...names, 'Everyone'];
+  const at = noPilot ? (current >= 99 ? 0 : -1) : current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current;
   return el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n })));
 }
 
@@ -662,14 +664,14 @@ function multiPanel(sel) {
 }
 
 // Sending what changed since the last send (Changes to send): its settings, or its groups - then the list is read again.
-// One queue for Send settings / Send groups (2.38.37): a click while one is still being sent lines the app up behind it
+// One queue for Send settings / Send assignments (2.38.37): a click while one is still being sent lines the app up behind it
 // instead of being refused - they go one after the other, each as its own step. Each send has its own small window
 // (2.38.39), side by side in the corner - the newest left of the others: waiting, sending (with its log), sent or failed.
 const sendQueue = [];
 let sendLoopRunning = false, sendSeq = 0;
 const sendKinds = {
   settings: { title: 'Send settings', path: '/api/deploy-start', body: name => ({ name, metadataOnly: true }), start: 'Sending settings for ', what: 'Settings' },
-  groups: { title: 'Send groups', path: '/api/push-start', body: name => ({ names: [name], mode: 'AfterDeploy' }), start: 'Sending groups for ', what: 'Groups' },
+  groups: { title: 'Send assignments', path: '/api/push-start', body: name => ({ names: [name], mode: 'AfterDeploy' }), start: 'Sending groups for ', what: 'Groups' },
   // 2.38.64: the built package under the app as it is in Intune (also with managed updates) - same version, other files.
   package: { title: 'Replace package', path: '/api/package-replace', body: name => ({ name }), start: 'Uploading the package of ', what: 'Package' },
 };
@@ -871,7 +873,7 @@ async function apInventory(a, box, seq) {
   if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
   const stateWord = { current: ['ok', 'current'], older: ['warn', 'older'], newer: ['info', 'newer'] };
   const rename = el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'The name the app has in Intune\'s inventory (Apps > Monitor > Discovered apps), when it isn\'t the catalog\'s', onclick: async () => {
-    const v = await ask(`The name ${a.name} has on devices\n\nAs Intune's inventory lists it (Apps > Monitor > Discovered apps) - "TeamViewer" also finds "TeamViewer 15" or "TeamViewer 15.60 (x64)", not "TeamViewer Host". Empty: the catalog's name.`, { ok: 'Save', input: r.name, danger: false });
+    const v = await ask(`The name ${a.name} has on devices\n\nAs Intune's inventory lists it (Apps > Monitor > Discovered apps) - "Example App" also finds "Example App 15" or "Example App 15.6 (x64)", not "Example App Host". Empty: the catalog's name.`, { ok: 'Save', input: r.name, danger: false });
     if (v === null || v === undefined || v === false) return;
     const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: String(v) });
     if (!q.ok) { toast(q.error, true); return; }
@@ -916,7 +918,7 @@ function apHead(a) {
   $('apStage').replaceChildren(el('span', { class: 'pill ' + s.cls, text: s.label, title: s.why || '' }));
   setEnabled($('btnApTest'), !(a.msHint && !a.wingetId), "Microsoft's own app in Intune - test it through its groups there.");
   // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
-  setEnabled($('btnApReady'), !a.hasAppId || !!a.unsent || !ownGets(a).length, 'Nothing missing - it is in Intune with its groups and settings.');
+  $('btnApReady').hidden = !needsPreparing(a);
   for (const b of document.querySelectorAll('.aptab')) { const on = b.dataset.tab === apTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   $('apBody').setAttribute('aria-labelledby', 'aptab-' + apTab);
   document.title = `${a.name} - Intune App Catalog`;

@@ -4,7 +4,7 @@
 
 // Reading the counts asks Intune, so a tab switch reuses them for a minute (Reload always asks).
 // A load asked for while one is running isn't dropped: it runs once that one ends.
-let updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {};
+let updRingGroups = [], updRings = null, updRows = [], updLoading = false, updAgain = false, updLoadedAt = 0, updFilter = '', renderUpdTiles = () => {};
 async function loadUpdates(force) {
   if (updLoading) { updAgain = updAgain || force !== false; return; }
   if (!force && updLoadedAt && Date.now() - updLoadedAt < 60000) return;
@@ -17,7 +17,7 @@ async function loadUpdates(force) {
   try {
     const r = await api('/api/updates-overview');
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
-    updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name);
+    updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name); updRingGroups = (r.rings || []).map(x => x.groups || []); refreshPilotGroups().then(() => { renderUpdates(); });
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
     $('updNote').textContent = `${r.summary.managed} app${r.summary.managed === 1 ? '' : 's'} with managed updates${r.rows.length > r.summary.managed ? `, ${r.rows.length - r.summary.managed} in Intune without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
     const s = r.summary;
@@ -52,11 +52,15 @@ function renderUpdates() {
   const pillFor = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] };
   // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
-  const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+  const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
   const rows = updRows.filter(match).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
   const label = { managedonly: 'with managed updates', pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
+  // The page's More items only when they can do something (sweep 2.48.1) - not a toast that says there was nothing.
+  $('btnUpdWatched').classList.toggle('gone', !apps.some(a => !a.wingetId && a.watchWinget));
+  setEnabled($('btnUpdExport'), updRows.some(x => x.managed), 'No app has managed updates yet - the report is about their pinned versions.');
+  setEnabled($('btnUpdDownloads'), updRows.some(x => x.managed && x.kind === 'winget'), 'No winget app has managed updates - there is no pinned version to check.');
   const bulk = bulkCandidates();
   $('btnUpdReleaseAll').hidden = !bulk.release.length; $('btnUpdReleaseAll').textContent = `Release all (${bulk.release.length})...`;
   $('btnUpdPromoteAll').hidden = !bulk.promote.length; $('btnUpdPromoteAll').textContent = `Promote ready (${bulk.promote.length})...`;
@@ -66,20 +70,24 @@ function renderUpdates() {
     const p = x.pilot;
     if (p) {
       if (!p.fastTrack && p.ring < p.ringCount - 1) acts.push(btn('Next ring...', `Give it to the next release ring too`, () => advanceRelease(x.name, p)));
-      acts.push(btn('Promote...', 'Give it to everyone now', () => promoteRelease(x.name)), btn('Withdraw...', 'Delete this release', () => withdrawRelease(x.name)));
+      acts.push(btn('Promote...', promoteText(p.version, x.current), () => promoteRelease(x.name)), btn('Withdraw...', withdrawText(p.version, x.current), () => withdrawRelease(x.name)));
     }
     else if (x.deployed && !x.managed) {
       // Without managed updates (2.47.0): nothing is released from here - a newer installer is sent; managed updates can be turned on.
       if (x.available) acts.push(btn(`Send ${x.available}...`, `The installer in its folder is ${x.available} - send it to Intune`, () => openDeploy([x.name])));
-      if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name)));
+      // Only where Intune can update them (sweep 2.48.1): its detection must compare the version - else old installs count as installed.
+      if (x.older && x.refKind === 'package' && !x.detectionProblem) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name)));
       // Only where it can work (2.47.2): a package whose detection doesn't compare a version can't tell releases apart.
-      if (x.refKind === 'winget' || (x.refKind === 'package' && !x.detectionProblem)) acts.push(btn('Managed updates on...', 'Pin a version and release new ones through Updates (pilot first)', () => updManagedOn(x.name, x.refKind)));
+      if (x.refKind === 'winget' || (x.refKind === 'package' && !x.detectionProblem)) acts.push(btn('Turn on managed updates...', `Install exactly one version; new ones go out only when you release them - ${releaseRoute()}`, () => updManagedOn(x.name, x.refKind)));
     }
     else if (x.deployed) {
       // Nobody gets it (2.43.0): raised in place - said on the button.
       // Only when there is a newer version (2.47.2) - no "Update..." with nothing to update to.
       if (x.inPlace) { if (x.available) acts.push(btn(`Update to ${x.available}...`, 'Nobody gets it yet: the app in Intune is raised to the new version - no pilot needed', () => openRelease(x.name))); }
-      else acts.push(btn('Release...', x.available ? `Release ${x.available} to the pilot groups` : 'Release a new version to the pilot groups', () => openRelease(x.name)));
+      // Only with something to release (2.48.1), and the tooltip says where it goes: the pilot groups first, or everyone at once.
+      // The same test as Release all (sweep 2.48.1): no button that opens a dialog with Release greyed out.
+      else if (x.available && !x.detectionProblem && !x.noGroups) acts.push(btn(`Release ${x.available}...`, (x.gate ? `Held back: ${x.gate}. ` : x.blocked ? `${x.available} was withdrawn or rolled back before - this releases it again. ` : '') + releaseWhereText(x), () => openRelease(x.name)));
+      else if (x.available && x.noGroups && !x.inPlace && !x.noOwnGroups) acts.push(btn('Assignments...', `${x.available} is there, but it has no groups a release could go to - choose them first`, () => whoGetsItStep({ name: x.name }).run()));
       if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name)));
       if (x.previous.length) acts.push(btn('Roll back...', `Back to ${x.previous[x.previous.length - 1]}`, () => rollbackRelease(x.name)));
     }
@@ -95,7 +103,7 @@ function renderUpdates() {
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
       el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.managed ? '' : ' - not managed') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') }),
         // Detection without a version (2.47.2): Intune can't tell its versions apart - no managed updates, no version reports.
-        x.detectionProblem ? el('span', { class: 'pill warn', text: 'detection ignores version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }) : ''),
+        x.detectionProblem ? el('span', { class: 'pill quiet', text: 'detection ignores version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }) : ''),
       el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
         !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && ['gone', 'notinwinget'].includes(x.download.status)
         ? el('span', { class: 'pill err newer', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` })
@@ -231,7 +239,7 @@ $('wtGo').addEventListener('click', async () => {
       got++;
       // The next step: a managed app releases it to pilot; any other is packaged and sent with its App version set.
       cell.replaceChildren(el('span', { class: 'pill fixw ok', text: `${r.version} in its folder`, title: `${r.version} in its folder` }), ' ',
-        r.managed ? el('button', { type: 'button', class: 'btn small', text: 'Release...', title: `Release ${r.version} to the pilot groups first`, onclick: () => { $('dlgWatched').close(); openRelease(a.name); } })
+        r.managed ? el('button', { type: 'button', class: 'btn small', text: 'Release...', title: `Release ${r.version} ${releaseRoute()}`, onclick: () => { $('dlgWatched').close(); openRelease(a.name); } })
           : el('button', { type: 'button', class: 'btn small', text: 'Open', title: `Set the App version to ${r.version}, then build the package and send it`, onclick: () => { $('dlgWatched').close(); openEditor(a.name); } }));
     }
   // Done: only Close is left (2.38.0) - a greyed-out "Done" beside it said nothing.
@@ -423,7 +431,7 @@ $('btnOlderRemove').addEventListener('click', async () => {
   const step = (body, path, text) => new Promise(res => runJob(body, ok => res(!!ok), { path, log: 'olLog', startText: text, wait: true, waitNote: false }).then(s => { if (!s) res(false); }));
   const sent = x.deployed ? await step({ names: [x.app], mode: 'Apply' }, '/api/push-start', `Sending ${x.app}'s groups...`) : true;
   const gone = sent && x.inEntra ? await step({ mode: 'Delete', name: x.group }, '/api/group-job', `Deleting ${x.group}...`) : x.inEntra ? false : true;
-  toast(sent && gone ? `${x.group} is removed - ${x.app} no longer has it.` : !sent ? `${x.group} is taken off ${x.app}, but sending its groups failed - Send groups from the app, then delete the group (Groups).` : `${x.group} is taken off ${x.app}, but deleting it in Entra ID failed - delete it on the Groups page.`, !(sent && gone));
+  toast(sent && gone ? `${x.group} is removed - ${x.app} no longer has it.` : !sent ? `${x.group} is taken off ${x.app}, but sending its groups failed - Send assignments from the app, then delete the group (Groups).` : `${x.group} is taken off ${x.app}, but deleting it in Entra ID failed - delete it on the Groups page.`, !(sent && gone));
   $('btnOlderRemove').disabled = false;
   if ($('dlgOlder').open) openOlder(r.app, true);
   if (typeof loadApps === 'function') loadApps();
@@ -446,7 +454,7 @@ function olderGo(confirmExisting) {
     if (!ok) { $('btnOlderGo').disabled = false; return; }
     // One message (2.38.96), and the dialog read again only if it is still open - not opened again over other work.
     const done = sentOk => {
-      toast(sentOk === false ? `${group}: the devices with an older version of ${r.app} are in it, but sending ${r.app}'s groups failed - Send groups from the app.` : `${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`, sentOk === false);
+      toast(sentOk === false ? `${group}: the devices with an older version of ${r.app} are in it, but sending ${r.app}'s groups failed - Send assignments from the app.` : `${group}: the devices with an older version of ${r.app} are in it${assign ? ` - ${r.app} is Required for it` : ''}.`, sentOk === false);
       if ($('dlgOlder').open) openOlder(r.app, true); else $('btnOlderGo').disabled = false;
       if (typeof loadApps === 'function') loadApps();
     };
@@ -589,7 +597,7 @@ $('btnDeviceGo').addEventListener('click', async () => {
   if (toSend.length) {
     const sent = await step({ names: toSend, mode: 'Apply' }, '/api/push-start', `Sending the groups of ${toSend.length === 1 ? toSend[0] : nWord(toSend.length, 'app')}...`);
     // One send stops at the first app that fails - the ones before it went (2.38.115: not all said to have failed).
-    for (const a of toSend) (sent ? done : failed).push(sent ? a : `${a} (in its group - sending the groups stopped, maybe before it: the log says which went; Send groups from the app)`);
+    for (const a of toSend) (sent ? done : failed).push(sent ? a : `${a} (in its group - sending the groups stopped, maybe before it: the log says which went; Send assignments from the app)`);
   }
   // The dialog was closed (and maybe opened again) meanwhile: only the message - its rows are another run's now.
   if (run !== deviceRun || !$('dlgDevice').open) { toast(failed.length ? `${r.device.name}: not done for ${failed.join('; ')}.` : `${r.device.name} is in the groups of ${done.join(', ')}.`, failed.length > 0); if (typeof loadApps === 'function') loadApps(); return; }
@@ -638,7 +646,9 @@ async function updReleaseAll() {
       const inst = (info.ok && info.installer) || {};
       const why = !info.ok ? info.error : info.detectionProblem ? `its detection rule can't tell versions apart: ${info.detectionProblem}` : !inst.found ? `no installer in ${inst.folder || 'its folder'}` : inst.version !== x.available ? `the installer in its folder is ${inst.version || 'of no version'}, not ${x.available} - Reload Updates` : '';
       if (why) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - ${why}\n`); failed.push(x.name); continue; }
-      await api('/api/marker-version', { name: x.name, version: x.available });
+      // Its scripts must check the new version before the package is built (sweep 2.48.1) - else the release detects the old one.
+      const mv = await api('/api/marker-version', { name: x.name, version: x.available });
+      if (!mv.ok) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - its scripts couldn't be set to ${x.available}: ${mv.error}\n`); failed.push(x.name); continue; }
       const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
       if (!built.ok) { failed.push(x.name); continue; }
       const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
@@ -674,6 +684,13 @@ $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpd
 
 
 // 2.47.0: managed updates on for one app from the Updates list - asked first, as from the Apps page.
+// Where a release goes (2.48.1): the first ring's groups, or - with none - its own groups, everyone at once.
+function releaseWhereText(x) {
+  const g = pilotGroupsKnown || [], rings = updRingGroups.length;
+  if (pilotGroupsKnown && !g.length) return `Release ${x.available} to all its assigned groups at once - no pilot groups are set (Settings > Updates)`;
+  const first = `Release ${x.available} to the pilot group${g.length === 1 ? '' : 's'} first${g.length ? ` (${g.join(', ')})` : ''}`;
+  return first + (rings > 1 ? ', then ring by ring' : '') + ' - Promote then gives it to all its assigned groups';
+}
 async function updManagedOn(name, refKind) {
   const pilotsText = await pilotGroupsText();
   if (!(await ask(`Managed updates on for ${name}?\n\nIt then installs exactly its App version, and new versions go to ${pilotsText} first.${refKind === 'winget' ? ' It takes winget\'s current version as its version.' : ' New versions come from the installer in its folder.'}`, { ok: 'Turn on', danger: false }))) return;

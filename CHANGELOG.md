@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.48.1
+
+- **Calmer install bars**: no red and green. Installed is a quiet blue, failed a muted orange in hatching - a pair colour-blind eyes tell apart too. Pending is hatched grey, not installed plain grey; the "1 failed" text takes the same orange.
+- **"detection ignores version" is a quiet note**: grey outline, no bright colour, with space before it. Not shown for Microsoft 365 Apps or apps without a version any more, and Microsoft 365 Apps isn't called a custom package.
+- **Buttons only where they can do something**:
+  - Updates: "Release X..." (with its version) only when there is a newer version it can really release - not for one held back, without groups, or with a detection that ignores versions. "Update older devices..." only where a group can update them (its detection compares the version).
+  - More menu: Prepare deployment only when something is missing (the app page hides it then), Get new installer only when winget has something newer, Release new version only when winget offers a newer one.
+  - Updates' More: Get new installers only when an app watches winget; compliance report and download check greyed out, with the reason, when no app has managed updates.
+- **Tooltips say where a release goes**: the pilot groups first (by name), or all its assigned groups at once when no pilot groups are set - in Updates, the More menu, the editor, the app page, Home and the version column. The release timeline shows no Pilot stage when there are none.
+- **One wording for one action**: "Turn on managed updates..." (its tooltip says on or off), "Send assignments" instead of "Send groups", "Devices..." instead of "Install status...", "Pin winget's newest version", "Send to Intune" / "Build and send to Intune", Promote and Withdraw explained the same on every page.
+- **Home**: releases ready for the next ring get a "Next ring" button; actions that open a question end in "..."; the hint labels read "X: why on hold" and "X: failed devices".
+- Fixes:
+  - The app page's Versions tab counted a device on 4.8.1.0 as current against 4.8.1.610 (the Updates page said older). Very long version parts no longer break the version key.
+  - The nightly run no longer fills an older-version group for an app whose detection doesn't compare the version (Intune couldn't update those devices); it says why. The device page's Bring up to date leaves such apps out and compares with the same version as Updates.
+  - A Firefox or Thunderbird language package added from Recommended now counts as that app (it was offered again).
+  - Release and Release all stop when an own package's scripts couldn't be set to the new version, instead of building the old one.
+  - The "not on every device" tile lists only apps with managed updates, like its figure.
+  - A failed language lookup in Add apps is tried again; the mouse's back/forward button no longer goes two steps where the browser steps by itself.
+  - Changing an app's name on devices reads its older devices again instead of using the last read for 10 minutes.
+  - The app-name example in the Versions tab is generic.
+
 ## 2.48.0
 
 - **Intune's own words**: "Who gets it" is now **Assignments** everywhere (list column, editor tab, side panel, Add apps, Updates, guides), as in the Intune portal. "Make ready" is now **Prepare deployment**: it creates the standard groups and then sends the app to Intune, so the name says both.

@@ -1072,7 +1072,7 @@ function Global:Get-InventoryVersionKey {
     param([string]$Version)
     $v = ([string]$Version).Trim() -replace '^[vV](?=\d)', ''
     if ($v -notmatch '^\d+(\.\d+)*$') { return '' }
-    $p = [System.Collections.Generic.List[string]]@($v -split '\.' | ForEach-Object { ([long]$_).ToString() })
+    $p = [System.Collections.Generic.List[string]]@($v -split '\.' | ForEach-Object { $t = $_.TrimStart('0'); if ($t) { $t } else { '0' } })
     while ($p.Count -gt 1 -and $p[$p.Count - 1] -eq '0') { $p.RemoveAt($p.Count - 1) }
     return ($p -join '.')
 }
@@ -1089,9 +1089,11 @@ function Global:Get-InventoryVersionState {
     if (-not $kv -or -not $kr) { return '' }
     if ($kv -eq $kr) { return 'current' }
     $pv = @($kv -split '\.'); $pr = @($kr -split '\.')
+    # Fewer parts as written, not after the trailing ".0" were dropped (sweep 2.48.1): "4.8.1.0" is four parts - older than 4.8.1.610.
+    $nv = @((([string]$Version).Trim() -replace '^[vV](?=\d)', '') -split '\.').Count; $nr = @((([string]$Reference).Trim() -replace '^[vV](?=\d)', '') -split '\.').Count
     $prefix = { param($short, $long) for ($i = 0; $i -lt $short.Count; $i++) { if ($short[$i] -ne $long[$i]) { return $false } }; $true }
-    if ($pv.Count -lt $pr.Count -and $pv.Count -ge 3 -and (& $prefix $pv $pr)) { return 'current' }
-    if ($pr.Count -lt $pv.Count -and $pr.Count -ge 2 -and (& $prefix $pr $pv)) { return 'current' }
+    if ($pv.Count -lt $pr.Count -and $nv -lt $nr -and $pv.Count -ge 3 -and (& $prefix $pv $pr)) { return 'current' }
+    if ($pr.Count -lt $pv.Count -and $nr -lt $nv -and $pr.Count -ge 2 -and (& $prefix $pr $pv)) { return 'current' }
     $c = Compare-AppVersionText $kr $kv
     if ($c -eq 1) { return 'newer' } elseif ($c -eq -1) { return 'older' } elseif ($c -eq 0) { return 'current' } else { return '' }
 }

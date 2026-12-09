@@ -1,4 +1,4 @@
-// Intune App Catalog - web interface: the Apps list, the app editor and its deploy settings, Deploy, Send groups, Batch edit and the More menu.
+// Intune App Catalog - web interface: the Apps list, the app editor and its deploy settings, Deploy, Send assignments, Batch edit and the More menu.
 // Loaded after core.js (shared helpers and state); app.js starts the page.
 'use strict';
 
@@ -317,7 +317,7 @@ function updateActions() {
   setEnabled($('btnDeploy'), n > 0, 'Select one or more apps first.');
   setEnabled($('btnPush'), n > 0 && notInIntune.length === 0, n === 0 ? 'Select one or more apps first.' : `Only apps already in Intune - send ${notInIntune.length === 1 ? notInIntune[0] : notInIntune.length + ' of the selected apps'} to Intune first.`);
   $('btnDeploy').textContent = n > 1 ? `Send to Intune (${n})` : 'Send to Intune';
-  $('btnPush').textContent = n > 1 ? `Send groups (${n})` : 'Send groups';
+  $('btnPush').textContent = n > 1 ? `Send assignments (${n})` : 'Send assignments';
 }
 
 // ---------------------------------------------------------------- app editor
@@ -509,8 +509,8 @@ function showManagedState() {
   $('arAutoRow').hidden = has; $('arUrlRow').hidden = has;
   // "Winget package to watch" is for an app with its own installer - not beside a Winget ID box (2.38.61: a new Winget app showed both).
   $('aWatchRow').hidden = has || editorSrc !== 'own';
-  $('aManaged').parentElement.title = has ? 'Install a fixed version (the App version) and release new versions to the pilot groups first - Settings > Updates'
-    : 'Release new versions of this package to the pilot groups first. Needs a detection rule that compares a version (MSI, or file/registry by version) - a release updates it to the new version.';
+  $('aManaged').parentElement.title = has ? 'Install a fixed version (the App version) and release new versions ' + releaseRoute() + ' - Settings > Updates'
+    : 'Release new versions of this package ' + releaseRoute() + '. Needs a detection rule that compares a version (MSI, or file/registry by version) - a release updates it to the new version.';
 }
 $('aWinget').addEventListener('input', showManagedState);
 // The release rule as one line (2.31.0) - most apps follow Settings' rule; Change brings the fields out.
@@ -684,7 +684,7 @@ const methodBody = extra => ({ wingetId: $('aWinget').value.trim(), context: $('
 function methodText(m, pinned) {
   const v = $('mAppVersion').value.trim(), w = editorWingetOffers, now = w ? ` Winget has ${w} now (last check).` : '';
   if (m === 'Managed') return !v ? "Installs the App version with winget - but there's no App version yet: set the App version below before sending it."
-    : `Installs exactly ${pinned || v} (the App version), with winget. Newer versions reach devices only when you release them: pilot groups first, then everyone.` + (w && w !== v ? ` Winget has ${w} now - release it on Updates.` : '');
+    : `Installs exactly ${pinned || v} (the App version), with winget. Newer versions reach devices only when you release them, ${releaseRoute()}.` + (w && w !== v ? ` Winget has ${w} now - release it on Updates.` : '');
   if (m === 'WAU') return "Still installs through Winget-AutoUpdate, which this catalog no longer uses. Choose Managed updates (or the winget command) - Home switches all such apps at once.";
   if (m === 'Winget') return 'Installs whatever version winget has at that moment - nothing is pinned. Nothing updates it afterwards.' + now;
   if (m === 'Self') return "Installs winget's newest - the app then keeps itself up to date on the devices (browsers, meeting apps). Nothing is pinned, nothing is released here." + now;
@@ -963,7 +963,7 @@ async function saveAppForm(opts = {}) {
   if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
     toast(`${r.name} saved in the catalog - Intune still has the old ${s.join(' and ')}.`, false,
-      [s.includes('settings') ? { label: 'Send settings now', run: () => sendSettingsNow([r.name]) } : { label: 'Send groups now', run: () => sendGroupsNow([r.name]) }, ...undo]);
+      [s.includes('settings') ? { label: 'Send settings now', run: () => sendSettingsNow([r.name]) } : { label: 'Send assignments now', run: () => sendGroupsNow([r.name]) }, ...undo]);
   }
   else if (!opts.quiet && undo.length) toast(`${r.name} saved.`, false, undo);
   return r.name;
@@ -1043,6 +1043,7 @@ $('btnRemoveApp').addEventListener('click', async () => {
 });
 
 async function loadApps() {
+  if (pilotGroupsKnown === null) refreshPilotGroups();
   const r = await api('/api/catalog');
   if (!r.ok) { toast(r.error || 'Could not read the catalog.', true); return; }
   apps = r.apps || [];
@@ -1551,7 +1552,7 @@ async function runDeployQueue(names) {
     const r = await deployOne(name);
     deployResults[name] = r.ok ? 'ok' : 'failed';
     if (!r.ok) setDeployStatus(name, 'err', 'Failed', r.error);
-    else setDeployStatus(name, r.groups === false ? 'warn' : 'ok', r.groups === true ? 'Done, groups sent' : r.groups === false ? 'Done, groups failed' : 'Done', r.groups === false ? 'Send groups again from the toolbar.' : '');
+    else setDeployStatus(name, r.groups === false ? 'warn' : 'ok', r.groups === true ? 'Done, assignments sent' : r.groups === false ? 'Done, assignments failed' : 'Done', r.groups === false ? 'Send assignments again from the toolbar.' : '');
     deployProgress();
   }
   deployRunning = false; $('btnDeployClose').textContent = 'Close'; $('btnDeployClose').title = '';
@@ -1615,7 +1616,7 @@ $('btnPushGo').addEventListener('click', async () => {
   if ($('btnPushGo').textContent === 'Done') { $('btnPushGo').closest('dialog').close(); return; }
   $('btnPushGo').disabled = true;
   await runJob({ names: pushNames, mode: 'Apply' }, ok => {
-    toast(ok ? 'Groups sent to Intune.' : 'Send groups failed - see the log.', !ok);
+    toast(ok ? 'Assignments sent to Intune.' : 'Send assignments failed - see the log.', !ok);
     if (ok) { const done = () => { const b = $('btnPushGo'); keepWidth(b); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; }; done(); setTimeout(done, 0); $('btnPushClose').hidden = true; $('btnPushGo').focus(); loadApps(); if (typeof checksRefresh === 'function') checksRefresh(pushNames); }
   }, { path: '/api/push-start', log: 'pushLog', startText: 'Applying...' });
 });
@@ -1732,7 +1733,7 @@ function openGroupsBatch(mode, names) {
   gbMode = mode; gbNames = names;
   const sel = names.map(n => apps.find(a => a.name === n)).filter(Boolean);
   $('gbTitle').textContent = mode === 'add' ? 'Add groups' : 'Remove groups';
-  $('gbText').textContent = (mode === 'add' ? 'Adds these groups to ' : 'Removes these groups from ') + `${names.length > 5 ? nWord(names.length, 'app') : names.join(', ')} - in the catalog. Send groups sends them to Intune.`
+  $('gbText').textContent = (mode === 'add' ? 'Adds these groups to ' : 'Removes these groups from ') + `${names.length > 5 ? nWord(names.length, 'app') : names.join(', ')} - in the catalog. Send assignments sends them to Intune.`
     // Said once (2.38.67), not under each of the four roles.
     + (mode === 'add' && !((prefs && prefs.favoriteGroups) || []).length ? ' Type a group name in a role - favourite groups (Settings) show here as ticks.' : '');
   const roles = [['requiredFor', 'Required'], ['availableFor', 'Available'], ['uninstallFor', 'Uninstall'], ['excludeFor', 'Excluded']];
@@ -1773,26 +1774,26 @@ function openMenu(x, y, right = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, makeready: any, details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
+  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
-    watchfetch: !!(one && !one.wingetId && one.watchWinget),
+    watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
     filldetails: sel.some(a => a.wingetId && !isStoreId(a.wingetId)),
-    release: !!(one && one.managed && one.hasAppId && !one.pilotVersion), promote: !!(one && one.pilotVersion), withdraw: !!(one && one.pilotVersion),
-    managed: any,
+    release: !!(one && one.managed && one.hasAppId && !one.pilotVersion && (!one.wingetId || one.newerOnWinget)), promote: !!(one && one.pilotVersion), withdraw: !!(one && one.pilotVersion),
+    managed: any, makeready: sel.some(needsPreparing),
     rollback: !!(one && (one.previousVersions || []).length && !one.pilotVersion), cleanup: !!(one && ((one.previousVersions || []).length > 1 || (one.rolledBackVersions || []).length)) };
   const why = {
     replacepkg: !one ? 'Select exactly one app.' : !one.hasAppId ? 'This app isn\'t in Intune yet - Send to Intune uploads its package.' : (one.wingetId || one.office) ? 'Only for an app with a custom package.' : 'Not for Microsoft\'s own apps in Intune.',
-    edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
+    edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
-    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
+    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
     replacegroup: any ? 'None of the selected apps is assigned to a group.' : 'Select one or more apps first.',
     copyid: 'None of the selected apps has an App ID.', clearid: 'None of the selected apps has an App ID.',
     delete: 'None of the selected apps is in Intune.', remove: 'Select one or more apps first.', deleteall: 'Select one or more apps first.',
     retire: one ? 'This app isn\'t in Intune - Remove from catalog is enough.' : 'Select exactly one app.',
     takeversion: sel.some(a => a.managed && a.hasAppId) ? 'Apps in Intune with managed updates get a new version through Release new version.' : apps.some(a => a.wingetVersion) ? 'winget offers nothing newer for the selected apps.' : 'Ask winget first: Catalog > Check winget for new versions.',
-    release: !one ? 'Select exactly one app.' : !one.managed ? 'Turn managed updates on first (More > Managed updates on).' : !one.hasAppId ? 'Send it to Intune first - that is its first release.' : 'A version is in pilot already - promote or withdraw it first.',
+    release: one && one.managed && one.hasAppId && !one.pilotVersion ? 'winget offers nothing newer - Check winget for new versions first.' : !one ? 'Select exactly one app.' : !one.managed ? 'Turn managed updates on first (More > Turn on managed updates).' : !one.hasAppId ? 'Send it to Intune first - that is its first release.' : 'A version is in pilot already - promote or withdraw it first.',
     promote: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', withdraw: one ? 'No version of this app is in pilot.' : 'Select exactly one app.',
     managed: 'Select one or more apps first.',
     rollback: !one ? 'Select exactly one app.' : one.pilotVersion ? 'A version is in pilot - promote or withdraw it first.' : 'No earlier release of this app is kept in Intune.',
@@ -1812,7 +1813,7 @@ function openMenu(x, y, right = false) {
       // Intune's own non-Win32 types (2.38.42): nothing to package or to send settings to; Microsoft 365 is one per catalog.
       pushsettings: sel.every(a => a.msHint && !a.wingetId), duplicate: sel.every(a => a.office && !a.wingetId),
       // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
-      ...(!$('viewApp').hidden ? { details: true, testdevice: true, makeready: true, batchedit: true, replacegroup: true } : {}),
+      ...(!$('viewApp').hidden ? { details: true, testdevice: true, batchedit: true, replacegroup: true } : {}),
     };
     for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = !!never[b.dataset.act];
   } else for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = false;
@@ -1831,6 +1832,9 @@ function openMenu(x, y, right = false) {
   const allManaged = sel.length && sel.every(a => a.managed);
   menu.querySelector('[data-act=managed]').textContent = allManaged ? 'Turn off managed updates...' : 'Turn on managed updates...';
   menu.querySelector('[data-act=managed]').dataset.on = allManaged ? '0' : '1';
+  // Said for the way it goes (sweep 2.48.1): on and off differ, and packages qualify too.
+  menu.querySelector('[data-act=managed]').title = allManaged ? "Back to installing the newest version - nothing is released through Updates any more (not while a version is in pilot)"
+    : `Install exactly the App version; new versions go out only when you release them, ${releaseRoute()}. Own packages need a detection rule that compares the version`;
   const ids = sel.filter(a => a.hasAppId).length;
   menu.querySelector('[data-act=copyid]').textContent = ids > 1 ? `Copy ${ids} App IDs` : 'Copy App ID';
   menu.querySelector('[data-act=clearid]').textContent = ids > 1 ? `Clear ${ids} App IDs...` : 'Clear App ID...';
@@ -2281,13 +2285,13 @@ function versionCell(a) {
   // An own package watching a winget package (2.36.0): an arrow when winget has a newer one - Get new installer fetches it.
   const watched = !a.wingetId && a.watchWinget && a.newerOnWinget && !pilot ? el('span', { class: 'pill info newer', text: '→ ' + a.wingetVersion, title: `winget (${a.watchWinget}) has ${a.wingetVersion} - More > Get new installer puts it in its folder, then release it.` }) : '';
   if (!a.wingetId) return a.version ? [el('span', { class: 'vpin', title: `Its package installs ${a.version} - a new installer goes out with Release new version (managed) or Package + Send.` }, a.version), pilot, watched]
-    : [el('span', { class: 'muted', text: 'not set', title: 'No App version yet. The editor shows the installer version in its package folder (App); Updates > App version sets it.' })];
+    : [el('span', { class: 'muted', text: 'not set', title: 'No App version yet. The editor shows the installer version in its package folder (App), where it is set - or the side panel\'s Version field.' })];
   if (a.managed) {
     // Orange only when it matters (2.38.67): an app in Intune without its version - a new one says so in its Stage already.
-    if (!a.version) return [el('span', { class: a.hasAppId ? 'vwarn' : 'muted', text: 'not pinned yet', title: a.hasAppId ? 'Managed updates, but no App version yet: Set version (winget\'s current one) - until then it installs the newest.' : "Managed updates need the version to pin before it can be sent to Intune: Set version (winget's current one)." })];
+    if (!a.version) return [el('span', { class: a.hasAppId ? 'vwarn' : 'muted', text: 'not pinned yet', title: a.hasAppId ? 'Managed updates, but no App version yet: Pin winget\'s newest version - until then it installs the newest.' : "Managed updates need the version to pin before it can be sent to Intune: Set version (winget's current one)." })];
     const lock = el('span', { class: 'vlock' }); lock.innerHTML = lockSvg;
-    return [el('span', { class: 'vpin', title: `Pinned: devices install exactly ${a.version}. A new version reaches them only when it's released (pilot first).` }, lock, a.version), pilot,
-      !pilot && a.newerOnWinget ? el('span', { class: 'pill info newer', text: '→ ' + a.wingetVersion, title: `winget offers ${a.wingetVersion} - ${a.hasAppId ? 'Release new version sends it to the pilot groups first' : "Take winget's version pins it instead"}.` }) : ''];
+    return [el('span', { class: 'vpin', title: `Pinned: devices install exactly ${a.version}. A new version reaches them only when it's released, ${releaseRoute()}.` }, lock, a.version), pilot,
+      !pilot && a.newerOnWinget ? el('span', { class: 'pill info newer', text: '→ ' + a.wingetVersion, title: `winget offers ${a.wingetVersion} - ${a.hasAppId ? `Release new version sends it ${releaseRoute()}` : "Pin winget's newest version pins it instead"}.` }) : ''];
   }
   return [el('span', { class: 'vnewest', title: `Not pinned: devices get whatever winget has when they install${a.wingetVersion ? ` (${a.wingetVersion} at the last check)` : ''}. Turn managed updates on to pin a version and release new ones to the pilot groups first.` }, 'newest',
     a.wingetVersion ? el('span', { class: 'muted vnow', text: ` · ${a.wingetVersion}` }) : '')];
@@ -2449,7 +2453,7 @@ async function fetchWatched(name) {
   const r = await api('/api/watch-fetch', { name });
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps();
-  if (r.managed) { toast(`${r.version} is in its folder (${r.file}) - release it to the pilot groups.`); openRelease(name); }
+  if (r.managed) { toast(`${r.version} is in its folder (${r.file}) - release it ${releaseRoute()}.`); openRelease(name); }
   else toast(`${r.version} is in its folder (${r.file}). Set the App version to ${r.version} (the editor), then build the package and send it.`, false, [{ label: 'Open it', run: () => openEditor(name) }]);
 }
 async function duplicateApp(name) {

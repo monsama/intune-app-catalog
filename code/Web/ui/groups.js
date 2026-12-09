@@ -257,7 +257,7 @@ async function unassignGroups(names) {
   toast(`Removed from ${nWord(r.changed.length, 'app')} in the catalog.${r.deployed.length ? ` ${r.deployed.length} of them are in Intune - push their groups.` : ''}`);
   gSel.clear(); loadApps(); await loadGroups();
   if (group) openGroup(group.name);
-  if (r.deployed.length && await ask(`Send groups for the ${nWord(r.deployed.length, 'deployed app')} now?\n\n${r.deployed.join('\n')}`, { ok: 'Send groups', danger: false })) openPushGroups(r.deployed);
+  if (r.deployed.length && await ask(`Send assignments for the ${nWord(r.deployed.length, 'deployed app')} now?\n\n${r.deployed.join('\n')}`, { ok: 'Send assignments', danger: false })) openPushGroups(r.deployed);
 }
 
 // ---------------------------------------------------------------- one group
@@ -354,7 +354,7 @@ function renderUses(uses) {
   };
   $('gUses').replaceChildren(...(rows.length ? rows.map(u => {
     const open = el('button', { class: 'linkbtn', text: u.app, title: `Open ${u.app} in the editor` }); open.addEventListener('click', () => openEditor(u.app));
-    const rm = el('button', { class: 'btn small', text: 'Unassign', title: `Take this group off ${u.app}'s ${u.role} list in the catalog (Send groups applies it in Intune)` }); rm.addEventListener('click', () => unassignOne(u));
+    const rm = el('button', { class: 'btn small', text: 'Unassign', title: `Take this group off ${u.app}'s ${u.role} list in the catalog (Send assignments applies it in Intune)` }); rm.addEventListener('click', () => unassignOne(u));
     // Not in Intune yet (2.38.130): sent from here - its package built first when it needs one, then its groups with it.
     const a = typeof apps !== 'undefined' ? apps.find(x => x.name === u.app) : null;
     const send = a && !a.hasAppId ? el('button', { class: 'btn small', text: 'Send to Intune...', title: `Create ${u.app} in Intune, with its groups - its package is built first when it needs one`, onclick: () => openDeploy([u.app]) }) : '';
@@ -372,7 +372,7 @@ async function unassignOne(u) {
   if (!(await ask(`Remove ${name} from ${u.app}?\n\nOnly its ${u.role} assignment in the catalog changes. Intune changes when you send groups.`))) return;
   const r = await api('/api/batch-groups', { mode: 'remove', names: [u.app], roles: { [field]: [name] } });
   if (!r.ok) { toast(r.error, true); return; }
-  toast(r.deployed.length ? `Unassigned. ${u.app} is in Intune - send its groups to apply it there.` : 'Unassigned in the catalog.', false, r.deployed.length ? [{ label: 'Send groups', run: () => openPushGroups([u.app]) }] : []);
+  toast(r.deployed.length ? `Unassigned. ${u.app} is in Intune - send its groups to apply it there.` : 'Unassigned in the catalog.', false, r.deployed.length ? [{ label: 'Send assignments', run: () => openPushGroups([u.app]) }] : []);
   loadApps(); await loadGroups(); openGroup(name);
 }
 function openAssign() {
@@ -726,6 +726,8 @@ async function applyStdGroups(names) {
   if (groupsLoaded) loadGroups();
   return got;
 }
+// What Prepare deployment would do for an app (sweep 2.48.1) - the menu, the app page and the run itself use the same test.
+function needsPreparing(a) { return !a.hasAppId || !!a.unsent || (!ownGets(a).length && !(a.neededBy || []).length && !a.msHint); }
 async function makeReady(names) {
   const list = names.map(n => apps.find(a => a.name === n)).filter(Boolean);
   if (!list.length) return;
@@ -853,7 +855,7 @@ async function openDevicePage(id) {
   devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
   const mine = new Set(rows.map(x => x.app));
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
-  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version }), el('td', { class: 'mono', text: x.current || '-' })))
+  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version, title: x.why ? `Older, but ${x.why}` : '' }), el('td', { class: 'mono', text: x.current || '-' })))
     : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
 }
 // Intune's own state of each of them on this device (2.40.0) - read after the table is drawn (one report each).

@@ -775,6 +775,16 @@ function Global:Get-WebInstalledDeviceIds {
     return $set
 }
 
+function Global:Test-WebOlderCanUpdate {
+    # Sweep 2.48.1: whether putting devices in a Required group updates them - only when its detection compares the version:
+    # managed updates, or an own package whose detection rule checks it. A winget app without managed updates (the winget
+    # command, "installed" whatever the version) or a package detected by presence alone stays "installed" on old devices.
+    param($App)
+    if ($App.managedUpdates) { return $true }
+    if ($App.wingetId -or ($App.office -and -not $App.wingetId)) { return $false }
+    return -not [string](Test-VersionDetectionRule $(if ($App.metadata) { $App.metadata.detectionRule }))
+}
+
 function Global:Get-WebOlderDevices {
     # The Updates page's "devices with an older version", one app: the devices, the group they're kept in, a suggestion.
     param($Data)
@@ -787,7 +797,7 @@ function Global:Get-WebOlderDevices {
     $orig = $a; $a = Get-WebAppWithReference $orig $rf.Version $rf.Name
     # Read at most every 10 minutes per app and version (2.38.116): the dialog, putting devices in its group and the
     # nightly run read the same inventory - each read is several Graph calls, and Intune throttles its inventory (429).
-    $ck = "$($a.appName)|$($a.metadata.appVersion)|$($a.appId)".ToLowerInvariant()
+    $ck = "$($a.appName)|$($a.metadata.appVersion)|$($a.appId)|$($rf.Name)".ToLowerInvariant()
     if (-not $Global:App.OlderReadCache) { $Global:App.OlderReadCache = [hashtable]::Synchronized(@{}) }
     $hit = $Global:App.OlderReadCache[$ck]
     if ($hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 10 -and -not $Data.fresh) { $read = @{ ok = $true; value = (Copy-WebOlderRead $hit.Value) } }
@@ -814,7 +824,7 @@ function Global:Get-WebOlderDevices {
         stay = [bool]($link -and $link.stay); requiredFor = @(@($a.requiredFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ }); suggestion = (Get-WebOlderGroupSuggestion $a.appName)
         # Intune updates a device only when the app's detection sees the old version as not installed: managed updates
         # check the version; other apps may only check that it is there.
-        versionDetection = [bool]$a.managedUpdates }
+        versionDetection = [bool](Test-WebOlderCanUpdate $a) }
 }
 
 function Global:Start-WebOlderGroup {
@@ -827,6 +837,7 @@ function Global:Start-WebOlderGroup {
     param($Data)
     $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    if (-not (Test-WebOlderCanUpdate $a)) { return @{ ok = $false; noVersionDetection = $true; error = "$($a.appName)'s detection doesn't compare the version, so Intune counts an older version as installed and a group can't update those devices - turn on managed updates, or give it a detection rule that checks the version." } }
     $link = (Get-WebOlderGroupLinks)[[string]$a.appName]
     $group = ([string]$Data.group).Trim()
     if (-not $group -and $link) { $group = $link.group }
@@ -1017,15 +1028,19 @@ function Global:Get-WebDeviceApps {
     $t = [datetime]::MinValue; if ([datetime]::TryParse($ls, [ref]$t) -and $t.Year -le 2001) { $ls = '' }
     $links = Get-WebOlderGroupLinks
     $older = New-Object System.Collections.Generic.List[object]; $current = New-Object System.Collections.Generic.List[object]
-    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.metadata -and [string]$_.metadata.appVersion -and -not $_.office } | Sort-Object { [string]$_.appName })) {
-        $cur = [string]$a.metadata.appVersion
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.office } | Sort-Object { [string]$_.appName })) {
+        # The version it should have as on Updates and the app's page (sweep 2.48.1): Get-WebAppReference.
+        $cur = [string](Get-WebAppReference $a).Version
+        if (-not $cur) { continue }
         $same = Get-InstalledNamePattern $(if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })
         $found = @(@($read.value.Apps) | Where-Object { [string]$_.displayName -match $same -and ([string]$_.version).Trim() })
         if (-not $found.Count) { continue }
         $vers = @($found | ForEach-Object { ([string]$_.version).Trim() } | Select-Object -Unique)
         $old = @($vers | Where-Object { Test-InventoryVersionOlder $_ $cur })
         $link = $links[[string]$a.appName]
-        if ($old.Count) {
+        # Only what a group can update (sweep 2.48.1) goes in Bring up to date; the others are shown as older, without it.
+        if ($old.Count -and -not (Test-WebOlderCanUpdate $a)) { $current.Add([ordered]@{ app = [string]$a.appName; version = ($old -join ', '); current = $cur; old = $true; why = "its detection doesn't compare the version - a group wouldn't update it" }) }
+        elseif ($old.Count) {
             $older.Add([ordered]@{ app = [string]$a.appName; version = ($old -join ', '); current = $cur; deployed = [bool]$a.appId
                 group = $(if ($link) { [string]$link.group } else { Get-WebOlderGroupSuggestion $a.appName }); suggestion = (Get-WebOlderGroupSuggestion $a.appName)
                 linked = [bool]$link; only = [bool]($link -and $link.only); stay = [bool]($link -and $link.stay)
@@ -1118,6 +1133,7 @@ function Global:Update-WebOlderGroups {
         if (-not $started.ok -and (& $throttled $started.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune asked to slow down (too many requests) - left as it is; the next run tries again." }); continue }
         if (-not $started.ok) {
             if ([string]$started.error -like '*among the ones chosen*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): the devices chosen for it are up to date - others with an older version are added only when ticked on the Updates page." }) }
+            elseif ($started.noVersionDetection) { $out.Add(@{ app = $app; outcome = 'failed'; text = "$($g): not kept current - $($started.error)" }) }
             elseif ([string]$started.error -like 'No device has an older version*') { $out.Add(@{ app = $app; outcome = 'current'; text = "$($g): no device has an older version." }) }
             else { $out.Add(@{ app = $app; outcome = 'failed'; text = "$g couldn't be updated: $($started.error)" }) }
             continue

@@ -129,9 +129,22 @@ function appGroupsText(a) {
 }
 // The pilot groups by name, for the same kind of question (2.45.4).
 async function pilotGroupsText() {
+  const g = await refreshPilotGroups();
+  return g.length ? `the pilot groups (${g.join(', ')})` : 'all its assigned groups at once - there are no pilot groups';
+}
+// The pilot groups kept at hand (sweep 2.48.1): tooltips say where a release goes - pilot first, or everyone at once - without a request each.
+let pilotGroupsKnown = null;
+async function refreshPilotGroups() {
   const r = await api('/api/prefs');
-  const g = (r && r.ok !== false && r.pilotGroups) || [];
-  return g.length ? `the pilot groups (${g.join(', ')})` : 'its own groups at once - there are no pilot groups';
+  if (r && r.ok !== false) pilotGroupsKnown = (r.pilotGroups || []).filter(Boolean);
+  return pilotGroupsKnown || [];
+}
+// Promote and Withdraw in one wording on every page (sweep 2.48.1).
+function promoteText(v, cur) { return `Give ${v || 'the version in pilot'} to all its assigned groups now - ${cur || 'the current version'} loses its assignments and stays in Intune for a rollback`; }
+function withdrawText(v, cur) { return `Delete ${v || 'the version in pilot'} from Intune - pilot devices keep it, everyone else stays on ${cur || 'the current version'}`; }
+function releaseRoute() {
+  const g = pilotGroupsKnown;
+  return g === null ? 'to the pilot groups first' : g.length ? `to the pilot group${g.length === 1 ? '' : 's'} first (${g.join(', ')})` : 'to all its assigned groups at once (no pilot groups are set)';
 }
 function nWord(n, w) { const k = Number(n); return `${n} ${w}${k === 1 ? '' : 's'}`; }
 function el(tag, attrs = {}, ...kids) {
@@ -454,7 +467,15 @@ addEventListener('popstate', e => {
   finally { navFromHistory = false; navCurrent = history.state; }
 });
 // The mouse's own back and forward buttons, where the window doesn't turn them into history steps by itself.
-addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); if (e.button === 3) history.back(); else history.forward(); } });
+// Only when the browser didn't take the step itself (sweep 2.48.1): one that does and still sends the click would go two steps.
+let navPopAt = 0;
+addEventListener('popstate', () => { navPopAt = Date.now(); });
+addEventListener('mouseup', e => {
+  if (e.button !== 3 && e.button !== 4) return;
+  e.preventDefault();
+  const at = Date.now(), back = e.button === 3;
+  setTimeout(() => { if (navPopAt < at - 300) { if (back) history.back(); else history.forward(); } }, 150);
+});
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
   if (![...document.querySelectorAll('.tab[data-view]')].some(b => b.dataset.view === v)) v = 'home';
