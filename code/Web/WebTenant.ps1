@@ -139,10 +139,13 @@ function Global:Get-WebUpdatesOverview {
     Sync-WebWingetLatest
     $all = @((Read-WebCatalogRecords).Apps)
     $managed = @($all | Where-Object { $_.managedUpdates })
+    # 2.47.0: every app in Intune, not only those with managed updates - its devices, and older versions on devices
+    # (Intune's inventory, installed by Intune or not) against the version they should have (Get-WebAppReference).
+    $listed = @($managed) + @($all | Where-Object { -not $_.managedUpdates -and $_.appId -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })
     $connected = [bool](Test-GraphCredentialsConfigured -Quiet)
     $counts = @{}; $note = ''; $older = @{}; $invNote = ''; $countsAt = Get-Date
-    if ($connected -and $managed.Count) {
-        $ids = @($managed | ForEach-Object { $_.appId; (Get-WebAppRelease $_).appId } | Where-Object { $_ })
+    if ($connected -and $listed.Count) {
+        $ids = @($listed | ForEach-Object { $_.appId; (Get-WebAppRelease $_).appId } | Where-Object { $_ })
         if ($ids.Count) {
             $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-WebInstallCounts -Graph $Graph -Ids $ids }
             if ($read.ok) { $counts = $read.value.Counts; $note = [string]$read.value.Note; $Global:App.LastCounts = @{ At = (Get-Date); Counts = $counts } }
@@ -151,7 +154,7 @@ function Global:Get-WebUpdatesOverview {
             else { $note = "Install counts couldn't be read: $($read.error)" }
         }
         if (-not $NoInventory) {
-            $deployed = @($managed | Where-Object { $_.appId -and $_.metadata -and $_.metadata.appVersion })
+            $deployed = @($listed | Where-Object { $_.appId } | ForEach-Object { $rf = Get-WebAppReference $_; if ($rf.Version -and $rf.Kind -notin 'office', 'store') { Get-WebAppWithReference $_ $rf.Version $rf.Name } })
             if ($deployed.Count) {
                 $inv = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebOlderOnDevices -Graph $Graph -Apps $deployed }
                 if ($inv.ok) { if ($inv.value -is [hashtable]) { $older = $inv.value; $Global:App.LastOlder = @{ At = (Get-Date); Value = $older } } }
@@ -161,8 +164,9 @@ function Global:Get-WebUpdatesOverview {
         }
     }
     $gateApps = if ($Global:App.ReleasePolicy.GatePath) { Read-WebCatalogFolder $Global:App.ReleasePolicy.GatePath } else { $null }
-    $rows = foreach ($a in $managed) {
+    $rows = foreach ($a in $listed) {
         $current = [string]$(if ($a.metadata) { $a.metadata.appVersion })
+        $rf = Get-WebAppReference $a
         $curKey = ([string]$a.appId).ToLowerInvariant()
         $cur = if ($a.appId) { $counts[$curKey] } else { $null }
         $pilot = Get-WebAppRelease $a
@@ -177,7 +181,8 @@ function Global:Get-WebUpdatesOverview {
         $rings = @(Get-WebReleaseRings)
         $ringNo = if ($pilot) { [Math]::Min([int]$pilot.ring, $rings.Count - 1) } else { 0 }
         $available = ''
-        if ($a.wingetId) {
+        if ($a.wingetId -and -not $a.managedUpdates) { }   # it installs winget's newest - nothing waits to be released
+        elseif ($a.wingetId) {
             $wKey = ([string]$a.wingetId).ToLowerInvariant()
             $latest = if ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[$wKey] } else { '' }
             if ($latest -and (Compare-AppVersionText $current $latest) -eq 1) { $available = $latest }
@@ -188,6 +193,7 @@ function Global:Get-WebUpdatesOverview {
         }
         $tried = if ($cur) { $cur.installed + $cur.failed + $cur.pending + $cur.notInstalled } else { 0 }
         [ordered]@{ name = [string]$a.appName; kind = $(if ($a.wingetId) { 'winget' } else { 'package' }); deployed = [bool]$a.appId; current = $current
+            managed = [bool]$a.managedUpdates; refKind = $rf.Kind; reference = $rf.Version; referenceWhat = $rf.What
             installed = $(if ($cur) { $cur.installed } else { $null }); failed = $(if ($cur) { $cur.failed } else { $null }); pending = $(if ($cur) { $cur.pending } else { $null })
             notInstalled = $(if ($cur) { $cur.notInstalled } else { $null }); onCurrentPercent = $(if ($tried) { [Math]::Round(100.0 * $cur.installed / $tried, 1) } else { $null })
             pilot = $(if ($pilot) { [ordered]@{ version = [string]$pilot.version; at = [string]$pilot.at; installed = $(if ($pc) { $pc.installed } else { $null }); failed = $(if ($pc) { $pc.failed } else { $null }); pending = $(if ($pc) { $pc.pending } else { $null })
@@ -201,12 +207,14 @@ function Global:Get-WebUpdatesOverview {
             blocked = [bool]($available -and @($a.blockedVersions) -contains $available)
             detectionProblem = $(if (-not $a.wingetId) { [string](Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule })) } else { '' })
             # The last check of the pinned version's download (Check downloads, the nightly run).
-            download = $(if ($a.wingetId -and $current) { $dc = (Get-WebDownloadChecks)["$($a.wingetId)|$current"]; if ($dc) { [ordered]@{ status = [string]$dc.status; text = [string]$dc.text; at = [string]$dc.at; latestOnly = [bool]$dc.latestOnly } } else { $null } } else { $null })
+            download = $(if ($a.managedUpdates -and $a.wingetId -and $current) { $dc = (Get-WebDownloadChecks)["$($a.wingetId)|$current"]; if ($dc) { [ordered]@{ status = [string]$dc.status; text = [string]$dc.text; at = [string]$dc.at; latestOnly = [bool]$dc.latestOnly } } else { $null } } else { $null })
             older = $(if ($older.ContainsKey($nameKey)) { $older[$nameKey] } else { $null })
             available = $available; previous = @(Get-WebPreviousReleases $a | ForEach-Object { [string]$_.version }) }
     }
     $rows = @($rows)
-    $withCounts = @($rows | Where-Object { $null -ne $_.installed })
+    # The share on the current version (and the trend, the monthly report) is of the apps with managed updates only
+    # (sweep 2.47.0): an app without them has no pinned version - its "installed" says nothing about which version.
+    $withCounts = @($rows | Where-Object { $_.managed -and $null -ne $_.installed })
     $installed = ($withCounts | ForEach-Object { [int]$_.installed } | Measure-Object -Sum).Sum
     $total = ($withCounts | ForEach-Object { [int]$_.installed + [int]$_.failed + [int]$_.pending + [int]$_.notInstalled } | Measure-Object -Sum).Sum
     $olderDevices = (@($rows | Where-Object { $_.older } | ForEach-Object { [int]$_.older.devices }) | Measure-Object -Sum).Sum
@@ -214,7 +222,7 @@ function Global:Get-WebUpdatesOverview {
         wingetAt = [string]$Global:App.WingetCheckedAt
         rings = @(Get-WebReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } }); inventory = [bool]($connected -and -not $NoInventory -and -not $invNote)
         notManaged = @($all | Where-Object { -not $_.managedUpdates }).Count
-        summary = [ordered]@{ managed = $rows.Count; inPilot = @($rows | Where-Object { $_.pilot }).Count
+        summary = [ordered]@{ managed = @($rows | Where-Object { $_.managed }).Count; listed = $rows.Count; inPilot = @($rows | Where-Object { $_.pilot }).Count
             ready = @($rows | Where-Object { $_.pilot -and $_.pilot.action -in 'promote', 'advance' }).Count; held = @($rows | Where-Object { $_.pilot -and $_.pilot.action -eq 'hold' }).Count
             available = @($rows | Where-Object { $_.available -and -not $_.pilot }).Count
             onCurrentPercent = $(if ($total) { [Math]::Round(100.0 * $installed / $total, 1) } else { $null }); devices = [int]$total; olderDevices = [int]$olderDevices } }
@@ -274,6 +282,36 @@ function Global:Get-WebOlderOnDevices {
     return $out
 }
 
+function Global:Get-WebAppReference {
+    <#
+      2.47.0: the version an app's devices should have, and why - one rule for its page (Versions), the Updates list and
+      the devices with an older version: managed updates -> its pinned version; an own package -> the catalog's version;
+      a winget app without managed updates -> winget's newest (it installs the newest); Microsoft 365 Apps, a Store app
+      or an app with no version -> none (nothing to compare with). @{ Version; What; Kind; Name } - Name: its name on
+      devices (Microsoft 365 Apps: "Microsoft 365 Apps for enterprise", listed once per language).
+    #>
+    param($App)
+    $office = [bool]($App.office -and -not $App.wingetId)
+    $wk = [string]$App.wingetId
+    $store = [bool]($wk -and (Test-StoreProductId $wk))
+    $cv = [string]$(if ($App.metadata) { $App.metadata.appVersion })
+    $name = if ([string]$App.detectedName) { [string]$App.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$App.appName }
+    $kind = if ($office) { 'office' } elseif ($store) { 'store' } elseif ($App.managedUpdates -and $cv) { 'managed' } elseif ($wk) { 'winget' } elseif ($cv) { 'package' } else { 'noversion' }
+    $v = ''; $what = ''
+    switch ($kind) {
+        'managed' { $v = $cv; $what = 'its pinned version (managed updates)' }
+        'package' { $v = $cv; $what = "the catalog's version" }
+        'winget' { if ($Global:App.WingetLatest) { $v = [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()] }; if ($v) { $what = "winget's newest (it installs the newest)" } }
+    }
+    return @{ Version = $v; What = $what; Kind = $kind; Name = $name }
+}
+
+function Global:Get-WebAppWithReference {
+    # An app as the inventory readers take it (appName, detectedName, metadata.appVersion), its version being -Version.
+    param($App, [string]$Version, [string]$Name)
+    return [pscustomobject]@{ appName = [string]$App.appName; detectedName = $(if ($Name -and $Name -ne [string]$App.appName) { $Name } else { [string]$App.detectedName }); appId = [string]$App.appId; metadata = [pscustomobject]@{ appVersion = $Version } }
+}
+
 function Global:Get-WebInventoryEntries {
     # Intune's inventory rows (detectedApps) whose name starts with -Name: every page (at most 20 - 20,000 rows).
     # Runs inside Invoke-WebGraph. 401/403 are thrown (the permission is said by the caller).
@@ -301,17 +339,9 @@ function Global:Get-WebAppInventory {
     $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Not connected - set up the connection (Settings > Connection) to read the inventory.' } }
-    # Microsoft 365 Apps (Intune's own Office app): listed once per language ("Microsoft 365 Apps for enterprise - en-us").
-    $office = [bool]($a.office -and -not $a.wingetId)
-    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$a.appName }
-    $catalogVersion = [string]$(if ($a.metadata) { $a.metadata.appVersion })
-    $wk = [string]$a.wingetId
-    $store = [bool]($wk -and (Test-StoreProductId $wk))
-    $kind = if ($office) { 'office' } elseif ($store) { 'store' } elseif ($wk) { 'winget' } elseif ($catalogVersion) { 'package' } else { 'noversion' }
-    $ref = ''; $refWhat = ''
-    if ($a.managedUpdates -and $catalogVersion) { $ref = $catalogVersion; $refWhat = 'its pinned version (managed updates)' }
-    elseif (-not $wk -and -not $office -and $catalogVersion) { $ref = $catalogVersion; $refWhat = "the catalog's version" }
-    elseif ($wk -and -not (Test-StoreProductId $wk) -and $Global:App.WingetLatest) { $l = [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()]; if ($l) { $ref = $l; $refWhat = "winget's newest (it installs the newest)" } }
+    $rf = Get-WebAppReference $a
+    $office = $rf.Kind -eq 'office'; $name = $rf.Name; $kind = $rf.Kind; $ref = $rf.Version; $refWhat = $rf.What
+    $catalogVersion = [string]$(if ($a.metadata) { $a.metadata.appVersion }); $wk = [string]$a.wingetId
     # An own package's newer installer, waiting in its folder - said, so "older" isn't read as "the catalog is behind".
     $waiting = ''
     if (-not $wk -and -not $office -and $catalogVersion) { try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile); if ($inst.version -and (Compare-AppVersionText $catalogVersion ([string]$inst.version)) -eq 1) { $waiting = [string]$inst.version } } catch { } }

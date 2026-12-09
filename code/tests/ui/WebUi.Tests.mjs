@@ -389,6 +389,17 @@ try {
       await page.waitForTimeout(150);
       await noOverflow('an app\'s page'); await unnamed('an app\'s page'); await a11y('an app\'s page'); await shot('apppage');
       await page.evaluate(() => { $('btnApBack').click(); apps = window.__apWas; renderApps(); });
+      // 2.47.0: back and forward move between the pages; with a dialog open, back closes it and the page stays.
+      await page.evaluate(() => { showView('groups'); showView('checks'); });
+      await page.goBack({ waitUntil: 'commit' }).catch(() => {}); await page.waitForTimeout(150);
+      const navBack = await page.evaluate(() => !$('viewGroups').hidden);
+      await page.goForward({ waitUntil: 'commit' }).catch(() => {}); await page.waitForTimeout(150);
+      const navFwd = await page.evaluate(() => !$('viewChecks').hidden);
+      await page.evaluate(() => { showView('groups'); $('dlgAsk').showModal(); });
+      await page.goBack({ waitUntil: 'commit' }).catch(() => {}); await page.waitForTimeout(150);
+      const navDlg = await page.evaluate(() => ({ closed: !$('dlgAsk').open, stayed: !$('viewGroups').hidden }));
+      check(navBack && navFwd && navDlg.closed && navDlg.stayed, `${label}: back and forward move between pages; back with a dialog open closes the dialog (2.47.0)`, JSON.stringify({ navBack, navFwd, navDlg }));
+      await page.evaluate(() => showView('apps'));
       // 2.46.0: Versions shows what Intune's inventory has on devices, compared with the version they should have.
       const invUi = await page.evaluate(async () => {
         const was = apps, wasApi = api;

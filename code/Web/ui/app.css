@@ -516,7 +516,10 @@ td .pill.newer { margin-left: 6px; }
 .plan.ov td.num.ok { color: var(--ok); } .plan.ov td.num.err { color: var(--err); font-weight: 600; } .plan.ov td.num.info { color: var(--info); }
 .ovbar { display: flex; width: 120px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--bd2); }
 .ovbar span { display: block; height: 100%; }
-.ovbar .ok { background: var(--ok); } .ovbar .err { background: var(--err); } .ovbar .info { background: var(--info); } .ovbar .none { background: var(--muted); opacity: .4; }
+/* 2.47.0: no red right beside blue (they shimmer) - green installed, a softer red failed, amber pending, grey not installed,
+   with a hairline between the parts. */
+.ovbar .ok { background: var(--ok); } .ovbar .err { background: color-mix(in srgb, var(--err) 85%, var(--surface)); } .ovbar .info { background: color-mix(in srgb, var(--warn) 80%, var(--surface)); } .ovbar .none { background: var(--muted); opacity: .45; }
+.ovbar span + span { border-left: 1px solid var(--surface); }
 #histCompare h3 { margin: 16px 0 0; font-size: var(--h-sec); }
 
 /* ---- sweep: sticky editor buttons, setup states, group description ---- */
@@ -2519,3 +2522,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* An app's page uses the whole width (2.45.0): its sections side by side, as many columns as fit. */
 .apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
 .apbody .apoverview .pfacts > .psec { border-top: 0; padding-top: 0; }
+/* Home (2.47.0): an item's actions for each app, before the button to the page. */
+#homeList li.att .attacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.attention .att:has(> .attacts) { grid-template-columns: 76px minmax(0, 1fr) auto auto; }
+@media (max-width: 900px) { .attention .att:has(> .attacts) { grid-template-columns: 76px minmax(0, 1fr) auto; } .attention .att > .attacts { grid-column: 2 / -1; justify-content: flex-start; } }

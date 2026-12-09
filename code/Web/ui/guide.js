@@ -853,11 +853,13 @@ async function updateStarterScripts(a) {
 let apName = '', apTab = 'overview', apSeq = 0;
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
-  if ($('viewApps').hidden) showView('apps');
+  // The Apps list underneath isn't a step of its own (sweep 2.47.0): Back from the app's page goes where it was opened from.
+  if ($('viewApps').hidden) { const was = navFromHistory; navFromHistory = true; try { showView('apps'); } finally { navFromHistory = was; } }
   apName = name; apTab = tab || 'overview';
   selected.clear(); selected.add(name); lastClicked = name;
   $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;
-  $('pageTitle').textContent = name; $('appSeg').hidden = true;   // an app's page is neither All apps nor Updates (2.42.0)
+  $('pageTitle').textContent = name; $('appSeg').hidden = true;
+  navPush({ view: 'app', app: name, tab: apTab });   // an app's page is neither All apps nor Updates (2.42.0)
   apRender();
   $('btnApBack').focus();
 }
@@ -1000,13 +1002,13 @@ function appPageRefresh() {
   const f = document.activeElement; if (f && $('apBody').contains(f) && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
   if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); if (apTab === 'overview' || apTab === 'test') apRender(); } }
 for (const b of document.querySelectorAll('.aptab')) {
-  b.addEventListener('click', () => { apTab = b.dataset.tab; apRender(); });
+  b.addEventListener('click', () => { apTab = b.dataset.tab; navPush({ view: 'app', app: apName, tab: apTab }); apRender(); });
   b.addEventListener('keydown', e => {
     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
     e.preventDefault();
     const all = [...document.querySelectorAll('.aptab')], i = all.indexOf(b);
     const n = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-    apTab = n.dataset.tab; apRender(); n.focus();
+    apTab = n.dataset.tab; navPush({ view: 'app', app: apName, tab: apTab }); apRender(); n.focus();
   });
 }
 function appPageBack() {

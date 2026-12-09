@@ -309,6 +309,8 @@ function renderHome() {
   $('homeList').replaceChildren(...(items.length ? items.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);
     return el('li', { class: 'att ' + i.level + (busy ? ' busy' : ''), 'data-row': i.go || '', 'aria-busy': String(busy) }, el('span', { class: 'pill fixw ' + p[0], text: p[1] }), el('div', { class: 'body' }, el('b', { text: i.title }), el('span', { class: 'muted', text: i.text })),
+      // The action for each app right here (2.47.0) - its page or the page of all of them stays one click further.
+      (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (x.do === 'promote' || x.do === 'release' ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
       w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, w[1]) }, busy ? homeWorking() : w[0]) : ''); })
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
 }
@@ -496,4 +498,14 @@ async function portalStore() {
   await loadApps();
   toast(r.changed.length ? `${r.changed.join(', ')} is a Store app now - Send to Intune creates it.` : 'Nothing to change.', false, r.changed.length ? [{ label: 'Send to Intune', run: () => openDeploy(r.changed) }, { label: 'Undo', run: () => undoLast() }] : []);
   loadHome();
+}
+
+// Home's actions on one app (2.47.0): each asks first, as from Updates.
+function homeActTitle(x) { return { release: `Release ${x.app}'s new version (pilot groups first) - asked first`, promote: `Give ${x.app}'s release to everyone - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
+function homeAct(x) {
+  if (!apps.some(a => a.name === x.app)) { toast(`${x.app} isn't in the catalog any more - Reload.`, true); return; }
+  if (x.do === 'release') openRelease(x.app);
+  else if (x.do === 'promote') promoteRelease(x.app);
+  else if (x.do === 'send') openDeploy([x.app]);
+  else if (x.do === 'faildevices') openAppPage(x.app, 'devices');
 }

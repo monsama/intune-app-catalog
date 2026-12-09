@@ -19,7 +19,7 @@ async function loadUpdates(force) {
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
     updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name);
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
-    $('updNote').textContent = `${r.rows.length} app${r.rows.length === 1 ? '' : 's'} with managed updates${r.notManaged ? `, ${r.notManaged} without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
+    $('updNote').textContent = `${r.summary.managed} app${r.summary.managed === 1 ? '' : 's'} with managed updates${r.rows.length > r.summary.managed ? `, ${r.rows.length - r.summary.managed} in Intune without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
     const s = r.summary;
     // 2.43.0: a tile with something in it filters the table to it (again: all); a zero is quiet.
     const tile = (n, label, cls, title, key) => {
@@ -29,7 +29,8 @@ async function loadUpdates(force) {
       return t;
     };
     renderUpdTiles = () => $('updTiles').replaceChildren(
-      tile(String(s.managed), 'apps with managed updates'),
+      // 2.47.0: every app in Intune is listed - the tile filters to those with managed updates.
+      tile(String(s.managed), `of ${s.listed ?? s.managed} apps in Intune with managed updates`, '', 'Every app in Intune is listed below - its devices, and older versions on devices (Intune\'s inventory)', 'managedonly'),
       tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : '', '', 'pilot'),
       tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release', 'available'),
       tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok', '', s.onCurrentPercent !== null && s.onCurrentPercent < 100 ? 'failed' : ''),
@@ -51,9 +52,9 @@ function renderUpdates() {
   const pillFor = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] };
   // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
-  const match = { pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+  const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
   const rows = updRows.filter(match).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
-  const label = { pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
+  const label = { managedonly: 'with managed updates', pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
   const bulk = bulkCandidates();
@@ -66,6 +67,12 @@ function renderUpdates() {
     if (p) {
       if (!p.fastTrack && p.ring < p.ringCount - 1) acts.push(btn('Next ring...', `Give it to the next release ring too`, () => advanceRelease(x.name, p)));
       acts.push(btn('Promote...', 'Give it to everyone now', () => promoteRelease(x.name)), btn('Withdraw...', 'Delete this release', () => withdrawRelease(x.name)));
+    }
+    else if (x.deployed && !x.managed) {
+      // Without managed updates (2.47.0): nothing is released from here - a newer installer is sent; managed updates can be turned on.
+      if (x.available) acts.push(btn(`Send ${x.available}...`, `The installer in its folder is ${x.available} - send it to Intune`, () => openDeploy([x.name])));
+      if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name)));
+      if (['winget', 'package'].includes(x.refKind)) acts.push(btn('Managed updates on...', 'Pin a version and release new ones through Updates (pilot first)', () => updManagedOn(x.name)));
     }
     else if (x.deployed) {
       // Nobody gets it (2.43.0): raised in place - said on the button.
@@ -84,8 +91,9 @@ function renderUpdates() {
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
     // The row opens the app's page at Versions (2.43.0) - its buttons and links do their own thing.
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
-      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') })),
-      el('td', { class: 'num' }, x.current || '-', x.download && ['gone', 'notinwinget'].includes(x.download.status)
+      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') }), el('span', { class: 'muted', text: (x.kind === 'package' ? ' (custom package)' : '') + (x.managed ? '' : ' - not managed') + (x.ownRule ? ' - own rule' : '') + (x.autoRelease ? ' - released automatically' : '') })),
+      el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
+        !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && ['gone', 'notinwinget'].includes(x.download.status)
         ? el('span', { class: 'pill err newer', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` })
         : x.download && x.download.status === 'ok' ? el('span', { class: 'dlok', text: '✓', title: `Can still be downloaded (checked ${x.download.at})`, 'aria-label': 'Download checked' }) : ''),
       el('td', {}, devices),
@@ -238,6 +246,10 @@ $('btnUpdDownloads').addEventListener('click', async () => {
   } finally { b.disabled = false; }
 });
 $('btnUpdExport').addEventListener('click', () => {
+  // A compliance report of the pinned versions: the apps with managed updates (sweep 2.47.0 - the others have none).
+  exportUpdatesCsv(updRows.filter(x => x.managed));
+});
+function exportUpdatesCsv(updRows) {
   if (!updRows.length) { toast('Nothing to export.', true); return; }
   const q = v => { const t = v === null || v === undefined ? '' : String(v); return /^[=+\-@\t\r]/.test(t) ? `"'${t.replace(/"/g, '""')}"` : `"${t.replace(/"/g, '""')}"`; };
   // A compliance report: per app whether it meets the bar (90 % of devices on the pinned version, and that version still downloadable), then a totals row.
@@ -254,7 +266,7 @@ $('btnUpdExport').addEventListener('click', () => {
   const a = el('a', { href: url, download: `compliance-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
   toast(`Compliance report for ${nWord(updRows.length, 'app')} saved to your Downloads folder.`);
-});
+}
 // After a release action's dialogs close, the page shows the new state.
 for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => { if (!$('viewUpdates').hidden) setTimeout(() => loadUpdates(true), 300); });
 
@@ -603,7 +615,7 @@ function bulkCandidates() {
   return {
     // Not a version withdrawn or rolled back before, nor one the test tenant holds back - those go by hand (sweep 2.43.0).
     // Own packages too (2.45.0): their package is built from the installer in its folder first, then released.
-    release: updRows.filter(x => x.deployed && !x.pilot && x.available && !x.blocked && !x.gate && !x.detectionProblem && (x.kind === 'winget' ? (x.inPlace || !x.noGroups) : !x.noGroups)),
+    release: updRows.filter(x => x.managed && x.deployed && !x.pilot && x.available && !x.blocked && !x.gate && !x.detectionProblem && (x.kind === 'winget' ? (x.inPlace || !x.noGroups) : !x.noGroups)),
     promote: updRows.filter(x => x.pilot && x.pilot.action === 'promote'),
   };
 }
@@ -656,3 +668,12 @@ $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
 $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);
 $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); });
 
+
+// 2.47.0: managed updates on for one app from the Updates list - asked first, as from the Apps page.
+async function updManagedOn(name) {
+  const pilotsText = await pilotGroupsText();
+  if (!(await ask(`Managed updates on for ${name}?\n\nIt then installs exactly its App version, and new versions go to ${pilotsText} first. A winget app takes winget's current version as its version (Home asks).`, { ok: 'Turn on', danger: false }))) return;
+  const r = await api('/api/managed-updates', { names: [name], on: true });
+  toast(r.ok ? (r.changed.length ? `Managed updates on for ${name}.` : `${name}: ${r.skipped.join(', ') || 'not changed'}.`) : r.error, !r.ok);
+  loadApps(); loadUpdates(true);
+}

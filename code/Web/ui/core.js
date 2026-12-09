@@ -427,6 +427,34 @@ $('appSeg').addEventListener('keydown', e => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
   e.preventDefault(); const to = e.key === 'Home' ? 'apps' : e.key === 'End' ? 'updates' : $('segApps').getAttribute('aria-selected') === 'true' ? 'updates' : 'apps'; showView(to); $(to === 'apps' ? 'segApps' : 'segUpdates').focus();
 });
+// Back and forward (2.47.0): the pages and an app's page are steps in the browser's history - the mouse's back and
+// forward buttons (and Alt+Left/Right) move between them. A step taken by going back or forward isn't added again.
+let navFromHistory = false, navCurrent = null, navRestoring = false;
+// Each step carries its place (n) - so a step taken while a dialog is open can be undone exactly, back or forward.
+function navPush(st) {
+  if (navFromHistory) return;
+  const cur = history.state;
+  if (cur && cur.view === st.view && (cur.app || '') === (st.app || '')) { if ((cur.tab || '') !== (st.tab || '')) history.replaceState({ ...st, n: cur.n || 0 }, ''); navCurrent = history.state; return; }
+  if (!cur || cur.n === undefined) history.replaceState({ ...st, n: 0 }, ''); else history.pushState({ ...st, n: (navCurrent ? navCurrent.n : cur.n) + 1 }, '');
+  navCurrent = history.state;
+}
+addEventListener('popstate', e => {
+  const st = e.state; if (!st || !st.view) return;
+  // The step that undid a step taken with a dialog open: nothing more to do.
+  if (navRestoring) { navRestoring = false; return; }
+  // A dialog open: back (or forward) closes it (as Escape would - it may ask first), and the page stays where it is.
+  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  if (open) {
+    if (navCurrent && typeof st.n === 'number' && typeof navCurrent.n === 'number' && st.n !== navCurrent.n) { navRestoring = true; history.go(navCurrent.n - st.n); }
+    const c = new Event('cancel', { cancelable: true }); open.dispatchEvent(c); if (!c.defaultPrevented) open.close();
+    return;
+  }
+  navFromHistory = true;
+  try { if (st.view === 'app' && st.app && typeof openAppPage === 'function' && apps.some(a => a.name === st.app)) openAppPage(st.app, st.tab); else showView(st.view === 'app' ? 'apps' : st.view); }
+  finally { navFromHistory = false; navCurrent = history.state; }
+});
+// The mouse's own back and forward buttons, where the window doesn't turn them into history steps by itself.
+addEventListener('mouseup', e => { if (e.button === 3 || e.button === 4) { e.preventDefault(); if (e.button === 3) history.back(); else history.forward(); } });
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
   if (![...document.querySelectorAll('.tab[data-view]')].some(b => b.dataset.view === v)) v = 'home';
@@ -461,6 +489,7 @@ function showView(v) {
   $('viewSettings').hidden = v !== 'settings';
   if (v === 'settings') showSettings();
   try { localStorage.setItem('view', v); } catch (e) { }
+  navPush({ view: v });
 }
 // Settings has four sections: Connection, Defaults, Packaging & folders, Diagnostics. -sec: one of them, or the last one shown.
 let settingsSec = (() => { try { return localStorage.getItem('settingsSec') || 'connection'; } catch (e) { return 'connection'; } })();
