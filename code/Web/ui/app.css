@@ -2525,7 +2525,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* An app's page (2.45.0): its tab's content sits on the page - not in a framed box with another box inside. */
 .apbody.panel { border: 0; box-shadow: none; background: none; padding: 0; }
 /* An app's page uses the whole width (2.45.0): its sections side by side, as many columns as fit. */
-.apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
+.apbody .apoverview .pfacts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px 40px; align-items: start; }
 .apbody .apoverview .pfacts > .psec { border-top: 0; padding-top: 0; }
 /* Home (2.47.0): an item's actions for each app, before the button to the page. */
 #homeList li.att .attacts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
@@ -2592,3 +2592,66 @@ dialog.maxed > #dlgTray { bottom: 76px; }
 td.wrapany { overflow-wrap: break-word; }
 /* The sticky actions cell keeps the row's stripe. */
 #updGrid tbody tr:nth-child(even) td.act { background: var(--row-alt); }
+/* ---------------------------------------------------------------- 2.48.7 GUI review */
+/* Apps list: fits its width - shorter name cap, the Sent items as wide as their text, next steps stacked, versions wrap. */
+#grid td.name > .nm { max-width: min(40ch, 15vw); }
+#grid td.sentcol .sentitem { width: auto; }
+#grid td.sentcol .sentitems { gap: 12px; }
+#gridBody td.nextcol { white-space: normal; }
+#gridBody td.nextcol .stage { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#grid .vcell { flex-wrap: wrap; row-gap: 2px; }
+/* Updates: headings may wrap, names get more room, narrower windows drop the Updates column and show the release's current stage only. */
+#updGrid th { white-space: normal; }
+#updGrid td.name .linkbtn { max-width: min(40ch, 14vw); }
+@media (max-width: 1600px) { #updGrid tr > :nth-child(3) { display: none; } #updGrid td .timeline li:not(.now) { display: none; } }
+/* The sticky actions: one clean line, not a shadow broken at every row; a lone button lines up with the others. */
+#updGrid td.act, #updGrid th:last-child { box-shadow: none; border-left: 1px solid var(--bd2); }
+#updGrid td.act .fixes > .btn:only-child { margin-right: calc(var(--btn-xs) + 6px); }
+/* An empty log takes a line, not 200px of black. */
+pre.log.reserve:empty, pre.log.reserve[hidden] { height: auto; min-height: 2.6em; }
+pre.log.reserve:empty::before { content: 'The log appears here when it runs.'; color: #8b94a3; }
+/* Dialog footers reach the right edge in wide dialogs too. */
+dialog.haswbody:not(.tray):not(.palette) > .actions.end, dialog.haswbody:not(.tray) > form > .actions.end { margin-right: -31px; padding-right: 31px; }
+/* Disabled buttons look the same everywhere. */
+.btn:disabled { opacity: 1; color: var(--muted); }
+/* App page Overview: no flat white box, roomier columns. */
+.apbody .apppanel.apoverview { background: none; }
+.apbody .apoverview .pfacts { grid-template-columns: repeat(auto-fit, minmax(440px, 1fr)); }
+.apbody .apppanel .kv { grid-template-columns: 120px 1fr; }
+/* Groups: the list grows with wide windows; the status dot on the name's first line. */
+.gsplit { --gside-default: clamp(300px, 20vw, 440px); grid-template-columns: max(220px, min(var(--gside, var(--gside-default)), calc(100% - 532px))) 12px minmax(0, 1fr); }
+.glist li .gdot { align-self: flex-start; margin-top: .45em; }
+.gcols { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+@media (max-width: 1600px) { .gcols { grid-template-columns: 1fr; } }
+/* Devices: a narrower device list on smaller windows; the "via" line on one line. */
+.devsplit { grid-template-columns: clamp(220px, 15vw, 300px) 12px minmax(0, 1fr); }
+#devApps .why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 32ch; }
+/* Home: one button width in every row; shortcuts side by side when they have the whole width. */
+#homeList .attacts .btn, .attention .att > .btn, .attention .att > button { width: 9.5em; }
+#homeList .ackbtn.iconbtn { width: var(--btn-xs); }
+#homeTips .tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 24px; }
+/* Checks: the area label like every other fixed label - medium width, left-aligned. */
+#checkGrid .pill.fixw { --pillw: var(--pill-m); }
+#checkGrid td:nth-child(2) .pill { text-align: left; }
+/* App page Versions: tables as wide as their content needs. */
+.apbody table.plan { width: auto; min-width: min(100%, 720px); }
+.apbody .apinv > p:first-child { margin-top: 0; }
+/* Links that are links look like it. */
+.sendsumbtn, .apbody .apinv .linkbtn, .apbody .apppanel .linkbtn:not(.strong) { color: var(--accent); }
+/* Wide windows: the wide dialogs (the editor) get more room - group names are no longer cut. */
+@media (min-width: 1600px) { dialog.wide { width: min(1400px, calc(100vw - 32px)); } }
+/* Send assignments: group names whole, one per line. */
+#pushRows td.chg { white-space: pre; }
+#pushRows td:first-child { width: 30%; }
+/* Settings: fields as wide as useful, not the whole page. */
+#viewSettings .formgrid input:not([type=checkbox]):not([type=radio]), #viewSettings .formgrid select { max-width: 560px; }
+/* An input with suggestions gets the same arrow as a select. */
+input[list]::-webkit-calendar-picker-indicator { opacity: 0; }
+/* The stage on the app page looks as it does in the list. */
+#apStage .pill { position: relative; background: color-mix(in srgb, var(--fg) 3%, transparent); border: 1px solid var(--bd2); color: var(--fg); text-align: left; padding-left: 22px; }
+#apStage .pill::before { content: ''; position: absolute; left: 9px; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--muted); }
+#apStage .pill.ok::before { background: color-mix(in srgb, var(--ok) 70%, var(--muted)); }
+#apStage .pill.warn::before { background: color-mix(in srgb, var(--warn) 75%, var(--muted)); }
+#apStage .pill.info::before { background: color-mix(in srgb, var(--info) 75%, var(--muted)); }
+#apStage .pill.err::before { background: color-mix(in srgb, var(--err) 75%, var(--muted)); }
+input[list] { background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 15px) 50%, calc(100% - 10px) 50%; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; padding-right: 30px; }

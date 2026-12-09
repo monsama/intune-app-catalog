@@ -877,7 +877,7 @@ async function openDevicePage(id) {
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
     el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why', text: 'via ' + x.via.join(', ') })),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
-    el('td', {}, el('span', { class: 'pill ' + st[0], text: st[1] })),
+    el('td', {}, el('span', { class: 'pill fixw ' + st[0], text: st[1] })),
     el('td', { class: 'devstate', 'data-app': x.app }, x.inIntune && x.role !== 'Excluded' ? el('span', { class: 'muted', text: '…' }) : el('span', { class: 'muted', text: '-' }))); })
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: r.groupsRead ? 'None of its groups has a catalog app - Put in a group... gives it one.' : 'Not known - its groups couldn\'t be read.' }))]));
   devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
