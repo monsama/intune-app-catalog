@@ -1005,7 +1005,7 @@ function Global:Invoke-WebApi {
         '/api/update-schedule'  { return (Set-WebUpdateSchedule $Data) }
         '/api/office-from-intune' { return (Get-WebOfficeFromIntune $Data) }
         '/api/portal-store'     { return (Invoke-WithCatalogLock { Set-WebCompanyPortalStore $Data }) }
-        '/api/winget-commands'  { if ($Data.preview) { return (Update-WebWingetCommands $Data) }; return (Invoke-WithCatalogLock { Update-WebWingetCommands $Data }) }
+        '/api/winget-commands-update' { if ($Data.preview) { return (Update-WebWingetCommands $Data) }; return (Invoke-WithCatalogLock { Update-WebWingetCommands $Data }) }
         '/api/wau-switch'       { if ($Data.preview) { return (Invoke-WebWauSwitch $Data) }; return (Invoke-WithCatalogLock { Invoke-WebWauSwitch $Data }) }
         '/api/managed-updates'  { return (Invoke-WithCatalogLock { Set-WebManagedUpdates $Data }) }
         '/api/winget-take-version' { return (Invoke-WithCatalogLock { Set-WebWingetVersions $Data }) }

@@ -488,12 +488,12 @@ async function takeVersionsForManaged() {
 // Winget-AutoUpdate is no longer used: apps still installing through it (or depending on it) move to managed updates.
 // Winget commands of an earlier form (2.51.0): today's waits until winget answers - after Autopilot they failed at once.
 async function wingetCommandsUpdate() {
-  const p = await api('/api/winget-commands', { preview: true });
+  const p = await api('/api/winget-commands-update', { preview: true });
   if (!p.ok) { toast(p.error, true); return; }
   if (!p.apps.length) { toast('Every winget app has today\'s command.'); loadHome(); return; }
   const dep = p.apps.filter(a => a.deployed).map(a => a.app);
   if (!(await ask(`Bring the install commands of ${nWord(p.apps.length, 'winget app')} up to date?\n\n${p.apps.slice(0, 12).map(a => a.app).join(', ')}${p.apps.length > 12 ? ', ...' : ''}\n\nToday's command checks that winget starts: on a device just set up it waits 2 minutes, then hands it back to Intune to try again a few minutes later - instead of failing at once, and without holding up the other apps. Same app, same version and options - only how winget is started changes.${dep.length ? ` The ${dep.length} in Intune need their settings sent (no package upload) - offered after this.` : ''}`, { ok: 'Update them', danger: false }))) return;
-  const r = await api('/api/winget-commands', {});
+  const r = await api('/api/winget-commands-update', {});
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps();
   toast(`Updated the commands of ${nWord(r.changed.length, 'app')}.`, false, r.deployed.length ? [{ label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) }] : []);
