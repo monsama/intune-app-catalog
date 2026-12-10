@@ -319,7 +319,10 @@ function Invoke-McAfeeRemovalTool($Tool) {
     $start = Get-Date
     try {
         $proc = Start-Process -FilePath $Tool.FullName -ArgumentList $arguments -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
-        if ($proc.WaitForExit(30 * 60000)) { $code = [int]$proc.ExitCode } else { try { $proc.Kill() } catch { $null = $_ }; Write-CleanupLog '  stopped after 30 minutes'; $code = 1460 }
+        # The handle kept from the start: without it the exit code can come back empty (read as 0 - a success that wasn't).
+        $null = $proc.Handle
+        if ($proc.WaitForExit(30 * 60000)) { $code = if ($null -eq $proc.ExitCode) { 1 } else { [int]$proc.ExitCode } }
+        else { & taskkill.exe /PID $proc.Id /T /F 2>&1 | Out-Null; Write-CleanupLog '  stopped after 30 minutes (with what it started)'; $code = 1460 }
     }
     catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return 1 }
     $seconds = [int]((Get-Date) - $start).TotalSeconds
@@ -328,8 +331,9 @@ function Invoke-McAfeeRemovalTool($Tool) {
         $said = @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() })
         if ($said.Count) { Write-CleanupLog "  it wrote ($([System.IO.Path]::GetFileName($f))):"; foreach ($l in @($said | Select-Object -Last 25)) { Write-CleanupLog "    $l" } }
     }
-    # The log files it wrote while it ran: its folder, the temp folders, McAfee's own folder - the newest three, their end.
-    $dirs = @($folder, $env:TEMP, (Join-Path $env:SystemRoot 'Temp'), $(if ($env:ProgramData) { Join-Path $env:ProgramData 'McAfee' })) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
+    # The log files it wrote while it ran: its own folder and McAfee's - the newest three, their end. Not the shared temp
+    # folders (2.55.0): another program's log there could hold what doesn't belong in a log every user can read.
+    $dirs = @($folder, $(if ($env:ProgramData) { Join-Path $env:ProgramData 'McAfee' })) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) }
     $logs = @(foreach ($d in $dirs) { Get-ChildItem -LiteralPath $d -Recurse -Depth 3 -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.log', '.txt' -and $_.LastWriteTime -ge $start.AddSeconds(-2) -and $_.FullName -ne $out -and $_.FullName -ne $err -and $_.FullName -notlike '*\IntuneManagementExtension\Logs\*' } }) | Sort-Object LastWriteTime -Descending | Select-Object -First 3
     foreach ($l in $logs) { Write-CleanupLog "  its log $($l.FullName):"; foreach ($x in @(Get-Content -LiteralPath $l.FullName -Tail 20 -ErrorAction SilentlyContinue)) { Write-CleanupLog "    $x" } }
     if (-not $logs.Count) { Write-CleanupLog '  it wrote no log file' }

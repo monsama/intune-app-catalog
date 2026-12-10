@@ -94,38 +94,53 @@ catch { Write-LanguageLog "Failed: $($_.Exception.Message)"; exit 1 }
 
 # Every user's own settings, once at their next sign-in (Active Setup runs it as the user, before the desktop): the
 # language list (only the chosen language with its keyboard), formats, region and display language. A profile already
-# on the PC keeps its own otherwise - Windows copies the settings above only to new ones.
+# on the PC keeps its own otherwise - Windows copies the settings above only to new ones. The display language a user
+# already signed in sees after their second sign-in (Windows applies its own override at the next one).
 try {
+    # Only what a language tag, keyboard or region can be (2.55.0): the values go into a script every user runs.
+    foreach ($v in @($UserLanguage, $Keyboard, $Locale, $DisplayLanguage, [string]$GeoId)) { if ([string]$v -notmatch '^[A-Za-z0-9:-]+$') { throw "'$v' isn't a language, keyboard or region" } }
     $dir = Split-Path $UserScript
     [void](New-Item -ItemType Directory -Path $dir -Force)
-    # Only administrators and SYSTEM can change it (Program Files) - it runs as every user who signs in.
+    # Only administrators and SYSTEM can change it (Program Files) - it runs as every user who signs in. Its own log in
+    # the user's temp folder: a policy that refuses unsigned scripts leaves no trace otherwise.
     $user = @(
         '# Intune App Catalog: Windows language and region - this user''s settings, run once at sign-in (Active Setup).'
-        "`$ErrorActionPreference = 'SilentlyContinue'"
-        "`$list = New-WinUserLanguageList -Language '$UserLanguage'"
-        "`$list[0].InputMethodTips.Clear(); `$list[0].InputMethodTips.Add('$Keyboard')"
-        "Set-WinUserLanguageList -LanguageList `$list -Force"
-        "Set-Culture -CultureInfo '$Locale'"
-        "Set-WinHomeLocation -GeoId $([int]$GeoId)"
-        "Set-WinUILanguageOverride -Language '$DisplayLanguage'"
+        "`$log = Join-Path `$env:TEMP 'IntuneAppCatalog-WindowsLanguage.log'"
+        "function Step([string]`$what, [scriptblock]`$do) { try { & `$do; Add-Content -LiteralPath `$log -Value ('{0} {1}: done' -f (Get-Date -Format s), `$what) } catch { Add-Content -LiteralPath `$log -Value ('{0} {1}: {2}' -f (Get-Date -Format s), `$what, `$_.Exception.Message) } }"
+        "Step 'language list' { `$list = New-WinUserLanguageList -Language '$UserLanguage'; `$list[0].InputMethodTips.Clear(); `$list[0].InputMethodTips.Add('$Keyboard'); Set-WinUserLanguageList -LanguageList `$list -Force -ErrorAction Stop }"
+        "Step 'formats' { Set-Culture -CultureInfo '$Locale' -ErrorAction Stop }"
+        "Step 'region' { Set-WinHomeLocation -GeoId $([int]$GeoId) -ErrorAction Stop }"
+        "Step 'display language' { Set-WinUILanguageOverride -Language '$DisplayLanguage' -ErrorAction Stop }"
     ) -join "`r`n"
     Set-Content -LiteralPath $UserScript -Value $user -Encoding UTF8 -Force
-    [void](New-Item -Path $ActiveSetupKey -Force)
+    [void](New-Item -Path $ActiveSetupKey -Force -ErrorAction SilentlyContinue)
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name '(default)' -Value 'Intune App Catalog: Windows language and region'
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'StubPath' -Value ('"{0}\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}"' -f $env:SystemRoot, $UserScript)
-    # A new version each run: every user gets this choice once more at the next sign-in (also after a new choice).
-    Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Version' -Value ('{0},{1},{2},0' -f $SettingsVersion, (Get-Date -Format 'yyMMdd'), (Get-Date -Format 'HHmm'))
+    # A new version only for a new choice (2.55.0): run again with the same choice (a reinstall), users keep what they
+    # changed since. Each part of an Active Setup version is at most 65535 - a counter, not the date.
+    $was = Get-ItemProperty -LiteralPath $ActiveSetupKey -ErrorAction SilentlyContinue
+    $n = 0; if ($was -and [string]$was.Version -match '^\d+,(\d+),') { $n = [int]$Matches[1] }
+    if (-not $was -or [string]$was.Wanted -ne $Wanted -or $n -lt 1) { $n = [Math]::Min(65535, $n + 1) }
+    Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Version' -Value ('{0},{1},0,0' -f ([Math]::Min(65535, [int]$SettingsVersion)), $n)
+    Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Wanted' -Value $Wanted
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'IsInstalled' -Value 1 -Type DWord
     Write-LanguageLog '  every user gets it at their next sign-in (Active Setup).'
 }
 catch { Write-LanguageLog "  the users' sign-in step couldn't be set: $($_.Exception.Message) - new users get it all the same." }
+[void](New-Item -Path $MarkerKey -Force)
+[void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -Value $Wanted -PropertyType String -Force)
 
-# Language packs not chosen: removed - not the one Windows was installed with (it can't be removed), nor the chosen one.
+# Language packs not chosen: removed after the marker (2.55.0) - a removal that takes long or fails doesn't undo the
+# rest, and they stop after 20 minutes (the Enrollment Status Page waits for this app). Kept: the display language,
+# the users' language (its typing features), and the one Windows was installed with (it can't be removed).
+$deadline = (Get-Date).AddMinutes(20)
 try {
     $base = ''
     try { $lcid = [Convert]::ToInt32([string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\Language' -Name InstallLanguage -ErrorAction Stop).InstallLanguage, 16); $base = [Globalization.CultureInfo]::GetCultureInfo($lcid).Name } catch { $base = '' }
-    foreach ($l in @(Get-InstalledLanguage -ErrorAction Stop | ForEach-Object { [string]$_.LanguageId })) {
-        if ($l -eq $DisplayLanguage -or ($base -and $l -eq $base)) { continue }
+    $keep = @($DisplayLanguage, $UserLanguage, $base) | Where-Object { $_ }
+    foreach ($l in @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })) {
+        if ($keep -contains $l) { continue }
+        if ((Get-Date) -gt $deadline) { Write-LanguageLog "  $l not removed - time is up; the next run removes it."; continue }
         Write-LanguageLog "  removing the language $l..."
         try { [void](Uninstall-Language -Language $l -ErrorAction Stop); Write-LanguageLog "  $l removed." }
         catch { Write-LanguageLog "  $l not removed: $($_.Exception.Message)" }
@@ -133,7 +148,5 @@ try {
     if ($base -and $base -ne $DisplayLanguage) { Write-LanguageLog "  $base stays - Windows was installed with it (not in anyone's list)." }
 }
 catch { Write-LanguageLog "  the other languages weren't read: $($_.Exception.Message)" }
-[void](New-Item -Path $MarkerKey -Force)
-[void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -Value $Wanted -PropertyType String -Force)
 Write-LanguageLog 'Done - Windows shows it after a restart (exit code 3010).'
 exit 3010

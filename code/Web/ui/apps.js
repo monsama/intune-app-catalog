@@ -1588,6 +1588,38 @@ async function deployOne(name) {
     }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Running...') }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
   });
 }
+// Send to Intune as a step of a flow (2.55.0): the plan, then each ready app in its order - its package built first when
+// needed, its groups after (as the Send dialog's "and their groups"); an app whose dependency failed is skipped.
+// sent (2.55.0): the step's own record - Try again doesn't send an app again that went the first time.
+async function flowSendToIntune(ctx, names, sent = new Set()) {
+  names = names.filter(n => !sent.has(n));
+  if (!names.length) return { ok: true, text: 'Nothing left to send' };
+  const plan = await api('/api/deploy-plan', { names });
+  if (!plan.ok) return { ok: false, error: plan.error };
+  const bad = [], done = [], failed = new Set(plan.apps.filter(a => !a.ready).map(a => a.name));
+  for (const a of plan.apps) {
+    if (!a.ready) { bad.push(`${a.name}: ${a.reason}`); continue; }
+    const blocker = (a.deps || []).find(d => failed.has(d));
+    if (blocker) { failed.add(a.name); bad.push(`${a.name}: skipped - it needs ${blocker}, which wasn't sent`); continue; }
+    // What doesn't fit together in its package (the Send dialog shows it before): said in the log, not blocking.
+    for (const w of a.warnings || []) logAppend($(ctx.log), `⚠ ${a.name}: ${w}\n`);
+    if (a.build) {
+      ctx.note(`${a.name}: building its package...`);
+      const b = await ctx.job('/api/package-start', { names: [a.name] }, `Building ${a.name}'s package...`);
+      if (!b.ok) { failed.add(a.name); bad.push(`${a.name}: its package didn't build`); continue; }
+    }
+    ctx.note(`${a.name}: sending...`);
+    const d = await ctx.job('/api/deploy-start', { name: a.name, sendGroups: true }, `Deploying ${a.name}...`);
+    if (!d.ok) { failed.add(a.name); bad.push(`${a.name}: ${d.result.error || 'see the log'}`); continue; }
+    if (d.after && d.after.pushGroups) {
+      ctx.note(`${a.name}: sending its groups...`);
+      const g = await ctx.job('/api/push-start', { names: [a.name], mode: 'AfterDeploy' }, `Sending ${a.name}'s groups...`);
+      if (!g.ok) { bad.push(`${a.name}: sent, its assignments failed`); continue; }
+    }
+    done.push(a.name); sent.add(a.name);
+  }
+  return bad.length ? { ok: false, error: bad.join(' · ') } : { ok: true, text: done.length === 1 ? `${done[0]} sent` : `${nWord(done.length, 'app')} sent` };
+}
 // Runs the queue in plan order. An app whose dependency failed (or was skipped) is skipped, saying which.
 async function runDeployQueue(names) {
   deployRunning = true; deployStop = false;
@@ -1830,7 +1862,7 @@ function openMenu(x, y, right = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
+  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removestd: sel.some(a => (a.stdAssigned || []).length), details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
@@ -1843,7 +1875,7 @@ function openMenu(x, y, right = false) {
     edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
-    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
+    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', removestd: any ? 'None of them has its standard groups.' : 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
     replacegroup: any ? 'None of the selected apps is assigned to a group.' : 'Select one or more apps first.',
     copyid: 'None of the selected apps has an App ID.', clearid: 'None of the selected apps has an App ID.',
     delete: 'None of the selected apps is in Intune.', remove: 'Select one or more apps first.', deleteall: 'Select one or more apps first.',
@@ -1943,9 +1975,9 @@ async function runBuildQueue() {
   // loop started, woke up to an empty queue, emptied the first one's log and said "Packaged: ." for nothing.
   buildLoopRunning = true;
   // Another step (a send, a check) still running: the builds wait for it - its window stays as it is until then.
-  while (jobRunning) await new Promise(r => setTimeout(r, 1000));
-  $('runTitle').textContent = 'Package'; $('runLog').textContent = '';
-  if (!$('dlgRun').open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) $('dlgRun').showModal(); else $('dlgRun').show(); }
+  // A flow holding the card (2.55.0) too - its log isn't wiped by a build clicked meanwhile.
+  while (jobRunning || runFlowNow) await new Promise(r => setTimeout(r, 1000));
+  runCardOpen('Package', '');
   const done = [], failed = [], afters = [];
   try {
     while (buildQueue.length) {
@@ -1958,6 +1990,8 @@ async function runBuildQueue() {
     }
   } finally { buildLoopRunning = false; buildNow = null; }
   if (!done.length && !failed.length) return;
+  // Some failed (2.55.0): the card says Failed - a step that ran but left a package unbuilt reported it went.
+  if (failed.length) runCardSet('failed', 'Failed');
   $('runText').textContent = failed.length ? `Built: ${done.join('; ') || 'none'}. Failed: ${failed.join('; ')} - the log says why.` : `Built: ${done.join('; ')}.`;
   toast(failed.length ? `Not built: ${failed.join('; ')} - see the log.${done.length ? ` Built: ${done.join('; ')}.` : ''}` : done.length === 1 ? `${done[0]}: packaged.` : `Packaged: ${done.join('; ')}.`, failed.length > 0);
   // The list once, after the last build.
@@ -1969,12 +2003,13 @@ function runDialog(title, text) {
   // title over it - the window said the second one was running while the first went on. That one waits its turn.
   // Its title and text are put up when it really starts (runJob takes them from here: runHead) - with a line in the log
   // between the two, so a Retire that waited doesn't run under the window's "Package" (2.38.96).
-  if (jobRunning || buildLoopRunning) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
+  // A flow (2.55.0) holds the card too - a run clicked meanwhile waits its turn, not wiping the flow's log.
+  if (jobRunning || buildLoopRunning || runFlowNow) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
   runHead = { title, text: text || '', deferred: false };
-  $('runTitle').textContent = title; $('runText').textContent = text || ''; $('runLog').textContent = '';
-  // A tray in the corner, not a modal: keep working while it runs (Hide - the button at the top brings it back).
+  // 2.55.0: the card's title, text and state - Running, its log empty.
+  // A card in the corner, not a modal: keep working while it runs (× hides it - Working... at the top brings it back).
   // Above a dialog that's open (the app editor, the code editor), it opens on top of it - otherwise it would be hidden under it.
-  if (!$('dlgRun').open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) $('dlgRun').showModal(); else $('dlgRun').show(); }
+  runCardOpen(title, text);
 }
 menu.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
@@ -1996,6 +2031,7 @@ async function menuAction(act) {
     case 'filldetails': fillDetails(names); break;
     case 'addgroups': if (!prefs) await loadPrefs(); openGroupsBatch('add', names); break;
     case 'stdgroups': openStdGroups(names, false); break;
+    case 'removestd': openRemoveStdGroups(names); break;
     case 'makeready': makeReady(names); break;
     case 'details': openAppPage(names[0]); break;
     case 'testdevice': testOnDevice(names[0]); break;
@@ -2088,7 +2124,7 @@ async function menuAction(act) {
         }
         const toDelete = inIntune.filter(n => !oldFailed.has(n));
         if (toDelete.length) deleted = await runEach(toDelete, name => ({ name }), { path: '/api/delete-intune', log: 'runLog', startText: 'Deleting ' });
-        else runHead = null;   // nothing started - the next action doesn't take this title
+        else { runHead = null; if (!runFlowNow) runCardSet('failed', 'Failed'); }   // nothing started - the next action doesn't take this title; the card says it didn't go
       }
       const failed = inIntune.filter(n => !deleted.includes(n)).map(n => `${n}: kept in the catalog - deleting it in Intune (or saving that) failed, the log says which`);
       let gone = 0;

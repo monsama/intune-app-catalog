@@ -160,16 +160,19 @@ async function runJob(body, onDone, opts = {}) {
   // -wait (2.38.42): a step that follows others (each app of a batch send, a check stage) waits its turn - before,
   // a send running meanwhile made every one of them fail ("sent for 0 of N").
   // The progress window's title for this step (runDialog just before): taken now, put up when it really starts (2.38.96).
-  const head = opts.log === 'runLog' && typeof runHead !== 'undefined' && runHead ? runHead : null;
+  // A flow's own step (opts.flow) never takes another action's title (2.55.0).
+  const head = opts.log === 'runLog' && !opts.flow && typeof runHead !== 'undefined' && runHead ? runHead : null;
   if (head) runHead = null;
   // Said once (2.38.94), with its name (2.38.96): an action that waits shows it does, instead of seeming to do nothing.
   if (opts.wait && jobRunning && opts.waitNote !== false) toast(`${head ? head.title : 'This action'} waits for the action running now, then starts by itself. Reloading the page drops it.`);
   if (opts.onWait && jobRunning) opts.onWait();
   if (opts.wait) while (jobRunning) await new Promise(r => setTimeout(r, 1000));
-  if (jobRunning) { toast(busy, true); if (onDone) onDone(false, { error: busy }); return false; }
+  if (jobRunning) { toast(busy, true); if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false); if (onDone) onDone(false, { error: busy }); return false; }
   if (opts.onStart) opts.onStart();
   if (head && head.deferred) {
     $('runTitle').textContent = head.title; $('runText').textContent = head.text;
+    // A new action on the card (2.55.0): not the last flow's steps, its Try again or its failure.
+    if (typeof runCardSet === 'function' && !runFlowNow) { runCardFail = false; $('runSteps').hidden = true; $('runSteps').replaceChildren(); $('btnRunRetry').hidden = true; runCardSet('sending', 'Running...'); }
     const log = $('runLog'); if (log.textContent) logAppend(log, `\n---- ${head.title} ----\n`);
   }
   // Taken before the request: two quick clicks must not start two steps.
@@ -179,6 +182,8 @@ async function runJob(body, onDone, opts = {}) {
     jobRunning = false;
     // -onStartError (2.38.85): the caller handles a refusal itself (a question to confirm) - true means no toast.
     if (!(opts.onStartError && opts.onStartError(start))) toast(start.error, true);
+    // Refused before it started (2.55.0): the run card doesn't stay at Running.
+    if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false);
     if (onDone) onDone(false, { error: start.error, refused: start }); return false;
   }
   return followJob(start.job, onDone, opts);
@@ -189,6 +194,10 @@ async function runJob(body, onDone, opts = {}) {
 let jobLogId = '';
 function followJob(job, onDone, opts = {}) {
   jobRunning = true; jobButtons(false); jobLogId = opts.log || '';
+  // The run card's state follows the steps writing to it (2.55.0).
+  const onCard = opts.log === 'runLog' && typeof runCardJob === 'function';
+  if (onCard) runCardJob('start');
+  const doneTo = onDone; onDone = (ok, ...rest) => { if (onCard) runCardJob('end', ok); if (doneTo) return doneTo(ok, ...rest); };
   const extra = opts.log ? $(opts.log) : null;
   const both = t => { activity(t); if (extra) { logAppend(extra, t.endsWith('\n') ? t : t + '\n'); extra.scrollTop = extra.scrollHeight; } };
   both(`${stamp()} ${opts.startText || 'Sign in in the window that opens...'}`);

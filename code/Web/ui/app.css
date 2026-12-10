@@ -2562,7 +2562,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* 2.48.5: Needs attention over the full width - the shortcuts under it. */
 .homegrid { grid-template-columns: minmax(0, 1fr); }
 /* 2.48.5: beside a tray dialog (its log at the bottom right), not floating above it in the middle of the page. */
-@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; right: calc(min(560px, 100vw - 32px) + 32px); max-width: 340px; flex-direction: column-reverse; flex-wrap: nowrap; } }
+@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; right: calc(min(420px, 100vw - 32px) + 32px); max-width: 340px; flex-direction: column-reverse; flex-wrap: nowrap; } }
 /* 2.48.5: Pick a group - without a kind label the name has the whole row (it was squeezed into the label's 64px). */
 #dlgPick .picklist li:not(:has(> .mtype)) { grid-template-columns: minmax(0, 1fr) auto; }
 #dlgPick #pickQuery { width: 100%; box-sizing: border-box; }
@@ -2574,7 +2574,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* The bell's list above trays, send cards and minimized chips (its page bar is a stacking context of its own). */
 .pagebar:has(#bellMenu:not([hidden])) { z-index: 61; }
 /* Minimized chips clear of the run tray's Close, and of a maximized dialog's footer. */
-body:has(> dialog.tray[open]) > #dlgTray { bottom: calc(60vh + 32px); }
+body:has(> dialog.tray[open]) > #dlgTray { bottom: calc(70vh + 32px); }
 dialog.maxed > #dlgTray { bottom: 76px; }
 /* Narrow windows with a tray open: the send cards at the bottom left, beside it. */
 @media (max-width: 1000px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; left: calc(var(--side, 0px) + 16px); right: auto; } }
@@ -2798,3 +2798,27 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 /* A date or a name in the first columns on one line - the text column takes what is left. */
 /* On a wide window only (CI's wider fonts: at 1000 px a table ran 14 px past its box). */
 @media (min-width: 1280px) { .apbody table.plan:not(.apdevs) td:first-child { white-space: nowrap; } .apbody table.apact td:nth-child(2) { white-space: nowrap; } }
+
+/* ---- 2.55.0: one kind of card in the corner - the run window looks and behaves like a send's card ---- */
+dialog#dlgRun.sendcard { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
+  padding: 12px 12px 10px 14px; z-index: 40; border-radius: var(--r-l); }
+dialog#dlgRun.sendcard .stitle h2 { font-size: var(--h-label); }
+/* What it does, in full (it can be two lines: "Building X. Then: Y"). */
+dialog#dlgRun .sapp { white-space: normal; overflow: visible; }
+dialog#dlgRun .log { max-height: 34vh; }
+/* The log's last line under the card while it runs - what is happening now, without opening the log (send cards too). */
+.sendcard .slast { margin: 6px 0 0; font: 11px/1.4 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sendcard .slast:empty, .sendcard.folded .slast, .sendcard.sent .slast { display: none; }
+/* The steps of an action with several: each with its mark, what it is and how it went. */
+.sendcard .ssteps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.sendcard .ssteps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: start; font-size: 13px; }
+.sendcard .ssteps .stm { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--bd2); color: var(--muted); box-sizing: border-box; }
+.sendcard .ssteps li.running .stm { background: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: sspin .8s linear infinite; }
+.sendcard .ssteps li.done .stm { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.sendcard .ssteps li.failed .stm { background: color-mix(in srgb, var(--err) 18%, transparent); color: var(--err); }
+.sendcard .ssteps li.notrun, .sendcard .ssteps li.waiting { color: var(--muted); }
+.sendcard .ssteps .std { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sendcard .ssteps li.failed .std { color: var(--err); }
+@media (prefers-reduced-motion: reduce) { .sendcard .ssteps li.running .stm { animation: none; } }
+/* While it runs, the run card's corner button is "Hide" (it keeps running) - a word, not the × that closes (2.55.0). */
+.sendcard .sclose.stext { width: auto; padding: 0 8px; font-size: 12px; }

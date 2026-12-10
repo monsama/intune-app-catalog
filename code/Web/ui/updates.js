@@ -680,52 +680,57 @@ async function updReleaseAll(only) {
   const ri = await api('/api/release-info', { name: list[0].name }), pilots = (ri.ok && ri.pilotGroups) || [];
   const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : x.kind === 'package' ? ' (its package is built first)' : ''}`).join('\n');
   if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes ${pilots.length ? `to the pilot groups (${pilots.join(', ')})` : 'to its own groups at once (there are no pilot groups)'} as its own app in Intune - one after another, in one log. An own package is built from the installer in its folder first.`, { ok: 'Release all', danger: false }))) return;
-  runDialog(`Release ${nWord(list.length, 'new version')}`, 'One app after another - the log shows each.');
-  const done = [], failed = [];
-  for (const x of list) {
-    let ok;
-    if (x.kind === 'package') {
-      // As the Release dialog does: the version its detection checks, the package built, then the release with its product code.
-      const info = await api('/api/release-info', { name: x.name });
-      const inst = (info.ok && info.installer) || {};
-      const why = !info.ok ? info.error : info.detectionProblem ? `its detection rule can't tell versions apart: ${info.detectionProblem}` : !inst.found ? `no installer in ${inst.folder || 'its folder'}` : inst.version !== x.available ? `the installer in its folder is ${inst.version || 'of no version'}, not ${x.available} - Reload Updates` : '';
-      if (why) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - ${why}\n`); failed.push(x.name); continue; }
-      // Its scripts must check the new version before the package is built (sweep 2.48.1) - else the release detects the old one.
-      const mv = await api('/api/marker-version', { name: x.name, version: x.available });
-      if (!mv.ok) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - its scripts couldn't be set to ${x.available}: ${mv.error}\n`); failed.push(x.name); continue; }
-      const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
-      if (!built.ok) { failed.push(x.name); continue; }
-      const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
-      ok = r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false);
-    } else if (x.inPlace) {
-      const q = await api('/api/app-quick', { name: x.name, field: 'appVersion', value: x.available });
-      ok = q.ok && (await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`)).ok;
-    } else {
-      const r = await releaseStep({ name: x.name, version: x.available, productCode: '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
-      // Made and given out - a release made but not assigned counts as failed (it needs Promote or Withdraw).
-      ok = r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false);
-    }
-    (ok ? done : failed).push(x.name);
-  }
-  await loadApps(); loadUpdates(true);
+  // One card (2.55.0): each app a step - one failing doesn't stop the others; Try again releases the failed ones again.
+  const steps = list.map(x => ({ label: `${x.name} ${x.available}`, keepGoing: true, run: async () => {
+    const r = await releaseOneUpdate(x);
+    return r.ok ? { ok: true, text: x.inPlace ? 'Raised in place' : 'Released' } : { ok: false, error: r.error || 'The log says why.' };
+  } }));
   // A failed release can be in Intune already, made but not assigned (2.54.0): Release again isn't the step for it -
-  // Promote or Withdraw is (Updates > Release ready). Retry only the ones that still can be released.
-  const stuck = failed.filter(n => (apps.find(a => a.name === n) || {}).pilotVersion), retry = failed.filter(n => !stuck.includes(n));
-  const acts = [...(retry.length ? [{ label: 'Retry failed', run: () => updReleaseAll(retry) }] : []),
-    ...(stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : stuck.length ? [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); } }] : [])];
-  toast(`${done.length ? `Released: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}${stuck.length ? ` ${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} in Intune but not given out - Promote or Withdraw ${stuck.length === 1 ? 'it' : 'them'}.` : ''}`.trim(), !!failed.length, acts);
+  // Promote or Withdraw is (Updates > Release ready). After the first run and after each Try again.
+  const after = async (ok, ran) => {
+    await loadApps(); await loadUpdates(true);
+    const failedNames = list.filter((x, i) => ran[i] && ran[i].state === 'failed').map(x => x.name);
+    const stuck = failedNames.filter(n => (apps.find(a => a.name === n) || {}).pilotVersion);
+    if (stuck.length) toast(`${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} in Intune but not given out - Promote or Withdraw ${stuck.length === 1 ? 'it' : 'them'}.`, true,
+      stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); } }]);
+  };
+  await runFlow(`Release ${nWord(list.length, 'new version')}`, steps, { done: after });
+}
+// One newer version released (Release all) - as the Release dialog does it. { ok, error }.
+async function releaseOneUpdate(x) {
+  if (x.kind === 'package') {
+    // As the Release dialog does: the version its detection checks, the package built, then the release with its product code.
+    const info = await api('/api/release-info', { name: x.name });
+    const inst = (info.ok && info.installer) || {};
+    const why = !info.ok ? info.error : info.detectionProblem ? `its detection rule can't tell versions apart: ${info.detectionProblem}` : !inst.found ? `no installer in ${inst.folder || 'its folder'}` : inst.version !== x.available ? `the installer in its folder is ${inst.version || 'of no version'}, not ${x.available} - Reload Updates` : '';
+    if (why) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - ${why}\n`); return { ok: false, error: `Not released - ${why}` }; }
+    // Its scripts must check the new version before the package is built (sweep 2.48.1) - else the release detects the old one.
+    const mv = await api('/api/marker-version', { name: x.name, version: x.available });
+    if (!mv.ok) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - its scripts couldn't be set to ${x.available}: ${mv.error}\n`); return { ok: false, error: `Its scripts couldn't be set to ${x.available}: ${mv.error}` }; }
+    const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
+    if (!built.ok) return { ok: false, error: "Its package didn't build - the log says why." };
+    const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
+    return { ok: r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false), error: (r.after || {}).nextError || r.error };
+  }
+  if (x.inPlace) {
+    const q = await api('/api/app-quick', { name: x.name, field: 'appVersion', value: x.available });
+    if (!q.ok) return { ok: false, error: q.error };
+    const r = await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`);
+    return { ok: r.ok, error: r.error };
+  }
+  const r = await releaseStep({ name: x.name, version: x.available, productCode: '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
+  // Made and given out - a release made but not assigned counts as failed (it needs Promote or Withdraw).
+  return { ok: r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false), error: (r.after || {}).nextError || r.error };
 }
 async function updPromoteAll(only) {
   const list = bulkCandidates().promote.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be promoted now - Updates shows why.', true); return; }
   if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => { const ap = apps.find(y => y.name === x.name); return `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}${ap ? `\n    to ${appGroupsText(ap)}` : ''}`; }).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
-  runDialog(`Promote ${nWord(list.length, 'release')}`, 'One app after another - the log shows each.');
-  const done = [], failed = [];
-  for (const x of list) {
+  // One card (2.55.0): each app a step - one failing doesn't stop the others; Try again promotes the failed ones again.
+  await runFlow(`Promote ${nWord(list.length, 'release')}`, list.map(x => ({ label: `${x.name} ${x.pilot.version}`, keepGoing: true, run: async () => {
     const p = await releaseStep({ name: x.name, flow: 'promote' }, '/api/release-flow', 'runLog', `${x.name}: promoting ${x.pilot.version}...`);
-    ((p.after || {}).flowDone && (p.after || {}).ok !== false ? done : failed).push(x.name);
-  }
-  toast(`${done.length ? `Promoted: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length, failed.length ? [{ label: 'Retry failed', run: () => updPromoteAll(failed) }] : []);
-  loadApps(); loadUpdates(true);
+    const ok = (p.after || {}).flowDone && (p.after || {}).ok !== false;
+    return ok ? { ok: true, text: 'Everyone gets it' } : { ok: false, error: (p.after || {}).error || p.error || 'The log says why.' };
+  } })), { done: () => { loadApps(); return loadUpdates(true); } });
 }
 $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
 $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);

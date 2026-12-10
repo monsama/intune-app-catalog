@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.55.0
+
+One kind of card in the corner, and actions of several steps in one card.
+
+- **The run window is a card like the sends beside it.** The same parts and the same behaviour everywhere: a status mark, the title and what it is about, its state (Running, Done, Failed), a bar while it runs, the log's last line under it, the log folded (open when it failed), Try again. Done folds it and it goes by itself; a failure stays until it is closed.
+- **Actions of several steps show them as a list on one card** - each waiting, running, done, failed or not run, with one log and Try again for the failed steps only (the done ones aren't run again):
+  - Prepare deployment: the standard groups chosen in their dialog, the settings and assignments Intune doesn't have yet, Send to Intune.
+  - Send changes and Save and send: settings and assignments.
+  - Build and send (the script editor, Add apps): the build, then the send.
+  - Release all and Promote ready: a step per app - one failing doesn't stop the others.
+- **Standard groups for every app.** The app page has "Standard groups: Add..." for any app, also one with other groups - only the missing standard groups are added (the dialog says which ones it has already); its other groups stay.
+- **Remove standard groups** (the app page and More): its own standard groups (named as in Settings, exactly) taken off - its other groups stay. Optionally the assignments sent and the groups deleted in Entra ID - only a group no other catalog app names, after the send (no assignment left to a deleted group), asked first; the dialog shows each group's members. The catalog's change can be undone.
+- **Windows language and region, safer** (from the sweep, after 2.54.5):
+  - Users' settings are given again only for a new choice - a reinstall with the same choice no longer resets each user's own language list. The Active Setup version is a counter (its parts stay within Windows' limit - a date in it would have stopped working in January 2027).
+  - The users' language and its typing features are kept; only real language packs are removed, after the rest is set, for at most 20 minutes (the Enrollment Status Page waits for this app).
+  - The values written into the sign-in script are checked; it writes its own log (%TEMP%\IntuneAppCatalog-WindowsLanguage.log) - a policy refusing unsigned scripts no longer fails without a trace. A user already signed in sees the display language after their second sign-in.
+- **Remove standard groups deletes only what this app made**: a group whose description isn't the one this tool gave it is kept, as is one another app (also a selected one) still names; deleting needs the assignments sent first; a group gone already isn't counted as failed; the button says "Remove and delete" when it deletes.
+- **The card**: one action at a time - a build or another action clicked during a flow waits (it wiped the flow's log); a card no longer stays at Running when a step was refused or another started; a deferred action doesn't inherit the last flow's steps or failure; Try again keeps the log above it and doesn't send an app or delete a group twice; while it runs its corner button is "Hide" (× only closes). Standard groups: Add... uses the same card.
+- **McAfee's tool**: its exit code read reliably, stopped with what it started after 30 minutes, and only its own logs collected (not the shared temp folder).
+- Release all: the "in Intune but not given out" note works again, also after Try again.
+- Tests for the flows (a failed step and Try again), Remove standard groups, and the card.
+
 ## 2.54.5
 
 - **A starter script's version raised by hand isn't "newer scripts" any more.** Raising `$SettingsVersion` to apply its settings again on devices made the app offer Update scripts - which would have set it back to '1', so devices wouldn't run it again. The version is now left out of the comparison, and Update scripts never lowers it: it keeps the higher one, and goes one up when the scripts themselves changed.

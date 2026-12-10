@@ -356,7 +356,8 @@ function codeDialog() {
     const name = se.name;
     if ($('seText').value !== se.original && !(await ask("Build and send with the saved scripts? What you typed since isn't saved - it won't be in the package, and the editor closes for the build.", { ok: 'Build and send' }))) return;
     se.original = $('seText').value; $('dlgCode').close();
-    queueBuild([name], ok => { if (ok) { if (se.name === name) { $('seBuild').hidden = true; $('seBuildSend').hidden = true; } openDeploy([name]); } });
+    // One card with both steps (2.55.0) - the build, then the send.
+    buildAndSendFlow(name).then(ok => { if (ok && se.name === name) { $('seBuild').hidden = true; $('seBuildSend').hidden = true; } });
   });
   return d;
 }

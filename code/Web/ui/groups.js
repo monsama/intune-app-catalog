@@ -577,10 +577,15 @@ async function openStdGroups(names, fromEditor, opts = {}) {
   $('stdRows').replaceChildren(...SG_ROLES.map(([field, label, on]) => {
     const all = r.apps.map(a => a[field]), there = all.filter(n => sg.exists.has(lc(n))).length;
     const state = !r.checked ? ['muted', 'Not checked'] : one ? (there ? ['ok', 'In Entra ID'] : ['info', 'New']) : [there === all.length ? 'ok' : 'info', there ? `${there} of ${all.length} there` : 'New'];
-    const cb = el('input', { type: 'checkbox', 'data-sg': field, 'aria-label': `${label}: ${all[0]}` }); cb.checked = sgPref().includes(field); void on;
+    // Already the app's (2.55.0): said, and not ticked - its other groups stay as they are; only the missing ones are added.
+    const has = r.apps.filter(x => { const ap = apps.find(y => y.name === x.app); return ap && (ap[field] || []).some(g => lc(g) === lc(x[field])); }).length;
+    const cb = el('input', { type: 'checkbox', 'data-sg': field, 'aria-label': `${label}: ${all[0]}` }); cb.checked = sgPref().includes(field) && has < r.apps.length; void on;
+    if (has === r.apps.length) { cb.disabled = true; cb.title = one ? 'The app has it already' : 'Every app has it already'; }
     cb.addEventListener('change', sgMembersShown);
     return el('tr', {}, el('td', {}, cb), el('td', {}, el('span', { class: 'pill fixw ' + (field === 'uninstallFor' ? 'muted' : 'info'), text: label })),
-      el('td', { class: 'mono', text: all[0] + (all.length > 1 ? `  (and ${all.length - 1} more like it)` : '') }), el('td', {}, el('span', { class: 'pill ' + state[0], text: state[1] })));
+      el('td', { class: 'mono', text: all[0] + (all.length > 1 ? `  (and ${all.length - 1} more like it)` : '') }),
+      el('td', {}, has === r.apps.length ? el('span', { class: 'pill ok', text: one ? 'Assigned to it' : 'All have it' }) : el('span', { class: 'pill ' + state[0], text: state[1] }),
+        has && has < r.apps.length ? el('span', { class: 'why', text: `${has} of ${r.apps.length} have it already` }) : ''));
   }));
   $('stdNote').textContent = [r.checked ? '' : (r.note ? `Entra ID couldn't be checked: ${r.note}` : 'Not connected - which groups exist is checked when they are made.'), opts.note || ''].filter(Boolean).join(' ');
   $('stdFind').value = ''; memberDrop('std').close(); sgRenderAdd();
@@ -618,7 +623,7 @@ liveFind($('stdFind'), sgFind, () => { sgSeq++; memberDrop('std').close(); });
 $('btnStdGo').addEventListener('click', async () => {
   if (!sg) return;
   const fields = [...document.querySelectorAll('#stdRows [data-sg]:checked')].map(c => c.dataset.sg);
-  if (!fields.length) { $('stdErr').textContent = 'Tick at least one group.'; $('stdErr').hidden = false; return; }
+  if (!fields.length) { $('stdErr').textContent = document.querySelector('#stdRows [data-sg]:not(:disabled)') ? 'Tick at least one group.' : 'It has all its standard groups already - nothing to add.'; $('stdErr').hidden = false; return; }
   // Prepared for deployment, it must reach someone: Uninstall alone installs it nowhere.
   if (sg.then && !fields.some(f => f !== 'uninstallFor')) { $('stdErr').textContent = 'Tick Required or Available - with only Uninstall it is installed nowhere.'; $('stdErr').hidden = false; return; }
   sgPrefSave(fields);
@@ -637,6 +642,19 @@ $('btnStdGo').addEventListener('click', async () => {
     else if (m.length) jobs.set(n, { mode: 'Save', name: n, keepDescription: true, memberIds: m });
   }
   $('dlgStdGroups').close();
+  // Prepare deployment (2.55.0): the choice goes to its flow - made there, as its first step, in its card.
+  if (then) { then({ jobs, rows, fields, exists }); return; }
+  // From the app page, a list or the menu (2.55.0): the same card - the groups, then their assignments sent.
+  if (!fromEditor) {
+    const sendTo = rows.map(x => x.app).filter(n => (apps.find(a => a.name === n) || {}).hasAppId);
+    const steps = [{ label: 'Standard groups', run: async ctx => {
+      const r = await stdGroupsFlowStep(ctx, { jobs, rows, fields, exists });
+      return r.failed.length ? { ok: false, error: `Not made or not added: ${r.failed.join(', ')} - the log says why.` } : { ok: true, text: `${nWord(r.made, 'group')} made, added to ${nWord(rows.length, 'app')}` };
+    } }];
+    if (push && sendTo.length) steps.push(flowSendStep('groups', sendTo));
+    runFlow(rows.length === 1 ? `Standard groups: ${rows[0].app}` : `Standard groups: ${nWord(rows.length, 'app')}`, steps, { done: () => loadApps() });
+    return;
+  }
   let failed = [];
   if (jobs.size) {
     runDialog('Standard groups', [...jobs.keys()].join(', '));
@@ -679,8 +697,6 @@ $('btnStdGo').addEventListener('click', async () => {
     await loadApps();
     toast(`Standard groups added to ${nWord(changed, 'app')} in the catalog.${failed.length ? ` ${failed.join(', ')} couldn't be made - see the log.` : ''}`, failed.length > 0);
     if (push && deployed.length) sendGroupsNow(deployed);
-    // Prepare deployment goes on with the apps that got a group that installs (Required or Available).
-    if (then) then(got);
   }
   if (groupsLoaded) loadGroups();
 });
@@ -764,29 +780,154 @@ async function makeReady(names) {
     toSend.length ? `• Send to Intune: ${toSend.join(', ')} - packages built first where needed, with their groups` : '',
     unsent.length ? `• Send what Intune doesn't have yet: ${unsent.map(a => `${a.name} (${a.unsent.replace(',', ' and ')})`).join(', ')}` : ''].filter(Boolean);
   if (!noGroups.length && !lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
-  // 1. Standard groups (2.54.4): the Standard groups dialog - tick the ones wanted (Required, Uninstall, Available) - is
-  // this step's question, with what follows below it. Before, Required and Uninstall were made, nothing to choose.
+  // One flow (2.55.0): its steps in one card - the standard groups, the settings and assignments Intune doesn't have
+  // yet, Send to Intune for the apps not there. The Standard groups dialog (groups to tick) or the question is its review.
+  let choice = null;
   if (noGroups.length) {
     const then = [lines_.length ? 'Then: ' + lines_.map(l => l.replace(/^• /, '')).join('; ') + '.' : '', noGroups.some(a => a.hasAppId) ? 'Their groups are sent to Intune for those already there.' : ''].filter(Boolean).join(' ');
-    const got = await new Promise(resolve => openStdGroups(noGroups.map(a => a.name), false, { then: resolve, note: then }));
-    if (!got) return;
-    // Without a group that installs it isn't sent - it would reach nobody (said, not done quietly).
-    const left = noGroups.filter(a => !got.includes(a.name)).map(a => a.name);
-    if (left.length) {
-      toast(`${left.join(', ')} didn't get ${left.length === 1 ? 'its group' : 'their groups'} - not sent. The log says why; Prepare deployment again once it is fixed.`, true);
-      for (const n of left) { const i = toSend.indexOf(n); if (i >= 0) toSend.splice(i, 1); }
-      noGroups.splice(0, noGroups.length, ...noGroups.filter(a => got.includes(a.name)));
-    }
+    choice = await new Promise(resolve => openStdGroups(noGroups.map(a => a.name), false, { then: resolve, note: then }));
+    if (!choice) return;
   }
   else if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
-  // 2. Settings / groups for the apps in Intune - queued, one after the other.
-  const fresh = n => apps.find(a => a.name === n) || {};
-  const sets = list.filter(a => a.hasAppId && (fresh(a.name).unsent || '').includes('settings')).map(a => a.name);
-  const grps = list.filter(a => a.hasAppId && (fresh(a.name).unsent || '').includes('groups') || (a.hasAppId && noGroups.includes(a))).map(a => a.name);
-  if (sets.length) sendSettingsNow(sets);
-  if (grps.length) sendGroupsNow([...new Set(grps)]);
-  // 3. The apps not in Intune: Send to Intune, groups too, started at once (this was the review).
-  if (toSend.length) { $('dpGroups').checked = true; openDeploy(toSend, { autostart: true }); }
+  const sets = unsent.filter(a => a.unsent.includes('settings')).map(a => a.name);
+  const grps = [...new Set([...unsent.filter(a => a.unsent.includes('groups')), ...noGroups.filter(a => a.hasAppId)].map(a => a.name))];
+  const steps = [];
+  if (choice) steps.push({ label: 'Standard groups', run: async ctx => {
+    const r = await stdGroupsFlowStep(ctx, choice);
+    // Without a group that installs it isn't sent - it would reach nobody.
+    for (const a of noGroups) if (!r.got.includes(a.name)) { const i = toSend.indexOf(a.name); if (i >= 0) toSend.splice(i, 1); const j = grps.indexOf(a.name); if (j >= 0) grps.splice(j, 1); }
+    return r.failed.length ? { ok: false, error: `Not made or not added: ${r.failed.join(', ')} - the log says why.` } : { ok: true, text: `${nWord(r.made, 'group')} made, added to ${nWord(r.got.length, 'app')}` };
+  } });
+  if (sets.length) steps.push(flowSendStep('settings', sets));
+  if (grps.length) steps.push(flowSendStep('groups', grps));
+  const sentTo = new Set();
+  if (toSend.length) steps.push({ label: 'Send to Intune', run: ctx => toSend.length ? flowSendToIntune(ctx, toSend, sentTo) : { ok: true, text: 'Nothing left to send - none got a group that installs it' } });
+  await runFlow(`Prepare deployment: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => loadApps() });
+}
+// Remove standard groups (2.55.0): an app's own standard groups (by Settings' pattern, exactly) taken off it - its other
+// groups stay. Optionally the assignments sent and the groups deleted in Entra ID - only a group no other catalog app
+// names, after Intune no longer uses it (removed from the apps, then sent, then deleted: no assignment left to a deleted group).
+async function openRemoveStdGroups(names) {
+  const list = names.map(n => apps.find(a => a.name === n)).filter(a => a && (a.stdAssigned || []).length);
+  if (!list.length) { toast(names.length === 1 ? `${names[0]} has none of its standard groups.` : 'None of them has its standard groups.'); return; }
+  const roleWord = { requiredFor: 'Required', availableFor: 'Available', uninstallFor: 'Uninstall' };
+  // Every app naming the group in any role but the entries taken off here (2.55.0: another selected app too) - it stays
+  // in Entra ID then. Worked out from what is ticked, when it is done.
+  const usersOf = (g, removed) => apps.filter(a => ['requiredFor', 'availableFor', 'uninstallFor', 'excludeFor'].some(f => (a[f] || []).some(x => lc(x) === lc(g) && !removed.some(r => r.app === a.name && r.field === f && lc(r.name) === lc(g))))).map(a => a.name);
+  const rows = list.flatMap(a => a.stdAssigned.map(x => ({ app: a.name, field: x.field, name: x.name, others: usersOf(x.name, [{ app: a.name, field: x.field, name: x.name }]) })));
+  // What Entra ID says of each group (connected): found, its members, and whether this tool made it for this app - only
+  // such a group is deleted (its description "<app> - <role>"), never one made by hand that happens to have the name.
+  const info = new Map();
+  const inIntune = list.some(a => a.hasAppId);
+  let d = $('dlgRmStd');
+  if (!d) {
+    d = el('dialog', { id: 'dlgRmStd', class: 'wide', 'aria-labelledby': 'rsTitle' },
+      el('h2', { id: 'rsTitle' }), el('p', { class: 'sub', id: 'rsText' }),
+      el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, ...['', 'Group', 'Role', 'App', 'In Entra ID'].map(t => el('th', { text: t })))), el('tbody', { id: 'rsRows' }))),
+      el('label', { class: 'chk', id: 'rsSendRow' }, el('input', { type: 'checkbox', id: 'rsSend' }), 'Then send the assignments to Intune (for the apps there)'),
+      el('label', { class: 'chk', id: 'rsDeleteRow' }, el('input', { type: 'checkbox', id: 'rsDelete' }), 'Also delete these groups in Entra ID'),
+      el('p', { class: 'why', id: 'rsDelNote' }), el('p', { class: 'err', id: 'rsErr', hidden: true }),
+      el('div', { class: 'actions end' }, el('button', { type: 'button', class: 'btn', 'data-close': '', text: 'Cancel', onclick: () => d.close() }), el('button', { type: 'button', class: 'btn danger', id: 'btnRsGo', text: 'Remove' })));
+    document.body.append(d);
+    if (window.wcSetup) wcSetup(d);
+  }
+  $('rsTitle').textContent = list.length === 1 ? `Remove ${list[0].name}'s standard groups` : `Remove the standard groups of ${nWord(list.length, 'app')}`;
+  $('rsText').textContent = "Its own standard groups (named as in Settings > Updates) are taken off - its other groups stay as they are. The catalog's change can be undone (Recent changes).";
+  $('rsRows').replaceChildren(...rows.map((x, i) => el('tr', {},
+    el('td', {}, (() => { const c = el('input', { type: 'checkbox', 'data-rs': String(i), 'aria-label': `${x.name} (${roleWord[x.field]}, ${x.app})` }); c.checked = true; c.addEventListener('change', rsNote); return c; })()),
+    el('td', { class: 'mono wrapany', text: x.name }), el('td', {}, el('span', { class: 'pill fixw ' + (x.field === 'uninstallFor' ? 'muted' : 'info'), text: roleWord[x.field] })),
+    el('td', { text: x.app }), el('td', { class: 'rsent', 'data-g': x.name }, el('span', { class: 'muted', text: canGraph() ? '...' : 'Not connected' })))));
+  $('rsSendRow').hidden = !inIntune; $('rsSend').checked = inIntune;
+  $('rsDelete').checked = false; $('rsDelete').disabled = !canGraph(); $('rsDelete').onchange = rsNote;
+  $('rsDeleteRow').title = canGraph() ? '' : 'Connect to Intune first (Settings > Connection) - groups are deleted in Entra ID';
+  $('rsErr').hidden = true; $('btnRsGo').disabled = false;
+  function rsPicked() { return [...d.querySelectorAll('[data-rs]:checked')].map(c => rows[+c.dataset.rs]); }
+  // Which ticked groups would be deleted, and why the others are kept.
+  function rsPlan(picked) {
+    const del = [], kept = [];
+    for (const g of [...new Set(picked.map(x => x.name))]) {
+      const users = usersOf(g, picked), gi = info.get(lc(g)), mine = picked.filter(x => lc(x.name) === lc(g));
+      if (users.length) kept.push(`${g} (${users.join(', ')} still ${users.length === 1 ? 'names' : 'name'} it)`);
+      else if (gi && gi.found === false) kept.push(`${g} (not in Entra ID - nothing to delete)`);
+      else if (gi && !mine.some(x => String(gi.description || '') === `${x.app} - ${roleWord[x.field]}`)) kept.push(`${g} (not made by this app here - its description is "${gi.description || ''}")`);
+      else del.push(g);
+    }
+    return { del, kept };
+  }
+  function rsNote() {
+    const picked = rsPicked(), plan = rsPlan(picked), del = $('rsDelete').checked;
+    $('rsDelNote').textContent = !del ? 'The groups stay in Entra ID - another app can use them, or you delete them later on the Groups page.'
+      : `Deleting a group can't be undone - its members go with it.${plan.del.length ? ` Deleted: ${plan.del.join(', ')}.` : ' None of them would be deleted.'}${plan.kept.length ? ` Kept: ${plan.kept.join('; ')}.` : ''}`;
+    $('btnRsGo').textContent = del && plan.del.length ? 'Remove and delete' : 'Remove';
+    $('btnRsGo').classList.toggle('danger', del && plan.del.length > 0); $('btnRsGo').classList.toggle('primary', !(del && plan.del.length > 0));
+  }
+  rsNote();
+  // Its members, so deleting one with members is a decision made seeing them (connected only).
+  if (canGraph()) for (const g of [...new Set(rows.map(x => x.name))]) api('/api/group-get', { name: g }).then(r => {
+    if (r.ok) info.set(lc(g), { found: r.found !== false, description: r.description || '', members: (r.members || []).length });
+    for (const td of d.querySelectorAll(`td.rsent[data-g="${CSS.escape(g)}"]`)) td.replaceChildren(!r.ok ? el('span', { class: 'muted', text: 'Not read', title: r.error || '' })
+      : r.found === false ? el('span', { class: 'muted', text: 'Not there' }) : el('span', { class: 'pill ' + ((r.members || []).length ? 'warn' : 'muted'), text: (r.members || []).length ? nWord(r.members.length, 'member') : 'No members' }));
+    rsNote();
+  });
+  $('btnRsGo').onclick = async () => {
+    const picked = rsPicked();
+    if (!picked.length) { $('rsErr').textContent = 'Tick at least one group.'; $('rsErr').hidden = false; return; }
+    const send = !$('rsSendRow').hidden && $('rsSend').checked, del = $('rsDelete').checked && canGraph();
+    const toDelete = del ? rsPlan(picked).del : [];
+    // Deleted only once Intune no longer uses them: not with the send left out for an app in Intune.
+    if (toDelete.length && !send && picked.some(x => (apps.find(a => a.name === x.app) || {}).hasAppId)) { $('rsErr').textContent = 'To delete the groups, send the assignments too - Intune still uses them until then.'; $('rsErr').hidden = false; return; }
+    // Its members known before deleting (2.55.0): asked only once Entra ID said what each group is.
+    if (toDelete.some(g => !info.has(lc(g)))) { $('rsErr').textContent = 'Still reading the groups from Entra ID - a moment.'; $('rsErr').hidden = false; return; }
+    if (del && toDelete.length && !(await ask(`Delete ${nWord(toDelete.length, 'group')} in Entra ID after taking ${toDelete.length === 1 ? 'it' : 'them'} off?\n\n${toDelete.join('\n')}\n\nThis can't be undone - members go with ${toDelete.length === 1 ? 'it' : 'them'}.`, { ok: 'Delete them', danger: true }))) return;
+    d.close();
+    const appsOf = [...new Set(picked.map(x => x.app))], sendTo = appsOf.filter(n => (apps.find(a => a.name === n) || {}).hasAppId);
+    const steps = [{ label: 'Remove from the apps', run: async () => {
+      const failed = [];
+      for (const n of appsOf) {
+        const roles = {}; for (const x of picked.filter(y => y.app === n)) (roles[x.field] = roles[x.field] || []).push(x.name);
+        const r = await api('/api/batch-groups', { mode: 'remove', names: [n], roles });
+        if (!r.ok) failed.push(`${n} (${r.error})`);
+      }
+      await loadApps(); if (groupsLoaded) loadGroups();
+      return failed.length ? { ok: false, error: `Not changed: ${failed.join(', ')}` } : { ok: true, text: `${nWord(picked.length, 'assignment')} taken off ${nWord(appsOf.length, 'app')}` };
+    } }];
+    if (send && sendTo.length) steps.push(flowSendStep('groups', sendTo));
+    // Deleted only after Intune no longer uses them: not when the send was skipped for an app in Intune that had them.
+    if (toDelete.length) steps.push({ label: 'Delete the groups in Entra ID', run: async ctx => {
+      // Try again: a group gone already (deleted the first time) isn't deleted again - nor counted as failed.
+      const left = [];
+      for (const g of toDelete) { const r = await api('/api/group-get', { name: g }); if (!r.ok || r.found !== false) left.push(g); }
+      if (!left.length) return { ok: true, text: 'Gone already' };
+      const r = await ctx.job('/api/group-job', { mode: 'DeleteMany', names: left }, `Deleting ${nWord(left.length, 'group')}...`);
+      if (groupsLoaded) loadGroups();
+      return r.ok ? { ok: true, text: toDelete.join(', ') } : { ok: false, error: (r.result && r.result.error) || 'Not every group was deleted - the log says why.' };
+    } });
+    await runFlow(list.length === 1 ? `Remove standard groups: ${list[0].name}` : `Remove standard groups: ${nWord(appsOf.length, 'app')}`, steps);
+  };
+  d.showModal();
+}
+function canGraph() { return !!(typeof state !== 'undefined' && state && (state.configured || state.testMode)); }
+
+// Standard groups as a step of a flow (2.55.0): made in Entra ID (or their members added), then added to each app in the
+// catalog - a group that couldn't be made isn't added (it would reach nobody). { got: apps with a group that installs, failed, made }.
+async function stdGroupsFlowStep(ctx, c) {
+  const failed = []; let made = 0;
+  for (const [n, body] of c.jobs) {
+    ctx.note(`${n}...`);
+    const r = await ctx.job('/api/group-job', body, `Creating/updating ${n}...`);
+    if (r.ok) made += body.keepDescription ? 0 : 1; else failed.push(c.exists.has(lc(n)) ? `${n} (its members weren't added)` : n);
+  }
+  const got = [];
+  for (const a of c.rows) {
+    // Not added only when the group couldn't be made - one whose members weren't added is there all the same.
+    const roles = Object.fromEntries(c.fields.map(f => [f, failed.includes(a[f]) ? [] : [a[f]]]).filter(([, v]) => v.length));
+    if (!Object.keys(roles).length) continue;
+    const r = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles });
+    if (!r.ok) { failed.push(`${a.app} (${r.error})`); continue; }
+    if (roles.requiredFor || roles.availableFor) got.push(a.app);
+  }
+  await loadApps(); if (groupsLoaded) loadGroups();
+  return { got, failed, made };
 }
 
 // ---------------------------------------------------------------- Devices (2.39.0)
