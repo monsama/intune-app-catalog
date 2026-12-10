@@ -336,7 +336,7 @@ function codeDialog() {
     $('seFindCount').textContent = i < 0 ? 'not found' : `${t.split(q).length - 1} found`;
     if (i >= 0) { ta.focus(); ta.setSelectionRange(i, i + q.length); const line = t.slice(0, i).split('\n').length - 1; ta.scrollTop = Math.max(0, line * lineHeight() - ta.clientHeight / 2); }
   });
-  $('seSave').addEventListener('click', saveScript);
+  $('seSave').addEventListener('click', saveCodeEditor);
   $('seClose').addEventListener('click', closeScript);
   d.addEventListener('cancel', e => { e.preventDefault(); closeScript(); });
   $('sePrev').addEventListener('click', async () => {
@@ -396,6 +396,7 @@ async function checkScript() {
   $('seErrors').replaceChildren(...se.errors.slice(0, 8).map(x => el('li', {}, el('button', { type: 'button', class: 'linkbtn', text: `Line ${x.line}:`, onclick: () => goLine(x.line, x.column) }), ' ' + x.message)));
   if (se.conflict) status("Someone else changed this file since you opened it - close it and open it again (copy what you typed first).", true);
   else if (r.valid && se.plain) status(text === se.original ? (/\.(xml|config)$/i.test(se.file) ? 'Well-formed XML.' : 'A text file of the package.') : 'Not saved yet.');
+  else if (r.valid && se.savedMsg && text === se.original) status(se.savedMsg);
   else if (r.valid) status(se.detection ? 'Parses. Apply puts it into the detection rule (Save in the app editor keeps it).' : (text === se.original ? 'Parses. Grey lines are locked - the version marker the detection rule reads.' : 'Parses - not saved yet.'));
   else status(r.error, true);
   paintScript();
@@ -417,7 +418,7 @@ async function openScriptEditor({ name, file, detection, command }) {
   // Already open on the commands: just the other one of the two.
   if (command && d.open && se.command && se.forApp === (editingName || '')) { showCommand(command); return; }
   // 2.38.17: a text file of the package (SilentClient.cfg, setup.ini, login.xml) - no PowerShell colours, checks or locked lines.
-  Object.assign(se, { detection: !!detection, command: command || '', errors: [], conflict: false, lastStatus: '', plain: !detection && !command && !!file && !/\.ps1$/i.test(file) });
+  Object.assign(se, { detection: !!detection, command: command || '', errors: [], conflict: false, lastStatus: '', savedMsg: '', plain: !detection && !command && !!file && !/\.ps1$/i.test(file) });
   d.classList.toggle('cmdmode', !!command);
   $('seText').setAttribute('wrap', command ? 'soft' : 'off');
   $('seBuild').hidden = true; $('seBuildSend').hidden = true;
@@ -497,7 +498,8 @@ async function saveCodeEditor() {
   se.hash = r.hash; se.original = text; se.want = lockedText(text);
   // The editor's file list behind it (2.38.127): the new time and "Not built yet" right away - not only when reopened.
   if (typeof loadPkgFiles === 'function' && editingName === se.name) loadPkgFiles();
-  status(`Saved. The earlier ${se.file} is in Backups - build the package so devices get it.`);
+  // Kept on screen (2.54.1): the check of the last keystrokes, answering after the save, put "Parses." over it.
+  se.savedMsg = `Saved. The earlier ${se.file} is in Backups - build the package so devices get it.`; status(se.savedMsg);
   $('seBuild').hidden = false; $('seBuildSend').hidden = false;
   paintScript();
 }

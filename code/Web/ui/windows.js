@@ -70,9 +70,13 @@ function wcMovable(d, head) {
     if (e.button !== 0 || d.classList.contains('maxed') || e.target.closest('button, input, select, textarea, a, .wctl') || matchMedia('(max-width: 760px)').matches) return;
     e.preventDefault();
     const r0 = d.getBoundingClientRect(), sx = e.clientX, sy = e.clientY;
-    wcPlace(d, r0.left, r0.top);
     head.setPointerCapture(e.pointerId);
+    // Pinned to a place only once it is really moved (2.54.1): a click on the title left it fixed there, and it no longer
+    // stayed in the middle when the window got smaller.
+    let moved = false;
     const move = ev => {
+      if (!moved && Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 4) return;
+      moved = true;
       // The title stays reachable: its top inside the window, some of it across.
       let l = r0.left + ev.clientX - sx, t = r0.top + ev.clientY - sy;
       l = Math.min(Math.max(l, 140 - r0.width), innerWidth - 140); t = Math.min(Math.max(t, 0), innerHeight - 48);
@@ -87,6 +91,16 @@ function wcMovable(d, head) {
   d.addEventListener('close', () => { if (!d.classList.contains('minimized')) { wcUnplace(d); wcMax(d, false); } });
 }
 
+// The browser window made smaller or larger (2.54.1): a moved window stays inside it - and one that fills most of it
+// goes back to the middle, as it was before it was moved.
+addEventListener('resize', () => {
+  for (const d of document.querySelectorAll('dialog[open].haswctl')) {
+    if (!d.style.left || d.classList.contains('maxed')) continue;
+    const r = d.getBoundingClientRect();
+    if (r.width > innerWidth - 80 || r.height > innerHeight - 40) { wcUnplace(d); continue; }
+    wcPlace(d, Math.min(Math.max(r.left, 0), innerWidth - r.width), Math.min(Math.max(r.top, 0), innerHeight - r.height));
+  }
+});
 // Minimize, maximize and close, and moving by the title - for every dialog, also one made later (wcSetup).
 function wcSetup(d) {
   if (wcNo.has(d.id) || d.classList.contains('haswctl')) return;
