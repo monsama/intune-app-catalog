@@ -52,14 +52,18 @@ function renderUpdates() {
   const pillFor = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] };
   // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
-  const match = { managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+  const match = { hold: x => !!x.pilot && x.pilot.action === 'hold', ready: x => !!x.pilot && ['promote', 'advance'].includes(x.pilot.action), managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
   // Sorted by a header (2.48.2) - by name unless another is chosen; what to do first is on the tiles and Home.
   const typeOf = x => x.refKind === 'office' ? 'Microsoft 365 Apps' : x.refKind === 'store' ? 'Store' : x.kind === 'winget' ? 'Winget' : 'Custom installer';
   const sv = x => ({ name: x.name, type: typeOf(x), managed: x.managed ? 0 : 1, current: x.current || '', devices: x.installed === null ? -1 : x.installed, failed: x.failed || 0,
     release: x.pilot ? rank(x) : 9, available: x.available || '', older: x.older ? Number(x.older.devices) || 0 : 0, superseded: (x.previous || []).length }[updSortKey]);
   const rows = updRows.filter(match).sort((a, b) => { const va = sv(a), vb = sv(b); const c = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), undefined, { numeric: true }); return (updSortDesc ? -c : c) || a.name.localeCompare(b.name); });
   for (const th of document.querySelectorAll('#updGrid th[data-usort]')) { th.classList.toggle('sorted', th.dataset.usort === updSortKey); th.classList.toggle('desc', th.dataset.usort === updSortKey && updSortDesc); th.setAttribute('aria-sort', th.dataset.usort === updSortKey ? (updSortDesc ? 'descending' : 'ascending') : 'none'); }
-  const label = { managedonly: 'with managed updates', pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
+  const label = { hold: 'with a release on hold', ready: 'with a release ready for the next step', managedonly: 'with managed updates', pilot: 'in release', available: 'with a newer version', older: 'with devices on an older version', failed: 'not on every device yet' }[updFilter];
+  // Views the tiles don't split (2.50.0): a release on hold, a release ready - each with its count; pressed again: all.
+  const vc = [['hold', 'Release on hold', x => !!x.pilot && x.pilot.action === 'hold'], ['ready', 'Release ready', x => !!x.pilot && ['promote', 'advance'].includes(x.pilot.action)]]
+    .map(([k, t, f]) => [k, t, updRows.filter(f).length]).filter(([k, , n]) => n || updFilter === k);
+  $('updChips').replaceChildren(...vc.map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(updFilter === k), text: `${t} ${n}`, onclick: () => { updFilter = updFilter === k ? '' : k; renderUpdTiles(); renderUpdates(); } })));
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
   // The page's More items only when they can do something (sweep 2.48.1) - not a toast that says there was nothing.
@@ -71,45 +75,48 @@ function renderUpdates() {
   $('btnUpdPromoteAll').hidden = !bulk.promote.length; $('btnUpdPromoteAll').textContent = `Promote ready (${bulk.promote.length})...`;
   $('updBody').replaceChildren(...rows.map(x => {
     // Icons, all in view (2.49.1): one line per row; the step's name and what it does on pointing.
-    const btn = (text, title, fn) => { return stepButton({ label: text, title, run: fn }); };
+    const btn = (text, title, fn, icon) => stepButton({ label: text, title, run: fn, icon });
     const acts = [];
     const p = x.pilot;
     if (p) {
-      if (!p.fastTrack && p.ring < p.ringCount - 1) acts.push(btn('Next ring...', `Give it to the next release ring too`, () => advanceRelease(x.name, p)));
-      acts.push(btn('Promote...', promoteText(p.version, x.current), () => promoteRelease(x.name)), btn('Withdraw...', withdrawText(p.version, x.current), () => withdrawRelease(x.name)));
+      if (!p.fastTrack && p.ring < p.ringCount - 1) acts.push(btn('Next ring...', `Give it to the next release ring too`, () => advanceRelease(x.name, p), 'nextring'));
+      acts.push(btn('Promote...', promoteText(p.version, x.current), () => promoteRelease(x.name), 'promote'), btn('Withdraw...', withdrawText(p.version, x.current), () => withdrawRelease(x.name), 'withdraw'));
     }
     else if (x.deployed && !x.managed) {
       // Without managed updates (2.47.0): nothing is released from here - a newer installer is sent; managed updates can be turned on.
-      if (x.available) acts.push(btn(`Send ${x.available}...`, `The installer in its folder is ${x.available} - send it to Intune`, () => openDeploy([x.name])));
+      if (x.available) acts.push(btn(`Send ${x.available}...`, `The installer in its folder is ${x.available} - send it to Intune`, () => openDeploy([x.name]), 'send'));
       // Only where Intune can update them (sweep 2.48.1): its detection must compare the version - else old installs count as installed.
-      if (x.older && x.refKind === 'package' && !x.detectionProblem) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name)));
+      if (x.older && x.refKind === 'package' && !x.detectionProblem) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name), 'older'));
       // Only where it can work (2.47.2): a package whose detection doesn't compare a version can't tell releases apart.
-      if (x.refKind === 'winget' || (x.refKind === 'package' && !x.detectionProblem)) acts.push(btn('Turn on managed updates...', `Install exactly one version; new ones go out only when you release them - ${releaseRoute()}`, () => updManagedOn(x.name, x.refKind)));
+      if (x.refKind === 'winget' || (x.refKind === 'package' && !x.detectionProblem)) acts.push(btn('Turn on managed updates...', `Install exactly one version; new ones go out only when you release them - ${releaseRoute()}`, () => updManagedOn(x.name, x.refKind), 'managed'));
     }
     else if (x.deployed) {
       // Nobody gets it (2.43.0): raised in place - said on the button.
       // Only when there is a newer version (2.47.2) - no "Update..." with nothing to update to.
-      if (x.inPlace) { if (x.available) acts.push(btn(`Update to ${x.available}...`, 'Nobody gets it yet: the app in Intune is raised to the new version - no pilot needed', () => openRelease(x.name))); }
+      if (x.inPlace) { if (x.available) acts.push(btn(`Update to ${x.available}...`, 'Nobody gets it yet: the app in Intune is raised to the new version - no pilot needed', () => openRelease(x.name), 'update')); }
       // Only with something to release (2.48.1), and the tooltip says where it goes: the pilot groups first, or everyone at once.
       // The same test as Release all (sweep 2.48.1): no button that opens a dialog with Release greyed out.
-      else if (x.available && !x.detectionProblem && !x.noGroups) acts.push(btn(`Release ${x.available}...`, (x.gate ? `Held back: ${x.gate}. ` : x.blocked ? `${x.available} was withdrawn or rolled back before - this releases it again. ` : '') + releaseWhereText(x), () => openRelease(x.name)));
-      else if (x.available && x.noGroups && !x.inPlace && !x.noOwnGroups) acts.push(btn('Assignments...', `${x.available} is there, but it has no groups a release could go to - choose them first`, () => whoGetsItStep({ name: x.name }).run()));
-      if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name)));
-      if (x.previous.length) acts.push(btn('Roll back...', `Back to ${x.previous[x.previous.length - 1]}`, () => rollbackRelease(x.name)));
+      else if (x.available && !x.detectionProblem && !x.noGroups) acts.push(btn(`Release ${x.available}...`, (x.gate ? `Held back: ${x.gate}. ` : x.blocked ? `${x.available} was withdrawn or rolled back before - this releases it again. ` : '') + releaseWhereText(x), () => openRelease(x.name), 'release'));
+      else if (x.available && x.noGroups && !x.inPlace && !x.noOwnGroups) acts.push(btn('Assignments...', `${x.available} is there, but it has no groups a release could go to - choose them first`, () => whoGetsItStep({ name: x.name }).run(), 'assign'));
+      if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name), 'older'));
+      if (x.previous.length) acts.push(btn('Roll back...', `Back to ${x.previous[x.previous.length - 1]}`, () => rollbackRelease(x.name), 'rollback'));
     }
-    else acts.push(btn('Send to Intune...', 'Create it in Intune first - then its versions are released here', () => openDeploy([x.name])));
+    else acts.push(btn('Send to Intune...', 'Create it in Intune first - then its versions are released here', () => openDeploy([x.name]), 'send'));
     const verdict = p && pillFor[p.action];
     const total = x.installed === null ? null : x.installed + x.failed + x.pending + x.notInstalled;
     // Nobody to give it to (2.43.0): the next step is who gets it - a button, not "0 of 0".
     // Labels and buttons in their own columns (2.48.2): the count here, its next step with the other actions.
-    if (x.deployed && x.noOwnGroups && !total) acts.unshift(btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run()));
+    if (x.deployed && x.noOwnGroups && !total) acts.unshift(btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run(), 'assign'));
     const devices = x.deployed && x.noOwnGroups && !total ? el('span', { class: 'muted', text: '-', title: 'No assignments yet - nobody gets it' })
       : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }));
+    if (acts[0]) acts[0].classList.add('primary');
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
-    // The row opens the app's page at Versions (2.43.0) - its buttons and links do their own thing.
-    return el('tr', { class: 'rowlink', title: `${x.name}: open its page (Versions)`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'versions'); } },
-      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page (Versions)`, onclick: () => openAppPage(x.name, 'versions') })),
+    // The row opens the app's page (2.43.0) - at its top since 2.50.0, Versions is one scroll or click down.
+    return el('tr', { class: 'rowlink', title: `${x.name}: open its page`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'overview'); } },
+      el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page`, onclick: () => openAppPage(x.name, 'overview') }),
+        // Its second line (2.50.0): what kind of app, and whether its updates are managed - the columns for them are hidden on smaller windows.
+        el('div', { class: 'why', text: `${typeOf(x)} · ${x.managed ? 'managed updates' : 'updates not managed'}` })),
       el('td', { class: 'muted', text: typeOf(x) }),
       el('td', { class: x.managed ? '' : 'muted', text: x.managed ? 'On' : 'Off' }),
       el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
@@ -133,6 +140,8 @@ function updNotes(x) {
   if (x.download && ['gone', 'notinwinget'].includes(x.download.status)) n.push(el('span', { class: 'pill quiet errq', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` }));
   if (x.ownRule) n.push(el('span', { class: 'pill quiet', text: 'own release rule', title: 'It has a release rule of its own (editor, Updates)' }));
   if (x.autoRelease) n.push(el('span', { class: 'pill quiet', text: 'released automatically', title: 'The nightly run releases new versions of it by itself' }));
+  // Two lines at most (2.50.0): the rest in one "+N" whose tooltip lists them.
+  if (n.length > 2) n.splice(1, n.length, el('span', { class: 'pill quiet', text: `+${n.length - 1} more`, title: n.slice(1).map(x => x.textContent + ': ' + x.title).join('\n\n') }));
   return n.length ? n : [el('span', { class: 'muted', text: '-' })];
 }
 // The next release ring: the release keeps its groups and gets the next ring's too.

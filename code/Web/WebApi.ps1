@@ -231,6 +231,8 @@ function Global:Invoke-WithCatalogLock {
       the same app would lose one of the two changes.
     #>
     param([scriptblock]$Action)
+    # A change to the catalog (a name on devices, groups) can change what an app's devices and inventory show.
+    $Global:App.AppReadCache = $null
     $lock = $Global:App.CatalogLock
     if ($null -eq $lock) { return (& $Action) }
     $taken = $false; $file = $null
@@ -489,6 +491,7 @@ function Global:Complete-WebJob {
     if ($After.Kind -in 'deploy', 'deleted', 'addtocatalog') { $Global:App.IntuneAppsCache = $null }
     # Any finished step can change what Home's Intune part says (a release, a promote, a deploy).
     $Global:App.HomeIntuneCache = $null
+    $Global:App.AppReadCache = $null
     switch ($After.Kind) {
         'grouprename' { return (Complete-WebGroupRename -After $After) }
         # Looked for again: winget is asked through the module from now on.
@@ -847,6 +850,26 @@ function Global:Read-WebCatalogRecords {
     return @{ Path = $path; Apps = $apps; Failed = $failed.ToArray() }
 }
 
+function Global:Get-WebAppReadCached {
+    <#
+    .SYNOPSIS
+      An app's devices and inventory, read from Intune at most once a minute (2.50.0): moving around an app's page,
+      or between apps and back, doesn't ask Intune again each time. Reload (fresh), a finished step and a minute
+      read it again; only answers that worked are kept.
+    #>
+    param([string]$Kind, $Data, [scriptblock]$Read)
+    if (-not $Global:App.AppReadCache) { $Global:App.AppReadCache = [hashtable]::Synchronized(@{}) }
+    $cache = $Global:App.AppReadCache
+    $key = $Kind + '|' + ([string]$Data.name).ToLowerInvariant()
+    if (-not ($Data.fresh -eq $true)) {
+        $hit = $cache[$key]
+        if ($hit -and ((Get-Date) - $hit.at).TotalSeconds -lt 60) { return $hit.value }
+    }
+    $r = & $Read
+    if ($r -is [System.Collections.IDictionary] -and $r.ok) { if ($cache.Count -gt 200) { $cache.Clear() }; $cache[$key] = @{ at = (Get-Date); value = $r } }
+    return $r
+}
+
 function Global:Invoke-WebApi {
     # The route table. $Data is the token-checked request body.
     param([string]$Path, $Data)
@@ -989,7 +1012,7 @@ function Global:Invoke-WebApi {
         '/api/older-group'      { return (Start-WebOlderGroup $Data) }
         '/api/older-group-remove' { return (Remove-WebOlderGroup $Data) }
         '/api/device-find'      { return (Find-WebDevices $Data) }
-        '/api/app-inventory'    { return (Get-WebAppInventory $Data) }
+        '/api/app-inventory'    { return (Get-WebAppReadCached 'inventory' $Data { Get-WebAppInventory $Data }) }
         '/api/app-inventory-devices' { return (Get-WebAppInventoryDevices $Data) }
         '/api/device-apps'      { return (Get-WebDeviceApps $Data) }
         '/api/device-app-states' { return (Get-WebDeviceAppStates $Data) }
@@ -1027,7 +1050,7 @@ function Global:Invoke-WebApi {
         '/api/clear-appid'      { return (Invoke-WithCatalogLock { Clear-WebAppId $Data }) }
         '/api/clear-appids'     { return (Invoke-WithCatalogLock { Clear-WebAppIds $Data }) }
         '/api/intune-apps'      { return (Get-WebIntuneApps $Data) }
-        '/api/install-status'   { return (Get-WebInstallStatus $Data) }
+        '/api/install-status'   { return (Get-WebAppReadCached 'status' $Data { Get-WebInstallStatus $Data }) }
         '/api/checks-fix'       { return (Invoke-WithCatalogLock { Invoke-WebCheckFix $Data }) }
         '/api/scripts'          { return (Get-WebScripts) }
         '/api/script-get'       { return (Get-WebScriptDetail $Data) }

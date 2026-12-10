@@ -583,6 +583,30 @@ async function loadState() {
   if ($('dirtyNote').hidden) { setFields(r.settings); setCertStatus(r.cert); } else updateDirty();
 }
 
+// Tooltips for icon buttons (2.50.0): the name and what it does - at once on keyboard focus, after a moment on
+// pointing (the browser's own title came late, and never on focus). One element for the page, text only.
+let itipEl = null, itipFor = null, itipTimer = 0;
+function itipHide() { clearTimeout(itipTimer); if (itipFor) itipFor.removeAttribute('aria-describedby'); itipFor = null; if (itipEl) itipEl.hidden = true; }
+function itipShow(b) {
+  if (!b.isConnected || !b.dataset.itip) return;
+  if (!itipEl) { itipEl = el('div', { class: 'itip', id: 'itip', role: 'tooltip', hidden: true }); document.body.append(itipEl); }
+  itipEl.replaceChildren(el('strong', { text: b.dataset.itip }), b.dataset.itipmore ? el('span', { text: b.dataset.itipmore }) : '');
+  itipEl.hidden = false; itipFor = b; b.setAttribute('aria-describedby', 'itip');
+  const r = b.getBoundingClientRect(), t = itipEl.getBoundingClientRect();
+  const above = r.top - t.height - 8 >= 8;
+  itipEl.style.left = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8)) + 'px';
+  itipEl.style.top = (above ? r.top - t.height - 8 : r.bottom + 8) + 'px';
+}
+document.addEventListener('pointerover', e => {
+  const b = e.target.closest && e.target.closest('[data-itip]');
+  if (b === itipFor) return;
+  itipHide(); if (b && e.pointerType !== 'touch') itipTimer = setTimeout(() => itipShow(b), 350);
+});
+document.addEventListener('focusin', e => { const b = e.target.closest && e.target.closest('[data-itip]'); itipHide(); if (b && b.matches(':focus-visible')) itipShow(b); });
+document.addEventListener('focusout', () => itipHide());
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && itipFor) itipHide(); }, true);
+document.addEventListener('click', () => itipHide(), true);
+addEventListener('scroll', () => itipHide(), true);
 // A button whose text changes (to "Done") keeps the width it had (2.38.129): the footer beside it doesn't shift.
 function keepWidth(b) { if (b && !b.classList.contains('keepw')) { b.style.setProperty('--keepw', Math.ceil(b.getBoundingClientRect().width) + 'px'); b.classList.add('keepw'); } }
 

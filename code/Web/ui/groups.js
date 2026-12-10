@@ -791,7 +791,13 @@ function devShown() {
 }
 // Every Windows device listed at once (2.48.2) - the search narrows the list as you type, in the browser. Read once per
 // visit of the page (at most 6000 - beyond that a search also asks Intune, for the ones not in the list).
-let devAll = null, devAllMore = false, devAllLoading = null;
+let devAll = null, devAllMore = false, devAllLoading = null, devOnly = '';
+// Views of the device list (2.50.0): not synced for a week, without a primary user - each with its count.
+const devViews = [['stale', 'Not synced for 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName]];
+function devChips(all) {
+  $('devChips').replaceChildren(...devViews.map(([k, t, f]) => [k, t, all.filter(f).length]).filter(([k, , n]) => n || devOnly === k)
+    .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), text: `${t} ${n}`, onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } })));
+}
 async function devLoadAll(fresh) {
   if (devAll && !fresh) return devAll;
   if (devAllLoading) return devAllLoading;
@@ -825,7 +831,9 @@ async function devSearch() {
   if (seq !== devSeq) return;
   if (!all) { $('devFound').replaceChildren(); return; }
   // Name, sign-in name or user name - anywhere in it, not only its start.
-  const hit = !q ? all : all.filter(d => [d.name, d.user, d.userName].some(v => String(v || '').toLowerCase().includes(q)));
+  devChips(all);
+  const view = (devViews.find(v => v[0] === devOnly) || [0, 0, () => true])[2];
+  const hit = (!q ? all : all.filter(d => [d.name, d.user, d.userName].some(v => String(v || '').toLowerCase().includes(q)))).filter(view);
   const shown = Math.min(hit.length, 500);
   let note = !q ? (devAllMore ? `The first ${all.length} devices Intune lists - type to narrow the list (a search also asks Intune for the others).` : `${nWord(all.length, 'device')}${all.length > shown ? ` - the first ${shown} shown` : ''} - type to narrow the list.`)
     : hit.length ? `${hit.length} of ${all.length}${hit.length > shown ? ` - the first ${shown} shown, type more to narrow it down` : ''}.` : `No device name, user or sign-in name contains "${$('devFind').value.trim()}".`;

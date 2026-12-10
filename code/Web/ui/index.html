@@ -193,6 +193,7 @@
       </div>
     </div>
     <div id="updTiles"></div>
+    <div class="viewchips" id="updChips" role="group" aria-label="Views"></div>
     <div class="updbar" id="updFilterBar" hidden role="status"><span id="updFilterText"></span><button class="btn small" id="btnUpdFilterAll" type="button">Show all</button></div>
     <section class="trend" id="updTrend" aria-labelledby="updTrendTitle" hidden>
       <h2 id="updTrendTitle">Devices on the current version, last 30 days</h2>
@@ -333,6 +334,7 @@
     <div class="gsplit devsplit">
       <div class="panel side">
         <div class="toolbar tight"><input type="search" id="devFind" placeholder="Device name or user" aria-label="Narrow the list: a device's name, or its primary user's name or sign-in name" aria-controls="devFound" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></div>
+        <div class="viewchips" id="devChips" role="group" aria-label="Show devices"></div>
         <p class="muted small" id="devNote" role="status">Every Windows device in Intune - type to narrow the list.</p>
         <ul class="glist" id="devFound" role="listbox" aria-label="Devices"></ul>
       </div>

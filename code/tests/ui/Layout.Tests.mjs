@@ -28,14 +28,16 @@ const pages = [
   { name: 'home', view: 'home' },
   { name: 'groups', view: 'groups', fit: { '*': [2000, 1440] }, run: p => p.evaluate(() => openGroup('intune-appgroup-win-device-standard')) },
   { name: 'devices', view: 'devices', fit: { '*': [2000, 1440] }, run: p => p.evaluate(() => { devSearch(); openDevicePage('d1'); }) },
-  { name: 'apppage', view: 'apps', fit: { '*': [2000, 1440, 1000] }, run: p => p.evaluate(() => openAppPage('Mozilla Firefox', 'overview')) },
+  { name: 'apppage', view: 'apps', mobile: true, fit: { '*': [2000, 1440, 1000] }, run: p => p.evaluate(() => openAppPage('Mozilla Firefox', 'overview')) },
 ];
 
 const browser = await chromium.launch();
 try {
   for (const dark of [false, true]) {
-    for (const w of [2000, 1440, 1000]) {
+    for (const w of [2000, 1440, 1000, 390]) {
       for (const pg of pages) {
+        // A phone's width (2.50.0): the pages meant for it.
+        if (w === 390 && !pg.mobile) continue;
         const label = `${pg.name} ${w}px${dark ? ' dark' : ''}`;
         const { page, errors, ctx } = await h.open({ browser, view: pg.view, viewport: { width: w, height: 900 }, dark });
         try {
@@ -56,6 +58,16 @@ try {
           }
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
+          // 2.50.0: every Updates row two lines high - the same height for all.
+          if (pg.name === 'updates' && w >= 1440) {
+            const hs = await page.evaluate(() => [...document.querySelectorAll('#updBody tr')].map(r => r.getBoundingClientRect().height));
+            check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
+            // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.
+            const tip = await page.evaluate(async () => { const b = document.querySelector('#updBody td.act button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
+              document.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); itipShow(b); const t = $('itip'); const r = t.getBoundingClientRect();
+              return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itip' }; });
+            check(tip && tip.shown && tip.text > 3 && tip.inside && tip.described, `${label}: an icon's tooltip shows its name, inside the window`, JSON.stringify(tip));
+          }
           // 2.49.1: the Apps list's rows one line each - versions, labels and next steps don't make some rows taller.
           if (pg.name === 'apps' && w >= 1440) {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
