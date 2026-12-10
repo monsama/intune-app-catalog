@@ -11,6 +11,7 @@ Simpler again, and labels that sit right - with a layout test that keeps them so
 - **Labels in the middle of their pills.** The pills shown as a block for their "..." - the Failed of an install status, the device page's states, the list's stage - had their words at the top since 2.55.1; all pills are centred now.
 - **The stage card on the app's page** has its words centred on the round mark, one line or more.
 - **Room between the device search and its chips** (they touched); the side panel's close button is the standard size.
+- **Install error 0x87D30017 explained:** a Microsoft Store app the Store doesn't offer in the device's region. It said only "an error of the Intune Management Extension"; now it says that the device's own region counts (a Store app installs as SYSTEM) and how to check and set it.
 - **A test that keeps it so.** The layout test now goes over every page, the app page's devices, the device page, a group, the side panel, the editor and Add apps, light and dark, and fails when the words in a pill, button or chip aren't in its middle, or when two fields, buttons, chips, pills, cards or tables touch (less than 4 px between them, joined groups aside). The test data has devices not synced for weeks and one without a user, so the device chips are there too.
 
 ## 2.56.0
