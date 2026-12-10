@@ -8,7 +8,16 @@
   /* Design scale: three pill widths, four heading sizes, two small button heights, one box padding. */
   --pill-s: 6.5em; --pill-m: 10.5em; --pill-l: 16em;
   --h-page: 18px; --h-title: 16px; --h-sec: 14px; --h-label: 13px;
+  /* Buttons: regular 34 px, small 26 px, and 22 px only inside dense table rows (2.55.1). */
   --btn-s: 26px; --btn-xs: 22px;
+  /* Type scale (2.55.1): every text is one of these. */
+  --fs-xs: 11px; --fs-sm: 12px; --fs-md: 13px; --fs-base: 14px; --fs-lg: 16px; --fs-xl: 18px;
+  /* One height for every status pill; one card width in the corner. */
+  --pill-h: 22px; --card-w: 380px;
+  /* The log's own palette (it is dark in both themes): muted, ok, warn, error, heading. */
+  --log-muted: #8b94a3; --log-ok: #7ee2a0; --log-warn: #f5c451; --log-err: #ff8a80; --log-err-line: #ffb4ab; --log-warn-line: #f5d08a; --log-head: #e8eef7;
+  /* Something floating over the page (menus, pop-ups, cards in the corner). */
+  --shadow-pop: 0 8px 24px rgba(16, 24, 40, .16);
   --pad-box: 16px 18px;
   --ui: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
   --mono: "Cascadia Code", Consolas, "SF Mono", Menlo, "DejaVu Sans Mono", monospace;
@@ -19,6 +28,7 @@
   --accent: #4f8fe0; --accent-fg: #0b1a2e; --accent-soft: #1f3350; --hover: #26303d;
   --ok: #4ade80; --ok-bg: #16301f; --warn: #fbbf24; --warn-bg: #352a12; --err: #f87171; --err-bg: #3a1c1c;
   --info: #7aa7f5; --bar-ok: #5f8fcf; --bar-fail: #c98a45; --row-alt: #22262c; --sel: #24406a;
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
 
@@ -31,7 +41,7 @@ h2 { font-size: var(--h-title); margin: 0 0 4px; font-weight: 600; }
 
 /* ---- top bar ---- */
 .topbar { display: flex; align-items: center; gap: 24px; padding: 0 16px; height: 52px; background: var(--surface); border-bottom: 1px solid var(--bd); flex: none; }
-.brand { margin: 0; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; white-space: nowrap; }
+.brand { margin: 0; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-lg); white-space: nowrap; }
 .brand .ver { color: var(--muted); font-weight: 400; font-size: 12px; }
 .tabs { display: flex; gap: 4px; height: 100%; }
 .tab { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; padding: 0 14px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
@@ -166,7 +176,7 @@ pre.log.reserve { height: min(220px, 25vh); min-height: 120px; max-height: none;
 pre.log.reserve[hidden] { display: block !important; }
 pre.log.reserve[hidden] > * { display: none; }
 pre.log.reserve[hidden].hasfail { box-shadow: none; }
-pre.log.reserve[hidden]::before { content: 'The log appears here when it runs.'; color: #8b94a3; }
+pre.log.reserve[hidden]::before { content: 'The log appears here when it runs.'; color: var(--log-muted); }
 .logwrap:has(> pre.log.reserve[hidden]) { display: block; }
 .logwrap:has(> pre.log.reserve[hidden]) > .logcopy { display: none; }
 /* Buttons that end as "Done" keep the width they had (2.38.129) - the footer didn't shift. */
@@ -251,13 +261,13 @@ table.hc tr:last-child td { border-bottom: 0; }
 table.hc td.f { color: var(--muted); }
 table.hc td.v { font-family: var(--mono); white-space: pre-wrap; }
 table.hc .more { color: var(--muted); font-style: italic; font-family: var(--ui); }
-table.hc mark.del { background: color-mix(in srgb, var(--err) 30%, transparent); color: inherit; border-radius: 2px; }
-table.hc mark.add { background: color-mix(in srgb, var(--ok) 30%, transparent); color: inherit; border-radius: 2px; }
+table.hc mark.del { background: color-mix(in srgb, var(--err) 30%, transparent); color: inherit; border-radius: var(--r-s); }
+table.hc mark.add { background: color-mix(in srgb, var(--ok) 30%, transparent); color: inherit; border-radius: var(--r-s); }
 .hovercard > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 14px; border-top: 1px solid var(--bd2); }
 .hovercard > footer .note { margin-right: auto; color: var(--muted); font-size: 12px; }
 @media (max-width: 600px) { table.hc th:first-child { width: 92px; } table.hc td, table.hc th { padding-left: 8px; padding-right: 8px; } }
 
-.menu { position: fixed; z-index: 50; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px; min-width: 220px; }
+.menu { position: fixed; z-index: 50; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow-pop); padding: 4px; min-width: 220px; }
 .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--fg); font: inherit; font-size: 13px; padding: 7px 12px; border-radius: var(--r-s); cursor: pointer; }
 .menu button:hover:not(:disabled), .menu button:focus-visible { background: var(--hover); }
 .menu button:disabled { color: var(--muted); cursor: default; }
@@ -327,7 +337,7 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .prereqs li { display: flex; gap: 8px; align-items: baseline; padding: 3px 0; }
 .log.diag { max-height: 560px; }
 .log.diag .h { color: #9cdcfe; font-weight: 600; }
-.log.diag .ok { color: #7ee2a8; } .log.diag .warn { color: #f5c36b; } .log.diag .failed { color: #f48771; } .log.diag .info { color: var(--log-fg); }
+.log.diag .ok { color: var(--log-ok); } .log.diag .warn { color: var(--log-warn); } .log.diag .failed { color: var(--log-err); } .log.diag .info { color: var(--log-fg); }
 .log.diag .item { color: #a0a0a0; }
 
 /* ---- groups ---- */
@@ -587,7 +597,7 @@ dialog.addapps { width: min(1100px, calc(100vw - 32px)); }
 .asec { min-height: 0; }
 dialog.addapps:not(.maxed) { margin-top: 6vh; max-height: 88vh; }
 .wgsearch { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
-.wgsearch input { font-size: 15px; padding: 9px 12px; }
+.wgsearch input { font-size: var(--fs-base); padding: 9px 12px; }
 .awsplit { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 12px; }
 .awsplit .tablewrap { max-height: 340px; overflow: auto; }
 #awGrid th.chk, #awGrid td.chk { width: 34px; text-align: center; }
@@ -599,7 +609,7 @@ dialog.addapps:not(.maxed) { margin-top: 6vh; max-height: 88vh; }
 .awdetail .kv { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 3px 0; overflow-wrap: anywhere; }
 .awdetail .kv .k { color: var(--muted); }
 .dropzone { border: 2px dashed var(--bd); border-radius: var(--r-l); padding: 40px 20px; text-align: center; display: flex; flex-direction: column; gap: 6px; cursor: pointer; background: var(--surface); }
-.dropzone strong { font-size: 15px; }
+.dropzone strong { font-size: var(--fs-base); }
 .dropzone:hover, .dropzone.over, .dropzone:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
 .upbar { display: flex; flex-direction: column; gap: 6px; margin: 20px 0; }
 .upbar .bar { height: 8px; border-radius: 999px; background: var(--bd2); overflow: hidden; }
@@ -619,7 +629,7 @@ dialog.addapps:not(.maxed) { margin-top: 6vh; max-height: 88vh; }
 @media (max-width: 800px) { .awsplit, .formgrid.two, .formgrid.three, .addgroups { grid-template-columns: 1fr; } }
 textarea.mono { font-family: var(--mono); font-size: 12px; }
 /* ---- group picker ---- */
-.gplist { position: absolute; z-index: 50; list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: 0 6px 24px rgba(16, 24, 40, .18); max-height: 260px; overflow: auto; font-size: 13px; }
+.gplist { position: absolute; z-index: 50; list-style: none; margin: 0; padding: 4px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow-pop); max-height: 260px; overflow: auto; font-size: 13px; }
 .gplist li { display: flex; justify-content: space-between; gap: 16px; padding: 5px 8px; border-radius: var(--r-s); cursor: pointer; }
 .gplist li.on, .gplist li:hover { background: var(--accent-soft); }
 .gplist .src { color: var(--muted); font-size: 11px; white-space: nowrap; }
@@ -657,7 +667,7 @@ h3.withtool select { margin-left: auto; font-weight: 400; }
 kbd { font: 11px var(--mono); border: 1px solid var(--bd); border-bottom-width: 2px; border-radius: var(--r-s); padding: 0 4px; background: var(--surface); }
 /* ---- palette ---- */
 dialog.palette { width: min(620px, calc(100vw - 32px)); margin-top: 12vh; padding: 10px; }
-dialog.palette input { font-size: 15px; padding: 9px 12px; }
+dialog.palette input { font-size: var(--fs-lg); padding: 9px 12px; }
 #palList { list-style: none; margin: 8px 0 0; padding: 0; max-height: 50vh; overflow: auto; }
 #palList li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: var(--r-s); cursor: pointer; font-size: 13px; }
 #palList li.on, #palList li:hover { background: var(--accent-soft); }
@@ -711,9 +721,9 @@ table.mx th.corner { position: sticky; left: 0; z-index: 3; text-align: left; co
 /* ---- help ---- */
 button.help { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--bd); background: var(--surface); color: var(--muted); font: 600 11px/16px system-ui, "Segoe UI", sans-serif; padding: 0; cursor: pointer; vertical-align: middle; margin-left: 4px; }
 button.help:hover, button.help[aria-expanded="true"] { color: var(--accent); border-color: var(--accent); }
-.helppop { position: absolute; z-index: 60; max-width: 330px; background: var(--surface); color: var(--fg); border: 1px solid var(--bd); border-radius: var(--r-m); padding: 10px 12px; font-size: 13px; line-height: 1.45; box-shadow: 0 6px 24px rgba(16, 24, 40, .18); font-weight: 400; }
+.helppop { position: absolute; z-index: 60; max-width: 330px; background: var(--surface); color: var(--fg); border: 1px solid var(--bd); border-radius: var(--r-m); padding: 10px 12px; font-size: 13px; line-height: 1.45; box-shadow: var(--shadow-pop); font-weight: 400; }
 /* ---- job tray ---- */
-dialog.tray { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(560px, calc(100vw - 32px)); max-height: 60vh; z-index: 40; box-shadow: 0 10px 32px rgba(16, 24, 40, .25); }
+dialog.tray { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(560px, calc(100vw - 32px)); max-height: 60vh; z-index: 40; box-shadow: var(--shadow-pop); }
 dialog.tray .trayhead { display: flex; align-items: center; gap: 8px; }
 dialog.tray .trayhead h2 { margin: 0; }
 dialog.tray .log { max-height: 34vh; }
@@ -875,7 +885,7 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
   :root { --side: 228px; }
   body { padding-left: var(--side); }
   .topbar { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: var(--side); height: auto; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 4px; padding: 14px 12px; border-bottom: 0; border-right: 1px solid var(--bd2); overflow-y: auto; }
-  .brand { padding: 4px 8px 14px; font-size: 15px; }
+  .brand { padding: 4px 8px 14px; font-size: var(--fs-lg); }
   .brand { flex-wrap: wrap; row-gap: 0; }
   .brand .ver { flex-basis: 100%; padding-left: 32px; margin-top: -2px; }
   .tabs { order: 0; flex-direction: column; height: auto; width: auto; gap: 2px; overflow: visible; }
@@ -897,7 +907,7 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
   .tabs { width: 100%; }
   .tab { justify-content: center; padding: 10px 0; position: relative; }
   .tab .tl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .tab[data-count]::after { position: absolute; top: 2px; right: 4px; margin: 0; min-width: 16px; font-size: 10px; }
+  .tab[data-count]::after { position: absolute; top: 2px; right: 4px; margin: 0; min-width: 16px; font-size: var(--fs-xs); }
   .topright { grid-template-columns: 1fr; width: 100%; justify-items: center; }
   .topright .conn { font-size: 0; padding: 8px; gap: 0; }
   .topright .jobchip { font-size: 0; padding: 6px; }
@@ -1004,11 +1014,11 @@ dialog.haswctl .wtitle { padding-right: 92px; }
 dialog .wctl { position: absolute; right: 10px; display: inline-flex; gap: 2px; }
 dialog .wctl > button { width: 28px; height: var(--btn-s); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--r-s); background: transparent; color: var(--muted); cursor: pointer; }
 dialog .wctl > button:hover, dialog .wctl > button:focus-visible { background: var(--hover); color: var(--fg); }
-dialog .wctl > button.wc-close:hover, dialog .wctl > button.wc-close:focus-visible { background: #c42b1c; color: #fff; }
+dialog .wctl > button.wc-close:hover, dialog .wctl > button.wc-close:focus-visible { background: var(--err); color: #fff; }
 .wtitle.movable { cursor: move; user-select: none; }
 dialog.maxed { width: calc(100vw - 16px) !important; max-width: none !important; height: calc(100vh - 16px); max-height: none !important; margin: 8px; transform: none !important; }
 #dlgTray { position: fixed; inset: auto 16px 40px auto; margin: 0; padding: 0; z-index: 60; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-#dlgTray .tray-chip { display: inline-flex; align-items: center; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); box-shadow: 0 6px 20px rgba(16, 24, 40, .18); font-size: 12px; overflow: hidden; position: relative; padding-left: 3px; }
+#dlgTray .tray-chip { display: inline-flex; align-items: center; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow-pop); font-size: 12px; overflow: hidden; position: relative; padding-left: 3px; }
 #dlgTray .tray-chip::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
 #dlgTray button { border: 0; background: transparent; color: var(--fg); cursor: pointer; font: inherit; }
 #dlgTray .tray-open { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
@@ -1187,7 +1197,7 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 .where .wchip:first-child { margin-left: 0; border-top-left-radius: var(--r-l); border-bottom-left-radius: var(--r-l); }
 .where .wchip:nth-last-child(2) { border-top-right-radius: var(--r-l); border-bottom-right-radius: var(--r-l); }
 .where .wchip span { color: var(--muted); }
-.where .wchip b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.where .wchip b { font-size: var(--fs-lg); font-variant-numeric: tabular-nums; }
 .where .wchip:hover { background: var(--hover); position: relative; z-index: 1; }
 .where .wchip[aria-pressed="true"] { position: relative; z-index: 2; box-shadow: inset 0 -2px 0 var(--accent); }
 .where .wchip[aria-pressed="true"] span { color: var(--fg); }
@@ -1366,8 +1376,8 @@ table.cmp td.v + td.v { border-left: 1px solid var(--bd); }
 table.cmp tr.chg td.v:first-child, table.cmp tr.del td.v:first-child { background: var(--err-bg); }
 table.cmp tr.chg td.v:last-child, table.cmp tr.add td.v:last-child { background: var(--ok-bg); }
 table.cmp td.v.none { background: repeating-linear-gradient(135deg, transparent 0 5px, var(--bd) 5px 6px) !important; opacity: .5; }
-table.cmp mark.del { background: color-mix(in srgb, var(--err) 35%, transparent); color: inherit; border-radius: 2px; }
-table.cmp mark.add { background: color-mix(in srgb, var(--ok) 35%, transparent); color: inherit; border-radius: 2px; }
+table.cmp mark.del { background: color-mix(in srgb, var(--err) 35%, transparent); color: inherit; border-radius: var(--r-s); }
+table.cmp mark.add { background: color-mix(in srgb, var(--ok) 35%, transparent); color: inherit; border-radius: var(--r-s); }
 #checkSelCount { font-size: 12px; }
 
 #groupList li.nomatch { display: block; line-height: 1.6; }
@@ -1498,7 +1508,7 @@ main > .view { padding-top: 16px; }
 body.loginpage { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; }
 .loginwrap { width: min(400px, 100%); }
 .logincard { display: grid; gap: 12px; padding: 28px; border: 1px solid var(--bd); border-radius: var(--r-l); background: var(--surface); box-shadow: var(--shadow); }
-.logincard h1 { margin: 4px 0 0; font-size: 20px; }
+.logincard h1 { margin: 4px 0 0; font-size: var(--fs-xl); }
 .loginbrand { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .loginbrand .ver { margin-left: auto; color: var(--muted); font-weight: 400; font-size: 12px; }
 .logincard label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -1761,7 +1771,7 @@ label.inline > select { max-width: 100%; min-width: 0; text-overflow: ellipsis; 
 
 /* 2.38.8: log lines by kind - every log in the app. */
 /* The log is dark in both themes - its own colours, readable on it. */
-pre.log.hasfail { box-shadow: inset 3px 0 0 #ff6b6b; }
+pre.log.hasfail { box-shadow: inset 3px 0 0 var(--log-err); }
 
 /* 2.38.8: Changes to send - the pill opens the hover card. */
 button.pill.pillbtn { border: 0; font: inherit; font-size: 12px; cursor: pointer; }
@@ -2072,7 +2082,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .readychip:hover { border-color: var(--warn); }
 .readychip.allok { border-color: color-mix(in srgb, var(--ok) 35%, var(--bd2)); background: color-mix(in srgb, var(--ok-bg) 60%, var(--surface)); }
 .readychip:empty { display: none; }
-.readypop { position: absolute; bottom: calc(100% + 6px); width: min(380px, calc(100% - 40px)); z-index: 5; box-shadow: 0 8px 24px rgba(0,0,0,.18); border-radius: var(--r-l); }
+.readypop { position: absolute; bottom: calc(100% + 6px); width: min(380px, calc(100% - 40px)); z-index: 5; box-shadow: var(--shadow-pop); border-radius: var(--r-l); }
 .readypop .ready { margin: 0; }
 /* Assignment filter folded into one line. */
 .advfold { margin-top: 12px; border-top: 1px solid var(--bd2); padding-top: 8px; }
@@ -2126,19 +2136,19 @@ pre.log .lnl { display: none; }
 pre.log .lx { font-size: 0; }
 pre.log .lgone { display: none; }
 pre.log .ln.lblank { min-height: .7em; }
-pre.log .lhead { font-weight: 600; color: #e8eef7; margin-top: 6px; }
+pre.log .lhead { font-weight: 600; color: var(--log-head); margin-top: 6px; }
 pre.log .lhead:first-child { margin-top: 0; }
-pre.log .lts { color: #8b94a3; }
+pre.log .lts { color: var(--log-muted); }
 pre.log .ltag::before { display: inline-block; width: 1.4em; font-weight: 700; }
 /* Read as a word (the bracketed tag itself is hidden from screen readers) - "OK: done", not "check mark [OK] done". */
-pre.log .ltag.t-ok::before { content: '✓'; content: '✓' / 'OK:'; color: #7ee2a0; }
-pre.log .ltag.t-warn::before { content: '⚠'; content: '⚠' / 'Warning:'; color: #f5c451; }
-pre.log .ltag.t-err::before { content: '✕'; content: '✕' / 'Error:'; color: #ff8a80; }
-pre.log .ltag.t-info::before { content: '•'; content: '•' / ''; color: #8b94a3; }
-pre.log .ln.lerr { color: #ffb4ab; background: rgba(255, 82, 82, .12); border-radius: var(--r-s); margin: 0 -4px; padding: 0 4px; }
-pre.log .ln.lwarn { color: #f5d08a; }
+pre.log .ltag.t-ok::before { content: '✓'; content: '✓' / 'OK:'; color: var(--log-ok); }
+pre.log .ltag.t-warn::before { content: '⚠'; content: '⚠' / 'Warning:'; color: var(--log-warn); }
+pre.log .ltag.t-err::before { content: '✕'; content: '✕' / 'Error:'; color: var(--log-err); }
+pre.log .ltag.t-info::before { content: '•'; content: '•' / ''; color: var(--log-muted); }
+pre.log .ln.lerr { color: var(--log-err-line); background: rgba(255, 82, 82, .12); border-radius: var(--r-s); margin: 0 -4px; padding: 0 4px; }
+pre.log .ln.lwarn { color: var(--log-warn-line); }
 pre.log .ln.lok { color: inherit; }
-pre.log .ln.ldetail { color: #8b94a3; }
+pre.log .ln.ldetail { color: var(--log-muted); }
 /* 2.38.71 GUI sweep */
 /* The send cards stay clear of a tray dialog (Package's log) - and of a dialog's footer (placeSendStack, guide.js). */
 /* ...and of minimized dialogs' chips in the corner. */
@@ -2345,7 +2355,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 
 /* Notifications (2.39.0): the bell with its count, and its list under it. */
 .iconbtn.bell { position: relative; }
-.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: #c62828; color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
+.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--err); color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
 .bellmenu { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto; padding: 6px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow); }
 .bellmenu:focus { outline: none; }
 .bellmenu .bellhead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; border-bottom: 1px solid var(--bd2); margin-bottom: 4px; }
@@ -2429,7 +2439,7 @@ td.nowrap { white-space: nowrap; }
 .apppanel .pappid { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .apppanel .pappid code.appid { font-size: 12px; padding: 3px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
 .apppanel .idacts { display: flex; gap: 6px; flex-wrap: wrap; }
-.apppanel .idacts .btn { height: var(--btn-xs); padding: 0 8px; font-size: 12px; }
+.apppanel .idacts .btn { height: var(--btn-s); padding: 0 8px; font-size: 12px; }
 .apppanel .pacts { justify-content: flex-start; padding-top: 12px; }
 .apppanel .pacts .btn { flex: 1 1 0; justify-content: center; }
 
@@ -2600,7 +2610,7 @@ td.wrapany { overflow-wrap: break-word; }
 #updGrid td.act, #updGrid th:last-child { box-shadow: none; border-left: 1px solid var(--bd2); }
 /* An empty log takes a line, not 200px of black. */
 pre.log.reserve:empty, pre.log.reserve[hidden] { height: auto; min-height: 2.6em; }
-pre.log.reserve:empty::before { content: 'The log appears here when it runs.'; color: #8b94a3; }
+pre.log.reserve:empty::before { content: 'The log appears here when it runs.'; color: var(--log-muted); }
 /* Dialog footers reach the right edge in wide dialogs too. */
 dialog.haswbody:not(.tray):not(.palette) > .actions.end, dialog.haswbody:not(.tray) > form > .actions.end { margin-right: -31px; padding-right: 31px; }
 /* Disabled buttons look the same everywhere. */
@@ -2822,3 +2832,19 @@ dialog#dlgRun .log { max-height: 34vh; }
 @media (prefers-reduced-motion: reduce) { .sendcard .ssteps li.running .stm { animation: none; } }
 /* While it runs, the run card's corner button is "Hide" (it keeps running) - a word, not the × that closes (2.55.0). */
 .sendcard .sclose.stext { width: auto; padding: 0 8px; font-size: 12px; }
+
+/* ---- 2.55.1: standards - the same sizes everywhere (a layout test measures them) ---- */
+/* Every status pill one height, its text centred. */
+.pill { display: inline-flex; align-items: center; justify-content: center; height: var(--pill-h); padding-top: 0 !important; padding-bottom: 0 !important; line-height: 1; vertical-align: middle; box-sizing: border-box; }
+.pill.fixw { justify-content: flex-start; }
+/* Headings: a heading is 600, never the browser's bold. */
+h1, h2, h3, h4 { font-weight: 600; }
+#updTrend h2#updTrendTitle { font-size: var(--h-title); }
+/* Home's "put aside": a small button like the others beside it, not a 22 px one (22 px is for inside table rows). */
+#homeList .ackbtn.iconbtn { height: var(--btn-s); width: var(--btn-s); }
+/* Add apps' "Fill in by hand...": the height of the tabs' row it sits in, like a regular button. */
+.addtabrow > #btnAddBlank { height: 34px; padding-block: 0; }
+/* The cards in the corner one width - sends and the run card alike. */
+.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
+dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
+@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { right: calc(min(var(--card-w), 100vw - 32px) + 32px); max-width: var(--card-w); } }

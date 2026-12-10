@@ -276,6 +276,39 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.55.1: one scale for buttons, pills and headings on every page, light and dark - a new rule that sets its own
+  // height or heading weight shows up here.
+  for (const dark of [false, true]) {
+    const label = `standards${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark });
+    try {
+      const probe = () => {
+        const bad = [];
+        const vis = e => e.offsetParent || getComputedStyle(e).position === 'fixed';
+        const name = e => (e.id ? '#' + e.id : '') + '.' + [...e.classList].slice(0, 3).join('.') + ' "' + (e.textContent || '').trim().slice(0, 20) + '"';
+        for (const b of document.querySelectorAll('button.btn')) {
+          if (!vis(b)) continue;
+          const hgt = Math.round(b.getBoundingClientRect().height);
+          if (!(hgt === 34 || hgt === 26 || (hgt === 22 && b.closest('td')))) bad.push(`button ${hgt}px ${name(b)}`);
+        }
+        for (const p of document.querySelectorAll('.pill')) if (vis(p) && Math.round(p.getBoundingClientRect().height) !== 22) bad.push(`pill ${Math.round(p.getBoundingClientRect().height)}px ${name(p)}`);
+        for (const x of document.querySelectorAll('h2')) if (vis(x) && !['16px', '18px'].includes(getComputedStyle(x).fontSize)) bad.push(`h2 ${getComputedStyle(x).fontSize} ${name(x)}`);
+        for (const x of document.querySelectorAll('h1,h2,h3,h4')) if (vis(x) && getComputedStyle(x).fontWeight !== '600') bad.push(`${x.tagName} weight ${getComputedStyle(x).fontWeight} ${name(x)}`);
+        return bad;
+      };
+      const bad = [];
+      for (const v of ['home', 'apps', 'updates', 'checks', 'groups', 'devices', 'settings']) {
+        await page.evaluate(v => showView(v), v); await page.waitForTimeout(500);
+        bad.push(...(await page.evaluate(probe)).map(x => v + ': ' + x));
+      }
+      await page.evaluate(() => openAppPage(apps[0].name, 'overview')); await page.waitForTimeout(900);
+      bad.push(...(await page.evaluate(probe)).map(x => 'apppage: ' + x));
+      await page.evaluate(() => { showView('apps'); openEditor(apps[0].name); }); await page.waitForTimeout(700);
+      bad.push(...(await page.evaluate(probe)).map(x => 'editor: ' + x));
+      check(!bad.length, `${label}: buttons, pills and headings use the standard sizes`, bad.slice(0, 12).join(' | '));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);
