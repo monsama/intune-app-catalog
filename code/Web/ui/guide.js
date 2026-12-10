@@ -931,7 +931,8 @@ async function updateStarterScripts(a) {
 // went there). Edit, Test on a device, Make ready and More in its head.
 let apName = '', apTab = 'overview', apSeq = 0, apFrom = null;
 // Intune's detail for a device's state in a column of its own (2.48.4) - its empty codes ("E0", "Detail 0") left out.
-function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+)$/i.test(t) ? '' : t; }
+// Nor the error code once more in Intune's own form (2.51.2: "N2147024881" for 0x8007000F) - the Error column has it.
+function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+|N?-?\d{6,})$/i.test(t) ? '' : t; }
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
   // Where it was opened from (2.48.2): Back goes there - Updates, Home, a device - not always to the Apps list.
