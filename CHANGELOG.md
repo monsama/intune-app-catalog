@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.54.5
+
+- **A starter script's version raised by hand isn't "newer scripts" any more.** Raising `$SettingsVersion` to apply its settings again on devices made the app offer Update scripts - which would have set it back to '1', so devices wouldn't run it again. The version is now left out of the comparison, and Update scripts never lowers it: it keeps the higher one, and goes one up when the scripts themselves changed.
+- **Intune's install details in words.** Details given only as a number say what they mean ("Detail 2000" was "see the error code" - with no error code it now says "Failed - Intune gave no error code"; others: waits for a restart, a dependency failed, not enough disk space...).
+- **Old install states marked.** A state other than Installed not renewed for more than 14 days - or 3 days older than the device's last sync - shows "old", with when it was reported: Intune keeps the last state it got, which may no longer be true.
+- **A device's Intune column**: the state and its "old" marker on one line, Failed devices and the reason below it, at its start, the reason no longer cut off.
+- **McAfee's removal tool says what it did**: its version, how long it ran, what it wrote and the end of the log files it wrote, in the clean-up's log. Ending at once, the log says newer builds may run only from their own window - an older MCPR's files in the app's packages folder are used instead of the download.
+- **The app page's stage card** is calmer: the normal card colour with the stage's colour as a bar on its left and a round symbol (! / i / ✓), the words in the normal text colour, the next step on their right.
+- **The app page's tables use its width**: its devices, inventory, versions, activity and backups - not 720 px with the rest of the line empty. Dates, devices and users stay on one line; the column with the text (the error and its explanation, what happened) gets the rest.
+- **A device's apps** show the groups they come through in full (wrapped), not cut after 24 characters.
+- **Windows language and region reaches every user.** It set the PC's language and the template for new users, but a profile already on the PC (an Autopilot user who signed in before it ran) kept its own: English (US) and (UK) in its list, US formats. Now every user gets the choice once at their next sign-in (Active Setup): only the chosen language with the chosen keyboard in the list, the formats, region and display language. Language packs not chosen are removed (not the one Windows was installed with - Windows can't remove that). Its scripts are at version 2: Home offers the newer scripts - take them, then Send to Intune.
+- **Not sent when Install.ps1 and the detection script disagree.** A starter script's `$SettingsVersion` raised in the detection script but not in Install.ps1 (or the other way round) made every device report 0x87D1041C (not detected). Send to Intune, Send settings and Replace package now refuse it and say which versions differ. (A package whose files changed after it was built was already rebuilt by the send.)
+- Tests for the version handling, the install details, the device column and the app page's table widths.
+
 ## 2.54.4
 
 - **Prepare deployment lets you choose the standard groups.** It made Required and Uninstall, with nothing to choose. Its first step is now the Standard groups dialog: Required, Uninstall and Available to tick, what follows (sent to Intune) below them, then Continue. Uninstall alone is refused - it would install nowhere.

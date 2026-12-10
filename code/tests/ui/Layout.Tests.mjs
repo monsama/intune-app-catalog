@@ -150,6 +150,36 @@ try {
       if (shots) await page.screenshot({ path: join(shots, `dialog-${name}-${w}.png`) });
     } finally { await ctx.close(); }
   }
+  // 2.54.5: the app page's tables use its width - no table at 720 px with the rest of the line empty.
+  {
+    const label = 'app page tables';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1600, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => openAppPage(apps[0].name, 'activity')); await page.waitForTimeout(1500);
+      const r = await page.evaluate(() => [...document.querySelectorAll('#viewApp table.plan')].filter(t => t.offsetParent).map(t => { const w = t.closest('.tablewrap') || t.parentElement;
+        return { cls: t.className, used: Math.round(100 * t.getBoundingClientRect().width / w.parentElement.getBoundingClientRect().width) }; }));
+      check(r.length >= 3 && r.every(x => x.used >= 95), `${label}: every table on the app page is as wide as the page`, JSON.stringify(r));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.54.5: a device's Intune column - an old failure marked "old", Failed devices and the why on lines of their own, at the start.
+  {
+    const label = 'device intune states';
+    const { page, errors, ctx } = await h.open({ browser, view: 'devices', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForTimeout(600); await page.evaluate(() => openDevicePage('d1')); await page.waitForTimeout(1500);
+      const r = await page.evaluate(() => {
+        const tds = [...document.querySelectorAll('#devApps td.devstate')].filter(td => td.querySelector('.pill.err'));
+        return tds.map(td => { const p = td.querySelector('.pill').getBoundingClientRect(), l = td.querySelector('.linkbtn'), w = td.querySelector('.why'), st = td.querySelector('.stale');
+          return { old: !!st, oldSameLine: st ? Math.abs(st.getBoundingClientRect().top - p.top) < 6 : null, linkLeft: l ? Math.round(l.getBoundingClientRect().left - p.left) : null, linkBelow: l ? l.getBoundingClientRect().top >= p.bottom - 1 : null,
+            whyWhole: w ? w.scrollWidth <= w.clientWidth + 1 : null, why: w ? w.textContent : '' }; });
+      });
+      const old = r.find(x => x.old), plain = r.find(x => !x.old);
+      check(old && old.oldSameLine && /no error code/.test(old.why) && plain && r.every(x => x.linkLeft === 0 && x.linkBelow && x.whyWhole), `${label}: an old failure is marked "old" next to its state; Failed devices and the why below it, at its start, the why whole`, JSON.stringify(r));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.54.4: Prepare deployment asks with the Standard groups dialog - its groups ticked as chosen last, to untick or tick.
   {
     const label = 'prepare deployment', calls = [];

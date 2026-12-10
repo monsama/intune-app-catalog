@@ -947,9 +947,12 @@ function devStatesShow(r, part) {
     if (!s) { if (td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.ok ? 'Intune had nothing for it' : r.error })); continue; }
     const cls = stateClass(s.state);
     td.replaceChildren(el('span', { class: 'pill fixw ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
-      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '',
-      // Failed here (2.54.0): the app's failed devices and why, one click - whether it is this device only.
-      cls === 'err' && apps.some(a => a.name === td.dataset.app) ? el('button', { type: 'button', class: 'linkbtn', text: 'Failed devices', title: `Open ${td.dataset.app}'s page at its failed devices`, onclick: () => openStatus(td.dataset.app) }) : '');
+      // Not renewed since (2.54.5): an old Failed isn't today's state - said, with when it was.
+      staleMark(s.state, s.lastSeen, devCur && devCur.lastSync),
+      // Failed here (2.54.0): the app's failed devices and why, one click - on the state's line (2.54.5), the why below.
+      cls === 'err' && apps.some(a => a.name === td.dataset.app) ? el('button', { type: 'button', class: 'linkbtn', text: 'Failed devices', title: `Open ${td.dataset.app}'s page at its failed devices`, onclick: () => openStatus(td.dataset.app) }) : '',
+      s.detail && !s.error ? el('span', { class: 'why', text: s.detail }) : '',
+      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });

@@ -2755,3 +2755,46 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
   #viewUpdates > .toolbar > .btngroup { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
   #viewUpdates > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
 }
+/* 2.54.5: an install state not renewed for long - a small marker after its time or state. */
+.stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
+/* The device's Intune column: state, its marker, why and Failed devices with room between them (2.54.5). */
+#devApps td.devstate { min-width: 220px; }
+#devApps td.devstate > .pill + .stale { margin-left: 8px; }
+/* Failed devices and the why each on a line of their own, at the start - not wrapped under the state, indented. */
+#devApps td.devstate > .linkbtn { display: block; margin: 4px 0 0; padding: 0; }
+#devApps td.devstate > .why { display: block; margin-top: 3px; white-space: normal; overflow: visible; text-overflow: clip; }
+/* 2.54.5: the app page's stage card - a calm surface with the stage's colour as a bar on its left (not the whole card
+   tinted), its words in the normal text colour, the next step on the right of them. */
+.apbody .apoverview .pcard { --tone: var(--muted); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 16px;
+  padding: 14px 18px 14px 16px; background: var(--surface); border: 1px solid var(--bd2); border-left: 4px solid var(--tone); box-shadow: var(--shadow-sm, 0 1px 2px rgba(16, 24, 40, .06)); }
+.apbody .apoverview .pcard.warn { --tone: var(--warn); } .apbody .apoverview .pcard.ok { --tone: var(--ok); }
+.apbody .apoverview .pcard.info { --tone: var(--accent); } .apbody .apoverview .pcard.err { --tone: var(--err); }
+.apbody .apoverview .pcard::before { grid-row: 1 / span 2; width: 34px; height: 34px; border-radius: 50%; background: color-mix(in srgb, var(--tone) 14%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent); content: var(--glyph, 'i'); display: grid; place-items: center;
+  color: var(--tone); font-weight: 700; font-size: 16px; line-height: 1; }
+.apbody .apoverview .pcard.warn, .apbody .apoverview .pcard.err { --glyph: '!'; } .apbody .apoverview .pcard.ok { --glyph: '\2713'; }
+.apbody .apoverview .pcard > p, .apbody .apoverview .pcard > .pstage { grid-column: 2; margin: 0; color: var(--fg); line-height: 1.5; }
+.apbody .apoverview .pcard > .pnext { grid-column: 3; grid-row: 1 / span 2; flex-wrap: nowrap; }
+.apbody .apoverview .pcard > .pnext > .muted { display: none; }
+.apbody .apoverview .pcard > .timeline { grid-column: 1 / -1; margin-top: 8px; }
+@media (max-width: 900px) { .apbody .apoverview .pcard { grid-template-columns: minmax(0, 1fr); } .apbody .apoverview .pcard::before { display: none; }
+  .apbody .apoverview .pcard > * { grid-column: 1 !important; grid-row: auto !important; } }
+/* 2.54.5: an app's devices fill the page's width - the error and its explanation get the room, not empty space on the right. */
+.apbody .tablewrap:has(> table.apdevs) { width: 100%; max-width: none; }
+.apbody table.plan.apdevs { width: 100%; }
+/* The other columns as wide as what they hold (a device or user on one line); the error takes what is left. */
+@media (min-width: 1280px) { .apbody table.apdevs td:not(:nth-child(5)), .apbody table.apdevs th:not(:nth-child(5)) { white-space: nowrap; } }
+.apbody table.apdevs th:nth-child(5), .apbody table.apdevs td:nth-child(5) { width: 100%; }
+.apbody table.apdevs td:nth-child(5) .why { max-width: none; }
+/* 2.54.5: the app page's tables (inventory, versions, activity, test) use the page's width like its devices - not 720 px
+   with the rest empty. */
+.apbody table.plan { width: 100%; }
+/* A device's apps: the groups they come through in full (wrapped), not cut at 24 characters with the room there. */
+#devApps td:nth-child(2) .why { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* The extra width to the column that holds text (what happened, its tags) - When and Who stay as wide as they need. */
+.apbody table.plan:not(.apdevs) th:last-child { width: 100%; }
+.apbody table.apact th:last-child { width: auto; }
+.apbody table.apact th:nth-child(3) { width: 100%; }
+/* A date or a name in the first columns on one line - the text column takes what is left. */
+/* On a wide window only (CI's wider fonts: at 1000 px a table ran 14 px past its box). */
+@media (min-width: 1280px) { .apbody table.plan:not(.apdevs) td:first-child { white-space: nowrap; } .apbody table.apact td:nth-child(2) { white-space: nowrap; } }

@@ -114,6 +114,35 @@ function Global:Format-InstallStatusTime {
     return $text
 }
 
+function Global:Get-InstallStateDetailText {
+    <#
+      Pure (2.54.5): Intune's install state detail as words - the report gives some only as a number ("Detail 2000"
+      said nothing). Graph's resultantAppStateDetail values. 2000/4000 ("see the error code") say only that it failed -
+      with an error code, the Error column says it all (''); without one, that there is none. Unknown: "Detail <n>".
+    #>
+    param([string]$Code, [string]$ErrorCode)
+    $c = "$Code".Trim()
+    if ($c -notmatch '^-?\d+$') { return $c }
+    $hasError = [bool]("$ErrorCode".Trim() -and "$ErrorCode".Trim() -notmatch '^(0x0+|0)( \(0\))?$')
+    $map = @{
+        '-1000' = 'Not for this processor architecture'; '-1001' = 'Not enough free disk space'; '-1002' = 'Windows version too old'
+        '-1003' = 'Not enough memory'; '-1004' = 'Too few processors'; '-1005' = 'Processor too slow'; '-1006' = 'Not for this platform'
+        '-1101' = 'File requirement not met'; '-1102' = 'Registry requirement not met'; '-1103' = 'Script requirement not met'
+        '-1104' = "The apps replacing it don't apply"; '0' = ''
+        '1' = 'A dependency failed to install'; '2' = "A dependency's requirements aren't met"; '3' = 'A dependency waits for a restart'
+        '4' = "A dependency isn't installed automatically"; '5' = 'Uninstalling the version it replaces failed'
+        '6' = 'Uninstalling the version it replaces waits for a restart'; '7' = 'Removing the version it replaces'
+        '1003' = 'Uninstall waits for a restart'; '1004' = 'An app that replaces it is on the device'; '1005' = 'A version it replaces is on the device'
+        '3000' = "Not installed automatically"; '3001' = 'No longer on the device'; '3002' = 'The user declined the install'
+        '3004' = 'An app that replaces it is on the device (not assigned)'; '3005' = 'Removed - replaced by another app'
+        '5000' = 'Waits for a restart'; '5001' = 'Installing its dependencies'; '5002' = 'Downloaded, not installed yet'
+    }
+    if ($c -eq '2000') { return $(if ($hasError) { '' } else { 'Failed - Intune gave no error code' }) }
+    if ($c -eq '4000') { return $(if ($hasError) { '' } else { 'Uninstall failed - Intune gave no error code' }) }
+    if ($map.ContainsKey($c)) { return $map[$c] }
+    return "Detail $c"
+}
+
 function Global:ConvertTo-InstallStatusRow {
     <#
       One row of the app install status report, normalized to what the
@@ -126,7 +155,8 @@ function Global:ConvertTo-InstallStatusRow {
     $state = Get-ReportColumnValue $Row @('AppInstallState_loc', 'InstallState_loc', 'AppInstallState', 'InstallState', 'installState')
     if ($state -match '^\d+$') { $state = "State $state" }
     $detail = Get-ReportColumnValue $Row @('AppInstallStateDetails_loc', 'InstallStateDetail_loc', 'AppInstallStateDetails', 'InstallStateDetail', 'installStateDetail', 'ErrorDescription')
-    if ($detail -match '^\d+$') { $detail = "Detail $detail" }
+    # A number only (2.54.5): its meaning in words ("Detail 2000" said nothing) - see Get-InstallStateDetailText.
+    if ($detail -match '^-?\d+$') { $detail = Get-InstallStateDetailText $detail (Get-ReportColumnValue $Row @('ErrorCode', 'errorCode', 'HexErrorCode')) }
     return [pscustomobject]@{
         DeviceName = Get-ReportColumnValue $Row @('DeviceName', 'deviceName', 'DeviceName_loc')
         # Intune's device ID (2.38.110) - the devices with an older version are matched by it, not by name.

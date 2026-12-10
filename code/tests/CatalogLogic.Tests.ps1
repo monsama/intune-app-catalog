@@ -285,6 +285,8 @@ $testableFunctionNames = @(
     "Get-DefaultReturnCodes",
     "Get-MetadataCompareText",
     "Set-MarkerScriptVersion",
+    "Get-StarterScriptsTarget",
+    "Get-ScriptVersionMismatch",
     "Test-ReleasePinned",
     "Test-ManagedAppEdit",
     "Set-AppWingetIdCommands",
@@ -384,6 +386,7 @@ $testableFunctionNames = @(
     "Format-InstallStatusError",
     "Format-InstallStatusTime",
     "ConvertTo-InstallStatusRow",
+    "Get-InstallStateDetailText",
     "Merge-InstallStatusDeviceRows",
     "Format-InstallStatusSummary",
     "Test-InstallStatusRowMatchesFilter",
@@ -1920,6 +1923,21 @@ $installed = ConvertTo-InstallStatusRow $reportRows[0]
 Assert-Equal "PC-01" $installed.DeviceName "ConvertTo-InstallStatusRow: device name"
 Assert-Equal "Installed" $installed.State "ConvertTo-InstallStatusRow: prefers the report's own state text"
 Assert-Equal "" $installed.ErrorCode "ConvertTo-InstallStatusRow: no error code for a successful install"
+# 2.54.5: a detail given only as a number is said in words; 2000 ("see the error code") only when there is none.
+# 2.54.5: a starter script's $SettingsVersion raised by hand isn't "newer scripts", and updating never lowers it.
+$stS = { param($v, $body) "# x`n`$SettingsVersion = '$v'`n$body" }
+$stShip = @{ Install = (& $stS '1' 'a'); Uninstall = (& $stS '1' 'u'); Detect = (& $stS '1' 'd') }
+$stRaised = Get-StarterScriptsTarget -Now @{ Install = (& $stS '2' 'a'); Uninstall = (& $stS '2' 'u'); Detect = (& $stS '2' 'd') } -Shipped $stShip
+$stFixed = Get-StarterScriptsTarget -Now @{ Install = (& $stS '2' 'a'); Uninstall = (& $stS '2' 'u'); Detect = (& $stS '2' 'd') } -Shipped @{ Install = (& $stS '1' 'a-fixed'); Uninstall = (& $stS '1' 'u'); Detect = (& $stS '1' 'd') }
+$stNewer = Get-StarterScriptsTarget -Now @{ Install = (& $stS '1' 'a'); Uninstall = (& $stS '1' 'u'); Detect = (& $stS '1' 'd') } -Shipped @{ Install = (& $stS '3' 'a'); Uninstall = (& $stS '3' 'u'); Detect = (& $stS '3' 'd') }
+$stSame = Get-StarterScriptsTarget -Now $stShip -Shipped $stShip
+Assert-True ($stRaised.Current -and $stRaised.Version -eq '2' -and $stRaised.Install -like "*SettingsVersion = '2'*" -and -not $stFixed.Current -and $stFixed.Version -eq '3' -and $stFixed.Detect -like "*SettingsVersion = '3'*" -and $stFixed.Install -like '*a-fixed*' -and -not $stNewer.Current -and $stNewer.Version -eq '3' -and $stSame.Current -and $stSame.Version -eq '1') "Get-StarterScriptsTarget (2.54.5): a version raised by hand isn't newer scripts and is kept; changed scripts go one higher; a higher shipped version is taken" "$($stRaised.Version)/$($stFixed.Version)/$($stNewer.Version)"
+# 2.54.5: install and detection scripts at different versions are found (each device would fail); the same, or none, is fine.
+$vmBad = Get-ScriptVersionMismatch -Install "x`n`$SettingsVersion = '1'`n" -Detect "y`n  `$SettingsVersion = '2'`n"
+Assert-True ($vmBad -like "*'1'*'2'*0x87D1041C*" -and -not (Get-ScriptVersionMismatch -Install "`$SettingsVersion = '2'" -Detect "`$SettingsVersion = '2'") -and -not (Get-ScriptVersionMismatch -Install 'no version' -Detect "`$SettingsVersion = '2'")) "Get-ScriptVersionMismatch (2.54.5): an install script and a detection script at different versions are said, with what to fix" $vmBad
+$d2000 = ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = "PC-04"; AppInstallState_loc = "Failed"; InstallStateDetail = 2000; ErrorCode = '' })
+$d2000e = ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = "PC-05"; AppInstallState_loc = "Failed"; InstallStateDetail = 2000; ErrorCode = -2016345060 })
+Assert-True ($d2000.Detail -eq 'Failed - Intune gave no error code' -and $d2000e.Detail -eq '' -and (Get-InstallStateDetailText '5000' '') -eq 'Waits for a restart' -and (Get-InstallStateDetailText '-1001' '') -eq 'Not enough free disk space' -and (Get-InstallStateDetailText '7777' '') -eq 'Detail 7777' -and (Get-InstallStateDetailText 'Pending reboot' '') -eq 'Pending reboot') "Get-InstallStateDetailText (2.54.5): Intune's number details in words - 2000 says there is no error code only when there is none; unknown ones stay a number" "$($d2000.Detail)|$($d2000e.Detail)"
 $numericState = ConvertTo-InstallStatusRow ([ordered]@{ DeviceName = "PC-03"; AppInstallState = 3 })
 Assert-Equal "State 3" $numericState.State `
     "ConvertTo-InstallStatusRow: a state with no text column is shown as its number, not guessed"

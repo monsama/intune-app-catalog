@@ -3135,6 +3135,49 @@ function Global:Add-WingetRetryReturnCode {
     return $list
 }
 
+function Global:Get-ScriptVersionMismatch {
+    <#
+      Pure (2.54.5): an install script and a detection script with different $SettingsVersion = '<n>' lines - the
+      install writes one version, the detection looks for the other, and Intune reports 0x87D1041C on every device
+      (Windows desktop defaults: the detection raised to '2', Install.ps1 still '1'). '' when they agree or either has
+      no such line; else what to fix.
+    #>
+    param([string]$Install, [string]$Detect)
+    $re = "(?m)^\s*\`$SettingsVersion\s*=\s*'([^']*)'"
+    $i = [regex]::Match([string]$Install, $re); $d = [regex]::Match([string]$Detect, $re)
+    if (-not $i.Success -or -not $d.Success -or $i.Groups[1].Value -ceq $d.Groups[1].Value) { return '' }
+    return "Install.ps1 sets `$SettingsVersion '$($i.Groups[1].Value)', the detection script looks for '$($d.Groups[1].Value)' - every device would report it as not detected (0x87D1041C). Set both to the same version (the editor: Files > Install.ps1, and Detection), then send."
+}
+
+function Global:Get-StarterScriptsTarget {
+    <#
+      Pure (2.54.5): the starter scripts Update scripts writes, against the ones the app has now. A starter script's
+      $SettingsVersion = '<n>' line is raised by hand to apply it again on devices - that alone isn't "newer scripts",
+      and updating never lowers it (it reset a raised '2' to '1': the devices would not run it again).
+      -Now and -Shipped: @{ Install; Uninstall; Detect }. Returns @{ Install; Uninstall; Detect; Version; Current }:
+      Current - the same apart from the version, and the shipped version not higher. The version written: the higher
+      of the two - and one more when the scripts changed but the version wouldn't (devices that ran it would skip it).
+    #>
+    param($Now, $Shipped)
+    $re = "(?m)^(\s*\`$SettingsVersion\s*=\s*)'([^']*)'"
+    $verOf = { param($t) $m = [regex]::Match([string]$t, $re); if ($m.Success) { $m.Groups[2].Value } else { '' } }
+    $strip = { param($t) ([regex]::Replace(([string]$t -replace "`r`n", "`n").TrimStart([char]0xFEFF).TrimEnd(), $re, '$1<v>')) }
+    $num = { param($v) $n = 0; if ([int]::TryParse([string]$v, [ref]$n)) { $n } else { -1 } }
+    $keys = 'Install', 'Uninstall', 'Detect'
+    $nowVer = @($keys | ForEach-Object { & $verOf $Now.$_ } | Where-Object { $_ } | Sort-Object { & $num $_ } -Descending)[0]
+    $shipVer = @($keys | ForEach-Object { & $verOf $Shipped.$_ } | Where-Object { $_ })[0]
+    $sameText = -not @($keys | Where-Object { (& $strip $Now.$_) -cne (& $strip $Shipped.$_) }).Count
+    $out = [ordered]@{ Install = [string]$Shipped.Install; Uninstall = [string]$Shipped.Uninstall; Detect = [string]$Shipped.Detect; Version = [string]$shipVer; Current = $false }
+    if (-not $shipVer) { $out.Current = $sameText; return $out }
+    $n = & $num $nowVer; $s = & $num $shipVer
+    $out.Current = $sameText -and -not ($s -gt $n)
+    $v = if ($n -gt $s) { $n } else { $s }
+    if (-not $sameText -and $n -ge 0 -and $v -eq $n) { $v = $n + 1 }
+    $out.Version = [string]$v
+    foreach ($k in $keys) { $out[$k] = [regex]::Replace([string]$out[$k], $re, ('${1}' + "'$v'")) }
+    return $out
+}
+
 function Global:Set-MarkerScriptVersion {
     <#
       Pure: a script app's or PSADT app's script with its version set to
