@@ -81,11 +81,12 @@ function Split-CleanupCommand([string]$Command) {
     return @($c, '')
 }
 
-function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes = 10) {
+function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes = 10, [string]$WorkingDirectory = '') {
     Write-CleanupLog "  run: $File $Arguments"
     try {
         $start = @{ FilePath = $File; PassThru = $true; WindowStyle = 'Hidden'; ErrorAction = 'Stop' }
         if ($Arguments) { $start.ArgumentList = $Arguments }
+        if ($WorkingDirectory) { $start.WorkingDirectory = $WorkingDirectory }
         $proc = Start-Process @start
         if (-not $proc.WaitForExit($Minutes * 60000)) { try { $proc.Kill() } catch { $null = $_ }; Write-CleanupLog "  stopped after $Minutes minutes"; return 1460 }
         return [int]$proc.ExitCode
@@ -244,12 +245,19 @@ function Stop-CleanupProgramProcesses([string]$Folder) {
 }
 
 function Remove-CleanupPackage($Package) {
+    # Provisioned for new users: Windows 11 takes that away together with the installed app (Remove-AppxPackage
+    # -AllUsers) - asked again first, so it isn't logged as failed when it is simply gone already (2.54.2).
+    $stillProvisioned = { @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { $_.PackageName -eq $Package.Full }).Count -gt 0 }
+    if ($Package.Kind -eq 'provisioned' -and -not (& $stillProvisioned)) { Write-CleanupLog "Store app $($Package.Name) (provisioned): already gone with the installed one"; return }
     Write-CleanupLog "Removing the Store app $($Package.Name) ($($Package.Kind))"
     try {
         if ($Package.Kind -eq 'provisioned') { Remove-AppxProvisionedPackage -Online -PackageName $Package.Full -ErrorAction Stop | Out-Null }
         else { Remove-AppxPackage -Package $Package.Full -AllUsers -ErrorAction Stop }
     }
-    catch { Write-CleanupLog "  failed: $($_.Exception.Message)" }
+    catch {
+        if ($Package.Kind -eq 'provisioned' -and -not (& $stillProvisioned)) { Write-CleanupLog '  gone (Windows removed it meanwhile)'; return }
+        Write-CleanupLog "  failed: $($_.Exception.Message.Trim())"
+    }
 }
 
 function Get-CertificateOrganization([string]$Subject) {
@@ -363,9 +371,12 @@ if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -lik
     # Not in the packages folder: fetched from McAfee (2.38.63) - see Get-McAfeeRemovalTool.
     if (-not $tool) { $tool = Get-McAfeeRemovalTool }
     if ($tool) {
-        $code = Invoke-CleanupProcess $tool.FullName '-p StopServices,MFSY,PEF,MXD,CSP,Sustainability,MOCP,MFP,APPSTATS,Auth,EMproxy,FWdiver,HW,MAS,MAT,MBK,MCPR,McProxy,McSvcHost,VUL,MHN,MNA,MOBK,MPFP,MPFPCU,MPS,SHRED,MPSCU,MQC,MQCCU,MSAD,MSHR,MSK,MSKCU,MWL,NMC,RedirSvc,VS,REMEDIATION,MSC,YAP,TRUEKEY,LAM,PCB,Symlink,SafeConnect,MGS,WMIRemover,RESIDUE -v -s' 30
-        Write-CleanupLog "  McAfee removal tool: exit code $code"
-        $restart = $true
+        # Run in its own folder (2.54.2): it reads the files next to it from the current folder - started elsewhere
+        # (the Intune Management Extension's folder) it ended at once with exit code 2 and removed nothing.
+        $code = Invoke-CleanupProcess $tool.FullName '-p StopServices,MFSY,PEF,MXD,CSP,Sustainability,MOCP,MFP,APPSTATS,Auth,EMproxy,FWdiver,HW,MAS,MAT,MBK,MCPR,McProxy,McSvcHost,VUL,MHN,MNA,MOBK,MPFP,MPFPCU,MPS,SHRED,MPSCU,MQC,MQCCU,MSAD,MSHR,MSK,MSKCU,MWL,NMC,RedirSvc,VS,REMEDIATION,MSC,YAP,TRUEKEY,LAM,PCB,Symlink,SafeConnect,MGS,WMIRemover,RESIDUE -v -s' 30 $tool.DirectoryName
+        Write-CleanupLog "  McAfee removal tool: exit code $code$(if ($code -notin 0, 1641, 3010) { ' - it didn''t remove the suite' })"
+        # A restart finishes what it removed - not what it failed to remove: "a restart may finish it" only when it worked.
+        if ($code -in 0, 1641, 3010) { $restart = $true }
     }
     else { Write-CleanupLog 'McAfee''s suite needs McAfee''s removal tool and it couldn''t be fetched: put MCPR''s files (mccleanup.exe and the rest) in this app''s packages folder, then Build package and send it again.' }
 }

@@ -24,6 +24,7 @@ function Get-CleanupTargets {
         # McAfee's suite needs McAfee's removal tool (mccleanup.exe) in the packages folder - see the log.
         McAfeeTool = $true
         # Uninstallers that only ask (McAfee's suite: "tell us why you uninstall McAfee") - never started.
-        NoUninstaller = @('*mcuihost.exe*', '*\McAfee\MSC\*')
+        # The suite's mc-update.exe /uninstall waits for an answer too (2.54.2: 10 minutes, then stopped) - McAfee's tool removes it.
+        NoUninstaller = @('*mcuihost.exe*', '*\McAfee\MSC\*', '*\McAfee\wps\*mc-update.exe*')
     }
 }
