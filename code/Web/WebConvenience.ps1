@@ -231,6 +231,9 @@ function Global:Get-WebAttention {
     # 2.51.0: winget commands of an earlier form - right after Autopilot they failed at once (0x8007007B) instead of waiting.
     $olderCmd = @(Get-WebWingetOlderCommands $apps)
     if ($olderCmd.Count) { & $add 'warn' "$(Format-Count ($olderCmd.Count) 'winget app') with an older install command" ((@($olderCmd | Select-Object -First 5 | ForEach-Object { $_.App.appName }) -join ', ') + $(if ($olderCmd.Count -gt 5) { ', ...' }) + " - on a device just set up (Autopilot) they can fail at once with 0x8007007B when winget isn't ready yet. Today's command waits until winget answers.") 'do:wingetcommands' }
+    # Brought up to date here but not sent yet (2.51.2) - a managed app doesn't show it as "Changes to send".
+    $cts = @(Read-WebCommandsToSend | Where-Object { $n = $_; @($apps | Where-Object { $_.appName -eq $n -and $_.appId }).Count })
+    if ($cts.Count) { & $add 'warn' "$(Format-Count ($cts.Count) 'app'): the new install command isn't in Intune yet" ((@($cts | Select-Object -First 5) -join ', ') + $(if ($cts.Count -gt 5) { ', ...' }) + " - Send settings sends it (no package upload).") 'do:sendcommands' }
     # Winget-AutoUpdate is no longer used (2.19): apps still relying on it are switched to managed updates.
     $wau = @($apps | Where-Object { @(Get-WauUse $_).Count })
     if ($wau.Count) { & $add 'warn' "$(Format-Count ($wau.Count) 'app') still use Winget-AutoUpdate" ((@($wau | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + " - this catalog no longer uses WAU. Switch them to $(if ([string]$Global:App.DefaultAppSettings.WingetInstallMethod -eq 'Winget') { 'the winget command' } else { 'managed updates: a fixed version, released to the pilot groups first' }), and send the new commands to Intune.") 'do:wauswitch' }

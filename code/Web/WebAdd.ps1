@@ -170,6 +170,9 @@ function Global:Add-WebCleanupApp {
     # Three hours to run (2.38.61): Intune stops an install after 60 minutes by default - several uninstallers (10 to 30
     # minutes each) and McAfee's removal tool can take longer, and the removal was stopped half way.
     $minutes = switch ([string]$Definition.kind) { 'download' { 75 } 'setup' { 30 } default { 180 } }
+    # The language from Windows Update (2.51.2): on a new device's network that can take a while - past the time Intune
+    # stops it, it was a failure, not the retry the script asks for.
+    if ([string]$Definition.options -eq 'language') { $minutes = 120 }
     # Where it came from, and its scripts as added (2.38.79): a later version of the app knows it is newer, and whether
     # they were changed here since.
     $starterId = [string]$Definition.id; $hash = Get-WebScriptTextHash @($sc.Install, $sc.Uninstall, $sc.Detect)
@@ -182,7 +185,14 @@ function Global:Add-WebCleanupApp {
 function Global:Get-WebAppLanguagePreset {
     # The language choice an app from the starter set keeps (2.51.0) - '' for the others.
     param($App)
-    if ($App -and $App.metadata -and $App.metadata.PSObject.Properties['languagePreset']) { return [string]$App.metadata.languagePreset }
+    if ($App -and $App.metadata -and $App.metadata.PSObject.Properties['languagePreset'] -and [string]$App.metadata.languagePreset) { return [string]$App.metadata.languagePreset }
+    # Added in 2.51.0/2.51.1, the choice wasn't kept (2.51.2): read back from its detection script - the choice whose
+    # lines it has. '' when none fits: never the list's first, which would offer to rewrite it to another language.
+    $det = if ($App -and $App.metadata -and $App.metadata.detectionRule -and $App.metadata.detectionRule.PSObject.Properties['Script_Content']) { [string]$App.metadata.detectionRule.Script_Content } else { '' }
+    if ($det -match "(?m)^\`$DisplayLanguage = '([^']+)'" ) {
+        $d = $det -replace "`r", ''
+        foreach ($p in @(Get-LanguagePresets)) { if ($d.Contains(((Get-LanguageScriptHead $p.id) -replace "`r", '').Split("`n", 2)[1].Trim())) { return [string]$p.id } }
+    }
     return ''
 }
 
@@ -199,9 +209,8 @@ function Global:Set-WebLanguagePreset {
     if (-not $app) { return @{ ok = $false; error = "No app called '$name' in the catalog." } }
     $def = Get-WebStarterDefinition $app
     if (-not $def -or [string]$def.options -ne 'language') { return @{ ok = $false; error = "$name isn't the starter set's Windows language and region." } }
-    $id = [string]$p.id
-    [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata | Add-Member -NotePropertyName languagePreset -NotePropertyValue $id -Force }.GetNewClosure())
-    $r = Update-WebStarterScripts @{ name = $app.appName }
+    # The choice is kept together with the scripts written for it (2.51.2) - not before, so a failed write leaves both as they were.
+    $r = Update-WebStarterScripts @{ name = $app.appName; preset = [string]$p.id }
     if ($r.ok) { Write-Log "[OK] $($app.appName): $($p.label) now - Send to Intune sends it." }
     return $r
 }
@@ -236,7 +245,10 @@ function Global:Get-WebStarterScriptState {
     param($App)
     $def = Get-WebStarterDefinition $App
     if (-not $def) { return $null }
-    $sc = Get-WebCleanupScripts $def (Get-WebAppLanguagePreset $app)
+    # A language app whose choice isn't known: not compared (it would be with another language's scripts).
+    $lp = Get-WebAppLanguagePreset $App
+    if ([string]$def.options -eq 'language' -and -not $lp) { return @{ id = [string]$def.id; name = [string]$def.name; current = $true; edited = $null } }
+    $sc = Get-WebCleanupScripts $def $lp
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)
     $read = { param($f) $p = Join-Path $folder $f; if (Test-Path -LiteralPath $p -PathType Leaf) { [System.IO.File]::ReadAllText($p) } else { '' } }
     $det = if ($App.metadata -and $App.metadata.detectionRule -and $App.metadata.detectionRule.PSObject.Properties['Script_Content']) { [string]$App.metadata.detectionRule.Script_Content } else { '' }
@@ -276,7 +288,10 @@ function Global:Update-WebStarterScripts {
     if (-not $app) { return @{ ok = $false; error = "No app called '$name' in the catalog." } }
     $def = Get-WebStarterDefinition $app
     if (-not $def) { return @{ ok = $false; error = "$name isn't one of the starter set's script apps." } }
-    $sc = Get-WebCleanupScripts $def (Get-WebAppLanguagePreset $app)
+    # A new choice (Language and region...): the scripts for it; else the one it has.
+    $preset = if ([string]$def.options -eq 'language' -and $Data.preset -and (Get-LanguagePreset ([string]$Data.preset))) { [string]$Data.preset } else { Get-WebAppLanguagePreset $app }
+    if ([string]$def.options -eq 'language' -and -not $preset) { return @{ ok = $false; error = "$name's language and region isn't known - choose it (its page > Language and region...)." } }
+    $sc = Get-WebCleanupScripts $def $preset
     $folder = Join-Path (Get-AppFolder -Kind Packages -Create) (Get-SafeFileNameForApp -Name $app.appName)
     [void](New-Item -ItemType Directory -Path $folder -Force)
     foreach ($f in 'Install.ps1', 'Uninstall.ps1') { if (Test-WebPathThroughLink (Join-Path $folder $f)) { return @{ ok = $false; error = "$f in its packages folder is a link - not written." } } }
@@ -292,6 +307,7 @@ function Global:Update-WebStarterScripts {
     try {
         # The notes stay as they are (2.38.85: they were replaced by the starter set's, unbacked).
         [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule
+            if ($preset) { $a.metadata | Add-Member -NotePropertyName languagePreset -NotePropertyValue $preset -Force }
             $a.metadata | Add-Member -NotePropertyName starterId -NotePropertyValue $id -Force; $a.metadata | Add-Member -NotePropertyName starterScriptHash -NotePropertyValue $hash -Force }.GetNewClosure())
     }
     catch { return @{ ok = $false; error = "The scripts are written, but saving the detection rule failed: $($_.Exception.Message) - the old ones are in $bk." } }

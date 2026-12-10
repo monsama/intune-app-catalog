@@ -766,6 +766,13 @@ $startText = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRo
 $asked = @(Get-ChildItem -LiteralPath $uiDir -Filter '*.js' | ForEach-Object { [regex]::Matches((Get-Content -LiteralPath $_.FullName -Raw), "api\('(/api/[a-z0-9-]+)'") | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
 $noRoute = @($asked | Where-Object { $routes -notcontains $_ -and $startText -notmatch [regex]::Escape("'$_'") })
 Assert-True ($asked.Count -gt 100 -and -not $noRoute.Count) "The page asks only for routes the server has ($($asked.Count))" ($noRoute -join ', ')
+# 2.51.2: a language app whose choice wasn't kept (2.51.0/2.51.1) - read back from its detection script, never the
+# list's first; nothing known is '' (not compared, not rewritten).
+$addAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebAdd.ps1'), [ref]$null, [ref]$null)
+. ([scriptblock]::Create($addAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Global:Get-WebAppLanguagePreset' }, $true).Extent.Text))
+$mkLang = { param($det, $kept) [pscustomobject]@{ metadata = [pscustomobject]@{ languagePreset = $kept; detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = $det } } } }
+$frDet = "# x`n`$Action = 'Detect'`n`n" + ((Get-LanguageScriptHead 'fr-FR') -replace "`r", '') + "`n# body"
+Assert-True ((Get-WebAppLanguagePreset (& $mkLang $frDet '')) -eq 'fr-FR' -and (Get-WebAppLanguagePreset (& $mkLang $frDet 'it-CH')) -eq 'it-CH' -and (Get-WebAppLanguagePreset (& $mkLang 'no choice here' '')) -eq '' -and (Get-WebAppLanguagePreset (& $mkLang ($frDet -replace "fr-FR", 'xx-XX') '')) -eq '') "Get-WebAppLanguagePreset: the kept choice; else read back from the detection script; else nothing (never the first of the list)"
 # ...and a change's source is one name, the first that fits (2.51.2: "Build package Packages folder").
 $edAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebEditor.ps1'), [ref]$null, [ref]$null)
 $srcFn = $edAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Global:Get-WebChangeSource' }, $true)

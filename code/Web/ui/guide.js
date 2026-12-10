@@ -954,7 +954,7 @@ function openAppPage(name, tab) {
 // An app's page, Versions (2.46.0): what Intune's inventory says is on devices - every version, how many devices have
 // it, and how it compares with the version they should have (where one is known). A count lists its devices.
 async function apInventory(a, box, seq) {
-  const r = await api('/api/app-inventory', { name: a.name });
+  const r = await api('/api/app-inventory', { name: a.name, fresh: apFresh });
   if (seq !== apSeq || !box.isConnected) return;
   if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
   const stateWord = { current: ['ok', 'current'], older: ['warn', 'older'], newer: ['info', 'newer'] };
@@ -1011,7 +1011,7 @@ function apHead(a) {
   setEnabled($('btnApTest'), !(a.msHint && !a.wingetId), "Microsoft's own app in Intune - test it through its groups there.");
   // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
   $('btnApReady').hidden = !needsPreparing(a);
-  $('btnApLang').hidden = !a.languagePreset;
+  $('btnApLang').hidden = !a.languageApp;
   apMark(apTab);
   document.title = `${a.name} - Intune App Catalog`;
 }
@@ -1061,7 +1061,7 @@ async function apRenderPart(a, seq, body, tab) {
   if (tab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
   if (tab === 'devices') {
     if (!a.hasAppId) { body.replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Not in Intune yet' }), el('p', { text: 'Once it is sent, every device that gets it shows here - installed, failed (with the error explained), pending.' }), el('button', { class: 'btn primary', text: 'Prepare deployment...', onclick: () => makeReady([a.name]) }))); return; }
-    const r = await api('/api/install-status', { name: a.name });
+    const r = await api('/api/install-status', { name: a.name, fresh: apFresh });
     if (seq !== apSeq) return;
     if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
     const filter = el('input', { type: 'search', class: 'apfilter', placeholder: 'Filter by device, user or state', 'aria-label': 'Filter the devices', autocomplete: 'off' });
@@ -1165,7 +1165,7 @@ async function apRenderPart(a, seq, body, tab) {
           await loadApps(); toast(`The test of ${a.name} is ended.`);
         } }) : '')];
     if (!assigned || !group) { body.replaceChildren(...head, el('p', { class: 'muted', text: 'No test running - no PC is in its test group as a Required group.' })); return; }
-    const [gd, st] = await Promise.all([api('/api/group-get', { name: group }), a.hasAppId ? api('/api/install-status', { name: a.name }) : Promise.resolve({ ok: false })]);
+    const [gd, st] = await Promise.all([api('/api/group-get', { name: group }), a.hasAppId ? api('/api/install-status', { name: a.name, fresh: apFresh }) : Promise.resolve({ ok: false })]);
     if (seq !== apSeq) return;
     const members = gd.ok && gd.found ? gd.members.filter(m => m.type === 'Device') : [];
     const byDev = new Map((st.ok ? st.rows : []).map(x => [String(x.device || '').toLowerCase(), x]));
@@ -1179,7 +1179,9 @@ async function apRenderPart(a, seq, body, tab) {
 }
 // The bar marks the part in view - after a jump and while scrolling.
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
-let apMarkTimer = 0, apQuietUntil = 0;   // a jump's own scrolling doesn't re-mark the bar
+let apMarkTimer = 0, apQuietUntil = 0;
+// Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
+let apFresh = false;   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;
@@ -1200,7 +1202,7 @@ function apJump(tab) {
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.
   const f = document.activeElement; if (f && $('apBody').contains(f) && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
-  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); for (const k of ['overview', 'test']) apRefreshPart(k); } }
+  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); apFresh = true; for (const k of ['overview', 'test']) apRefreshPart(k); setTimeout(() => { apFresh = false; }, 3000); } }
 for (const b of document.querySelectorAll('.aptab')) b.addEventListener('click', () => { apJump(b.dataset.tab); });
 function appPageBack() {
   // Opened from another page in this window: the browser's own step back restores it as it was (filter, scroll).
@@ -1217,6 +1219,10 @@ $('btnApLang').addEventListener('click', async () => {
   const pick = await pickOne({ title: `${a.name}: which language and region?`, text: 'The display language, formats, region and keyboard it sets on the PCs it is assigned to - for the welcome screen and new users. Its scripts are written again (the old ones go to Backups); Send to Intune then sends them.', placeholder: 'Search',
     source: q => (r.languagePresets || []).filter(p => !q || (p.label + ' ' + p.id).toLowerCase().includes(q.toLowerCase())).map(p => ({ value: p.id, label: p.label, sub: p.id === a.languagePreset ? 'chosen now' : p.id })) });
   if (!pick || pick.value === a.languagePreset) return;
+  // Its scripts changed here (2.51.2): written again for the choice - said first, as Update scripts does.
+  const d = await api('/api/starter-diff', { name: a.name });
+  const changed = d.ok && a.languagePreset && d.files.some(f => !f.same);
+  if (changed && !(await ask(`${a.name}'s scripts were changed here since they were written. For ${pick.label} they are written again - those changes are replaced (the old scripts go to Backups).`, { ok: 'Replace them' }))) return;
   const x = await api('/api/starter-language', { name: a.name, preset: pick.value });
   if (!x.ok) { toast(x.error, true); return; }
   await loadApps();

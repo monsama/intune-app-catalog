@@ -689,7 +689,7 @@ function Global:Get-WebAppHistory {
         })
         # PowerShell 7 reads the time as a date - written back in UTC (ISO), as it was stored.
         $rows.Add([ordered]@{ id = [string]$e.id; at = $(if ($e.at -is [datetime]) { $e.at.ToUniversalTime().ToString('o') } else { [string]$e.at }); app = [string]$e.app; kind = [string]$e.kind; source = [string]$e.source; text = [string]$e.text; changes = $changes
-            canUndo = ($e.kind -eq 'catalog' -and -not $e.legacy -and @($changes | Where-Object { $_.revertable }).Count -gt 0 -and -not @($changes | Where-Object { $_.field -in 'releases', 'appId' }).Count) })
+            canUndo = ($e.kind -eq 'catalog' -and -not $e.legacy -and @($changes | Where-Object { $_.revertable }).Count -gt 0 -and -not @($changes | Where-Object { $_.field -in 'releases', 'appId' }).Count -and -not ($e.kind -eq 'catalog' -and @($changes | Where-Object { $_.field -in 'metadata.installCommand', 'metadata.uninstallCommand' }).Count -and @($changes | Where-Object { $_.field -eq 'metadata.returnCodes' }).Count)) })
         if ($rows.Count -ge 300) { break }
     }
     return @{ ok = $true; app = $name; entries = $rows.ToArray() }

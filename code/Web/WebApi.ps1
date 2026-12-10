@@ -107,6 +107,7 @@ function Global:Get-WebCatalog {
                 starterEdited = $(if (-not $apps[$i].wingetId -and $ss -and -not $ss.current) { $ss.edited } else { $null })
                 # Windows language and region (2.51.0): its choice - the app's page changes it.
                 languagePreset = [string](Get-WebAppLanguagePreset $apps[$i])
+                languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })
                 managed      = [bool]$apps[$i].managedUpdates
                 updatesItself = [bool](Test-AppUpdatesItself $apps[$i])
                 # Company Portal, Microsoft 365 Apps, Store/other Intune types: nothing to package.
@@ -247,6 +248,8 @@ function Global:Invoke-WithCatalogLock {
         return (& $Action)
     }
     finally {
+        # Again after the change (2.51.2): a read in another request while it ran kept what was before for a minute.
+        $Global:App.AppReadCache = $null
         if ($file -and $file -isnot [string]) { Exit-CatalogFileLock $file }
         if ($taken) { [System.Threading.Monitor]::Exit($lock) }
     }
@@ -1248,6 +1251,8 @@ function Global:Set-WebSentStamp {
         [hashtable]$Snapshots)
     $names = @($Names | Where-Object { $_ })
     if (-not $names.Count) { return }
+    # The new winget commands (2.51.2) are in Intune once its settings are.
+    if ($Part -eq 's') { $cts = @(Read-WebCommandsToSend); if ($cts.Count) { Save-WebCommandsToSend @($cts | Where-Object { $names -notcontains $_ }) } }
     $map = Read-WebSentStamps
     $apps = @((Read-WebCatalogRecords).Apps)
     foreach ($n in $names) {

@@ -85,11 +85,11 @@ try {
               const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
               return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
             check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
-            // 2.50.0: a double-click on a row opens the app's page, as a row on Updates does.
+            // 2.51.2: a double-click on a row opens the editor (as before 2.50.0).
             if (!dark && w === 1440) {
               await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);
-              const op = await page.evaluate(() => !$('viewApp').hidden && !!$('apTitle').textContent && !document.querySelector('#dlgApp[open]'));
-              check(op, `${label}: double-click on a row opens its page`);
+              const op = await page.evaluate(() => !!document.querySelector('#dlgApp[open]') && $('viewApp').hidden);
+              check(op, `${label}: double-click on a row opens the editor`);
             }
           }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));

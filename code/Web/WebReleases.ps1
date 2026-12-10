@@ -957,6 +957,21 @@ function Global:Get-WebWingetOlderCommands {
     }
 }
 
+function Global:Read-WebCommandsToSend {
+    # The apps whose new winget command (2.51.2) isn't in Intune yet - a managed app's commands aren't part of
+    # "Changes to send", so they are kept here until its settings are sent (Set-WebSentStamp -Part s).
+    $file = Join-Path (Get-WebIntegrityFolder) 'commands-to-send.json'
+    if (-not (Test-Path -LiteralPath $file)) { return @() }
+    try { return @((Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { [string]$_ } | Where-Object { $_ }) } catch { return @() }
+}
+function Global:Save-WebCommandsToSend {
+    param([string[]]$Names)
+    $file = Join-Path (Get-WebIntegrityFolder) 'commands-to-send.json'
+    $list = @($Names | Where-Object { $_ } | Sort-Object -Unique)
+    if (-not $list.Count) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue; return }
+    Set-Content -LiteralPath $file -Value (ConvertTo-Json -InputObject $list -Compress) -Encoding UTF8
+}
+
 function Global:Update-WebWingetCommands {
     <#
       Winget apps' commands brought to today's form (2.51.0) - the form that waits until winget answers, so an app
@@ -965,7 +980,10 @@ function Global:Update-WebWingetCommands {
     #>
     param($Data)
     $rows = @(Get-WebWingetOlderCommands @((Read-WebCatalogRecords).Apps))
-    if ($Data.preview) { return @{ ok = $true; apps = @($rows | ForEach-Object { [ordered]@{ app = [string]$_.App.appName; deployed = [bool]$_.App.appId } }) } }
+    if ($Data.preview) {
+        $inCat = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId } | ForEach-Object { [string]$_.appName })
+        return @{ ok = $true; apps = @($rows | ForEach-Object { [ordered]@{ app = [string]$_.App.appName; deployed = [bool]$_.App.appId } }); toSend = @(Read-WebCommandsToSend | Where-Object { $inCat -contains $_ }) }
+    }
     if (-not $rows.Count) { return @{ ok = $true; changed = @(); deployed = @() } }
     $undo = New-WebUndo 'Winget commands brought up to date'
     $changed = New-Object System.Collections.Generic.List[string]
@@ -976,6 +994,7 @@ function Global:Update-WebWingetCommands {
         $changed.Add([string]$r.App.appName)
     }
     Save-WebUndo $undo
+    Save-WebCommandsToSend (@(Read-WebCommandsToSend) + @($rows | Where-Object { $_.App.appId } | ForEach-Object { [string]$_.App.appName }))
     Write-Log "[OK] Winget commands brought up to date (winget must answer before it is used): $($changed -join ', ')."
     return @{ ok = $true; changed = $changed.ToArray(); deployed = @($rows | Where-Object { $_.App.appId } | ForEach-Object { [string]$_.App.appName }) }
 }

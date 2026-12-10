@@ -280,8 +280,8 @@ function renderApps() {
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
       sentCell(a), installCell(a), el('td', { class: 'nextcol' }, nextStepCell(a)));
     tr.addEventListener('click', e => selectRow(a.name, e));
-    // Double-click opens its page (2.50.0) - as a row on Updates does; Edit (or Ctrl+Enter) opens the editor.
-    tr.addEventListener('dblclick', () => openAppPage(a.name, 'overview'));
+    // Double-click opens the editor (back in 2.51.2 - 2.50.0 opened the app's page, which is the name's link).
+    tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
   }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
@@ -1370,7 +1370,7 @@ function listKeys(e) {
     e.preventDefault(); selected.clear(); for (const n of visible) selected.add(n);
     syncSel(); updateActions();
   }
-  else if (e.key === 'Enter' && selected.size === 1) { e.preventDefault(); if (ctrl) openEditor([...selected][0]); else openAppPage([...selected][0], 'overview'); }
+  else if (e.key === 'Enter' && selected.size === 1) { e.preventDefault(); openEditor([...selected][0]); }
   else if (e.key === 'Delete' && selected.size === 1) { e.preventDefault(); menuAction('remove'); }
 }
 let cursor = null;

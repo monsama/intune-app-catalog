@@ -2451,7 +2451,7 @@ function Global:Get-InstallErrorInfo {
         '0x80070011' = @('For a Winget app: winget''s "installer hash mismatch" (0x8A150011) as Intune reports it. Otherwise Windows error 17 (another drive).', 'The vendor replaced the installer at the same address: pick a newer version (the side panel''s Version), or wait until winget''s manifest is updated - or deploy it with a custom installer.')
         '0x80070000' = @('For a PowerShell script command (-File): the script wasn''t found - PowerShell ended with 0xFFFD0000.', 'The package in Intune doesn''t have the script the command names: build the package (with the script in its folder) and upload it - Send, or More > Replace package with managed updates.')
         '0x800705B4' = @('The installation timed out.', 'The installer took longer than the maximum install time - often a hidden prompt waiting for an answer. Make it silent, or raise the install time in the app''s deploy settings.')
-        '0x80072329' = @('winget wasn''t on the device (exit code 9009) - usually a new device still setting up (Autopilot).', 'Nothing to do: the install command waits for winget up to 5 minutes and Intune tries again later (9009 is a Retry return code). If it stays, check that App Installer is on the device.')
+        '0x80072329' = @('winget wasn''t on the device (exit code 9009) - usually a new device still setting up (Autopilot).', 'Nothing to do: the install command waits 2 minutes for winget to start and Intune tries again later (9009 is a Retry return code). If it stays, check that App Installer is on the device.')
         # 2.38.105: the agent's own content errors, which came up on real devices.
         # 2.51.2: seen with a winget app on one device of several.
         '0x8007000F' = @('A drive wasn''t found (Windows error 15) - or the installer ended with exit code 15.', 'Usually a path to a drive the device doesn''t have when it installs: a mapped network drive or D: in the install command or the installer''s settings (as the system nothing is mapped), or a folder redirected to a drive that isn''t there. For a winget app: the installer''s own exit code 15 - its log is under C:\Windows\Temp (or C:\Windows\System32\config\systemprofile\AppData\Local\Temp) on the device. Installed fine on the other devices: look at that device (its drives, a folder redirection, a USB drive removed during the install) - Intune tries again by itself.')
@@ -2518,7 +2518,7 @@ function Global:Get-AppRecordFieldValues {
                 $mp = if ($m -is [System.Collections.IDictionary]) { @($m.Keys | ForEach-Object { @{ Name = [string]$_; Value = $m[$_] } }) } else { @($m.PSObject.Properties | ForEach-Object { @{ Name = $_.Name; Value = $_.Value } }) }
                 # Which fields wait to be emptied in Intune is bookkeeping, not a change anyone made (2.38.34).
                 # Nor where a starter set app came from and its scripts' hash (2.38.82).
-                foreach ($q in $mp) { if ($q.Name -in 'clearedFields', 'starterId', 'starterScriptHash') { continue }; $j = ConvertTo-Json -InputObject $q.Value -Compress -Depth 12; $out["metadata.$($q.Name)"] = $(if ($j) { [string]$j } else { 'null' }) }
+                foreach ($q in $mp) { if ($q.Name -in 'clearedFields', 'starterId', 'starterScriptHash', 'languagePreset') { continue }; $j = ConvertTo-Json -InputObject $q.Value -Compress -Depth 12; $out["metadata.$($q.Name)"] = $(if ($j) { [string]$j } else { 'null' }) }
             }
             continue
         }
