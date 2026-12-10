@@ -63,7 +63,7 @@
       <select id="filter" aria-label="Show">
         <optgroup label="Show">
           <option value="all">All apps</option>
-          <option value="attention">Needs attention</option>
+          <option value="attention">Needs a look</option>
           <option value="deployed">In Intune</option>
           <option value="notdeployed">Not in Intune yet</option>
           <option value="notintenant">Not in this tenant</option>
@@ -195,12 +195,6 @@
     <div id="updTiles"></div>
     <div class="viewchips" id="updChips" role="group" aria-label="Views"></div>
     <div class="updbar" id="updFilterBar" hidden role="status"><span id="updFilterText"></span><button class="btn small" id="btnUpdFilterAll" type="button">Show all</button></div>
-    <section class="trend" id="updTrend" aria-labelledby="updTrendTitle" hidden>
-      <h2 id="updTrendTitle">Devices on the current version, last 30 days</h2>
-      <p class="trendflat" id="updTrendFlat" hidden><span id="updTrendFlatText"></span> <button class="linkbtn" type="button" id="btnTrendShow">Show the chart</button></p>
-      <div class="trendplot" id="updTrendPlot"></div>
-      <details><summary>Show as a table</summary><table class="grid compact" id="updTrendTable"><thead><tr><th>Day</th><th>On the current version</th><th>Devices</th></tr></thead><tbody></tbody></table></details>
-    </section>
     <div class="tablewrap" tabindex="0" aria-label="Apps with managed updates">
       <table class="grid" id="updGrid">
         <thead><tr><th data-usort="name" title="The app's name in the catalog. Sorted by name - click a header to sort by it, again for the other way round.">App</th><th data-usort="type" title="Where it installs from">Source</th><th data-usort="managed" title="Managed updates: a pinned version, new ones released through the pilot">Managed updates</th><th data-usort="current" title="The version everyone gets">Current</th><th data-usort="devices" title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th data-usort="failed" title="Devices where the install failed - click for why">Failed</th><th data-usort="release" title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th data-usort="available" title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th data-usort="older" title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th data-usort="superseded" title="Earlier releases kept in Intune for rollback">Superseded</th><th title="What to know about it: its detection, its own release rule, its download">Notes</th><th><span class="sr">Actions</span></th></tr></thead>
@@ -208,6 +202,12 @@
       </table>
       <div class="empty" id="updEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M5 21h14"/></svg><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Turn on managed updates. The pilot groups and the release rule are in Settings &gt; Updates.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
     </div>
+    <section class="trend" id="updTrend" aria-labelledby="updTrendTitle" hidden>
+      <h2 id="updTrendTitle">Devices on the current version, last 30 days</h2>
+      <p class="trendflat" id="updTrendFlat" hidden><span id="updTrendFlatText"></span> <button class="linkbtn" type="button" id="btnTrendShow">Show the chart</button></p>
+      <div class="trendplot" id="updTrendPlot"></div>
+      <details><summary>Show as a table</summary><table class="grid compact" id="updTrendTable"><thead><tr><th>Day</th><th>On the current version</th><th>Devices</th></tr></thead><tbody></tbody></table></details>
+    </section>
   </section>
 
   <!-- ============ Checks ============ -->

@@ -110,7 +110,11 @@ function renderUpdates() {
     const devices = x.deployed && x.noOwnGroups && !total ? el('span', { class: 'muted', text: '-', title: 'No assignments yet - nobody gets it' })
       : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }));
-    if (acts[0]) acts[0].classList.add('primary');
+    // On hold or failing in its release (2.50.0): why comes first - not a step further.
+    if (p && (p.action === 'hold' || x.failed)) acts.unshift(btn('See why...', 'Every device\'s state, and the errors explained', () => openStatus(x.name), 'why'));
+    // The main step (2.50.0): the first step forward, with its name - never Roll back or Withdraw.
+    const main = acts.find(b => ['why', 'release', 'nextring', 'promote', 'send', 'assign', 'update', 'managed'].includes(b.dataset.step));
+    if (main) main.classList.add('primary');
     const where = p ? releaseTimeline(p.ring, p.fastTrack, updRings) : '';
     // The row opens the app's page (2.43.0) - at its top since 2.50.0, Versions is one scroll or click down.
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'overview'); } },
@@ -123,8 +127,8 @@ function renderUpdates() {
         !x.managed && x.refKind === 'winget' ? `newest${x.reference ? ' · ' + x.reference : ''}` : !x.managed && ['office', 'store', 'noversion'].includes(x.refKind) ? el('span', { class: 'muted', text: { office: 'channel', store: 'Store', noversion: 'newest' }[x.refKind] }) : x.current || '-', x.download && x.download.status === 'ok' ? el('span', { class: 'dlok', text: '✓', title: `Can still be downloaded (checked ${x.download.at})`, 'aria-label': 'Download checked' }) : ''),
       el('td', {}, devices),
       el('td', { class: 'num' }, x.failed ? el('button', { type: 'button', class: 'linkbtn errtext', text: String(x.failed), title: 'Why? Every device\'s state, and the errors explained', onclick: () => openStatus(x.name) }) : el('span', { class: 'muted', text: '-' })),
-      el('td', {}, p ? [el('span', { class: 'mono', text: p.version }), ' ', where, ' ', verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason }) : el('span', { class: 'muted', text: '(no counts yet)' }), el('div', { class: 'why', text: p.reason || `since ${p.at}` })] : el('span', { class: 'muted', text: '-' })),
-      el('td', {}, x.available ? el('span', { class: 'pill info', text: x.available }) : el('span', { class: 'muted', text: '-' }), x.gate ? el('div', { class: 'why', text: `Test tenant: ${x.gate}` }) : ''),
+      el('td', {}, p ? [el('span', { class: 'mono', text: p.version }), ' ', where, ' ', verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason }) : el('span', { class: 'muted', text: '(no counts yet)' }), el('div', { class: 'why', text: p.reason || `since ${p.at}`, title: p.reason || '' })] : el('span', { class: 'muted', text: '-' })),
+      el('td', {}, x.available ? el('span', { class: 'pill info', text: x.available }) : el('span', { class: 'muted', text: '-' }), x.gate ? el('div', { class: 'why', text: `Test tenant: ${x.gate}`, title: `Test tenant: ${x.gate}` }) : ''),
       el('td', {}, x.older ? el('span', { title: x.older.versions.map(v => `${v.version}: ${v.devices}`).join('\n') }, el('button', { type: 'button', class: 'linkbtn', text: `${x.older.devices} device${x.older.devices === 1 ? '' : 's'}`, title: 'Which devices - and put them in a group that gets the current version', onclick: () => openOlder(x.name) }), el('div', { class: 'why', text: x.older.versions.slice(0, 3).map(v => `${v.version} (${v.devices})`).join(', ') + (x.older.versions.length > 3 ? ', ...' : '') })) : el('span', { class: 'muted', text: '-' })),
       el('td', { class: 'mono', text: x.previous.length ? x.previous.join(', ') : '-' }),
       el('td', { class: 'notes' }, ...updNotes(x)),

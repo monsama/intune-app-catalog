@@ -138,6 +138,7 @@ const stepIcons = {
   clearid: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
   scripts: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>',
   retire: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>',
+  why: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M11 8v3.5M11 14h.01"/>',
   go: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
 };
 // A step without its own icon key gets one by its label.
@@ -173,7 +174,7 @@ const stepIconFor = [
 function stepButton(step, extra) {
   const key = (step.icon && stepIcons[step.icon] ? step.icon : '') || (stepIconFor.find(([re]) => re.test(step.label)) || [null, 'go'])[1];
   const name = step.label.replace(/\.\.\.$/, '');
-  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': name, 'data-itip': name, 'data-itipmore': step.title || '',
+  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': name, 'data-itip': name, 'data-itipmore': step.title || '', 'data-step': key,
     onclick: e => { e.stopPropagation(); step.run(); }, ondblclick: e => e.stopPropagation() });
   b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[key]}</svg>`;
   b.append(el('span', { class: 'iblabel', text: name, 'aria-hidden': 'true' }));
@@ -1039,7 +1040,8 @@ async function apRender() {
   // Opened at a part: scrolled to it once the parts above it are filled - they would push it down otherwise.
   if (apTab !== 'overview') {
     const i = apParts.findIndex(p => p[0] === apTab);
-    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); if (t) t.scrollIntoView({ block: 'start' }); });
+    apQuietUntil = Date.now() + 3000;
+    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); apQuietUntil = Date.now() + 600; if (t) t.scrollIntoView({ block: 'start' }); });
   }
   await Promise.all(runs);
 }
@@ -1077,8 +1079,8 @@ async function apRenderPart(a, seq, body, tab) {
       const rows = all.slice(0, limit);
       more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
-        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
-          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
+          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
         : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
     const more = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { limit = Infinity; draw(); } });
@@ -1116,18 +1118,22 @@ async function apRenderPart(a, seq, body, tab) {
     if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
     // Catalog or Intune only (2.50.0), and Undo in the row for a catalog change that can still be undone.
     const entries = r.entries || [];
-    let only = '';
+    let only = '', alimit = 25;
+    const amore = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { alimit = Infinity; draw(); } });
     const tbody = el('tbody'), table = el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What', ''].map(h => el('th', { text: h })))), tbody));
     const none = el('p', { class: 'muted', text: 'Nothing recorded yet.' });
     const undo = e => el('button', { type: 'button', class: 'btn small ghost', text: 'Undo', title: 'Put the fields this change changed back - only those not changed again since', onclick: async () => {
       if (!(await ask(`Undo this change to ${a.name}?\n\n${(e.changes || []).filter(c => c.revertable).map(c => `${histField(c.field)}: back to ${c.before || '(empty)'}`).join('\n')}\n\nOnly the catalog changes - Send to Intune sends it there.`, { ok: 'Undo' }))) return;
       const x = await api('/api/history-undo', { name: a.name, id: e.id });
       if (!x.ok) { toast(x.error, true); return; }
-      toast(`Undone: ${x.undone.map(histField).join(', ')}${x.skipped.length ? ` - left alone: ${x.skipped.join('; ')}` : ''}`);
-      await loadApps(); apRefreshPart('activity');
+      // The catalog differs from Intune now (2.50.0): sending it is one click in the toast.
+      const now = apps.find(z => z.name === a.name) || a;
+      toast(`Undone: ${x.undone.map(histField).join(', ')}${x.skipped.length ? ` - left alone: ${x.skipped.join('; ')}` : ''}`, false, now.hasAppId ? [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }] : []);
+      await loadApps(); apRefreshPart('activity'); apRefreshPart('overview');
     } });
     const draw = () => {
-      const rows = entries.filter(e => !only || (only === 'intune') === (e.kind === 'intune')).slice(0, 25);
+      const hit = entries.filter(e => !only || (only === 'intune') === (e.kind === 'intune')), rows = hit.slice(0, alimit);
+      amore.hidden = hit.length <= alimit; amore.textContent = `Show all ${hit.length}`;
       tbody.replaceChildren(...rows.map(e => el('tr', {}, el('td', { class: 'nowrap', text: fmtWhen(e.at) }), el('td', { text: e.source || '' }),
         el('td', {}, e.kind === 'intune' ? el('span', { class: 'pill info fixw', text: 'Intune' }) : el('span', { class: 'pill muted fixw', text: 'Catalog' }), ' ',
           e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed'),
@@ -1136,10 +1142,10 @@ async function apRenderPart(a, seq, body, tab) {
     };
     const n = { '': entries.length, catalog: entries.filter(e => e.kind !== 'intune').length, intune: entries.filter(e => e.kind === 'intune').length };
     const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show changes by kind' }, ...[['', 'All'], ['catalog', 'Catalog'], ['intune', 'Intune']].map(([k, t]) => {
-      const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n[k]}`, onclick: () => { only = k; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
+      const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n[k]}`, onclick: () => { only = k; alimit = 25; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
     draw();
     body.replaceChildren(...(entries.length ? [el('div', { class: 'apfilterrow' }, chips), table] : [none]),
-      el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
+      el('div', { class: 'actions' }, amore, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
     return;
   }
   if (tab === 'test') {
@@ -1165,15 +1171,16 @@ async function apRenderPart(a, seq, body, tab) {
       members.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Device' }), el('th', { text: 'State' }), el('th', { text: 'Error' }), el('th', { text: 'Reported' }))),
         el('tbody', {}, ...members.map(m => { const x = byDev.get(String(m.name).toLowerCase()); const s = x ? x.state : (a.hasAppId ? 'Waiting for report' : 'Not sent yet');
           const cls = stateClass(s, !x);
-          return el('tr', {}, el('td', { text: m.name }), el('td', {}, el('span', { class: 'pill ' + cls, text: s })), el('td', {}, x && x.error ? el('span', { class: 'mono', text: x.error }) : '', x && x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { text: x && x.lastSeen ? fmtWhen(x.lastSeen) : '' })); }))))
+          return el('tr', {}, el('td', {}, deviceLink(m.name)), el('td', {}, el('span', { class: 'pill ' + cls, text: s })), el('td', {}, x && x.error ? el('span', { class: 'mono', text: x.error }) : '', x && x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { text: x && x.lastSeen ? fmtWhen(x.lastSeen) : '' })); }))))
         : el('p', { class: 'muted', text: gd.ok ? (gd.found ? `No PC in ${group} yet.` : gd.pending ? `${group} was just made - Entra ID is still taking it in. Look again in a minute.` : `${group} isn't in Entra ID yet.`) : `Its members couldn't be read: ${gd.error}` }));
   }
 }
 // The bar marks the part in view - after a jump and while scrolling.
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
-let apMarkTimer = 0;
+let apMarkTimer = 0, apQuietUntil = 0;   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
+  if (Date.now() < apQuietUntil) return;
   apMarkTimer = setTimeout(() => {
     const body = $('apBody'), top = body.getBoundingClientRect().top + 40;
     let cur = apParts[0][0];
@@ -1185,7 +1192,7 @@ $('apBody').addEventListener('scroll', () => {
 }, { passive: true });
 function apJump(tab) {
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
-  apMark(tab);
+  apMark(tab); apQuietUntil = Date.now() + 900;
   const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 function appPageRefresh() {

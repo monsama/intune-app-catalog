@@ -65,7 +65,7 @@ try {
             // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.
             const tip = await page.evaluate(async () => { const b = document.querySelector('#updBody td.act button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
               document.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); itipShow(b); const t = $('itip'); const r = t.getBoundingClientRect();
-              return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itip' }; });
+              return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itipmore' }; });
             check(tip && tip.shown && tip.text > 3 && tip.inside && tip.described, `${label}: an icon's tooltip shows its name, inside the window`, JSON.stringify(tip));
           }
           // 2.49.1: the Apps list's rows one line each - versions, labels and next steps don't make some rows taller.
@@ -77,6 +77,12 @@ try {
               const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
               return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
             check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
+            // 2.50.0: a double-click on a row opens the app's page, as a row on Updates does.
+            if (!dark && w === 1440) {
+              await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);
+              const op = await page.evaluate(() => !$('viewApp').hidden && !!$('apTitle').textContent && !document.querySelector('#dlgApp[open]'));
+              check(op, `${label}: double-click on a row opens its page`);
+            }
           }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));
           if (shots) await page.screenshot({ path: join(shots, `${pg.name}-${w}${dark ? '-dark' : ''}.png`) });

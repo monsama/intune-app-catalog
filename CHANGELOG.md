@@ -1,8 +1,20 @@
 # Changelog
 
-## 2.49.2
+## 2.50.0
 
-- **Next steps by keyboard on the Apps list too**: the icon buttons are reached by Tab, as on Updates; Enter on one runs that step, and the list's arrow keys leave a focused button alone. The layout test checks it.
+- **Updates rows two lines high, all the same**: a value on top, what it means below - the app's kind and whether its updates are managed under its name, a release's reason under its stage. Longer text is shortened (whole on pointing); a third note shows as "+N more". The trend chart moved below the table, so the rows are in view first.
+- **Tooltips for the step icons**: the step's name and what it does - on pointing after a moment, at once on keyboard focus, always inside the window. On a narrow screen the name stands beside the icon.
+- **The main step stands out**: on Updates it is filled and says its name (an icon again below 1600px); on Apps it is tinted. Only a step forward is the main one - never Roll back or Withdraw. A release on hold or with failed installs gets See why... as its main step.
+- **Next steps by keyboard on the Apps list too**: the icons are reached by Tab, as on Updates; the list's arrow keys leave a focused button alone.
+- **An app's page from Updates opens at its overview**, and on the Apps list a double-click or Enter opens the app's page too (Ctrl+Enter or Edit: the editor).
+- **Views**: Updates has Release on hold and Release ready; Devices has Not synced for 7+ days and No primary user - each with its count. The Apps list's "Needs attention" view is called "Needs a look", as its stage label, so it isn't mixed up with Home's.
+- **The app page**: Devices shows the first 100 devices with Show all; Activity can show only catalog or only Intune changes, has Undo in the row (with Send to Intune in the toast after it) and Show all.
+- **Device names are links** to the device page - from an app's devices, its test, and a group's members. A group's apps open their page.
+- **The device page puts problems first**: not found, still there and older first, with their counts in the heading; an Intune error's full text on pointing.
+- **Failed installs in view**: on a laptop-wide window the Apps list hides Sent to Intune instead of Installed.
+- **Faster app pages**: an app's devices and inventory are read from Intune at most once a minute; a change to the catalog or a finished step reads them again.
+- Icons have fixed keys per step; Release and Update to look different now. Screen readers hear an icon's name once.
+- **Tests**: the layout test checks the app page at a phone's width, Updates rows of one height, the icon tooltip, the keyboard on next steps and the double-click on a row.
 
 ## 2.49.1
 

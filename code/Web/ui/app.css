@@ -2329,7 +2329,9 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .ovbar.mini { width: 56px; height: 6px; }
 .insttext { font-size: 13px; font-variant-numeric: tabular-nums; }
 .insttext .err { color: var(--bar-fail); }
-@media (max-width: 1440px) { #grid tr > :nth-child(8) { display: none; } }
+/* 2.50.0: on a laptop's width the Sent column goes, not Installed - a failed install stays in view. */
+@media (max-width: 1440px) { #grid tr > :nth-child(7) { display: none; } }
+@media (max-width: 1100px) { #grid tr > :nth-child(8) { display: none; } }
 /* Devices (2.39.0): the list's two lines per device, the groups as chips that open the group, the gap the splitter has elsewhere. */
 #devFound li .gn { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 #devFound li.sel { border-left-color: var(--accent); }
@@ -2705,3 +2707,12 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .itip { position: fixed; z-index: 1000; max-width: 320px; padding: 7px 10px; border-radius: var(--r-s); background: var(--fg); color: var(--bg); font-size: 12px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
 .itip strong { display: block; font-weight: 600; }
 .itip span { display: block; opacity: .85; margin-top: 2px; }
+/* 2.50.0: on Updates the main step says its name - the rows are two lines high, there is room; the others stay icons.
+   On Apps the main step is tinted, not filled - a whole column of filled buttons stood out as nothing. */
+#updGrid td.act .btn.iconbtn.next.primary { width: auto; padding: 0 10px 0 8px; display: inline-flex; align-items: center; gap: 6px; }
+#updGrid td.act .btn.iconbtn.next.primary .iblabel { display: inline; font-size: 12px; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gridBody td.nextcol .btn.iconbtn.next.primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#gridBody td.nextcol .btn.iconbtn.next.primary:hover { background: var(--accent); color: var(--accent-fg); filter: none; }
+#updTrend { margin-top: 16px; }
+/* Below 1600px the main step is an icon again (filled) - the name is in its tooltip. */
+@media (max-width: 1600px) { #updGrid td.act .btn.iconbtn.next.primary { width: var(--btn-s); padding: 0; display: inline-grid; place-items: center; } #updGrid td.act .btn.iconbtn.next.primary .iblabel { display: none; } }

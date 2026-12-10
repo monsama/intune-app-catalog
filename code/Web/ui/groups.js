@@ -316,8 +316,8 @@ async function openGroup(name, again, keepLog, expect) {
     : 'Entra ID has no group with this exact name. Create it as a security group - add members on the right first if you like.';
   $('gDesc').value = r.description || '';
   $('gCount').textContent = r.found ? `(${r.members.length})` : '';
-  $('gMembers').replaceChildren(...(r.members.length ? r.members.map(m => el('tr', {}, el('td', { text: m.name }), el('td', { text: m.type }), el('td', { class: 'chg', text: m.upn }),
-    el('td', {}, (() => { const b = el('button', { class: 'btn small danger', text: 'Remove', 'aria-label': `Remove ${m.name}`, title: `Remove ${m.name} from this group in Entra ID - at once` }); b.addEventListener('click', () => removeMember(m)); return b; })())))
+  $('gMembers').replaceChildren(...(r.members.length ? r.members.map(m => el('tr', {}, el('td', {}, m.type === 'Device' ? deviceLink(m.name) : m.name), el('td', { text: m.type }), el('td', { class: 'chg', text: m.upn }),
+    el('td', {}, (() => { const b = el('button', { class: 'btn small danger', text: 'Remove', 'aria-label': `Remove ${m.name}`, title: `Remove ${m.name} from this group in Entra ID (asked first)` }); b.addEventListener('click', () => removeMember(m)); return b; })())))
     : [el('tr', {}, el('td', { class: 'muted', colspan: '4' }, r.found ? 'No members yet - its apps reach nobody. ' : 'Not created yet. People you add below become members when it is created. ',
         // 2.39.0: the empty state's next step, not only words.
         el('button', { type: 'button', class: 'btn small', text: 'Find people or devices', onclick: () => $('gFind').focus() })))]));
@@ -353,8 +353,8 @@ function renderUses(uses) {
       : t === 'unchecked' ? el('span', { class: 'pill fixw muted', text: 'Has App ID' }) : el('span', { class: 'muted', text: 'Not in Intune yet' });
   };
   $('gUses').replaceChildren(...(rows.length ? rows.map(u => {
-    const open = el('button', { class: 'linkbtn', text: u.app, title: `Open ${u.app} in the editor` }); open.addEventListener('click', () => openEditor(u.app));
-    const rm = el('button', { class: 'btn small', text: 'Unassign', title: `Take this group off ${u.app}'s ${u.role} list in the catalog (Send assignments applies it in Intune)` }); rm.addEventListener('click', () => unassignOne(u));
+    const open = el('button', { class: 'linkbtn', text: u.app, title: `Open ${u.app}'s page` }); open.addEventListener('click', () => openAppPage(u.app, 'overview'));
+    const rm = el('button', { class: 'btn small ghost', text: 'Unassign', title: `Take this group off ${u.app}'s ${u.role} list in the catalog (Send assignments applies it in Intune)` }); rm.addEventListener('click', () => unassignOne(u));
     // Not in Intune yet (2.38.130): sent from here - its package built first when it needs one, then its groups with it.
     const a = typeof apps !== 'undefined' ? apps.find(x => x.name === u.app) : null;
     const send = a && !a.hasAppId ? el('button', { class: 'btn small', text: 'Send to Intune...', title: `Create ${u.app} in Intune, with its groups - its package is built first when it needs one`, onclick: () => openDeploy([u.app]) }) : '';
@@ -792,6 +792,18 @@ function devShown() {
 // Every Windows device listed at once (2.48.2) - the search narrows the list as you type, in the browser. Read once per
 // visit of the page (at most 6000 - beyond that a search also asks Intune, for the ones not in the list).
 let devAll = null, devAllMore = false, devAllLoading = null, devOnly = '';
+// A device's name as a link to its page (2.50.0) - from an app's devices, its test, a group's members. Found by name
+// in the device list (one read, kept), or the list narrowed to it when there are two of that name.
+function deviceLink(name) {
+  return el('button', { type: 'button', class: 'linkbtn', text: name, title: `Open ${name} on the Devices page`, onclick: e => { e.stopPropagation(); openDeviceByName(name); } });
+}
+async function openDeviceByName(name) {
+  showView('devices'); $('devFind').value = name; devOnly = '';
+  const all = await devLoadAll();
+  const hits = (all || []).filter(d => String(d.name).toLowerCase() === String(name).toLowerCase());
+  await devSearch();
+  if (hits.length === 1) openDevicePage(hits[0].id);
+}
 // Views of the device list (2.50.0): not synced for a week, without a primary user - each with its count.
 const devViews = [['stale', 'Not synced for 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName]];
 function devChips(all) {
@@ -881,8 +893,11 @@ async function openDevicePage(id) {
     if (!x.found) return [x.role === 'Required' ? 'err' : 'muted', x.role === 'Required' ? 'Not found' : 'Not installed'];
     return x.current && x.found.split(', ').some(v => cmpVersion(v, x.current) < 0) ? ['warn', 'Older'] : ['ok', 'Up to date'];
   };
-  const rows = r.assigned || [];
-  $('devAppCount').textContent = rows.length ? `(${rows.length})` : '';
+  // What needs a look first (2.50.0): not found, still there, older - then the rest by name; the count of each above.
+  const rank = x => { const c = state_(x)[0]; return c === 'err' ? 0 : c === 'warn' ? 1 : 2; };
+  const rows = (r.assigned || []).slice().sort((p, q) => rank(p) - rank(q) || String(p.app).localeCompare(String(q.app)));
+  const cnt = {}; for (const x of rows) { const t = state_(x)[1]; if (['Not found', 'Older', 'Still there'].includes(t)) cnt[t] = (cnt[t] || 0) + 1; }
+  $('devAppCount').textContent = rows.length ? `(${rows.length}${Object.keys(cnt).length ? ' - ' + Object.entries(cnt).map(([t, n]) => `${n} ${t.toLowerCase()}`).join(', ') : ''})` : '';
   $('devApps').replaceChildren(...(rows.length ? rows.map(x => { const st = state_(x); return el('tr', {},
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
     el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why', text: 'via ' + x.via.join(', ') })),
@@ -914,7 +929,7 @@ function devStatesShow(r, part) {
     if (!s) { if (td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.ok ? 'Intune had nothing for it' : r.error })); continue; }
     const cls = stateClass(s.state);
     td.replaceChildren(el('span', { class: 'pill fixw ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
-      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: s.fix || '' }) : '');
+      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });

@@ -590,8 +590,10 @@ function itipHide() { clearTimeout(itipTimer); if (itipFor) itipFor.removeAttrib
 function itipShow(b) {
   if (!b.isConnected || !b.dataset.itip) return;
   if (!itipEl) { itipEl = el('div', { class: 'itip', id: 'itip', role: 'tooltip', hidden: true }); document.body.append(itipEl); }
-  itipEl.replaceChildren(el('strong', { text: b.dataset.itip }), b.dataset.itipmore ? el('span', { text: b.dataset.itipmore }) : '');
-  itipEl.hidden = false; itipFor = b; b.setAttribute('aria-describedby', 'itip');
+  itipEl.replaceChildren(el('strong', { text: b.dataset.itip }), b.dataset.itipmore ? el('span', { id: 'itipmore', text: b.dataset.itipmore }) : '');
+  itipEl.hidden = false; itipFor = b;
+  // Its name is the button's own label already (2.50.0): only what it does is read as its description.
+  if (b.dataset.itipmore) b.setAttribute('aria-describedby', 'itipmore');
   const r = b.getBoundingClientRect(), t = itipEl.getBoundingClientRect();
   const above = r.top - t.height - 8 >= 8;
   itipEl.style.left = Math.max(8, Math.min(r.left + r.width / 2 - t.width / 2, innerWidth - t.width - 8)) + 'px';

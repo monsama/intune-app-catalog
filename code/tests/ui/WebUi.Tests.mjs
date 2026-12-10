@@ -860,14 +860,14 @@ try {
         const lobApp = `ZZ UI Installer ${label.replace(/\W+/g, '')}`, fakeSetup = join(tmpdir(), `zz-ui-setup-${Date.now()}.exe`);
         writeFileSync(fakeSetup, Buffer.concat([Buffer.from('MZ fake setup - Nullsoft Install System v3.09 '), Buffer.alloc(4000, 120)]));
         await page.evaluate(n => api('/api/app-save', { originalName: '', app: { appName: n, wingetId: '', appId: '', requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] } }).then(() => loadApps()), lobApp);
-        await page.dblclick(`#gridBody tr[data-name="${lobApp}"]`); await page.waitForSelector('#dlgApp[open] #btnAppInstaller');
+        await page.evaluate(n => openEditor(n), lobApp); await page.waitForSelector('#dlgApp[open] #btnAppInstaller');
         await page.setInputFiles('#aInstallerFile', fakeSetup);
         await page.waitForSelector('#dlgPkgUp[open]', { timeout: 20000 }); await page.click('#puGo');
         await page.waitForFunction(() => /zz-ui-setup-\d+\.exe" \/S/.test(document.getElementById('mInstallCommand').value) && document.getElementById('xType').value === 'Script', null, { timeout: 20000 });
         check(true, `${label}: an installer uploaded in the editor fills in the commands and the detection rule`);
         await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('dlgApp').open);
         // 2.36.0: an own package watches winget for new versions - the field is there for it (not for a Winget app).
-        await page.dblclick(`#gridBody tr[data-name="${lobApp}"]`); await page.waitForSelector('#dlgApp[open]');
+        await page.evaluate(n => openEditor(n), lobApp); await page.waitForSelector('#dlgApp[open]');
         check(await page.evaluate(() => !document.getElementById('aWatchRow').hidden && document.getElementById('aWingetRow').hidden && document.querySelector('.srcpick [data-src="own"]').getAttribute('aria-checked') === 'true'), `${label}: an own package can watch a winget package for new versions - and shows no Winget ID field (Installs from: its own installer)`);
         await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('dlgApp').open);
         await page.keyboard.press('Escape');
@@ -875,7 +875,7 @@ try {
         // 2.38.21: Installs from > Microsoft 365 - its settings card, saved and shown as Microsoft 365 Apps in the list.
         const o365App = `ZZ UI Office ${label.replace(/\W+/g, '')}`;
         await page.evaluate(n => api('/api/app-save', { originalName: '', app: { appName: n, wingetId: '', appId: '', requiredFor: ['SG-ZZ-Office'], availableFor: [], uninstallFor: [], excludeFor: [] } }).then(() => loadApps()), o365App);
-        await page.dblclick(`#gridBody tr[data-name="${o365App}"]`); await page.waitForSelector('#dlgApp[open]');
+        await page.evaluate(n => openEditor(n), o365App); await page.waitForSelector('#dlgApp[open]');
         await page.click('.srcpick [data-src="office"]');
         check(await page.evaluate(() => !document.getElementById('aOfficeBox').hidden && document.getElementById('aWingetRow').hidden && document.getElementById('oChannel').value === 'monthlyEnterprise' && document.querySelector('[data-oapp="word"]').checked && !document.querySelector('[data-oapp="lync"]').checked), `${label}: Installs from Microsoft 365 shows its settings, with the defaults`);
         await unnamed('the Microsoft 365 settings'); await a11y('the Microsoft 365 settings');
@@ -899,7 +899,7 @@ try {
         mkdirSync(join(dir, 'Setup')); writeFileSync(join(dir, 'Setup', 'zz-folder-setup.exe'), Buffer.concat([Buffer.from('MZ fake setup - Nullsoft Install System v3.09 '), Buffer.alloc(4000, 120)]));
         writeFileSync(join(dir, 'Setup', 'config.xml'), '<cfg/>'); writeFileSync(join(dir, 'readme.txt'), 'hi');
         await page.evaluate(n => api('/api/app-save', { originalName: '', app: { appName: n, wingetId: '', appId: '', requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] } }).then(() => loadApps()), folderApp);
-        await page.dblclick(`#gridBody tr[data-name="${folderApp}"]`); await page.waitForSelector('#dlgApp[open] #btnAppFolder');
+        await page.evaluate(n => openEditor(n), folderApp); await page.waitForSelector('#dlgApp[open] #btnAppFolder');
         await page.setInputFiles('#aInstallerFolder', dir);
         await page.waitForSelector('#dlgPkgUp[open]', { timeout: 20000 });
         check(await page.inputValue('#puSetup') === 'Setup\\zz-folder-setup.exe' && /3 files/.test(await page.textContent('#puFacts')), `${label}: a folder upload is reviewed - its files counted, the setup file in its subfolder suggested`, await page.textContent('#puFacts'));
@@ -975,7 +975,7 @@ try {
         await page.click('#btnGbGo');
         await page.waitForFunction(() => !document.getElementById('dlgGroupsBatch').open);
 
-        await page.dblclick(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => openEditor(n), testApp);
         await page.waitForSelector('#dlgApp[open]');
         await page.waitForFunction(() => document.getElementById('aName').value !== '');
         check(await page.inputValue('#mOwner') === 'ZZ Owner', `${label}: Batch edit saved the owner`, await page.inputValue('#mOwner'));
@@ -1026,7 +1026,7 @@ try {
         await page.waitForSelector('#recentDot', { state: 'hidden' });
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => !document.getElementById('dlgRecent').open);
-        await page.dblclick(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => openEditor(n), testApp);
         await page.waitForSelector('#dlgApp[open]');
         await page.waitForFunction(() => document.getElementById('aName').value !== '');
         check(!(await page.inputValue('#gRequired')).split('\n').includes('SG-ZZ-UI') && await page.inputValue('#mOwner') === 'ZZ Owner', `${label}: Undo took Add groups back and kept Batch edit`, await page.inputValue('#gRequired'));
