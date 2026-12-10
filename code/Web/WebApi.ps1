@@ -52,7 +52,11 @@ function Global:Get-WebCatalog {
         $index = Get-PackageFolderIndex -Root (Get-AppFolder -Kind Packages)
         $busyApps = Get-WebBusyApps
         # Settings' pattern for the standard groups (2.55.0): which of its own each app has (Remove standard groups).
+        # Checked once here, and the names made in a plain loop below (as Get-StandardGroupNames makes them): a function call
+        # and a pipeline per app made the list a second slower with 500 apps on Windows PowerShell 5.1.
         $stdPattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
+        if (-not $stdPattern -or -not (Test-StandardGroupNamePattern $stdPattern)) { $stdPattern = '{app}-{role}' }
+        $stdRoles = @(@('requiredFor', 'install', 'device'), @('availableFor', 'available', 'user'), @('uninstallFor', 'uninstall', 'device'))
         $sentStamps = Read-WebSentStamps
         $pkgSources = Read-WebPackageSources
         # Each app's update group (2.38.113) - Who gets it marks it.
@@ -72,6 +76,14 @@ function Global:Get-WebCatalog {
             }
             # The pilot release, found once (a plain loop - a pipeline per field is slow for 500 apps on Windows PowerShell).
             $pr = $null; foreach ($r in @($apps[$i].releases)) { if ($r -and $r.state -eq 'pilot') { $pr = $r; break } }
+            # Its own standard groups it has (2.55.0) - by Settings' pattern, exactly: { field; name } for each.
+            $stdHas = New-Object System.Collections.Generic.List[object]; $stdSlug = $null
+            foreach ($sr in $stdRoles) {
+                $sgs = $apps[$i].($sr[0]); if (-not $sgs) { continue }
+                if ($null -eq $stdSlug) { $stdSlug = ConvertTo-GroupNameSlug ([string]$apps[$i].appName) }
+                $sn = $stdPattern.Replace('{app}', $stdSlug).Replace('{role}', $sr[1]).Replace('{target}', $sr[2])
+                foreach ($sg in @($sgs)) { if ([string]$sg -ieq $sn) { $stdHas.Add([ordered]@{ field = $sr[0]; name = $sn }); break } }
+            }
             $rows.Add([ordered]@{
                 name         = [string]$row.AppName
                 wingetId     = [string]$row.WingetId
@@ -110,9 +122,7 @@ function Global:Get-WebCatalog {
                 # Windows language and region (2.51.0): its choice - the app's page changes it.
                 languagePreset = [string](Get-WebAppLanguagePreset $apps[$i])
                 languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })
-                # Its own standard groups it has (2.55.0) - by Settings' pattern, exactly: { field; name } for each.
-                stdAssigned  = @($(& { $sgn = Get-StandardGroupNames -AppName ([string]$apps[$i].appName) -Pattern $stdPattern
-                    foreach ($f in 'requiredFor', 'availableFor', 'uninstallFor') { $n = [string]$sgn[$f]; if ($n -and @(@($apps[$i].$f) | Where-Object { [string]$_ -ieq $n }).Count) { [ordered]@{ field = $f; name = $n } } } }))
+                stdAssigned  = @($stdHas.ToArray())
                 managed      = [bool]$apps[$i].managedUpdates
                 updatesItself = [bool](Test-AppUpdatesItself $apps[$i])
                 # Company Portal, Microsoft 365 Apps, Store/other Intune types: nothing to package.

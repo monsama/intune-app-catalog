@@ -389,7 +389,19 @@ try {
     $sgAfter = Invoke-Api '/api/prefs-save' @{ releasePolicy = @{ Days = 3; StandardGroupName = '{app}-{role}' } }
     $sgNow = (Invoke-Api '/api/prefs').releasePolicy.StandardGroupName
     Check ($sgOk.ok -and $sgAfter.ok -and $sgNow -eq 'win-{target}-{app}-{role}') 'standard groups name: saved on its own and kept by a release-rule save' "now: $sgNow"
+    $null = Invoke-Api '/api/prefs-save' @{ standardGroupName = 'win-{target}-{app}-{role}' }
+    # 2.55.0: each catalog row says which of its own standard groups it has (Remove standard groups) - by the pattern in
+    # Settings, a name in other capitals too, not another group that only looks alike.
+    $sgApp = 'zz Std ' + [guid]::NewGuid().ToString('N').Substring(0, 6); $sgSlug = ($sgApp.ToLowerInvariant() -replace '[^a-z0-9]+', '-')
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $sgApp; wingetId = ''; appId = ''; requiredFor = @("win-device-$sgSlug-install", 'SG-Other'); availableFor = @("$sgSlug-available"); uninstallFor = @("WIN-DEVICE-$sgSlug-UNINSTALL"); excludeFor = @() } })
+    $sgRow = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $sgApp })[0]
+    $sgGot = (@($sgRow.stdAssigned) | ForEach-Object { "$($_.field)=$($_.name)" }) -join ','
+    Check ($sgGot -eq "requiredFor=win-device-$sgSlug-install,uninstallFor=win-device-$sgSlug-uninstall") 'catalog: an app''s own standard groups by the pattern in Settings (other capitals count, the default pattern''s name does not)' $sgGot
     $null = Invoke-Api '/api/prefs-save' @{ standardGroupName = '{app}-{role}' }
+    $sgRow = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $sgApp })[0]
+    $sgGot = (@($sgRow.stdAssigned) | ForEach-Object { "$($_.field)=$($_.name)" }) -join ','
+    Check ($sgGot -eq "availableFor=$sgSlug-available") 'catalog: with the default pattern only its {app}-{role} group counts' $sgGot
+    [void](Invoke-Api '/api/app-remove' @{ name = $sgApp })
     $badAlert = Invoke-Api '/api/prefs-save' @{ alerts = @{ level = 'always'; webhookUrl = 'http://not-https.example/x' } }
     Check (-not $badAlert.ok -and $badAlert.error -like '*https*') 'alerts: a webhook that is not https is refused' ($badAlert | ConvertTo-Json -Compress)
     Check (-not (Invoke-Api '/api/inventory-suggestions').ok) 'apps worth adding: needs a connection'
