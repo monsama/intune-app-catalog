@@ -383,7 +383,7 @@ label.chk.inline { display: inline-flex; align-items: center; gap: 6px; margin: 
 .gtable td.act { text-align: right; width: 1%; }
 .gpush { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .gpush .muted { flex: 1; }
-.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--fg); cursor: pointer; text-align: left; }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-align: left; }
 .linkbtn:hover, .linkbtn:focus-visible { color: var(--accent); text-decoration: underline; }
 #dlgGroupAssign label.inline { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 #dlgGroupAssign label.inline select { width: auto; }
@@ -2728,3 +2728,5 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 @media (max-width: 700px) { .apfact { grid-template-columns: minmax(0, 1fr) auto; } .apfact .k { grid-column: 1 / -1; } }
 #dlgApp .edpagelink { display: inline-block; margin: -6px 0 10px; font-size: 13px; }
 .licmds pre { white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; margin: 4px 0; padding: 6px 8px; background: var(--field); border-radius: var(--r-s); }
+/* 2.52.0: Updates' table is part of the page, not a short box of its own under the tiles (4 of 12 rows showed). */
+#viewUpdates .tablewrap { flex: none; }

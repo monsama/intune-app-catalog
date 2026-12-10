@@ -30,7 +30,7 @@ async function loadUpdates(force) {
     };
     renderUpdTiles = () => $('updTiles').replaceChildren(
       // 2.47.0: every app in Intune is listed - the tile filters to those with managed updates.
-      tile(String(s.managed), `of ${s.listed ?? s.managed} apps in Intune with managed updates`, '', 'Every app in Intune is listed below - its devices, and older versions on devices (Intune\'s inventory)', 'managedonly'),
+      tile(String(s.managed), `of ${s.listed ?? s.managed} apps listed with managed updates`, '', 'Every app in Intune is listed below - its devices, and older versions on devices (Intune\'s inventory)', 'managedonly'),
       tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : '', '', 'pilot'),
       tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release', 'available'),
       tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok', '', s.onCurrentPercent !== null && s.onCurrentPercent < 100 ? 'failed' : ''),

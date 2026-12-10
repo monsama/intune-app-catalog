@@ -249,7 +249,7 @@ async function fillPanel(a, into) {
   const msOnly = !!(a.msHint && !a.wingetId), noVersion = msOnly || !!(a.office && !a.wingetId) || !!(a.wingetId && isStoreId(a.wingetId));
   p.replaceChildren(
     into ? '' : el('div', { class: 'phead' }, iconFor(a), el('h2', { text: a.name }),
-      el('button', { class: 'btn small', text: 'Details', 'aria-label': `${a.name}: its page`, title: 'Its page: overview, devices, versions and its test', onclick: () => openAppPage(a.name) }),
+      el('button', { class: 'btn small', text: 'App page', 'aria-label': `${a.name}: app page`, title: 'Its overview, settings, devices, versions, activity and test', onclick: () => openAppPage(a.name) }),
       el('button', { class: 'btn small ghost iconbtn pclose', text: '×', 'aria-label': 'Close this panel', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
     into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pill ' + s.cls, text: s.label }), el('span', { class: 'muted', text: ' ' + (s.why || '') })),
     s.next ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(s.next.label, s.next.title, s.next.run, true), s.also ? btn(s.also.label, s.also.title, s.also.run) : '') : '',
@@ -1119,16 +1119,23 @@ async function apRenderPart(a, seq, body, tab) {
     if (seq !== apSeq) return;
     if (!g.ok) { body.replaceChildren(el('p', { class: 'formerror', text: g.error })); return; }
     const x = g.app, m = x.metadata || {}, d = x.deploy || {};
-    const det = d.detection || {}, detText = { Script: 'Script', Msi: `MSI product code ${det.productCode || ''}`, File: `File ${[det.path, det.name].filter(Boolean).join('\\')}`, Registry: `Registry ${det.keyPath || ''}${det.valueName ? ' > ' + det.valueName : ''}` }[det.type] || 'None yet';
-        const rows = [
-      ['Installs from', x.wingetId ? `winget ${x.wingetId}` : x.office ? 'Microsoft 365 Apps' : 'Its own package', 'src'],
-      ['Version and updates', [m.appVersion || (x.wingetId ? 'newest' : '-'), a.managed ? 'managed updates' : 'updates not managed'].join(' - '), 'updates'],
-      ['Install command', m.installCommand || (x.wingetId ? 'winget install - made when it is sent' : '-'), 'install', !!m.installCommand],
-      ['Uninstall command', m.uninstallCommand || (x.wingetId ? 'winget uninstall - made when it is sent' : '-'), 'install', !!m.uninstallCommand],
+    const det = d.detection || {}, store = x.wingetId && isStoreId(x.wingetId);
+    // In the words the Overview and the editor use (2.52.0) - not raw keys and codes.
+    const detText = { Script: 'Script', Msi: `MSI product code ${det.productCode || ''}`, File: `File ${[det.path, det.name].filter(Boolean).join('\\')}`, Registry: `Registry ${det.keyPath || ''}${det.valueName ? ' > ' + det.valueName : ''}` }[det.type]
+      || (store ? 'The Store\'s own' : x.wingetId ? 'Made for winget - installed when winget lists it' : x.office ? 'Microsoft 365 Apps\' own' : 'None yet');
+    const codeWord = { success: 'Success', softReboot: 'Success - restart later', hardReboot: 'Success - restart now', retry: 'Retry', failed: 'Failed' };
+    const osLabel = k => ((prefs && prefs.minOsChoices) || []).find(o => o.value === k)?.label || k;
+    const src = store ? `Microsoft Store: ${x.wingetId}` : x.wingetId ? `winget: ${x.wingetId}` : x.office ? 'Microsoft 365 Apps' : 'Custom installer (Packages folder)';
+    const made = store ? 'made by Intune (Store app)' : 'made when it is sent';
+    const rows = [
+      ['Installs from', src, 'src'],
+      ['Version and updates', [m.appVersion || (x.wingetId && !store ? 'newest' : ''), store ? 'the Store updates it' : a.managed ? 'managed updates' : 'updates not managed'].filter(Boolean).join(' - '), 'updates'],
+      ['Install command', m.installCommand || (x.wingetId ? `winget install - ${made}` : '-'), 'install', !!m.installCommand],
+      ['Uninstall command', m.uninstallCommand || (x.wingetId ? `winget uninstall - ${made}` : '-'), 'install', !!m.uninstallCommand],
       ['Install for', d.installContext || 'System', 'context'],
       ['Detection rule', detText, 'detection'],
-      ['Return codes', (d.returnCodes || []).map(r => `${r.returnCode} ${r.type}`).join(', ') || 'Intune\'s defaults', 'returncodes'],
-      ['Requirements', [(d.architecture || []).join(', '), d.minOSKey || ''].filter(Boolean).join(' - ') || 'none', 'requirements'],
+      ['Return codes', (d.returnCodes || []).map(r => `${r.returnCode} ${codeWord[r.type] || r.type}`).join(', ') || 'Intune\'s defaults', 'returncodes'],
+      ['Requirements', [(d.architecture || []).join(', '), d.minOSKey ? osLabel(d.minOSKey) : ''].filter(Boolean).join(' - ') || 'none', 'requirements'],
       ['Dependencies', (d.dependencies || []).join(', ') || 'none', 'dependencies'],
     ];
     body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono]) => el('div', { class: 'apfact' },
@@ -1204,7 +1211,7 @@ async function apRenderPart(a, seq, body, tab) {
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
 let apMarkTimer = 0, apQuietUntil = 0;
 // Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
-let apFresh = false;   // a jump's own scrolling doesn't re-mark the bar
+let apFresh = false, appReloadAsked = false;   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;
@@ -1218,12 +1225,14 @@ $('apBody').addEventListener('scroll', () => {
   }, 80);
 }, { passive: true });
 // The editor opened at one of its settings (2.51.2) - from the app page's Settings.
-const editTargets = { src: '#appForm .srcpick', updates: '#aUpdHead', install: '#mInstallCommand', context: '#xContext', detection: '#deploySec h3', returncodes: '#deploySec textarea[id*="Return"], #deploySec textarea', requirements: '#deploySec h3:last-of-type', dependencies: '#xDeps', assign: '#aAssignHead' };
+const editTargets = { src: '#appForm .srcpick', updates: '#aUpdHead', install: '#mInstallCommand', context: '#xContext', detection: '#xType', returncodes: '#xCodes', requirements: '#xMinOs', dependencies: '#xDeps', assign: '#aAssignHead' };
 async function editAt(name, at) {
   await openEditor(name);
   // After the editor's own first focus (its name field) - else that took the focus back.
   await new Promise(r => setTimeout(r, 200));
   const t = document.querySelector(editTargets[at] || '#aName'); if (!t) return;
+  // On the editor's tab that holds it (2.52.0: every pencil opened the first tab).
+  if (typeof edPageFor === 'function') edPageFor(t);
   const sec = t.closest('details'); if (sec) sec.open = true;
   // Not shown for this kind of app (a winget app's commands are blocks): its part of the editor instead.
   const at2 = t.offsetParent ? t : (t.closest('section') || t.closest('details') || t);
@@ -1238,7 +1247,11 @@ function apJump(tab) {
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.
   const f = document.activeElement; if (f && $('apBody').contains(f) && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
-  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); apFresh = true; for (const k of ['overview', 'test']) apRefreshPart(k); setTimeout(() => { apFresh = false; }, 3000); } }
+  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); // The parts already shown (2.52.0: Settings and Activity stayed as they were after an edit); Devices and Versions
+    // read from Intune again only on a reload asked for (F5) - not after every save.
+    const full = appReloadAsked; appReloadAsked = false; apFresh = full;
+    for (const [k] of apParts) if (full || !['devices', 'versions'].includes(k)) apRefreshPart(k);
+    setTimeout(() => { apFresh = false; }, 3000); } }
 for (const b of document.querySelectorAll('.aptab')) b.addEventListener('click', () => { apJump(b.dataset.tab); });
 function appPageBack() {
   // Opened from another page in this window: the browser's own step back restores it as it was (filter, scroll).
@@ -1257,7 +1270,8 @@ $('btnApLang').addEventListener('click', async () => {
   if (!pick || pick.value === a.languagePreset) return;
   // Its scripts changed here (2.51.2): written again for the choice - said first, as Update scripts does.
   const d = await api('/api/starter-diff', { name: a.name });
-  const changed = d.ok && a.languagePreset && d.files.some(f => !f.same);
+  // Unknown choice (its lines were edited) counts as changed too.
+  const changed = d.ok && (!a.languagePreset || d.files.some(f => !f.same));
   if (changed && !(await ask(`${a.name}'s scripts were changed here since they were written. For ${pick.label} they are written again - those changes are replaced (the old scripts go to Backups).`, { ok: 'Replace them' }))) return;
   const x = await api('/api/starter-language', { name: a.name, preset: pick.value });
   if (!x.ok) { toast(x.error, true); return; }

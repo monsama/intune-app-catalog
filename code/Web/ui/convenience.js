@@ -342,7 +342,7 @@ $('btnHomeCheck').addEventListener('click', async () => {
   try { $('chkDetails').checked = true; const cr = await runChecks(); await loadApps();
     const notCompared = cr && cr.connected === false;
     toast(shownFindings().length ? `${nWord(shownFindings().length, 'finding')} - Checks has them.` : notCompared ? 'Not compared with Intune: not connected (Settings > Connection). The catalog itself looks fine.' : 'The catalog and Intune match.', false, findings.length ? [{ label: 'See them', run: () => showView('checks') }] : []); loadHome(); }
-  finally { b.disabled = false; b.classList.remove('working'); b.textContent = 'Check everything now'; }
+  finally { b.disabled = false; b.classList.remove('working'); b.textContent = 'Run checks'; }
 });
 
 // ---------------------------------------------------------------- Ctrl+K
@@ -496,7 +496,7 @@ async function wingetCommandsUpdate() {
   const r = await api('/api/winget-commands-update', {});
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps();
-  toast(`Updated the commands of ${nWord(r.changed.length, 'app')}.`, false, r.deployed.length ? [{ label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) }] : []);
+  toast(`Updated the commands of ${nWord(r.changed.length, 'app')}.`, false, [r.deployed.length ? { label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) } : null, { label: 'Undo', run: () => undoLast() }].filter(Boolean));
   loadHome();
 }
 async function wauSwitch() {
@@ -544,4 +544,6 @@ function homeAct(x) {
   else if (x.do === 'advance') { if (x.pilot) advanceRelease(x.app, x.pilot); else openAppPage(x.app, 'versions'); }
   else if (x.do === 'send') openDeploy([x.app]);
   else if (x.do === 'faildevices') openAppPage(x.app, 'devices');
+  // Anything else (2.52.0: it did nothing, without a word): the app's page, where every step for it is.
+  else { console.warn('Home action without a handler:', x.do); openAppPage(x.app, 'overview'); }
 }

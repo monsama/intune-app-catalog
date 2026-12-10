@@ -9,7 +9,9 @@
   await Promise.all([pollServerLog(), loadState()]);
   if (state && !state.configured) showSettings('connection');
   await loadApps();
-  loadPrefs();
+  // The list again once the settings are in (2.52.0): its next steps count the release rings - drawn before, an app
+  // in pilot said Promote on the list and Next ring on its page.
+  loadPrefs().then(() => { if (typeof renderApps === 'function') renderApps(); if (typeof appPageRefresh === 'function' && !$('viewApp').hidden) appPageRefresh(); });
   // Steps still running from before a reload (or another tab): shown again,
   // and finished here as if they had been started from this page.
   const running = await api('/api/jobs');

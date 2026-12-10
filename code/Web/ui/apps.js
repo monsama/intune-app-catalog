@@ -1342,7 +1342,7 @@ $('search').addEventListener('input', updateViewButtons);
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('viewApps').hidden && !document.querySelector('dialog[open]:not(#dlgRun):not(.minimized)')) { e.preventDefault(); $('search').focus(); }
   // Reload starts from nothing selected (2.38.62), like the button.
-  if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; loadApps(); loadState(); }
+  if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; appReloadAsked = true; loadApps(); loadState(); }
   // Ctrl+S in the app editor saves it (the form's own submit, with its checks).
   // Only when the editor is the dialog on top - not under a question, the history or the code editor.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('dlgApp').open && wcStack.filter(d => d.open && !d.classList.contains('minimized')).pop() === $('dlgApp')) { e.preventDefault(); $('appForm').requestSubmit(); return; }

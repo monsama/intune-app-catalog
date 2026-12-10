@@ -536,10 +536,33 @@ function Global:Test-OwnContentField {
     return (@($(if ($App.metadata) { $App.metadata.ownFields })) -contains $Field)
 }
 
+function Global:Get-MetadataLocalOnlyFields {
+    <#
+      Pure (2.52.0): the metadata fields that exist only in the catalog - never in Intune, never sent, not a change
+      to compare with Intune: where a starter set app came from and its scripts' hash, the language app's choice, the
+      fields a Store app has its own value for. One list, used wherever that matters (Pull keeps them, the sent
+      fingerprint and the Intune comparison leave them out) - it was copied by hand in four places, and a Pull lost them.
+    #>
+    return @('starterId', 'starterScriptHash', 'languagePreset', 'ownFields')
+}
+
+function Global:Copy-MetadataLocalOnlyFields {
+    # Pure (2.52.0): -To (metadata taken from Intune) with -From's catalog-only fields - returned, -To is not changed.
+    param($From, $To)
+    $out = if ($To) { $To.PSObject.Copy() } else { [pscustomobject]@{} }
+    if (-not $From) { return $out }
+    foreach ($k in (Get-MetadataLocalOnlyFields)) {
+        $v = if ($From -is [System.Collections.IDictionary]) { $From[$k] } elseif ($From.PSObject.Properties[$k]) { $From.$k } else { $null }
+        if ($null -ne $v -and "$v" -ne '') { $out | Add-Member -NotePropertyName $k -NotePropertyValue $v -Force }
+    }
+    return $out
+}
+
 function Global:Merge-CatalogMetadata {
     param($Remote, $Local, [string[]]$KeepLocalFields)
 
-    $merged = $Remote.PSObject.Copy()
+    # What only the catalog has comes along whatever is taken from Intune (2.52.0).
+    $merged = Copy-MetadataLocalOnlyFields -From $Local -To $Remote
     if (-not $Local -or @($KeepLocalFields).Count -eq 0) { return $merged }
 
     foreach ($f in (Get-CatalogMetadataSimpleFields)) {
@@ -2518,7 +2541,7 @@ function Global:Get-AppRecordFieldValues {
                 $mp = if ($m -is [System.Collections.IDictionary]) { @($m.Keys | ForEach-Object { @{ Name = [string]$_; Value = $m[$_] } }) } else { @($m.PSObject.Properties | ForEach-Object { @{ Name = $_.Name; Value = $_.Value } }) }
                 # Which fields wait to be emptied in Intune is bookkeeping, not a change anyone made (2.38.34).
                 # Nor where a starter set app came from and its scripts' hash (2.38.82).
-                foreach ($q in $mp) { if ($q.Name -in 'clearedFields', 'starterId', 'starterScriptHash', 'languagePreset') { continue }; $j = ConvertTo-Json -InputObject $q.Value -Compress -Depth 12; $out["metadata.$($q.Name)"] = $(if ($j) { [string]$j } else { 'null' }) }
+                foreach ($q in $mp) { if ($q.Name -eq 'clearedFields' -or $q.Name -in (Get-MetadataLocalOnlyFields)) { continue }; $j = ConvertTo-Json -InputObject $q.Value -Compress -Depth 12; $out["metadata.$($q.Name)"] = $(if ($j) { [string]$j } else { 'null' }) }
             }
             continue
         }
@@ -3066,6 +3089,27 @@ function Global:Get-DownloadCheckVerdict {
 function Global:Get-DefaultReturnCodes {
     # Pure (2.38.42): Intune's five default return codes - what a send uses when the catalog has none (CreateApp).
     return @(@{ c = 0; t = 'success' }, @{ c = 1707; t = 'success' }, @{ c = 3010; t = 'softReboot' }, @{ c = 1641; t = 'hardReboot' }, @{ c = 1618; t = 'retry' }) | ForEach-Object { [pscustomobject]@{ returnCode = $_.c; type = $_.t } }
+}
+
+function Global:Set-AppRecordInvariants {
+    <#
+      Pure (2.52.0): what must hold for every app record whatever changed it - applied where every catalog write goes
+      through (Save-WebAppJson), not by each path that changes a record (batch edit, CSV import, undo and restore
+      wrote winget commands that exit 9009 without the Retry code, and an install right after Autopilot failed).
+        - An install command that can exit 9009 (winget not ready) has 9009 = retry in its return codes.
+      Changes the record in place; returns $true when it changed something.
+    #>
+    param($App)
+    if (-not $App -or -not $App.metadata) { return $false }
+    $m = $App.metadata
+    if ([string]$m.installCommand -like '*exit 9009*' -and -not @(@($m.returnCodes) | Where-Object { $_ -and [int]$_.returnCode -eq 9009 -and [string]$_.type -eq 'retry' }).Count) {
+        $codes = @(Add-WingetRetryReturnCode $m.returnCodes)
+        if ($m -is [System.Collections.IDictionary]) { $m['returnCodes'] = $codes }
+        elseif ($m.PSObject.Properties['returnCodes']) { $m.returnCodes = $codes }
+        else { $m | Add-Member -NotePropertyName returnCodes -NotePropertyValue $codes }
+        return $true
+    }
+    return $false
 }
 
 function Global:Add-WingetRetryReturnCode {

@@ -958,8 +958,9 @@ function Global:Get-WebWingetOlderCommands {
 }
 
 function Global:Read-WebCommandsToSend {
-    # The apps whose new winget command (2.51.2) isn't in Intune yet - a managed app's commands aren't part of
-    # "Changes to send", so they are kept here until its settings are sent (Set-WebSentStamp -Part s).
+    # The Intune App IDs (2.52.0: not names - a rename lost it) of the apps whose new winget command (2.51.2) isn't in
+    # Intune yet - a managed app's commands aren't part of "Changes to send", so they are kept here until its settings
+    # are sent (Set-WebSentStamp -Part s). Get-WebCommandsToSend says which apps that is now.
     $file = Join-Path (Get-WebIntegrityFolder) 'commands-to-send.json'
     if (-not (Test-Path -LiteralPath $file)) { return @() }
     try { return @((Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json) | ForEach-Object { [string]$_ } | Where-Object { $_ }) } catch { return @() }
@@ -972,6 +973,16 @@ function Global:Save-WebCommandsToSend {
     Set-Content -LiteralPath $file -Value (ConvertTo-Json -InputObject $list -Compress) -Encoding UTF8
 }
 
+function Global:Get-WebCommandsToSend {
+    # The apps (names now) whose new winget command isn't in Intune yet - by App ID, and only while the catalog still
+    # has today's command (an Undo put the old one back: nothing new to send).
+    param([object[]]$Apps)
+    $ids = @(Read-WebCommandsToSend)
+    if (-not $ids.Count) { return @() }
+    $older = @(Get-WebWingetOlderCommands $Apps | ForEach-Object { [string]$_.App.appName })
+    return @($Apps | Where-Object { $_.appId -and $ids -contains ([string]$_.appId).ToLowerInvariant() -and $older -notcontains [string]$_.appName } | ForEach-Object { [string]$_.appName })
+}
+
 function Global:Update-WebWingetCommands {
     <#
       Winget apps' commands brought to today's form (2.51.0) - the form that waits until winget answers, so an app
@@ -981,8 +992,7 @@ function Global:Update-WebWingetCommands {
     param($Data)
     $rows = @(Get-WebWingetOlderCommands @((Read-WebCatalogRecords).Apps))
     if ($Data.preview) {
-        $inCat = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId } | ForEach-Object { [string]$_.appName })
-        return @{ ok = $true; apps = @($rows | ForEach-Object { [ordered]@{ app = [string]$_.App.appName; deployed = [bool]$_.App.appId } }); toSend = @(Read-WebCommandsToSend | Where-Object { $inCat -contains $_ }) }
+        return @{ ok = $true; apps = @($rows | ForEach-Object { [ordered]@{ app = [string]$_.App.appName; deployed = [bool]$_.App.appId } }); toSend = @(Get-WebCommandsToSend @((Read-WebCatalogRecords).Apps)) }
     }
     if (-not $rows.Count) { return @{ ok = $true; changed = @(); deployed = @() } }
     $undo = New-WebUndo 'Winget commands brought up to date'
@@ -994,7 +1004,7 @@ function Global:Update-WebWingetCommands {
         $changed.Add([string]$r.App.appName)
     }
     Save-WebUndo $undo
-    Save-WebCommandsToSend (@(Read-WebCommandsToSend) + @($rows | Where-Object { $_.App.appId } | ForEach-Object { [string]$_.App.appName }))
+    Save-WebCommandsToSend (@(Read-WebCommandsToSend) + @($rows | Where-Object { $_.App.appId } | ForEach-Object { ([string]$_.App.appId).ToLowerInvariant() }))
     Write-Log "[OK] Winget commands brought up to date (winget must answer before it is used): $($changed -join ', ')."
     return @{ ok = $true; changed = $changed.ToArray(); deployed = @($rows | Where-Object { $_.App.appId } | ForEach-Object { [string]$_.App.appName }) }
 }
