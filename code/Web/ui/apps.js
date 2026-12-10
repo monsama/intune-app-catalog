@@ -1859,7 +1859,7 @@ function openMenu(x, y, right = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
+  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removestd: sel.some(a => (a.stdAssigned || []).length), details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
@@ -1872,7 +1872,7 @@ function openMenu(x, y, right = false) {
     edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
-    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
+    deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', removestd: any ? 'None of them has its standard groups.' : 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
     replacegroup: any ? 'None of the selected apps is assigned to a group.' : 'Select one or more apps first.',
     copyid: 'None of the selected apps has an App ID.', clearid: 'None of the selected apps has an App ID.',
     delete: 'None of the selected apps is in Intune.', remove: 'Select one or more apps first.', deleteall: 'Select one or more apps first.',
@@ -2024,6 +2024,7 @@ async function menuAction(act) {
     case 'filldetails': fillDetails(names); break;
     case 'addgroups': if (!prefs) await loadPrefs(); openGroupsBatch('add', names); break;
     case 'stdgroups': openStdGroups(names, false); break;
+    case 'removestd': openRemoveStdGroups(names); break;
     case 'makeready': makeReady(names); break;
     case 'details': openAppPage(names[0]); break;
     case 'testdevice': testOnDevice(names[0]); break;

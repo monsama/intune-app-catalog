@@ -326,7 +326,11 @@ async function fillPanel(a, into) {
           btn('Open in Intune', "This app's page in the Intune admin center", async () => { const r = await api('/api/open', { target: 'intune-app', name: a.name }); if (!r.ok) toast(r.error, true); }))))
         : fact('In Intune', a.hasAppId ? (a.type || 'yes') : 'not yet'),
       // A Microsoft app that isn't in Intune from here has nothing to send its groups to: no group fields until it is.
-      ...(msOnly && !a.hasAppId ? [] : [groups('Required', 'requiredFor', app.requiredFor, true), groups('Available', 'availableFor', app.availableFor, true), groups('Uninstall', 'uninstallFor', app.uninstallFor), groups('Excluded', 'excludeFor', app.excludeFor)]),
+      ...(msOnly && !a.hasAppId ? [] : [groups('Required', 'requiredFor', app.requiredFor, true), groups('Available', 'availableFor', app.availableFor, true), groups('Uninstall', 'uninstallFor', app.uninstallFor), groups('Excluded', 'excludeFor', app.excludeFor),
+        // Its standard groups (2.55.0) - added (only the missing ones) whatever groups it has, or taken off; its other groups stay.
+        el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Standard groups' }), el('span', { class: 'sgacts' },
+          btn('Add...', 'Its own groups by Settings\' pattern - only the ones it doesn\'t have yet; its other groups stay', () => openStdGroups([a.name], false)),
+          (a.stdAssigned || []).length ? btn('Remove...', `Take its standard groups off (${a.stdAssigned.map(x => x.name).join(', ')}) - its other groups stay; optionally deleted in Entra ID`, () => openRemoveStdGroups([a.name])) : ''))]),
       el('datalist', { id: 'qGroupList' }, ...known.map(g => el('option', { value: g }))),
       fact('Last check', a.audit)),
     into ? '' : el('div', { class: 'pacts' }, btn('Edit', 'Open it in the editor', () => openEditor(a.name)),
@@ -347,7 +351,7 @@ function panelSections(p, s, into) {
   const tl = p.querySelector(':scope > .timeline'); if (tl) card.append(tl);
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
-  const where = { Version: 0, Updates: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2 };
+  const where = { Version: 0, Updates: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2, 'Standard groups': 2 };
   const secs = ['Version', 'In Intune', 'Assignments'].map(t => el('section', { class: 'psec' }, el('h3', { text: t })));
   const rest = [];
   for (const kv of [...facts.children]) {

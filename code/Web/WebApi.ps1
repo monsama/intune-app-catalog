@@ -51,6 +51,8 @@ function Global:Get-WebCatalog {
         try { Load-LastAuditCache } catch { }
         $index = Get-PackageFolderIndex -Root (Get-AppFolder -Kind Packages)
         $busyApps = Get-WebBusyApps
+        # Settings' pattern for the standard groups (2.55.0): which of its own each app has (Remove standard groups).
+        $stdPattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
         $sentStamps = Read-WebSentStamps
         $pkgSources = Read-WebPackageSources
         # Each app's update group (2.38.113) - Who gets it marks it.
@@ -108,6 +110,9 @@ function Global:Get-WebCatalog {
                 # Windows language and region (2.51.0): its choice - the app's page changes it.
                 languagePreset = [string](Get-WebAppLanguagePreset $apps[$i])
                 languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })
+                # Its own standard groups it has (2.55.0) - by Settings' pattern, exactly: { field; name } for each.
+                stdAssigned  = @($(& { $sgn = Get-StandardGroupNames -AppName ([string]$apps[$i].appName) -Pattern $stdPattern
+                    foreach ($f in 'requiredFor', 'availableFor', 'uninstallFor') { $n = [string]$sgn[$f]; if ($n -and @(@($apps[$i].$f) | Where-Object { [string]$_ -ieq $n }).Count) { [ordered]@{ field = $f; name = $n } } } }))
                 managed      = [bool]$apps[$i].managedUpdates
                 updatesItself = [bool](Test-AppUpdatesItself $apps[$i])
                 # Company Portal, Microsoft 365 Apps, Store/other Intune types: nothing to package.
