@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.52.0
+
+A full sweep - security, bugs and logic, usability - with the rules behind the recent odd bugs now kept in one place each and checked by tests.
+
+- **Security**
+  - **Library import** (another catalog's .zip): a winget app always gets the commands this version generates - an export's own commands or detection script for it are not taken over; every app is checked as an editor save is; the preview shows each app's install and uninstall commands and detection script in full. Before, an export could carry hidden commands that ran as SYSTEM after a send.
+  - **Server version**: a sign-in with Microsoft is bound to the browser that started it (a cookie); Entra ID's error text is cleaned and shortened before it is logged, and a log entry can't pass for several (its later lines are indented, at most 8000 characters); a request's headers have 6 seconds, not 10.
+- **One place for the rules**
+  - A winget command that can exit 9009 always has 9009 = Retry - kept where every catalog write goes through. Batch edit, CSV import, Undo and Restore wrote such commands without it, and an install right after Autopilot failed instead of being tried again.
+  - What only the catalog has (where a starter set app came from, its scripts' hash, the language choice, a Store app's own fields) is one list - a Pull from Intune keeps it (it was lost), and the sent state and history use the same list. A test checks every field is classified.
+- **Fixes**
+  - The app page's Settings pencils open the editor on the right tab (they all opened the first one). Its wording is the editor's and the Overview's: a Store app says Microsoft Store, a winget app's detection "Made for winget", return codes and the minimum Windows by name.
+  - After an edit the app page shows the new values in all its parts; Devices and Versions are read from Intune again on F5.
+  - The Apps list is drawn again once the settings are read - an app in pilot said Promote on the list and Next ring on its page.
+  - Windows language and region: apps added before get their 2 hours on Update scripts too; Language and region... asks first also when its choice isn't known; Restore writes its scripts for the restored choice.
+  - "New install command not sent yet" follows the app by its Intune ID (a rename lost it) and goes when an Undo put the old command back; Update them can be undone from its message.
+  - Home actions without their own handler open the app page (they did nothing).
+- **Consistency**: links look like links everywhere; "App page" for the app's page (the side panel said Details); Home's button says Run checks as Checks does; the Updates table is part of the page (it was a short box with 4 of 12 rows); the Updates tile says "apps listed"; a language choice in Recommended apps ticks its row.
+
 ## 2.51.2
 
 - **An app's page and its editor linked**: the page has a Settings part - where it installs from, version and updates, its commands, install for, detection rule, return codes, requirements and dependencies - each with a pencil that opens the editor right there. The editor has "App page →" (asked first when something isn't saved). On the Apps list a double-click or Enter opens the editor again, as before 2.50.0; the app's name opens its page.

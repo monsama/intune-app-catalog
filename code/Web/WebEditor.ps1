@@ -569,6 +569,13 @@ function Global:Restore-WebAppBackup {
     try { Save-WebAppJson -File $file -App $old -Text "Restored the version from $($id.Split('/')[0] -replace 'app-edit_', '')" }
     catch { return @{ ok = $false; error = "Couldn't write $file`: $($_.Exception.Message)" } }
     Write-Log "[OK] $($app.appName): restored the copy from $($id.Split('/')[0] -replace 'app-edit_', '') (the version before the restore is kept too)."
+    # The language app's scripts are in its packages folder (2.52.0): written for the restored choice too - else its
+    # detection said one language and Install.ps1 set another.
+    $def = Get-WebStarterDefinition $old
+    if ($def -and [string]$def.options -eq 'language' -and (Get-WebAppLanguagePreset $old)) {
+        $su = Update-WebStarterScripts @{ name = $old.appName; preset = (Get-WebAppLanguagePreset $old) }
+        if (-not $su.ok) { Write-Log "[WARN] $($old.appName): its scripts weren't written for the restored choice - $($su.error)" }
+    }
     return @{ ok = $true; name = $old.appName }
 }
 
@@ -625,6 +632,8 @@ function Global:Save-WebAppJson {
     param([string]$File, $App, [string]$Text = '',
         # A rename: the app's file under its old name, the "before" of this write.
         [string]$BeforeFile = '')
+    # What every record must hold, whichever path changed it (2.52.0).
+    [void](Set-AppRecordInvariants $App)
     $json = ConvertTo-SingleAppJson -App $App
     # The same as on disk: nothing to write, nothing to record.
     if ((Test-Path -LiteralPath $File) -and -not $BeforeFile -and [System.IO.File]::ReadAllText($File) -ceq $json) { return }

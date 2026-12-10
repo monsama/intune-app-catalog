@@ -191,7 +191,8 @@ function Global:Get-WebAppLanguagePreset {
     $det = if ($App -and $App.metadata -and $App.metadata.detectionRule -and $App.metadata.detectionRule.PSObject.Properties['Script_Content']) { [string]$App.metadata.detectionRule.Script_Content } else { '' }
     if ($det -match "(?m)^\`$DisplayLanguage = '([^']+)'" ) {
         $d = $det -replace "`r", ''
-        foreach ($p in @(Get-LanguagePresets)) { if ($d.Contains(((Get-LanguageScriptHead $p.id) -replace "`r", '').Split("`n", 2)[1].Trim())) { return [string]$p.id } }
+        # -split, not .Split(string, int): Windows PowerShell 5.1's .NET has no such overload.
+        foreach ($p in @(Get-LanguagePresets)) { if ($d.Contains(((((Get-LanguageScriptHead $p.id) -replace "`r", '') -split "`n", 2)[1]).Trim())) { return [string]$p.id } }
     }
     return ''
 }
@@ -308,6 +309,8 @@ function Global:Update-WebStarterScripts {
         # The notes stay as they are (2.38.85: they were replaced by the starter set's, unbacked).
         [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule
             if ($preset) { $a.metadata | Add-Member -NotePropertyName languagePreset -NotePropertyValue $preset -Force }
+            # The time the app's scripts need (2.52.0) - raised for apps added before it was (the language app: 2 hours).
+            if ([string]$def.options -eq 'language' -and [int]$a.metadata.installTimeMinutes -lt 120) { $a.metadata | Add-Member -NotePropertyName installTimeMinutes -NotePropertyValue 120 -Force }
             $a.metadata | Add-Member -NotePropertyName starterId -NotePropertyValue $id -Force; $a.metadata | Add-Member -NotePropertyName starterScriptHash -NotePropertyValue $hash -Force }.GetNewClosure())
     }
     catch { return @{ ok = $false; error = "The scripts are written, but saving the detection rule failed: $($_.Exception.Message) - the old ones are in $bk." } }

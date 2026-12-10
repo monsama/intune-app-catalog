@@ -229,7 +229,12 @@ function liRender(pv) {
     const facts = [roles.join(' · '), a.appId ? `App ID ${a.appId} (kept only for the same tenant)` : '', a.autoRelease ? 'automatic release (turned off on import)' : ''].filter(Boolean).join(' · ');
     return el('tr', {},
       el('td', { class: 'name' }, el('span', { text: a.name }), a.why ? el('span', { class: 'why', text: a.why }) : '',
-        facts ? el('span', { class: 'why', text: facts }) : '', a.install ? el('span', { class: 'why detail', text: a.install, title: 'Its install command' }) : ''),
+        facts ? el('span', { class: 'why', text: facts }) : '',
+        // What runs as SYSTEM on devices, whole (2.52.0) - its commands and detection script; a winget app's own ones are replaced.
+        a.regenerated ? el('span', { class: 'why warntext', text: 'Its commands aren\'t winget\'s own - the generated ones are used instead.' }) : '',
+        (a.install || a.uninstall || a.detectScript) && !a.regenerated ? el('details', { class: 'licmds' }, el('summary', { class: 'why', text: 'What it runs on devices' }),
+          a.install ? el('pre', { class: 'mono small', text: 'Install: ' + a.install }) : '', a.uninstall ? el('pre', { class: 'mono small', text: 'Uninstall: ' + a.uninstall }) : '',
+          a.detectScript ? el('pre', { class: 'mono small', text: 'Detection script:\n' + a.detectScript }) : '') : ''),
       el('td', { text: a.kind }),
       el('td', { text: a.files ? `${nWord(a.files, 'file')}${kb(a.bytes)}` : '-' }),
       el('td', { class: 'state', text: a.state === 'exists' ? 'In the catalog' : a.state === 'new' ? 'New' : '' }),

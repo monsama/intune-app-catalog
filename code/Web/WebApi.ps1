@@ -1124,7 +1124,7 @@ function Global:Get-WebAppSentValues {
     # a change to send either (Test-OwnContentField). Which fields are its own is bookkeeping, not something Intune gets.
     # Where a starter set script app came from and its scripts' hash (2.38.79) - bookkeeping too: every app showed
     # "Changes to send" for them (2.38.82).
-    $skip = @($skip) + @('ownFields', 'starterId', 'starterScriptHash', 'languagePreset') + @(Get-OwnContentFieldNames | Where-Object { -not (Test-OwnContentField $App $_) })
+    $skip = @($skip) + @(Get-MetadataLocalOnlyFields) + @(Get-OwnContentFieldNames | Where-Object { -not (Test-OwnContentField $App $_) })
     # Microsoft 365 Apps (2.38.54): only what its send carries (Start-WebDeploy's Office branch) - its Win32 fields
     # (architecture, install context, return codes, ...) never go to Intune, and a Pull empties them.
     $only = if ($App.office -and -not ([string]$App.wingetId).Trim()) { @('owner', 'developer', 'notes', 'isFeatured', 'clearedFields') + @(Get-OwnContentFieldNames) } else { $null }
@@ -1252,7 +1252,7 @@ function Global:Set-WebSentStamp {
     $names = @($Names | Where-Object { $_ })
     if (-not $names.Count) { return }
     # The new winget commands (2.51.2) are in Intune once its settings are.
-    if ($Part -eq 's') { $cts = @(Read-WebCommandsToSend); if ($cts.Count) { Save-WebCommandsToSend @($cts | Where-Object { $names -notcontains $_ }) } }
+    if ($Part -eq 's') { $cts = @(Read-WebCommandsToSend); if ($cts.Count) { $sentIds = @((Read-WebCatalogRecords).Apps | Where-Object { $names -contains $_.appName -and $_.appId } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() }); Save-WebCommandsToSend @($cts | Where-Object { $sentIds -notcontains $_ }) } }
     $map = Read-WebSentStamps
     $apps = @((Read-WebCatalogRecords).Apps)
     foreach ($n in $names) {
@@ -1305,7 +1305,7 @@ function Global:Get-WebSentFieldDiffs {
                 elseif ($_ -like 'with *') { 'with ' + ((@($_.Substring(5) -split ', ') | Sort-Object) -join ', ') }
                 else { $_ } }) -join '; '
     }
-    $notSent = @('ownFields', 'starterId', 'starterScriptHash', 'languagePreset') + @(Get-OwnContentFieldNames) + @('appVersion', 'installCommand', 'uninstallCommand', 'detectionRule', 'returnCodes')
+    $notSent = @(Get-MetadataLocalOnlyFields) + @(Get-OwnContentFieldNames) + @('appVersion', 'installCommand', 'uninstallCommand', 'detectionRule', 'returnCodes')
     $isOffice = [bool]$App.office -and -not ([string]$App.wingetId).Trim()
     $rows = New-Object System.Collections.Generic.List[object]
     $keys = @(@($Was.PSObject.Properties.Name) + @($Now.PSObject.Properties.Name) | Select-Object -Unique)

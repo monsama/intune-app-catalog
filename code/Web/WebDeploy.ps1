@@ -518,7 +518,8 @@ function Global:Complete-WebPull {
                 param($a)
                 $a.intuneAppType = Get-FriendlyIntuneAppType -ODataType $rr.OdataType
                 $a.intuneAppVersion = [string]$rr.DisplayVersion
-                $a.metadata = $rr.Metadata
+                # Intune's values - with what only the catalog has (2.52.0: a Pull dropped them).
+                $a.metadata = Copy-MetadataLocalOnlyFields -From $a.metadata -To $rr.Metadata
             }.GetNewClosure())
             $applied.Add($r.AppName)
             # The catalog has what Intune has now (2.38.54): nothing to send - "Changes to send" compared with the last

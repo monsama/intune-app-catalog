@@ -279,6 +279,9 @@ $testableFunctionNames = @(
     "ConvertFrom-WingetInstallerUrl",
     "Get-DownloadCheckVerdict",
     "Add-WingetRetryReturnCode",
+    "Set-AppRecordInvariants",
+    "Get-MetadataLocalOnlyFields",
+    "Copy-MetadataLocalOnlyFields",
     "Get-DefaultReturnCodes",
     "Get-MetadataCompareText",
     "Set-MarkerScriptVersion",
@@ -754,6 +757,23 @@ $optApp.metadata.appVersion = '5.2'
 Assert-True ((Set-ManagedAppPin $optApp) -and $optApp.metadata.installCommand -like "*--version '5.2'*" -and (Get-WingetCommandOptions $optApp.metadata.installCommand) -ceq $wo.Options) "Set-ManagedAppPin: a new version keeps them too"
 $longest = Get-WingetCommandLines -WingetId ('V.' + ('a' * 126)) -Method 'Managed' -InstallContext 'System' -Version '1234567890.1234567890.12345' -Options (ConvertTo-WingetOptionText ('--override "' + ('a' * 180) + '"')).Options
 Assert-True ($longest.Install.Length -le 1024) "Get-WingetCommandLines: the longest ID, version and options still fit Intune's 1024 characters ($($longest.Install.Length))"
+# 2.52.0: what every record holds whichever path changed it - a command that exits 9009 has its Retry code (batch
+# edit, CSV import, undo and restore wrote it without); and what only the catalog has survives a Pull.
+$invRec = [pscustomobject]@{ appName = 'X'; metadata = [pscustomobject]@{ installCommand = (Get-WingetCommandLines -WingetId 'Vendor.App' -Method 'Winget' -InstallContext 'System').Install; returnCodes = @([pscustomobject]@{ returnCode = 0; type = 'success' }) } }
+$inv1 = Set-AppRecordInvariants $invRec; $inv2 = Set-AppRecordInvariants $invRec
+$invPlain = [pscustomobject]@{ appName = 'Y'; metadata = [pscustomobject]@{ installCommand = 'setup.exe /S'; returnCodes = @() } }
+Assert-True ($inv1 -and -not $inv2 -and @($invRec.metadata.returnCodes | Where-Object { $_.returnCode -eq 9009 -and $_.type -eq 'retry' }).Count -eq 1 -and @($invRec.metadata.returnCodes | Where-Object { $_.returnCode -eq 0 }).Count -eq 1 -and -not (Set-AppRecordInvariants $invPlain) -and @($invPlain.metadata.returnCodes).Count -eq 0) "Set-AppRecordInvariants: a command exiting 9009 gets 9009 = retry once (its other codes kept); other commands are left alone"
+$locLocal = [pscustomobject]@{ description = 'mine'; starterId = 'IntuneAppCatalog.Setup.Language'; starterScriptHash = ('a' * 64); languagePreset = 'fr-CH'; ownFields = @('description') }
+$locRemote = [pscustomobject]@{ description = 'theirs'; publisher = 'P' }
+$locCopy = Copy-MetadataLocalOnlyFields -From $locLocal -To $locRemote
+$locMerged = Merge-CatalogMetadata -Remote $locRemote -Local $locLocal -KeepLocalFields @()
+Assert-True (-not (@(Get-MetadataLocalOnlyFields | Where-Object { [string]$locCopy.$_ -ne [string]$locLocal.$_ -or [string]$locMerged.$_ -ne [string]$locLocal.$_ }).Count) -and $locCopy.description -eq 'theirs' -and -not $locRemote.PSObject.Properties['starterId']) "Pull from Intune keeps what only the catalog has (starter set origin and hash, language choice, own fields) - Intune's values otherwise; Intune's copy itself unchanged"
+# Every metadata field a record has is either one Intune knows (compared, sent) or one only the catalog has - a new
+# one has to be put in one of the two (2.52.0: languagePreset was neither, and was lost).
+$recAll = ConvertTo-AppRecord -Raw ([pscustomobject]@{ appName = 'Z'; metadata = [pscustomobject]@{} })
+$known = @(Get-CatalogMetadataSimpleFields | ForEach-Object { $_.Key }) + @(Get-MetadataLocalOnlyFields) + @('clearedFields', 'detectionRule', 'returnCodes', 'supersedes', 'dependencies', 'installCommand', 'uninstallCommand', 'installContext', 'architecture', 'minOSKey', 'minDiskSpaceMB', 'minMemoryMB', 'minProcessors', 'minCpuSpeedMHz', 'installTimeMinutes', 'deviceRestartBehavior', 'allowAvailableUninstall', 'detectedName', 'largeIcon', 'isFeatured', 'appVersion')
+$unclassified = @($recAll.metadata.PSObject.Properties.Name | Where-Object { $known -notcontains $_ })
+Assert-True (-not $unclassified.Count) "Every metadata field of a record is classified (Intune's or the catalog's only)" ($unclassified -join ', ')
 # 2.51.1: every route once - a second case with the same path was never reached (Update them ran the editor's
 # winget-commands and said "No Winget ID").
 $apiText = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'Web\WebApi.ps1') -Raw

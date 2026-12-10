@@ -159,9 +159,9 @@ $handler = {
         # Sign in with Microsoft (the server version): off to Entra ID, and back.
         if ($WebServerMode -and $req.Method -eq 'GET' -and $req.Path -eq '/auth/login') {
             $start = Start-WebEntraSignIn -Client ([string]$req.ClientAddr)
-            Send-WebRedirect -Client $Client -Location $(if ($start.ok) { $start.url } else { "/login.html?why=$($start.why)" }); return
+            Send-WebRedirect -Client $Client -Location $(if ($start.ok) { $start.url } else { "/login.html?why=$($start.why)" }) -SetCookie $(if ($start.ok) { [string]$start.cookie } else { '' }); return
         }
-        if ($WebServerMode -and $req.Method -eq 'GET' -and $req.Path -eq '/auth/callback') { Send-WebRedirect -Client $Client -Location (Complete-WebEntraCallback -Query $req.Query -Agent $req.Agent); return }
+        if ($WebServerMode -and $req.Method -eq 'GET' -and $req.Path -eq '/auth/callback') { Send-WebRedirect -Client $Client -Location (Complete-WebEntraCallback -Query $req.Query -Agent $req.Agent -Cookie ([string]$req.SsoCookie)) -SetCookie 'ica_sso=; Path=/auth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=0'; return }
         $file = Get-WebStaticFile -Path $req.Path -UiRoot $WebUiRoot
         if ($file) { Send-WebResponse $Client '200 OK' $file.ContentType $file.Bytes }
         else { Send-WebResponse $Client '404 Not Found' 'text/plain' ([Text.Encoding]::UTF8.GetBytes('not found')) }
