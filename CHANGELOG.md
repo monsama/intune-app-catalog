@@ -12,6 +12,14 @@ One kind of card in the corner, and actions of several steps in one card.
   - Release all and Promote ready: a step per app - one failing doesn't stop the others.
 - **Standard groups for every app.** The app page has "Standard groups: Add..." for any app, also one with other groups - only the missing standard groups are added (the dialog says which ones it has already); its other groups stay.
 - **Remove standard groups** (the app page and More): its own standard groups (named as in Settings, exactly) taken off - its other groups stay. Optionally the assignments sent and the groups deleted in Entra ID - only a group no other catalog app names, after the send (no assignment left to a deleted group), asked first; the dialog shows each group's members. The catalog's change can be undone.
+- **Windows language and region, safer** (from the sweep, after 2.54.5):
+  - Users' settings are given again only for a new choice - a reinstall with the same choice no longer resets each user's own language list. The Active Setup version is a counter (its parts stay within Windows' limit - a date in it would have stopped working in January 2027).
+  - The users' language and its typing features are kept; only real language packs are removed, after the rest is set, for at most 20 minutes (the Enrollment Status Page waits for this app).
+  - The values written into the sign-in script are checked; it writes its own log (%TEMP%\IntuneAppCatalog-WindowsLanguage.log) - a policy refusing unsigned scripts no longer fails without a trace. A user already signed in sees the display language after their second sign-in.
+- **Remove standard groups deletes only what this app made**: a group whose description isn't the one this tool gave it is kept, as is one another app (also a selected one) still names; deleting needs the assignments sent first; a group gone already isn't counted as failed; the button says "Remove and delete" when it deletes.
+- **The card**: one action at a time - a build or another action clicked during a flow waits (it wiped the flow's log); a card no longer stays at Running when a step was refused or another started; a deferred action doesn't inherit the last flow's steps or failure; Try again keeps the log above it and doesn't send an app or delete a group twice; while it runs its corner button is "Hide" (× only closes). Standard groups: Add... uses the same card.
+- **McAfee's tool**: its exit code read reliably, stopped with what it started after 30 minutes, and only its own logs collected (not the shared temp folder).
+- Release all: the "in Intune but not given out" note works again, also after Try again.
 - Tests for the flows (a failed step and Try again), Remove standard groups, and the card.
 
 ## 2.54.5

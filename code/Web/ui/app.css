@@ -2574,7 +2574,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* The bell's list above trays, send cards and minimized chips (its page bar is a stacking context of its own). */
 .pagebar:has(#bellMenu:not([hidden])) { z-index: 61; }
 /* Minimized chips clear of the run tray's Close, and of a maximized dialog's footer. */
-body:has(> dialog.tray[open]) > #dlgTray { bottom: calc(60vh + 32px); }
+body:has(> dialog.tray[open]) > #dlgTray { bottom: calc(70vh + 32px); }
 dialog.maxed > #dlgTray { bottom: 76px; }
 /* Narrow windows with a tray open: the send cards at the bottom left, beside it. */
 @media (max-width: 1000px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; left: calc(var(--side, 0px) + 16px); right: auto; } }
@@ -2820,3 +2820,5 @@ dialog#dlgRun .log { max-height: 34vh; }
 .sendcard .ssteps .std { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .sendcard .ssteps li.failed .std { color: var(--err); }
 @media (prefers-reduced-motion: reduce) { .sendcard .ssteps li.running .stm { animation: none; } }
+/* While it runs, the run card's corner button is "Hide" (it keeps running) - a word, not the × that closes (2.55.0). */
+.sendcard .sclose.stext { width: auto; padding: 0 8px; font-size: 12px; }

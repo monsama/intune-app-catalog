@@ -685,13 +685,16 @@ async function updReleaseAll(only) {
     const r = await releaseOneUpdate(x);
     return r.ok ? { ok: true, text: x.inPlace ? 'Raised in place' : 'Released' } : { ok: false, error: r.error || 'The log says why.' };
   } }));
-  await runFlow(`Release ${nWord(list.length, 'new version')}`, steps);
-  await loadApps(); loadUpdates(true);
   // A failed release can be in Intune already, made but not assigned (2.54.0): Release again isn't the step for it -
-  // Promote or Withdraw is (Updates > Release ready).
-  const stuck = list.map(x => x.name).filter(n => (apps.find(a => a.name === n) || {}).pilotVersion && steps.find(st => st.label.startsWith(n + ' ')) && !(bulkCandidates().release.some(c => c.name === n)));
-  if (stuck.length) toast(`${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} in Intune but not given out - Promote or Withdraw ${stuck.length === 1 ? 'it' : 'them'}.`, true,
-    stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); } }]);
+  // Promote or Withdraw is (Updates > Release ready). After the first run and after each Try again.
+  const after = async (ok, ran) => {
+    await loadApps(); await loadUpdates(true);
+    const failedNames = list.filter((x, i) => ran[i] && ran[i].state === 'failed').map(x => x.name);
+    const stuck = failedNames.filter(n => (apps.find(a => a.name === n) || {}).pilotVersion);
+    if (stuck.length) toast(`${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} in Intune but not given out - Promote or Withdraw ${stuck.length === 1 ? 'it' : 'them'}.`, true,
+      stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); } }]);
+  };
+  await runFlow(`Release ${nWord(list.length, 'new version')}`, steps, { done: after });
 }
 // One newer version released (Release all) - as the Release dialog does it. { ok, error }.
 async function releaseOneUpdate(x) {
@@ -727,8 +730,7 @@ async function updPromoteAll(only) {
     const p = await releaseStep({ name: x.name, flow: 'promote' }, '/api/release-flow', 'runLog', `${x.name}: promoting ${x.pilot.version}...`);
     const ok = (p.after || {}).flowDone && (p.after || {}).ok !== false;
     return ok ? { ok: true, text: 'Everyone gets it' } : { ok: false, error: (p.after || {}).error || p.error || 'The log says why.' };
-  } })));
-  loadApps(); loadUpdates(true);
+  } })), { done: () => { loadApps(); return loadUpdates(true); } });
 }
 $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
 $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);

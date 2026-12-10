@@ -329,7 +329,8 @@ async function fillPanel(a, into) {
       ...(msOnly && !a.hasAppId ? [] : [groups('Required', 'requiredFor', app.requiredFor, true), groups('Available', 'availableFor', app.availableFor, true), groups('Uninstall', 'uninstallFor', app.uninstallFor), groups('Excluded', 'excludeFor', app.excludeFor),
         // Its standard groups (2.55.0) - added (only the missing ones) whatever groups it has, or taken off; its other groups stay.
         el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Standard groups' }), el('span', { class: 'sgacts' },
-          btn('Add...', 'Its own groups by Settings\' pattern - only the ones it doesn\'t have yet; its other groups stay', () => openStdGroups([a.name], false)),
+          (a.stdAssigned || []).length >= 3 ? el('button', { class: 'btn small', text: 'Add...', disabled: true, title: 'It has all its standard groups' })
+            : btn('Add...', 'Its own groups by Settings\' pattern - only the ones it doesn\'t have yet; its other groups stay', () => openStdGroups([a.name], false)),
           (a.stdAssigned || []).length ? btn('Remove...', `Take its standard groups off (${a.stdAssigned.map(x => x.name).join(', ')}) - its other groups stay; optionally deleted in Entra ID`, () => openRemoveStdGroups([a.name])) : ''))]),
       el('datalist', { id: 'qGroupList' }, ...known.map(g => el('option', { value: g }))),
       fact('Last check', a.audit)),
@@ -514,8 +515,11 @@ function runCardSet(cls, text) {
   $('runMark').textContent = sendIcon[cls] || '';
   $('runState').textContent = text || '';
   $('runLogBox').open = cls === 'failed';
-  $('btnRunHide').title = cls === 'sending' || cls === 'waiting' ? 'Hide - it goes on; Working... at the top shows it again' : 'Close';
-  $('btnRunHide').setAttribute('aria-label', cls === 'sending' || cls === 'waiting' ? 'Hide - it goes on' : 'Close');
+  // While it runs "Hide" (it keeps running), × once it is over - a send card's × never means "hide" (2.55.0).
+  const live = cls === 'sending' || cls === 'waiting';
+  $('btnRunHide').textContent = live ? 'Hide' : '×'; $('btnRunHide').classList.toggle('stext', live);
+  $('btnRunHide').title = live ? 'Hide (keeps running) - Working... at the top shows it again' : 'Close';
+  $('btnRunHide').setAttribute('aria-label', live ? 'Hide (keeps running)' : 'Close');
   clearTimeout(runCardTimer);
   // Done: folded after a moment, gone a while later - not while the pointer or focus is on it (as a send's card).
   if (cls === 'sent') {
@@ -525,8 +529,10 @@ function runCardSet(cls, text) {
   }
 }
 // The window opened for an action (runDialog): Running, its log empty, no steps.
-function runCardOpen(title, text) {
-  $('runTitle').textContent = title; $('runText').textContent = text || ''; $('runLog').textContent = ''; $('runLast').textContent = '';
+function runCardOpen(title, text, keepLog) {
+  $('runTitle').textContent = title; $('runText').textContent = text || '';
+  // Try again (keepLog): the log of what failed stays above the new attempt.
+  if (keepLog) logAppend($('runLog'), '\n==== Try again ====\n'); else { $('runLog').textContent = ''; $('runLast').textContent = ''; }
   if (!runFlowNow) { $('runSteps').hidden = true; $('runSteps').replaceChildren(); $('btnRunRetry').hidden = true; }
   runCardFail = false; runCardSet('sending', 'Running...');
   const d = $('dlgRun');
@@ -538,18 +544,25 @@ function runCardJob(phase, ok) {
   if (phase === 'start') { runCardJobs++; if (!$('dlgRun').classList.contains('sending')) runCardSet('sending', 'Running...'); return; }
   if (!ok) runCardFail = true;
   const seen = runCardJobs;
-  setTimeout(() => { if (runFlowNow || seen !== runCardJobs || jobRunning || buildLoopRunning || !$('dlgRun').classList.contains('sending')) return; runCardSet(runCardFail ? 'failed' : 'sent', runCardFail ? 'Failed' : 'Done'); }, 1500);
+  // Another step still running (a send, the next app): looked at again later - not given up on, which left it Running.
+  const look = () => {
+    if (runFlowNow || seen !== runCardJobs || !$('dlgRun').classList.contains('sending')) return;
+    if (jobRunning || buildLoopRunning) { setTimeout(look, 1500); return; }
+    runCardSet(runCardFail ? 'failed' : 'sent', runCardFail ? 'Failed' : 'Done');
+  };
+  setTimeout(look, 1500);
 }
 $('btnRunHide').addEventListener('click', () => $('dlgRun').close());
 
 // A send as a step of a flow (2.55.0): settings, assignments or the package, app after app, in the flow's card - not a
 // card of its own beside it. Names read when it runs (a step before may have taken some out).
 function flowSendStep(kind, names) {
-  const k = sendKinds[kind];
+  const k = sendKinds[kind], sent = new Set();
   return { label: k.title, run: async ctx => {
     if (!names.length) return { ok: true, text: 'Nothing to send' };
     const failed = [];
-    for (const n of names) { ctx.note(`${n}...`); const r = await ctx.job(k.path, k.body(n), k.start + n + '...'); if (!r.ok) failed.push(n); }
+    // Try again sends only the ones that weren't sent (2.55.0).
+    for (const n of names) { if (sent.has(n)) continue; ctx.note(`${n}...`); const r = await ctx.job(k.path, k.body(n), k.start + n + '...'); if (r.ok) sent.add(n); else failed.push(n); }
     return failed.length ? { ok: false, error: `Not sent: ${failed.join(', ')} - the log says why.` } : { ok: true, text: names.length === 1 ? names[0] : nWord(names.length, 'app') };
   } };
 }
@@ -558,7 +571,9 @@ function flowSendStep(kind, names) {
 // step: { label, run: async ctx => ({ ok, text, error }), keepGoing } - keepGoing: the next ones run even when it
 // failed (one app of a batch). ctx.job(path, body, startText) runs one server step into the card's log.
 async function runFlow(title, steps, opts = {}) {
-  while (runFlowNow) await new Promise(r => setTimeout(r, 500));
+  // The card is one action's at a time (2.55.0): a flow waits for another flow, a step running and the builds - said once.
+  if (runFlowNow || jobRunning || buildLoopRunning) toast(`${title} waits for the action running now, then starts by itself.`);
+  while (runFlowNow || jobRunning || buildLoopRunning) await new Promise(r => setTimeout(r, 500));
   const flow = runFlowNow = { title, steps: steps.map(x => ({ ...x, state: 'waiting', text: '' })) };
   const render = () => {
     $('runSteps').hidden = false;
@@ -572,12 +587,12 @@ async function runFlow(title, steps, opts = {}) {
     log: 'runLog',
     note: text => { step.text = text; render(); },
     job: (path, body, startText) => new Promise(res => runJob(body, (ok, result, after) => res({ ok, result: result || {}, after: after || {} }),
-      { path, log: 'runLog', startText, wait: true, waitNote: false }).then(started => { if (!started) res({ ok: false, result: { error: 'It could not start - see Activity.' }, after: {} }); })),
+      { path, log: 'runLog', startText, wait: true, waitNote: false, flow: true }).then(started => { if (!started) res({ ok: false, result: { error: 'It could not start - see Activity.' }, after: {} }); })),
   });
   // Try again (retry): the steps that failed or didn't run, the done ones kept.
   const go = async retry => {
     flow.running = true; runFlowNow = flow;
-    runCardOpen(title, opts.text || '');
+    runCardOpen(title, opts.text || '', retry);
     $('btnRunRetry').hidden = true;
     let stopped = false;
     for (let i = 0; i < flow.steps.length; i++) {
@@ -594,13 +609,13 @@ async function runFlow(title, steps, opts = {}) {
     }
     flow.running = false; render();
     const failed = flow.steps.filter(x => x.state === 'failed');
-    runCardSet(failed.length ? 'failed' : 'sent', failed.length ? `${failed.length} failed` : 'Done');
+    runCardSet(failed.length ? 'failed' : 'sent', failed.length ? 'Failed' : 'Done');
     $('btnRunRetry').hidden = !failed.length;
     $('btnRunRetry').onclick = () => { if (!runFlowNow) go(true); };
     // Hidden meanwhile: said how it went, with the way back to it.
     if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); } }]);
     runFlowNow = null;
-    if (opts.done) { try { opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
+    if (opts.done) { try { await opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
     return failed.length === 0;
   };
   return go(false);
@@ -1008,7 +1023,7 @@ function sendChangesNow(names) {
 function buildAndSendFlow(name) {
   return runFlow(`Build and send: ${name}`, [
     { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
-    { label: 'Send to Intune', run: ctx => flowSendToIntune(ctx, [name]) }], { done: () => loadApps() });
+    { label: 'Send to Intune', run: (sentTo => ctx => flowSendToIntune(ctx, [name], sentTo))(new Set()) }], { done: () => loadApps() });
 }
 async function replacePackageNow(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
@@ -1091,7 +1106,7 @@ function staleDays(seen, synced) {
 function staleMark(state, seen, synced) {
   if (/^installed/i.test(String(state || ''))) return '';
   const d = staleDays(seen, synced); if (!d) return '';
-  return el('span', { class: 'stale', text: 'old', title: `Reported ${d} days ago and not since${synced ? ` - the device last synced ${fmtWhen(synced)}` : ''}. Intune keeps the last state it got: it may no longer be true. A sync on the device (Company Portal > Sync) or a new install attempt renews it.` });
+  return el('span', { class: 'stale', text: 'Old', title: `Reported ${d} days ago and not since${synced ? ` - the device last synced ${fmtWhen(synced)}` : ''}. Intune keeps the last state it got: it may no longer be true. A sync on the device (Company Portal > Sync) or a new install attempt renews it.` });
 }
 function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+|N?-?\d{6,})$/i.test(t) ? '' : t; }
 function openAppPage(name, tab) {

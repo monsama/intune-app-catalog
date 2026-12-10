@@ -163,7 +163,8 @@ try {
       '/api/deploy-start': b => { calls.push('deploy:' + b.name); return deployFails-- > 0 ? { ok: false, error: 'Graph said no (test)' } : { ok: true, job: 'j' }; },
       '/api/push-start': b => { calls.push('push:' + (b.names || []).join('+')); return { ok: true, job: 'j' }; },
       '/api/job-poll': { ok: true, done: true, offset: 0, text: '', result: { success: true } },
-      '/api/group-get': { ok: true, members: [{ id: 'm1', name: 'PC-1', type: 'device' }] } };
+      // Made by the app here (its description), with a member - and a second group made by hand, kept.
+      '/api/group-get': b => ({ ok: true, found: true, description: /^std-/.test(b.name) ? `${b.name.replace(/^std-(.*)-install$/, '$1')} - Required` : 'Made by hand', members: [{ id: 'm1', name: 'PC-1', type: 'device' }] }) };
     const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers });
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });

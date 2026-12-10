@@ -3170,6 +3170,13 @@ function Global:Get-StarterScriptsTarget {
     $out = [ordered]@{ Install = [string]$Shipped.Install; Uninstall = [string]$Shipped.Uninstall; Detect = [string]$Shipped.Detect; Version = [string]$shipVer; Current = $false }
     if (-not $shipVer) { $out.Current = $sameText; return $out }
     $n = & $num $nowVer; $s = & $num $shipVer
+    # Not a whole number on either side (2.55.0): left as it is - the current one, else the shipped one - never bumped.
+    if ($n -lt 0 -or $s -lt 0) {
+        $keepVer = if ($nowVer) { [string]$nowVer } else { [string]$shipVer }
+        $out.Current = $sameText; $out.Version = $keepVer
+        foreach ($k in $keys) { $out[$k] = [regex]::Replace([string]$out[$k], $re, ('${1}' + "'$keepVer'")) }
+        return $out
+    }
     $out.Current = $sameText -and -not ($s -gt $n)
     $v = if ($n -gt $s) { $n } else { $s }
     if (-not $sameText -and $n -ge 0 -and $v -eq $n) { $v = $n + 1 }

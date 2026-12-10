@@ -457,7 +457,9 @@ async function openRelease(name) {
 // Runs one release step as a job and resolves with its outcome (like deployOne).
 function releaseStep(body, path, log, startText) {
   return new Promise(resolve => {
-    runJob(body, (ok, result, after) => resolve({ ok, error: result && result.error, after }), { path, log, startText, wait: true }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
+    // A step of a flow (2.55.0): no "waits" toast for each, and never another action's title.
+    const inFlow = typeof runFlowNow !== 'undefined' && !!runFlowNow;
+    runJob(body, (ok, result, after) => resolve({ ok, error: result && result.error, after }), { path, log, startText, wait: true, waitNote: !inFlow, flow: inFlow }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
   });
 }
 $('btnRelGo').addEventListener('click', async () => {

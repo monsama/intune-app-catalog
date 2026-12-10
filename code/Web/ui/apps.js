@@ -1590,7 +1590,10 @@ async function deployOne(name) {
 }
 // Send to Intune as a step of a flow (2.55.0): the plan, then each ready app in its order - its package built first when
 // needed, its groups after (as the Send dialog's "and their groups"); an app whose dependency failed is skipped.
-async function flowSendToIntune(ctx, names) {
+// sent (2.55.0): the step's own record - Try again doesn't send an app again that went the first time.
+async function flowSendToIntune(ctx, names, sent = new Set()) {
+  names = names.filter(n => !sent.has(n));
+  if (!names.length) return { ok: true, text: 'Nothing left to send' };
   const plan = await api('/api/deploy-plan', { names });
   if (!plan.ok) return { ok: false, error: plan.error };
   const bad = [], done = [], failed = new Set(plan.apps.filter(a => !a.ready).map(a => a.name));
@@ -1613,7 +1616,7 @@ async function flowSendToIntune(ctx, names) {
       const g = await ctx.job('/api/push-start', { names: [a.name], mode: 'AfterDeploy' }, `Sending ${a.name}'s groups...`);
       if (!g.ok) { bad.push(`${a.name}: sent, its assignments failed`); continue; }
     }
-    done.push(a.name);
+    done.push(a.name); sent.add(a.name);
   }
   return bad.length ? { ok: false, error: bad.join(' · ') } : { ok: true, text: done.length === 1 ? `${done[0]} sent` : `${nWord(done.length, 'app')} sent` };
 }
@@ -1972,7 +1975,8 @@ async function runBuildQueue() {
   // loop started, woke up to an empty queue, emptied the first one's log and said "Packaged: ." for nothing.
   buildLoopRunning = true;
   // Another step (a send, a check) still running: the builds wait for it - its window stays as it is until then.
-  while (jobRunning) await new Promise(r => setTimeout(r, 1000));
+  // A flow holding the card (2.55.0) too - its log isn't wiped by a build clicked meanwhile.
+  while (jobRunning || runFlowNow) await new Promise(r => setTimeout(r, 1000));
   runCardOpen('Package', '');
   const done = [], failed = [], afters = [];
   try {
@@ -1986,6 +1990,8 @@ async function runBuildQueue() {
     }
   } finally { buildLoopRunning = false; buildNow = null; }
   if (!done.length && !failed.length) return;
+  // Some failed (2.55.0): the card says Failed - a step that ran but left a package unbuilt reported it went.
+  if (failed.length) runCardSet('failed', 'Failed');
   $('runText').textContent = failed.length ? `Built: ${done.join('; ') || 'none'}. Failed: ${failed.join('; ')} - the log says why.` : `Built: ${done.join('; ')}.`;
   toast(failed.length ? `Not built: ${failed.join('; ')} - see the log.${done.length ? ` Built: ${done.join('; ')}.` : ''}` : done.length === 1 ? `${done[0]}: packaged.` : `Packaged: ${done.join('; ')}.`, failed.length > 0);
   // The list once, after the last build.
@@ -1997,7 +2003,8 @@ function runDialog(title, text) {
   // title over it - the window said the second one was running while the first went on. That one waits its turn.
   // Its title and text are put up when it really starts (runJob takes them from here: runHead) - with a line in the log
   // between the two, so a Retire that waited doesn't run under the window's "Package" (2.38.96).
-  if (jobRunning || buildLoopRunning) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
+  // A flow (2.55.0) holds the card too - a run clicked meanwhile waits its turn, not wiping the flow's log.
+  if (jobRunning || buildLoopRunning || runFlowNow) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
   runHead = { title, text: text || '', deferred: false };
   // 2.55.0: the card's title, text and state - Running, its log empty.
   // A card in the corner, not a modal: keep working while it runs (× hides it - Working... at the top brings it back).
@@ -2117,7 +2124,7 @@ async function menuAction(act) {
         }
         const toDelete = inIntune.filter(n => !oldFailed.has(n));
         if (toDelete.length) deleted = await runEach(toDelete, name => ({ name }), { path: '/api/delete-intune', log: 'runLog', startText: 'Deleting ' });
-        else runHead = null;   // nothing started - the next action doesn't take this title
+        else { runHead = null; if (!runFlowNow) runCardSet('failed', 'Failed'); }   // nothing started - the next action doesn't take this title; the card says it didn't go
       }
       const failed = inIntune.filter(n => !deleted.includes(n)).map(n => `${n}: kept in the catalog - deleting it in Intune (or saving that) failed, the log says which`);
       let gone = 0;
