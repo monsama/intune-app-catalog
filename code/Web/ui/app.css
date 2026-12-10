@@ -2872,3 +2872,6 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 .where .wchip.err b { color: var(--err); }
 /* 2.58.0: the Updates row's second line - sent as a package, and the hint that it updates itself. */
 #updGrid .why .selfupd { color: var(--warn); }
+/* 2.59.0: a Winget app's install, detection and requirements on one tab - laid out as Detection and Requirements are. */
+#appForm[data-pg="4"][data-merged="1"] .edbody > .formgrid + details#deploySec { margin-top: 12px; }
+#appForm[data-pg="4"][data-merged="1"] #deploySec > .formgrid { grid-template-columns: 1fr; }
