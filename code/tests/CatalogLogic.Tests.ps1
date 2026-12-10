@@ -3750,6 +3750,20 @@ Assert-True ((@($waGot) -join ',') -eq 'WebAdvisor by McAfee,WebAdvisor by McAfe
 $mcNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike '"C:\Program Files\McAfee\MSC\mcuihost.exe" /body:misp://MSCJsRes.dll::uninstall.html /id:uninstall' $Targets.NoUninstaller), (Test-CleanupLike '"C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe"' $Targets.NoUninstaller)) }
 Assert-True ($mcNo[0] -and -not $mcNo[1]) "Clean-up Lenovo: McAfee's asking suite uninstaller is never started, WebAdvisor's is" ($mcNo -join ',')
+# 2.54.2: the suite's mc-update.exe /uninstall waits for an answer too (10 minutes, then stopped) - never started.
+$mcUpd = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    Test-CleanupLike '"C:\Program Files\McAfee\wps\16.10.0.157\mc-update.exe" /uninstall' $Targets.NoUninstaller }
+Assert-True ([bool]$mcUpd) "Clean-up Lenovo (2.54.2): McAfee's mc-update.exe /uninstall is never started (it waits for an answer)"
+# 2.54.2: a provisioned Store app Windows already took away with the installed one isn't removed again (nor logged as failed).
+$provLog = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $script:lines = New-Object System.Collections.Generic.List[string]; $script:removed = 0
+    function Write-CleanupLog([string]$Text) { $script:lines.Add($Text) }
+    function Get-AppxProvisionedPackage { param([switch]$Online, $ErrorAction) @([pscustomobject]@{ PackageName = 'Still.There_1.0_neutral' }) }
+    function Remove-AppxProvisionedPackage { param([switch]$Online, $PackageName, $ErrorAction) $script:removed++ }
+    Remove-CleanupPackage ([pscustomobject]@{ Kind = 'provisioned'; Name = 'Gone'; Full = 'Gone_1.0_neutral' })
+    Remove-CleanupPackage ([pscustomobject]@{ Kind = 'provisioned'; Name = 'Still'; Full = 'Still.There_1.0_neutral' })
+    "$($script:removed)|$($script:lines -join '/')" }
+Assert-True ($provLog -like '1|*already gone*Removing the Store app Still*' -and $provLog -notlike '*failed*') "Clean-up (2.54.2): a provisioned Store app already gone isn't removed again or logged as failed; one still there is removed" $provLog
 # 2.38.91: WebAdvisor's uninstaller gets its own quiet switch /s (not /S, which shows a survey), on HP's and Lenovo's lists.
 $waRun = foreach ($v in 'HP', 'Lenovo') { & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir "$v.ps1"); . (Join-Path $cleanDir 'Common.ps1')
     function Stop-CleanupProgramProcesses([string]$Folder) { $null = $Folder }; function Get-CleanupUninstallEntries { @() }

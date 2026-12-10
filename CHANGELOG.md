@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.54.2
+
+The preinstalled-apps clean-ups (Lenovo, HP, Windows), from a device's logs.
+
+- **McAfee's removal tool runs in its own folder.** Started from the Intune Management Extension's folder, it ended at once with exit code 2 and removed nothing - McAfee's suite stayed, and the Lenovo clean-up failed with "not detected" after the restart it asked for.
+- **"A restart may finish it" only when McAfee's tool worked.** A tool that failed no longer asks for a restart that can't help (exit code 3010 only when there is something a restart finishes).
+- **McAfee's mc-update.exe /uninstall isn't started** - it waits for an answer (10 minutes, then stopped). McAfee's tool removes the suite.
+- **Store apps provisioned for new users**: Windows 11 takes them away together with the installed app. Already gone, they are no longer removed again and logged as "failed: The system cannot find the path specified".
+- To get it on devices: the app's page offers the updated starter scripts - take them, then Build package and Send to Intune.
+
 ## 2.54.1
 
 Windows that fit a smaller browser window, and the package script editor's Save button.
