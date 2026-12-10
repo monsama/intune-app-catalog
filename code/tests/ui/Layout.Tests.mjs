@@ -150,6 +150,19 @@ try {
       if (shots) await page.screenshot({ path: join(shots, `dialog-${name}-${w}.png`) });
     } finally { await ctx.close(); }
   }
+  // 2.54.5: the app page's tables use its width - no table at 720 px with the rest of the line empty.
+  {
+    const label = 'app page tables';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1600, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => openAppPage(apps[0].name, 'activity')); await page.waitForTimeout(1500);
+      const r = await page.evaluate(() => [...document.querySelectorAll('#viewApp table.plan')].filter(t => t.offsetParent).map(t => { const w = t.closest('.tablewrap') || t.parentElement;
+        return { cls: t.className, used: Math.round(100 * t.getBoundingClientRect().width / w.parentElement.getBoundingClientRect().width) }; }));
+      check(r.length >= 3 && r.every(x => x.used >= 95), `${label}: every table on the app page is as wide as the page`, JSON.stringify(r));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.54.5: a device's Intune column - an old failure marked "old", Failed devices and the why on lines of their own, at the start.
   {
     const label = 'device intune states';

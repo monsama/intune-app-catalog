@@ -2779,3 +2779,22 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .apbody .apoverview .pcard > .timeline { grid-column: 1 / -1; margin-top: 8px; }
 @media (max-width: 900px) { .apbody .apoverview .pcard { grid-template-columns: minmax(0, 1fr); } .apbody .apoverview .pcard::before { display: none; }
   .apbody .apoverview .pcard > * { grid-column: 1 !important; grid-row: auto !important; } }
+/* 2.54.5: an app's devices fill the page's width - the error and its explanation get the room, not empty space on the right. */
+.apbody .tablewrap:has(> table.apdevs) { width: 100%; max-width: none; }
+.apbody table.plan.apdevs { width: 100%; }
+/* The other columns as wide as what they hold (a device or user on one line); the error takes what is left. */
+.apbody table.apdevs td:not(:nth-child(5)), .apbody table.apdevs th:not(:nth-child(5)) { white-space: nowrap; }
+.apbody table.apdevs th:nth-child(5), .apbody table.apdevs td:nth-child(5) { width: 100%; }
+.apbody table.apdevs td:nth-child(5) .why { max-width: none; }
+/* 2.54.5: the app page's tables (inventory, versions, activity, test) use the page's width like its devices - not 720 px
+   with the rest empty. */
+.apbody table.plan { width: 100%; }
+/* A device's apps: the groups they come through in full (wrapped), not cut at 24 characters with the room there. */
+#devApps td:nth-child(2) .why { max-width: none; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+/* The extra width to the column that holds text (what happened, its tags) - When and Who stay as wide as they need. */
+.apbody table.plan:not(.apdevs) th:last-child { width: 100%; }
+.apbody table.apact th:last-child { width: auto; }
+.apbody table.apact th:nth-child(3) { width: 100%; }
+/* A date or a name in the first columns on one line - the text column takes what is left. */
+.apbody table.plan:not(.apdevs) td:first-child { white-space: nowrap; }
+.apbody table.apact td:nth-child(2) { white-space: nowrap; }

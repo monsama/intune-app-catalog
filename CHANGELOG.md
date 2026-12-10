@@ -8,7 +8,9 @@
 - **A device's Intune column**: the state and its "old" marker on one line, Failed devices and the reason below it, at its start, the reason no longer cut off.
 - **McAfee's removal tool says what it did**: its version, how long it ran, what it wrote and the end of the log files it wrote, in the clean-up's log. Ending at once, the log says newer builds may run only from their own window - an older MCPR's files in the app's packages folder are used instead of the download.
 - **The app page's stage card** is calmer: the normal card colour with the stage's colour as a bar on its left and a round symbol (! / i / ✓), the words in the normal text colour, the next step on their right.
-- Tests for the version handling, the install details and the device column.
+- **The app page's tables use its width**: its devices, inventory, versions, activity and backups - not 720 px with the rest of the line empty. Dates, devices and users stay on one line; the column with the text (the error and its explanation, what happened) gets the rest.
+- **A device's apps** show the groups they come through in full (wrapped), not cut after 24 characters.
+- Tests for the version handling, the install details, the device column and the app page's table widths.
 
 ## 2.54.4
 
