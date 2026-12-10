@@ -1112,7 +1112,7 @@ async function apRenderPart(a, seq, body, tab) {
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
-        /detect/i.test(`${e.meaning} ${e.fix}`) ? el('button', { type: 'button', class: 'btn small errfix', text: 'Edit detection rule', onclick: () => editAt(a.name, 'detection') }) : ''))))] : [],
+        detectionErrors.has(String(e.hex).toUpperCase().replace('0X', '0x')) ? el('button', { type: 'button', class: 'btn small errfix', text: 'Edit detection rule', onclick: () => editAt(a.name, 'detection') }) : ''))))] : [],
       el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
@@ -1234,7 +1234,9 @@ async function apRenderPart(a, seq, body, tab) {
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
 let apMarkTimer = 0, apQuietUntil = 0;
 // Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
-let apFresh = false, appReloadAsked = false, apStartFailed = false;   // a jump's own scrolling doesn't re-mark the bar
+let apFresh = false, appReloadAsked = false, apStartFailed = false;
+// Install errors that mean the detection rule doesn't match (2.54.0) - by code, not by words in the explanation.
+const detectionErrors = new Set(['0x87D1041C']);   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;

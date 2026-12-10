@@ -707,8 +707,13 @@ async function updReleaseAll(only) {
     }
     (ok ? done : failed).push(x.name);
   }
-  toast(`${done.length ? `Released: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length, failed.length ? [{ label: 'Retry failed', run: () => updReleaseAll(failed) }] : []);
-  loadApps(); loadUpdates(true);
+  await loadApps(); loadUpdates(true);
+  // A failed release can be in Intune already, made but not assigned (2.54.0): Release again isn't the step for it -
+  // Promote or Withdraw is (Updates > Release ready). Retry only the ones that still can be released.
+  const stuck = failed.filter(n => (apps.find(a => a.name === n) || {}).pilotVersion), retry = failed.filter(n => !stuck.includes(n));
+  const acts = [...(retry.length ? [{ label: 'Retry failed', run: () => updReleaseAll(retry) }] : []),
+    ...(stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : stuck.length ? [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); } }] : [])];
+  toast(`${done.length ? `Released: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}${stuck.length ? ` ${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} in Intune but not given out - Promote or Withdraw ${stuck.length === 1 ? 'it' : 'them'}.` : ''}`.trim(), !!failed.length, acts);
 }
 async function updPromoteAll(only) {
   const list = bulkCandidates().promote.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be promoted now - Updates shows why.', true); return; }

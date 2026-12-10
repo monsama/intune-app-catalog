@@ -962,6 +962,45 @@ try {
         await a11y('the Batch edit preview');
         await page.click('#btnBatchGo');
         await page.waitForFunction(() => !document.getElementById('dlgBatch').open);
+        // 2.54.0: applied, the dialog is gone and the toast offers Undo - the Undo it offers undoes only that change.
+        check(await page.evaluate(() => [...document.querySelectorAll('#toast button')].some(b => b.textContent === 'Undo')), `${label}: Batch edit closes and its toast offers Undo`, await page.textContent('#toast'));
+        { const u = await page.evaluate(async () => {
+            const realAsk = window.ask, realApi = window.api; let asked = 0, undone = 0;
+            window.ask = async () => { asked++; return false; };
+            window.api = async (path, body) => { if (path === '/api/undo-last') { undone++; return { ok: false, error: 'stub' }; } return realApi(path, body); };
+            try {
+              await undoLast('Some older change|2000-01-01 00:00'); const staleAsked = asked, staleUndone = undone;
+              const act = undoAction(); await act.run(); return { staleAsked, staleUndone, asked, undone };
+            } finally { window.ask = realAsk; window.api = realApi; } });
+          check(u.staleAsked === 1 && u.staleUndone === 0 && u.asked === 1 && u.undone === 1, `${label}: Undo from an older toast asks first (a newer change would be undone); the toast's own Undo goes straight on`, JSON.stringify(u)); }
+        // Ctrl+Enter: the selected row's next step - Enter alone still opens the editor.
+        await page.click(`#gridBody tr[data-name="${testApp}"]`);
+        { const r = await page.evaluate(async () => {
+            const real = window.stageOf; let ran = 0;
+            window.stageOf = a => ({ ...real(a), next: { label: 'Stub', run: () => { ran++; } } });
+            try { document.activeElement && document.activeElement.blur && document.activeElement.blur();
+              document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
+              await new Promise(r => setTimeout(r, 100));
+              return { ran, editor: document.getElementById('dlgApp').open };
+            } finally { window.stageOf = real; } });
+          check(r.ran === 1 && !r.editor, `${label}: Ctrl+Enter runs the selected app's next step, without opening the editor`, JSON.stringify(r)); }
+        // Bring up to date from a device's page: that device is read at once and stays chosen when the list arrives.
+        { const r = await page.evaluate(async () => {
+            const realApi = window.api, calls = [];
+            let free; const gate = new Promise(res => { free = res; });
+            window.api = async (path, body) => {
+              calls.push(path + (body && body.id ? ':' + body.id : ''));
+              if (path === '/api/device-find') { await gate; return { ok: true, devices: [{ id: 'dev-other', name: 'OTHER-PC' }], truncated: true }; }
+              if (path === '/api/device-apps') return { ok: false, error: 'stub' };
+              return realApi(path, body); };
+            try {
+              const opened = openDevice({ id: 'dev-zz', name: 'ZZ-PC' });
+              await new Promise(r => setTimeout(r, 50));
+              const before = calls.slice(); free(); await opened;
+              const pick = document.getElementById('dvPick');
+              return { before, value: pick.value, has: [...pick.options].some(o => o.value === 'dev-zz'), other: [...pick.options].some(o => o.value === 'dev-other') };
+            } finally { window.api = realApi; document.getElementById('dlgDevice').close(); } });
+          check(r.before.includes('/api/device-apps:dev-zz') && r.value === 'dev-zz' && r.has && r.other, `${label}: Bring up to date reads the device at once, before the list of devices, and keeps it chosen`, JSON.stringify(r)); }
 
         await page.click(`#gridBody tr[data-name="${testApp}"]`);
         await page.click('#btnMore');
