@@ -350,8 +350,10 @@ try {
     const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 } });
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(700);
-      const row = await page.evaluate(() => ['whereBar', 'viewChips', 'whereNote'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, mid: Math.round(r.top + r.height / 2), h: Math.round(r.height) }; }));
-      check(row.every(x => x.h > 0) && Math.max(...row.map(x => x.mid)) - Math.min(...row.map(x => x.mid)) <= 4, `${label}: the counts, the views and when Intune was read are one row above the list`, JSON.stringify(row));
+      // With room to spare (CI's fonts are wider): the views' box doesn't wrap, and it ends well before the row does.
+      const row = await page.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(), w = box('whereBar'), v = box('viewChips'), bar = document.querySelector('.appsbar').getBoundingClientRect(), chips = [...document.querySelectorAll('#viewChips .chip')].map(c => Math.round(c.getBoundingClientRect().top));
+        return { where: Math.round(w.top + w.height / 2), views: Math.round(v.top + v.height / 2), chipRows: new Set(chips).size, room: Math.round(bar.right - v.right), note: $('whereNote').textContent, noteInToolbar: !!$('whereNote').closest('.toolbar') }; });
+      check(Math.abs(row.where - row.views) <= 4 && row.chipRows === 1 && row.room >= 80 && row.noteInToolbar && /^Read /.test(row.note), `${label}: the counts and the views are one row above the list, with room to spare; when Intune was read is in the toolbar`, JSON.stringify(row));
       check(!(await page.$('#btnCatalog')), `${label}: no separate Catalog button`);
       check(await page.evaluate(() => $('grid').classList.contains('hide-7') && !document.querySelector('#listLook [data-col="7"]').checked), `${label}: Sent to Intune is off unless asked for`);
       // Nothing selected: More is the whole catalog's actions.

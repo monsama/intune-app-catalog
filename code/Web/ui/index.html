@@ -109,6 +109,7 @@
         <p class="mkeys">Click to select; tick the boxes (or Ctrl/Shift+click) for several, double-click to edit, right-click for more. Keys: &uarr;/&darr; (Shift for several), Ctrl+A, Enter to edit, Delete to remove from the catalog, Ctrl+S to save in the editor.</p>
       </div>
       <span class="count" id="count"></span>
+      <span class="wnote" id="whereNote" role="status"></span>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="The selected apps">
         <button class="btn" id="btnEditApp" disabled hidden title="Edit the selected app in the catalog (double-click a row does the same)">Edit</button>
@@ -122,7 +123,6 @@
     <div class="appsbar">
       <div class="where" id="whereBar" role="group" aria-label="The catalog and Intune" hidden></div>
       <div class="viewchips" id="viewChips" role="group" aria-label="Views"></div>
-      <span class="wnote" id="whereNote" role="status"></span>
     <div class="banner warn slim" id="tenantBanner" role="region" aria-label="App IDs not in this tenant" hidden>
       <span id="tenantBannerText"></span>
       <button class="btn small" id="btnTenantShow" title="Show only the apps whose App ID this tenant doesn't know">Show them</button>
