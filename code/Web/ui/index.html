@@ -68,6 +68,8 @@
           <option value="notdeployed">Not in Intune yet</option>
           <option value="notintenant">Not in this tenant</option>
           <option value="nogroups">Assigned to no group</option>
+          <option value="unsent">Changes to send</option>
+          <option value="failedinst">Failed installs</option>
           <option value="pkgmissing">Package missing</option>
           <option value="pkgstale">Rebuild package</option>
           <option value="pkgsend">New package to send</option>
@@ -126,6 +128,7 @@
       <button class="btn small primary" id="btnTenantSetup" title="Clear the old App IDs, create the groups, send the apps and their assignments - step by step">Set up this tenant...</button>
     </div>
     </div>
+    <div class="viewchips" id="viewChips" role="group" aria-label="Views"></div>
     <div class="appsplit">
     <div class="tablewrap" tabindex="0" aria-label="Apps in the catalog">
       <table class="grid" id="grid">
@@ -366,6 +369,7 @@
       <button class="aptab" role="tab" id="aptab-overview" aria-controls="apBody" data-tab="overview" aria-selected="true">Overview</button>
       <button class="aptab" role="tab" id="aptab-devices" aria-controls="apBody" data-tab="devices" aria-selected="false">Devices</button>
       <button class="aptab" role="tab" id="aptab-versions" aria-controls="apBody" data-tab="versions" aria-selected="false">Versions</button>
+      <button class="aptab" role="tab" id="aptab-activity" aria-controls="apBody" data-tab="activity" aria-selected="false">Activity</button>
       <button class="aptab" role="tab" id="aptab-test" aria-controls="apBody" data-tab="test" aria-selected="false">Test</button>
     </div>
     <section class="panel apbody" id="apBody" role="tabpanel"></section>

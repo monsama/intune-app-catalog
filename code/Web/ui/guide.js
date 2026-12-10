@@ -980,7 +980,7 @@ function apHead(a) {
 }
 // One page (2.49.1): the overview, the devices, the versions and the test one under the other - the bar above jumps
 // to a part instead of hiding the others.
-const apParts = [['overview', ''], ['devices', 'Devices'], ['versions', 'Versions'], ['test', 'Test on a device']];
+const apParts = [['overview', ''], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test on a device']];
 async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
@@ -997,7 +997,11 @@ async function apRender() {
   });
   body.replaceChildren(...secs.map(x => x[1]));
   if (apTab !== 'overview') requestAnimationFrame(() => { const t = $('apsec-' + apTab); if (t) t.scrollIntoView({ block: 'start' }); });
-  await Promise.all(secs.map(([k, , box]) => apRenderPart(a, seq, box, k).catch(() => {})));
+  // A folded part is read when it is opened (2.49.1) - not every part from Intune at once on each visit.
+  await Promise.all(secs.map(([k, sec, box]) => {
+    if (sec.tagName === 'DETAILS' && !sec.open) { box.replaceChildren(); sec.addEventListener('toggle', () => { if (sec.open && !box.dataset.read && seq === apSeq) { box.dataset.read = '1'; box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' })); apRenderPart(a, seq, box, k).catch(() => {}); } }); return null; }
+    box.dataset.read = '1'; return apRenderPart(a, seq, box, k).catch(() => {});
+  }));
 }
 async function apRenderPart(a, seq, body, tab) {
   if (tab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
@@ -1008,9 +1012,17 @@ async function apRenderPart(a, seq, body, tab) {
     if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
     const filter = el('input', { type: 'search', class: 'apfilter', placeholder: 'Filter by device, user or state', 'aria-label': 'Filter the devices', autocomplete: 'off' });
     const tbody = el('tbody');
+    // Failed first, then pending, then the rest by name (2.49.1) - and a chip per state with its count.
+    const kindOf = x => /fail|error/i.test(x.state) ? 'failed' : /pend|wait|progress/i.test(x.state) ? 'pending' : /^installed/i.test(x.state) ? 'installed' : 'other';
+    const rank = { failed: 0, pending: 1, other: 2, installed: 3 };
+    r.rows.sort((p, q) => rank[kindOf(p)] - rank[kindOf(q)] || String(p.device || '').localeCompare(String(q.device || '')));
+    let only = '';
+    const counts = { failed: 0, pending: 0, installed: 0, other: 0 }; for (const x of r.rows) counts[kindOf(x)]++;
+    const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show' }, ...[['', 'All', r.rows.length], ['failed', 'Failed', counts.failed], ['pending', 'Pending', counts.pending], ['installed', 'Installed', counts.installed], ['other', 'Other', counts.other]]
+      .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chipbtn' + (k === only ? ' on' : ''), 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; for (const c of chips.children) { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); } draw(); } }); return b; }));
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
-      const rows = r.rows.filter(x => !q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q));
+      const rows = r.rows.filter(x => (!only || kindOf(x) === only) && (!q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q)));
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
         return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
@@ -1020,7 +1032,7 @@ async function apRenderPart(a, seq, body, tab) {
     body.replaceChildren(el('p', { class: 'muted', text: statusSummaryText(r) }),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' })))))] : [],
-      filter, el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)));
+      el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)));
     return;
   }
   if (tab === 'versions') {
@@ -1042,6 +1054,19 @@ async function apRenderPart(a, seq, body, tab) {
         : el('p', { class: 'muted small', text: 'None kept yet - one is kept each time it is saved.' }),
       el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'History and restore...', title: 'Compare an earlier version or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
     apInventory(a, inv, seq);
+    return;
+  }
+  if (tab === 'activity') {
+    // Who changed what, and what was sent to Intune and when (2.49.1) - the app's own history, newest first.
+    const r = await api('/api/app-history', { name: a.name });
+    if (seq !== apSeq) return;
+    if (!r.ok) { body.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
+    const rows = r.entries.slice(0, 25);
+    body.replaceChildren(rows.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What'].map(h => el('th', { text: h })))),
+      el('tbody', {}, ...rows.map(e => el('tr', {}, el('td', { class: 'nowrap', text: fmtWhen(e.at) }), el('td', { text: e.source || '' }),
+        el('td', {}, e.kind === 'intune' ? el('span', { class: 'pill info fixw', text: 'Intune' }) : el('span', { class: 'pill muted fixw', text: 'Catalog' }), ' ',
+          e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed')))))) : el('p', { class: 'muted', text: 'Nothing recorded yet.' }),
+      el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'All changes and undo...', title: 'Every change field by field, with Undo (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
     return;
   }
   if (tab === 'test') {

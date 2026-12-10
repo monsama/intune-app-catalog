@@ -2685,3 +2685,16 @@ details.apsec > summary.apsech::-webkit-details-marker { display: none; }
 details.apsec > summary.apsech::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .12s; }
 details.apsec[open] > summary.apsech::before { transform: rotate(45deg); }
 details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
+/* 2.49.1: chips that pick what a list shows (an app's devices by state, the Apps list's views). */
+.apfilterrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
+.apfilterrow .apfilter { margin: 0; }
+.apchips, .viewchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipbtn { font: inherit; font-size: 12px; height: var(--btn-xs); padding: 0 10px; border: 1px solid var(--bd); border-radius: 999px; background: var(--surface); color: var(--fg); cursor: pointer; white-space: nowrap; }
+.chipbtn:hover { border-color: var(--accent); }
+.chipbtn.on { background: var(--accent-soft); border-color: var(--accent); color: var(--fg); font-weight: 600; }
+.chipbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#viewChips { margin: 0 0 10px; }
+#viewChips:empty { display: none; }
+/* 2.49.1: every row one line - a newer version's pill shortened (whole on pointing) instead of a second line. */
+#grid .vcell { flex-wrap: nowrap; }
+#grid .vcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }

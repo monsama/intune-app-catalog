@@ -132,7 +132,21 @@ const filters = {
   updtodo: a => !!a.managed && (!!a.newerOnWinget || !!a.pilotVersion),
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
+  // 2.49.1: the views most work starts with.
+  unsent: a => !!a.hasAppId && !!a.unsent,
+  failedinst: a => !!(instCounts && instCounts[a.name] && instCounts[a.name].failed),
 };
+// Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
+const listViews = [['all', 'All'], ['attention', 'Needs attention'], ['unsent', 'Changes to send'], ['nogroups', 'No assignments'], ['failedinst', 'Failed installs'], ['updtodo', 'Updates to do'], ['notdeployed', 'Not in Intune yet']];
+function renderViewChips() {
+  const box = $('viewChips'); if (!box) return;
+  const cur = $('filter').value;
+  box.replaceChildren(...listViews.map(([k, t]) => {
+    const f = filters[k] || (() => true), n = k === 'all' ? apps.length : apps.filter(a => { try { return f(a); } catch (e) { return false; } }).length;
+    if (k !== 'all' && k !== cur && !n) return '';
+    return el('button', { type: 'button', class: 'chipbtn' + (k === cur ? ' on' : ''), 'aria-pressed': String(k === cur), text: `${t} ${n}`, onclick: () => { $('filter').value = k; $('filter').dispatchEvent(new Event('change')); } });
+  }));
+}
 // Installed (2.39.0): devices that have it, failed and pending - a bar and the numbers, from Intune (read at most every
 // 10 minutes, after the list is drawn). Click: the app's install status, device by device.
 let instCounts = null, instAt = '', instLoading = false, instErr = '', instErrAt = 0;
@@ -235,6 +249,7 @@ function parseSearch(raw) {
   return { text: raw.replace(groupRe, ' ').trim().toLowerCase(), groups };
 }
 function renderApps() {
+  renderViewChips();
   if (typeof updSegCount === 'function') updSegCount();
   const { text: q, groups: gq } = parseSearch($('search').value);
   const f = currentFilter();
