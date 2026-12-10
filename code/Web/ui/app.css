@@ -2727,3 +2727,4 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .apfact .btn.iconbtn.next { width: var(--btn-s); height: var(--btn-s); padding: 0; display: inline-grid; place-items: center; min-width: 0; }
 @media (max-width: 700px) { .apfact { grid-template-columns: minmax(0, 1fr) auto; } .apfact .k { grid-column: 1 / -1; } }
 #dlgApp .edpagelink { display: inline-block; margin: -6px 0 10px; font-size: 13px; }
+.licmds pre { white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; margin: 4px 0; padding: 6px 8px; background: var(--field); border-radius: var(--r-s); }

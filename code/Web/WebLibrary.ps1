@@ -296,7 +296,12 @@ function Global:Get-WebLibraryImportPreview {
             # What it would do on devices (2.38.66) - shown before it is added: its groups by role and its install command.
             required = @(if ($rec) { @($rec.requiredFor) | Where-Object { $_ } }); available = @(if ($rec) { @($rec.availableFor) | Where-Object { $_ } })
             uninstallFor = @(if ($rec) { @($rec.uninstallFor) | Where-Object { $_ } })
-            install = $(if ($rec -and $rec.metadata -and -not $rec.wingetId) { $c = [string]$rec.metadata.installCommand; if ($c.Length -gt 300) { $c.Substring(0, 300) + '...' } else { $c } } else { '' })
+            # 2.52.0: every app's commands and detection script, whole - a winget app's own commands too (they run as SYSTEM);
+            # a winget app whose commands aren't the generated ones gets them generated on import (said here).
+            install = $(if ($rec -and $rec.metadata) { [string]$rec.metadata.installCommand } else { '' })
+            uninstall = $(if ($rec -and $rec.metadata) { [string]$rec.metadata.uninstallCommand } else { '' })
+            detectScript = $(if ($rec -and $rec.metadata -and $rec.metadata.detectionRule -and [string]$rec.metadata.detectionRule.Type -eq 'Script') { [string]$rec.metadata.detectionRule.Script_Content } else { '' })
+            regenerated = [bool]($rec -and $rec.wingetId -and -not (Test-StoreProductId ([string]$rec.wingetId)) -and -not (Get-AppWingetInstallMethod -WingetId $rec.wingetId -InstallCommand ([string]$rec.metadata.installCommand) -UninstallCommand ([string]$rec.metadata.uninstallCommand)))
             appId = $(if ($rec) { [string]$rec.appId } else { '' }); autoRelease = [bool]($rec -and $rec.autoRelease) }
     }
     return @{ ok = $true; apps = @($rows); exportedAt = $z.exportedAt; appVersion = $z.appVersion }
@@ -412,6 +417,22 @@ function Global:Add-WebImportedApp {
     if ($rec.appId -and -not ($existing -and $existing.appId) -and @($all | Where-Object { [string]$_.appId -eq [string]$rec.appId }).Count) {
         $warnings.Add("$($rec.appName): its App ID belongs to another app in this catalog - imported without it, as a new app.")
         $rec = Set-WebImportedRecord -Record $rec -Mode 'other' -Existing $null
+    }
+    # Checked as a save in the editor is (2.52.0): a Winget ID winget accepts, a GUID App ID, groups Intune can take.
+    $bad = Test-WebAppEdit -Record $rec -OriginalName $(if ($existing) { [string]$existing.appName } else { '' }) -Others @($all | Where-Object { -not $existing -or $_.appName -ne $existing.appName })
+    if ($bad) { return @{ ok = $false; error = $bad } }
+    # A winget app runs winget's own command (2.52.0) - an export's other commands or script detection for it are not
+    # taken over: what runs as SYSTEM on devices is what this version generates.
+    if ($rec.wingetId -and -not (Test-StoreProductId ([string]$rec.wingetId)) -and $rec.metadata) {
+        $m = $rec.metadata
+        if (-not (Get-AppWingetInstallMethod -WingetId $rec.wingetId -InstallCommand ([string]$m.installCommand) -UninstallCommand ([string]$m.uninstallCommand))) {
+            $c = Get-WingetCommandLines -WingetId $rec.wingetId -Method 'Winget' -InstallContext $(if ([string]$m.installContext -eq 'User') { 'User' } else { 'System' })
+            $m.installCommand = $c.Install; $m.uninstallCommand = $c.Uninstall
+            $m.returnCodes = @(Add-WingetRetryReturnCode $m.returnCodes)
+            $warnings.Add("$($rec.appName): its install and uninstall commands weren't winget's own - the generated ones are used.")
+        }
+        if ($rec.managedUpdates) { [void](Set-ManagedAppPin $rec) }
+        elseif ($m.detectionRule -and [string]$m.detectionRule.Type -eq 'Script') { $m.detectionRule = $null; $warnings.Add("$($rec.appName): its detection script wasn't taken over - the generated one is used when it is sent.") }
     }
     # Released by the nightly run only once a person has looked at it and turned it on again.
     if ($rec.autoRelease) { $rec.autoRelease = $false; $warnings.Add("$($rec.appName): automatic release is off - turn it on in the editor once you have checked the imported app.") }

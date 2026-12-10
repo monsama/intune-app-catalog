@@ -29,7 +29,8 @@ function Global:Read-WebRequest {
     $ms = New-Object System.IO.MemoryStream; $buf = New-Object byte[] 16384; $headerEnd = -1
     # The whole request has a deadline, not only each read: a client sending a byte every few seconds would
     # otherwise hold one of the few request slots for as long as it likes (and with a few, the whole server).
-    $clock = [System.Diagnostics.Stopwatch]::StartNew(); $deadlineMs = 10000
+    # 6 seconds for the headers (2.52.0: 10) - a client trickling them held a request slot that long.
+    $clock = [System.Diagnostics.Stopwatch]::StartNew(); $deadlineMs = 6000
     $peer = try { [string]$Client.Client.RemoteEndPoint.Address } catch { '' }
     try {
         while ($true) {
@@ -79,13 +80,15 @@ function Global:Read-WebRequest {
                 $originHeader = if ($headerText -match '(?im)^Origin:[ \t]*([^\r\n]*)') { $Matches[1].Trim() } else { $null }
                 $typeHeader = if ($headerText -match '(?im)^Content-Type:[ \t]*([^\r\n]*)') { $Matches[1].Trim() } else { '' }
                 $agentHeader = if ($headerText -match '(?im)^User-Agent:[ \t]*([^\r\n]*)') { $Matches[1].Trim() } else { '' }
+                # The sign-in's browser cookie (2.52.0) - only the one this app sets, only its hex value.
+                $ssoCookie = if ($headerText -match '(?im)^Cookie:[^\r\n]*\bica_sso=([0-9a-f]{32})\b') { $Matches[1] } else { '' }
                 # The client's address: as the proxy in front saw it (the last X-Forwarded-For entry) - but only when
                 # the connection comes from that proxy; from anywhere else the header is the sender's own claim.
                 $fwd = if ($headerText -match '(?im)^X-Forwarded-For:[ \t]*([^\r\n]*)') { (($Matches[1] -split ',')[-1]).Trim() } else { '' }
                 $clientAddr = if ($fwd -match '^[0-9A-Fa-f:.]{2,45}$' -and (Test-WebTrustedProxy $peer)) { $fwd } else { $peer }
                 $path = [string]$parts[1]; $query = ''
                 $q = $path.IndexOf('?'); if ($q -ge 0) { $query = $path.Substring($q + 1); $path = $path.Substring(0, $q) }
-                return @{ Method = $parts[0]; Path = $path; Body = $body; Host = $hostHeader; Origin = $originHeader; ContentType = $typeHeader; Agent = $agentHeader; Peer = $peer; ClientAddr = $clientAddr; Query = $query }
+                return @{ Method = $parts[0]; Path = $path; Body = $body; Host = $hostHeader; Origin = $originHeader; ContentType = $typeHeader; Agent = $agentHeader; Peer = $peer; ClientAddr = $clientAddr; Query = $query; SsoCookie = $ssoCookie }
             }
         }
     }
@@ -129,9 +132,12 @@ function Global:ConvertTo-WebIsoTime {
 
 function Global:Send-WebRedirect {
     # 302 to a path of this server (or the Entra ID sign-in). No referrer: the callback's address holds a code.
-    param($Client, [string]$Location)
+    param($Client, [string]$Location,
+        # A cookie set with the redirect (2.52.0: the sign-in's browser binding) - name=value; attributes - checked, never data.
+        [string]$SetCookie)
     if ($Location -match '[\r\n]') { $Location = '/login.html' }
-    $head = "HTTP/1.1 302 Found`r`nLocation: $Location`r`nContent-Length: 0`r`nCache-Control: no-store`r`nReferrer-Policy: no-referrer`r`nX-Content-Type-Options: nosniff`r`nConnection: close`r`n`r`n"
+    $cookie = if ($SetCookie -and $SetCookie -match '^[a-z_]+=[0-9a-f]*;[ -~]*$') { "Set-Cookie: $SetCookie`r`n" } else { '' }
+    $head = "HTTP/1.1 302 Found`r`nLocation: $Location`r`n$($cookie)Content-Length: 0`r`nCache-Control: no-store`r`nReferrer-Policy: no-referrer`r`nX-Content-Type-Options: nosniff`r`nConnection: close`r`n`r`n"
     $bytes = [Text.Encoding]::ASCII.GetBytes($head)
     $ns = $Client.GetStream(); $ns.Write($bytes, 0, $bytes.Length); $ns.Flush()
 }
@@ -262,6 +268,10 @@ function Global:Write-Log {
     param([string]$Text, $Color = $null)
     $line = (Protect-LogText ($Text -replace "`r`n", "`n")).TrimEnd("`n")
     if (-not $line) { return }
+    # 2.52.0: one entry stays one entry - a later line of it is indented (it can't pass for an entry of its own, with a
+    # time of its own), other control characters go, and an entry is at most 8000 characters.
+    $line = ($line -replace "`r", ' ' -replace '[\x00-\x08\x0B-\x1F\x7F]', ' ') -replace "`n(?!    )", "`n    "
+    if ($line.Length -gt 8000) { $line = $line.Substring(0, 8000) + ' ...' }
     $level = if ($line -match '^\s*\[(FAILED|ERROR)\]') { 'error' } elseif ($line -match '^\s*\[(WARN)\]') { 'warn' } elseif ($line -match '^\s*\[OK\]') { 'ok' } else { 'info' }
     # $null check, not truthiness: an empty list is $false in PowerShell, so the
     # first line would never get in.

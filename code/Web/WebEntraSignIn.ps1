@@ -61,10 +61,13 @@ function Global:Start-WebEntraSignIn {
     $verifier = ConvertTo-WebBase64Url $vb
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try { $challenge = ConvertTo-WebBase64Url ($sha.ComputeHash([Text.Encoding]::ASCII.GetBytes($verifier))) } finally { $sha.Dispose() }
-    $pending[$state] = @{ Nonce = $nonce; Verifier = $verifier; At = $now; Client = $key }
+    # Bound to the browser that started it (2.52.0): a cookie only it has, checked on the way back - someone else's
+    # callback (their state, their code) doesn't sign this browser in, and can't use this browser's.
+    $bind = New-WebRandomHex 16
+    $pending[$state] = @{ Nonce = $nonce; Verifier = $verifier; At = $now; Client = $key; Bind = $bind }
     $url = Get-EntraAuthorizeUrl -Authority (Get-WebEntraAuthority) -TenantId $Global:App.GraphTenantId -ClientId $Global:App.GraphClientId `
         -RedirectUri (Get-WebEntraRedirectUri) -State $state -Nonce $nonce -CodeChallenge $challenge
-    return @{ ok = $true; url = $url }
+    return @{ ok = $true; url = $url; cookie = "ica_sso=$bind; Path=/auth/callback; HttpOnly; Secure; SameSite=Lax; Max-Age=600" }
 }
 
 function Global:ConvertFrom-WebQuery {
@@ -87,15 +90,20 @@ function Global:Complete-WebEntraCallback {
       Entra ID sent the browser back. Returns where the browser goes next: the sign-in page with a one-time code
       (#handoff=...) when the account may sign in, else the sign-in page with why not (?why=entra-...).
     #>
-    param([string]$Query, [string]$Agent)
+    param([string]$Query, [string]$Agent, [string]$Cookie)
     $q = ConvertFrom-WebQuery $Query
     $state = [string]$q['state']
     $pending = $Global:App.Server.Pending
     $p = if ($state -match '^[0-9a-f]{32}$') { $pending[$state] } else { $null }
+    # Only the browser that started it (2.52.0) - a callback without its cookie leaves the sign-in where it is.
+    if ($p -and $p.Bind -and $Cookie -ne $p.Bind) { return '/login.html?why=entra-expired' }
     if ($p) { $pending.Remove($state) }
     if (-not $p -or ([DateTime]::UtcNow - $p.At).TotalMinutes -gt 10) { return '/login.html?why=entra-expired' }
     if ($q['error']) {
-        Write-Log "[WARN] Sign in with Microsoft: Entra ID answered $(Protect-LogText ([string]$q['error'])) - $(Protect-LogText (([string]$q['error_description']) -split "`n")[0])"
+        # Anyone can call this with any text (2.52.0): an OAuth error code only (letters and _), the description one line, short.
+        $eCode = ([string]$q['error']) -replace '[^A-Za-z0-9_]', ''; if ($eCode.Length -gt 60) { $eCode = $eCode.Substring(0, 60) }
+        $eText = ((([string]$q['error_description']) -split "`n")[0] -replace '[\x00-\x1F\x7F]', ' '); if ($eText.Length -gt 200) { $eText = $eText.Substring(0, 200) + '...' }
+        Write-Log "[WARN] Sign in with Microsoft: Entra ID answered $eCode - $(Protect-LogText $eText)"
         return $(if ($q['error'] -eq 'access_denied') { '/login.html?why=entra-cancelled' } else { '/login.html?why=entra-failed' })
     }
     $code = [string]$q['code']
