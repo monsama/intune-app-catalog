@@ -245,6 +245,13 @@ function Global:Get-WebAttention {
         else { "Managed updates replace it, and it isn't in Intune from this catalog - remove it from the catalog (select it on Apps, then More > Remove from catalog). If devices have WAU from elsewhere, uninstall it there." }
         & $add 'info' 'Winget-AutoUpdate is still in the catalog' $wauText 'do:openapp' @($wauApp[0].appName)
     }
+    # Starter set script apps with newer scripts in this version (2.54.3) - mostly fixes (a clean-up that missed something):
+    # said here, not only as the app's stage on the Apps page. Changed here since added: a warning - updating replaces that.
+    $newer = @($apps | Where-Object { -not $_.wingetId } | ForEach-Object { $ss = Get-WebStarterScriptState $_; if ($ss -and -not $ss.current) { [pscustomobject]@{ Name = [string]$_.appName; Edited = ($ss.edited -eq $true) } } })
+    if ($newer.Count) {
+        $edited = @($newer | Where-Object { $_.Edited })
+        & $add $(if ($edited.Count) { 'warn' } else { 'info' }) "$(Format-Count ($newer.Count) 'app') with newer scripts" ((@($newer | Select-Object -First 5 | ForEach-Object { $_.Name }) -join ', ') + $(if ($newer.Count -gt 5) { ', ...' }) + " - this version of the app ships newer scripts for $(if ($newer.Count -eq 1) { 'it' } else { 'them' }) (often a fix). Update scripts shows what changes, then puts them in; Send to Intune sends them.$(if ($edited.Count) { " Changed here since added: $(($edited | ForEach-Object { $_.Name }) -join ', ') - updating replaces those changes (the old ones go to Backups)." })") 'do:starterupdate' @($newer | ForEach-Object { $_.Name })
+    }
     # Microsoft's own app types (Company Portal, Microsoft 365 Apps, Store apps) have no package to build - said apart, not as "not built".
     # Not yet in Intune - or Company Portal linked without its Store ID (2.38.20: the button sets that too).
     $builtIn = @($apps | Where-Object { (-not $_.appId -or (-not $_.wingetId -and (Test-CompanyPortalName $_.appName))) -and (Get-NonPackageAppHint $_) })

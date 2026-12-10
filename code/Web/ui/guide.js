@@ -940,13 +940,25 @@ function askStarterUpdate(a, edited) {
     dlg.showModal(); $('sdGo').focus();
   });
 }
-async function updateStarterScripts(a) {
+// quiet (2.54.3): one of several from Home - true when its scripts were put in, and one toast at the end for all.
+async function updateStarterScripts(a, quiet) {
   const edited = a.starterEdited === true ? ' Its scripts were changed here since it was added - those changes are replaced.' : a.starterEdited === null ? ' If you changed its scripts here, those changes are replaced.' : '';
-  if (!(await askStarterUpdate(a, edited))) return;
+  if (!(await askStarterUpdate(a, edited))) return false;
   const r = await api('/api/starter-update', { name: a.name });
-  if (!r.ok) { toast(r.error, true); return; }
+  if (!r.ok) { toast(r.error, true); return false; }
+  if (quiet) return true;
   toast(`${a.name}: the newer scripts are in - send it to Intune.`, false, [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }]);
   loadApps();
+  return true;
+}
+// Several from Home (2.54.3): each one's changes shown and put in, one after another - then one Send to Intune for them.
+async function updateStarterScriptsAll(names) {
+  const done = [];
+  for (const n of names) { const a = apps.find(x => x.name === n); if (a && a.starterUpdate && await updateStarterScripts(a, true)) done.push(n); }
+  await loadApps(); if (typeof loadHome === 'function') loadHome();
+  if (!done.length) return;
+  const sendable = done.filter(n => (apps.find(x => x.name === n) || {}).hasAppId);
+  toast(`Newer scripts put in: ${done.join(', ')}.${sendable.length ? ' Send to Intune builds and sends them.' : ''}`, false, sendable.length ? [{ label: 'Send to Intune', run: () => openDeploy(sendable) }] : []);
 }
 
 // ---------------------------------------------------------------- one app's page (2.40.0)
