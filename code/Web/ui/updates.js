@@ -41,7 +41,7 @@ async function loadUpdates(force) {
     // No app with managed updates: the message says it - no zero tiles, no empty column headers above it.
     $('updTiles').hidden = !r.rows.length; $('updGrid').tHead.hidden = !r.rows.length;
     renderUpdates();
-    loadTrend();
+    loadTrend(s.onCurrentPercent === null ? null : { percent: s.onCurrentPercent, devices: s.devices });
   } finally {
     clearTimeout(slow);
     updLoading = false;
@@ -108,7 +108,7 @@ function renderUpdates() {
     // Labels and buttons in their own columns (2.48.2): the count here, its next step with the other actions.
     if (x.deployed && x.noOwnGroups && !total) acts.unshift(btn('Assignments...', 'Choose its groups (the editor, Assignments)', () => whoGetsItStep({ name: x.name }).run(), 'assign'));
     const devices = x.deployed && x.noOwnGroups && !total ? el('span', { class: 'muted', text: '-', title: 'No assignments yet - nobody gets it' })
-      : x.installed === null ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet' })
+      : x.installed === null || !total ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet', title: x.deployed ? 'No device reported it yet' : '' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }));
     // On hold or failing in its release (2.50.0): why comes first - not a step further.
     if (p && (p.action === 'hold' || x.failed)) acts.unshift(btn('See why...', 'Every device\'s state, and the errors explained', () => openStatus(x.name), 'why'));
@@ -130,7 +130,7 @@ function renderUpdates() {
       el('td', {}, p ? [el('span', { class: 'mono', text: p.version }), ' ', where, ' ', verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason }) : el('span', { class: 'muted', text: '(no counts yet)' }), el('div', { class: 'why', text: p.reason || `since ${p.at}`, title: p.reason || '' })] : el('span', { class: 'muted', text: '-' })),
       el('td', {}, x.available ? el('span', { class: 'pill info', text: x.available }) : el('span', { class: 'muted', text: '-' }), x.gate ? el('div', { class: 'why', text: `Test tenant: ${x.gate}`, title: `Test tenant: ${x.gate}` }) : ''),
       el('td', {}, x.older ? el('span', { title: x.older.versions.map(v => `${v.version}: ${v.devices}`).join('\n') }, el('button', { type: 'button', class: 'linkbtn', text: `${x.older.devices} device${x.older.devices === 1 ? '' : 's'}`, title: 'Which devices - and put them in a group that gets the current version', onclick: () => openOlder(x.name) }), el('div', { class: 'why', text: x.older.versions.slice(0, 3).map(v => `${v.version} (${v.devices})`).join(', ') + (x.older.versions.length > 3 ? ', ...' : '') })) : el('span', { class: 'muted', text: '-' })),
-      el('td', { class: 'mono', text: x.previous.length ? x.previous.join(', ') : '-' }),
+      el('td', { text: x.previous.length ? x.previous.join(', ') : '-', title: x.previous.join(', ') }),
       el('td', { class: 'notes' }, ...updNotes(x)),
       el('td', { class: 'act' }, el('div', { class: 'fixes' }, ...acts)));
   }));
@@ -171,9 +171,13 @@ function wingetAtText(iso) {
 }
 // ---- the trend: one line, the share of devices on the current version per day (the nightly runs' reports)
 let trendPoints = [];
-async function loadTrend() {
+async function loadTrend(now) {
   const r = await api('/api/updates-trend');
   trendPoints = r.ok ? r.points : [];
+  // Today as it is now (2.51.2): the nightly runs' points end last night - the tile above is live, and the chart ended
+  // somewhere else. The live value is the last point, marked "now".
+  if (now && trendPoints.length) { const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    trendPoints = trendPoints.filter(p => p.day !== today).concat([{ day: `${today} (now)`, percent: now.percent, devices: now.devices }]); }
   $('updTrend').hidden = trendPoints.length < 2;
   if (trendPoints.length < 2) return;
   // Nothing moved (2.43.0): one line instead of a flat chart - the chart is a click away.
