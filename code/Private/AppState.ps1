@@ -18,7 +18,7 @@ function Global:Initialize-AppState {
     $Global:App.CatalogTextCache = [hashtable]::Synchronized(@{})
     $Global:App.Uploads = [hashtable]::Synchronized(@{})
     $Global:App.LibraryExports = [hashtable]::Synchronized(@{})
-    $Global:App.AppVersion = "2.57.1"   # bump when shipping a meaningfully different build, so "which version are you on" is answerable at a glance
+    $Global:App.AppVersion = "2.58.0"   # bump when shipping a meaningfully different build, so "which version are you on" is answerable at a glance
     # The catalog as last read (Read-WebCatalogRecords) - the shared
     # functions that look at "the catalog" (default dependencies, known
     # groups) read it from here.
@@ -97,4 +97,5 @@ function Global:Initialize-AppState {
     $Global:App.EmbeddedSyncMetadataScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\SyncMetadata.ps1") -Raw -Encoding UTF8
     $Global:App.EmbeddedCertUploadScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\CertUpload.ps1") -Raw -Encoding UTF8
     $Global:App.EmbeddedPlatformScriptsScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\PlatformScripts.ps1") -Raw -Encoding UTF8
+    $Global:App.EmbeddedWingetPackageScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\WingetPackage.ps1") -Raw -Encoding UTF8
 }

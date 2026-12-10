@@ -130,7 +130,12 @@ function renderUpdates() {
     return el('tr', { class: 'rowlink', title: `${x.name}: open its page`, onclick: e => { if (e.target.closest('button, a, input, summary')) return; openAppPage(x.name, 'overview'); } },
       el('td', { class: 'name' }, el('button', { type: 'button', class: 'linkbtn strong', text: x.name, title: `Open ${x.name}'s page`, onclick: () => openAppPage(x.name, 'overview') }),
         // Its second line (2.50.0): what kind of app, and whether its updates are managed - the columns for them are hidden on smaller windows.
-        el('div', { class: 'why', text: `${typeOf(x)} · ${x.managed ? 'managed updates' : 'updates not managed'}` })),
+        // 2.58.0: sent as a package, and a hint when many devices are past its pinned version - in this line, which
+        // shortens to fit (a note column widened the table).
+        el('div', { class: 'why' }, typeOf(x),
+          x.delivery === 'package' ? el('span', { class: 'delivpkg', text: ' · as a package', title: 'Its installer is in its Intune package (downloaded here and checked against winget\'s SHA256) - the devices don\'t run winget for it.' }) : '',
+          selfUpdHint(x) ? el('span', { class: 'selfupd', text: ' · updates itself?', title: `${x.newerDevices} devices have a newer version than ${x.current} (Intune's inventory) - the app probably updates itself.\n\nEither let it: its editor, Updates: "It updates itself" (a pinned version gains little then - winget drops old versions fast). Or stop its own updater with a policy, so only releases from here update it.` }) : '',
+          ` · ${x.managed ? 'managed updates' : 'updates not managed'}`)),
       el('td', { class: 'muted', text: typeOf(x) }),
       el('td', { class: x.managed ? '' : 'muted', text: x.managed ? 'On' : 'Off' }),
       el('td', { class: 'num', title: x.managed ? '' : ({ winget: `It installs winget's newest${x.reference ? ` - ${x.reference} now` : ''}`, office: 'Microsoft updates it on its channel', store: 'The Microsoft Store updates it', noversion: 'No version in the catalog - it installs the newest when it installs', package: 'The version in Intune' }[x.refKind] || '') },
@@ -147,6 +152,8 @@ function renderUpdates() {
 }
 
 // What to know about an app, as quiet notes in their own column (2.48.2) - not beside its name.
+// 2.58.0: many devices past its pinned version (at least 3, and a tenth of its devices) - it probably updates itself.
+function selfUpdHint(x) { return x.managed && x.kind === 'winget' && !x.updatesItself && x.newerDevices >= 3 && (!x.installed || x.newerDevices >= 0.1 * (x.installed + (x.failed || 0) + (x.pending || 0))); }
 function updNotes(x) {
   const n = [];
   // Detection without a version (2.47.2): Intune can't tell its versions apart - no managed updates, no version reports.

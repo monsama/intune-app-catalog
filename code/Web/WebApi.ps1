@@ -10,7 +10,7 @@
   This file has the route table (Invoke-WebApi) and what every page
   shares: reading the catalog, the catalog lock, step jobs and their
   completion, the Activity log. The pages: WebEditor.ps1, WebDeploy.ps1,
-  WebSettings.ps1, WebChecks.ps1, WebBatch.ps1, WebBulk.ps1, WebLibrary.ps1, WebTenant.ps1, WebReleases.ps1, WebAutomation.ps1, WebAdd.ps1, WebConvenience.ps1, WebGroups.ps1,
+  WebSettings.ps1, WebChecks.ps1, WebBatch.ps1, WebBulk.ps1, WebLibrary.ps1, WebTenant.ps1, WebReleases.ps1, WebDelivery.ps1, WebAutomation.ps1, WebAdd.ps1, WebConvenience.ps1, WebGroups.ps1,
   WebScripts.ps1, WebSetup.ps1; Graph reads go through WebGraph.ps1.
 #>
 
@@ -124,6 +124,9 @@ function Global:Get-WebCatalog {
                 languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })
                 stdAssigned  = @($stdHas.ToArray())
                 managed      = [bool]$apps[$i].managedUpdates
+                # 2.58.0: winget on the device, or its installer in its package - and how Intune has it now.
+                delivery     = $(if ([string]$apps[$i].delivery -eq 'package') { 'package' } else { 'winget' })
+                deliverySent = $(if ([string]$apps[$i].deliverySent -eq 'package') { 'package' } else { 'winget' })
                 updatesItself = [bool](Test-AppUpdatesItself $apps[$i])
                 # Company Portal, Microsoft 365 Apps, Store/other Intune types: nothing to package.
                 # 2.38.20: also once it is in Intune (linked) - Company Portal linked without its Store ID showed as "own installer".
@@ -559,6 +562,7 @@ function Global:Complete-WebJob {
             return $r
         }
         'flow' { return (Complete-WebReleaseFlow -After $After) }
+        'wingetpkg' { return (Complete-WebDeliveryBuild -After $After) }
         'deploy' {
             $newId = [string]$Result.appId
             $defaults = $After.Defaults
@@ -578,6 +582,11 @@ function Global:Complete-WebJob {
                     $app.metadata = $defaults
                 }
                 if ($After.PackageStamp) { $app.packageStamp = [string]$After.PackageStamp }
+                # How Intune delivers it now (2.58.0): as a package, or with winget.
+                if ($After.Delivery) { Set-WebAppField -App $app -Name 'deliverySent' -Value $(if ([string]$After.Delivery -eq 'package') { 'package' } else { '' }) }
+                # ...and which version its package in Intune holds (a raise in place sends the next one up).
+                if ($After.DeliveryVersion) { Set-WebAppField -App $app -Name 'deliveryVersion' -Value ([string]$After.DeliveryVersion) }
+                elseif ([string]$After.Delivery -eq 'winget') { Set-WebAppField -App $app -Name 'deliveryVersion' -Value '' }
                 # The package went up with it (2.38.106) - when, for the Apps list.
                 if ($After.Uploaded -and -not $After.Office -and -not $After.Store) { try { Set-WebSentTime -Name ([string]$After.AppName) -Part p } catch { } }
                 # What the uploaded package was built from (2.38.54) - a rebuild of the same files isn't new.
@@ -1083,6 +1092,10 @@ function Global:Invoke-WebApi {
         '/api/groups'           { return (Get-WebGroups) }
         '/api/groups-status'    { return (Get-WebGroupsStatus) }
         '/api/group-get'        { return (Get-WebGroupDetail $Data) }
+        # 2.58.0: a Winget app's delivery (winget on the device, or its installer in the package), and syncing a release's devices.
+        '/api/app-delivery'     { return (Set-WebAppDelivery $Data) }
+        '/api/delivery-check'   { $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1; if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }; $c = Get-WebDeliveryCheck -App $a; return @{ ok = $true; can = [bool]$c.can; reason = [string]$c.reason; version = [string]$c.version; type = $(if ($c.delivery) { [string]$c.delivery.type } else { '' }); file = $(if ($c.delivery) { [string]$c.delivery.file } else { '' }); arguments = $(if ($c.delivery) { [string]$c.delivery.arguments } else { '' }); url = $(if ($c.delivery) { [string]$c.delivery.url } else { '' }); delivery = $(if ([string]$a.delivery -eq 'package') { 'package' } else { 'winget' }); sent = $(if ([string]$a.deliverySent -eq 'package') { 'package' } else { 'winget' }) } }
+        '/api/sync-devices'     { return (Invoke-WebSyncReleaseDevices -Name ([string]$Data.name)) }
         '/api/standard-groups'  { return (Get-WebStandardGroups $Data) }
         '/api/group-search'     { return (Find-WebEntraGroups $Data) }
         '/api/directory-search' { return (Find-WebDirectory $Data) }

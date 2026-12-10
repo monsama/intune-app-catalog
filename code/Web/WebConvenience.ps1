@@ -597,6 +597,7 @@ function Global:Get-WebPermissionCheck {
         Filters    = [bool](@((Read-WebCatalogRecords).Apps | Where-Object { $_.assignmentFilter }).Count)
         Mail       = [bool]($Global:App.Alerts.MailFrom -and @($Global:App.Alerts.MailTo).Count)
         GroupsPage = $true
+        SyncDevices = [bool]$Global:App.ReleasePolicy.SyncPilot
         # Install status names the devices in deployed apps' groups (2.38.9).
         Devices    = [bool](@((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and (@($_.requiredFor) + @($_.availableFor) | Where-Object { $_ -and -not (Get-AllTargetInfo ([string]$_)) }) }).Count)
     }

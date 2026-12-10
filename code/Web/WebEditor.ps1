@@ -51,6 +51,8 @@ function Global:Get-WebAppEditable {
         blockedVersions = @($App.blockedVersions | Where-Object { $_ } | ForEach-Object { [string]$_ })
         hasMetadata  = [bool]$m
         managedUpdates = [bool]$App.managedUpdates
+        delivery     = $(if ([string]$App.delivery -eq 'package') { 'package' } else { 'winget' })
+        deliverySent = $(if ([string]$App.deliverySent -eq 'package') { 'package' } else { 'winget' })
         releaseRule  = $(if ($App.releaseRule) { [ordered]@{ days = $App.releaseRule.days; maxFailedPercent = $App.releaseRule.maxFailedPercent; minInstalled = $App.releaseRule.minInstalled } } else { $null })
         detectedName = [string]$App.detectedName
         autoRelease  = [bool]$App.autoRelease
@@ -266,6 +268,10 @@ function Global:Merge-WebAppEdit {
         # Kept as they were - releases and Send to Intune change them, not the editor.
         blockedVersions  = @($(if ($Existing) { @($Existing.blockedVersions) }) | Where-Object { $_ })
         packageStamp     = $(if ($Existing) { [string]$Existing.packageStamp } else { '' })
+        # How a Winget app reaches the devices (2.58.0): set on its page (Delivery) - kept; what Intune has, too.
+        delivery         = $(if ($Existing) { [string]$Existing.delivery } else { '' })
+        deliverySent     = $(if ($Existing) { [string]$Existing.deliverySent } else { '' })
+        deliveryVersion  = $(if ($Existing) { [string]$Existing.deliveryVersion } else { '' })
         # What the device shows for a Required install (2.38.109): what the editor sends ('' = Settings'), else what it had.
         notifications    = $(if ($null -ne $Edit.notifications) { if ([string]$Edit.notifications -cin 'showAll', 'showReboot', 'hideAll') { [string]$Edit.notifications } else { '' } } elseif ($Existing) { [string]$Existing.notifications } else { '' })
         assignmentFilterMode = $(if ($null -ne $Edit.assignmentFilterMode) { if ([string]$Edit.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' } } elseif ($Existing -and [string]$Existing.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' })

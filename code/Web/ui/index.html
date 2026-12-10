@@ -602,6 +602,7 @@
           <label class="chk" title="The nightly run promotes a version in pilot once the rule above says it's ready - otherwise it holds it and says why"><input type="checkbox" id="rpAutoPromote">Promote automatically when ready (nightly run)</label>
           <label class="chk" title="Superseded versions have no assignments; the newest one is kept so you can roll back"><input type="checkbox" id="rpCleanup">Delete older superseded versions from Intune, keeping one for rollback (nightly run)</label>
           <label class="chk" title="An app with managed updates that nobody gets (no groups of its own, no pilot groups) is raised to winget's newest version by the nightly run - the same app in Intune, no pilot needed"><input type="checkbox" id="rpAutoRaise">Raise apps nobody gets to the newest version automatically</label>
+          <label class="chk" title="Once a release is given to the pilot groups (or the next ring), their devices are asked to check in with Intune at once - you see how it goes in minutes instead of up to 8 hours. Needs the permission DeviceManagementManagedDevices.PrivilegedOperations.All (Check permissions lists it)."><input type="checkbox" id="rpSyncPilot">Sync the ring's devices right after a release</label>
           <details class="advanced" id="rpAdvanced">
             <summary>Advanced <span class="muted">- more release rings, fast track, release window, update groups</span></summary>
           <p class="sub" id="ringsHint">More rings after the pilot <span class="muted">(optional)</span>: a release that passes the rule in one ring goes on to the next, then to everyone. <button type="button" class="help" data-help="rings" aria-label="What are release rings?">?</button></p>
@@ -822,6 +823,7 @@
   <button role="menuitem" data-act="release" title="Release a new version to the pilot groups first (with none set: to all its assigned groups at once) - a new app in Intune that supersedes the current one">Release new version...</button>
   <button role="menuitem" data-act="promote" title="Give the version in pilot to all its assigned groups now - the current one loses its assignments and stays in Intune for a rollback">Promote version in pilot...</button>
   <button role="menuitem" data-act="withdraw" title="Delete the version in pilot from Intune - pilot devices keep it, everyone else stays on the current version">Withdraw version in pilot...</button>
+  <button role="menuitem" data-act="syncring" title="Ask the devices of its release ring (the pilot groups, or the ring it is in) to check in with Intune now - you see how it goes in minutes, not hours. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync its ring's devices now</button>
   <button role="menuitem" data-act="rollback" title="Give the catalog's groups back to the previous version - devices that have the newer one keep it">Roll back to previous version...</button>
   <button role="menuitem" data-act="cleanup" title="Delete superseded versions from Intune, keeping the newest one for rollback">Delete old versions from Intune...</button>
   <hr>

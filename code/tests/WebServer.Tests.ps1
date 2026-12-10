@@ -35,6 +35,33 @@ Set-Content -LiteralPath $settingsPath -Value (@{ Folders = @{ Logs = $seedLogs 
 $ownTemp = Join-Path ([System.IO.Path]::GetTempPath()) ("ica-wstest-" + [guid]::NewGuid().ToString('N').Substring(0, 8))
 [void](New-Item -ItemType Directory -Path $ownTemp -Force)
 $env:TMPDIR = $ownTemp; $env:TEMP = $ownTemp; $env:TMP = $ownTemp
+# 2.58.0: winget manifests for the delivery checks, from this folder - the server never asks the network for them here.
+$testManifests = Join-Path $ownTemp 'manifests'
+$mfOk = Join-Path $testManifests 'manifests/v/Vendor/ZzDelivery/1.0'; [void](New-Item -ItemType Directory -Path $mfOk -Force)
+Set-Content -LiteralPath (Join-Path $mfOk 'Vendor.ZzDelivery.installer.yaml') -Encoding UTF8 -Value @"
+PackageIdentifier: Vendor.ZzDelivery
+PackageVersion: '1.0'
+InstallerType: inno
+Scope: machine
+Installers:
+- Architecture: x64
+  InstallerUrl: https://example.com/zz-delivery-1.0-x64.exe
+  InstallerSha256: $('C' * 64)
+ManifestType: installer
+ManifestVersion: 1.6.0
+"@
+$mfZip = Join-Path $testManifests 'manifests/v/Vendor/ZzZipped/2.0'; [void](New-Item -ItemType Directory -Path $mfZip -Force)
+Set-Content -LiteralPath (Join-Path $mfZip 'Vendor.ZzZipped.installer.yaml') -Encoding UTF8 -Value @"
+PackageIdentifier: Vendor.ZzZipped
+PackageVersion: '2.0'
+InstallerType: zip
+NestedInstallerType: msi
+Installers:
+- Architecture: x64
+  InstallerUrl: https://example.com/zz.zip
+  InstallerSha256: $('D' * 64)
+"@
+$env:INTUNE_CATALOG_TEST_MANIFESTS = $testManifests
 # 2.38.42: a step the last run left behind with no result (the server stopped mid-step) - said at start, then forgotten.
 $jobDir = Join-Path ([System.IO.Path]::GetTempPath().TrimEnd('/', '\')) 'IntuneAppCatalog-jobs'
 [void](New-Item -ItemType Directory -Path $jobDir -Force)
@@ -402,6 +429,30 @@ try {
     $sgGot = (@($sgRow.stdAssigned) | ForEach-Object { "$($_.field)=$($_.name)" }) -join ','
     Check ($sgGot -eq "availableFor=$sgSlug-available") 'catalog: with the default pattern only its {app}-{role} group counts' $sgGot
     [void](Invoke-Api '/api/app-remove' @{ name = $sgApp })
+    # 2.58.0: a Winget app delivered as a package - checked against winget's manifest first, switched back and forth,
+    # kept in its file (an editor save keeps it); refused for what can't be one (a .zip, no managed updates, a Store app).
+    $dlName = 'zz Delivery ' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $dlName; wingetId = 'Vendor.ZzDelivery'; appId = ''; managedUpdates = $true; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ appVersion = '1.0' } } })
+    $dlCheck = Invoke-Api '/api/delivery-check' @{ name = $dlName }
+    Check ($dlCheck.ok -and $dlCheck.can -and $dlCheck.type -eq 'inno' -and $dlCheck.file -eq 'zz-delivery-1.0-x64.exe' -and $dlCheck.arguments -like '/VERYSILENT*' -and $dlCheck.delivery -eq 'winget') 'delivery: an Inno installer in winget''s manifest can go into a package - its file and silent switches said' ($dlCheck | ConvertTo-Json -Compress)
+    $dlSet = Invoke-Api '/api/app-delivery' @{ name = $dlName; delivery = 'package' }
+    $dlRow = @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $dlName })[0]
+    $dlFile = Get-Content -LiteralPath (Join-Path (Invoke-Api '/api/catalog').path ($dlName.Replace(' ', '-') + '.json')) -Raw
+    Check ($dlSet.ok -and $dlRow.delivery -eq 'package' -and $dlRow.deliverySent -eq 'winget' -and $dlFile -match '"delivery": "package"') 'delivery: as a package - kept in the app''s file, Intune still as sent' ($dlSet | ConvertTo-Json -Compress)
+    $dlGet = Invoke-Api '/api/app-get' @{ name = $dlName }
+    $dlEd = $dlGet.app; $dlEd.metadata.notes = 'edited'
+    [void](Invoke-Api '/api/app-save' @{ originalName = $dlName; version = $dlGet.version; app = $dlEd })
+    Check ((@((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $dlName })[0]).delivery -eq 'package') 'delivery: an editor save keeps it'
+    $dlBack = Invoke-Api '/api/app-delivery' @{ name = $dlName; delivery = 'winget' }
+    Check ($dlBack.ok -and (@((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $dlName })[0]).delivery -eq 'winget') 'delivery: back to winget with one setting'
+    $zipName = 'zz Zipped ' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $zipName; wingetId = 'Vendor.ZzZipped'; appId = ''; managedUpdates = $true; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ appVersion = '2.0' } } })
+    $zipSet = Invoke-Api '/api/app-delivery' @{ name = $zipName; delivery = 'package' }
+    $plainName = 'zz Unmanaged ' + [guid]::NewGuid().ToString('N').Substring(0, 6)
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $plainName; wingetId = 'Vendor.ZzDelivery'; appId = ''; managedUpdates = $false; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @() } })
+    $plainSet = Invoke-Api '/api/app-delivery' @{ name = $plainName; delivery = 'package' }
+    Check (-not $zipSet.ok -and $zipSet.error -like '*.zip*stays with winget*' -and -not $plainSet.ok -and $plainSet.error -like '*managed updates*' -and (@((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $zipName })[0]).delivery -eq 'winget') 'delivery: refused with the reason for a .zip installer and for an app without managed updates - it stays with winget' "$($zipSet.error) | $($plainSet.error)"
+    foreach ($n in $dlName, $zipName, $plainName) { [void](Invoke-Api '/api/app-remove' @{ name = $n }) }
     $badAlert = Invoke-Api '/api/prefs-save' @{ alerts = @{ level = 'always'; webhookUrl = 'http://not-https.example/x' } }
     Check (-not $badAlert.ok -and $badAlert.error -like '*https*') 'alerts: a webhook that is not https is refused' ($badAlert | ConvertTo-Json -Compress)
     Check (-not (Invoke-Api '/api/inventory-suggestions').ok) 'apps worth adding: needs a connection'

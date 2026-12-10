@@ -1876,7 +1876,7 @@ function openMenu(x, y, right = false, fromMore = false) {
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
     filldetails: sel.some(a => a.wingetId && !isStoreId(a.wingetId)),
-    release: !!(one && one.managed && one.hasAppId && !one.pilotVersion && (!one.wingetId || one.newerOnWinget)), promote: !!(one && one.pilotVersion), withdraw: !!(one && one.pilotVersion),
+    release: !!(one && one.managed && one.hasAppId && !one.pilotVersion && (!one.wingetId || one.newerOnWinget)), promote: !!(one && one.pilotVersion), withdraw: !!(one && one.pilotVersion), syncring: !!(one && one.pilotVersion),
     managed: any, makeready: sel.some(needsPreparing),
     rollback: !!(one && (one.previousVersions || []).length && !one.pilotVersion), cleanup: !!(one && ((one.previousVersions || []).length > 1 || (one.rolledBackVersions || []).length)) };
   const why = {
@@ -1891,7 +1891,7 @@ function openMenu(x, y, right = false, fromMore = false) {
     retire: one ? 'This app isn\'t in Intune - Remove from catalog is enough.' : 'Select exactly one app.',
     takeversion: sel.some(a => a.managed && a.hasAppId) ? 'Apps in Intune with managed updates get a new version through Release new version.' : apps.some(a => a.wingetVersion) ? 'winget offers nothing newer for the selected apps.' : 'Ask winget first: More > Whole catalog > Check winget for new versions.',
     release: one && one.managed && one.hasAppId && !one.pilotVersion ? 'winget offers nothing newer - Check winget for new versions first.' : !one ? 'Select exactly one app.' : !one.managed ? 'Turn managed updates on first (More > Turn on managed updates).' : !one.hasAppId ? 'Send it to Intune first - that is its first release.' : 'A version is in pilot already - promote or withdraw it first.',
-    promote: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', withdraw: one ? 'No version of this app is in pilot.' : 'Select exactly one app.',
+    promote: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', withdraw: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', syncring: one ? 'No version of this app is in pilot.' : 'Select exactly one app.',
     managed: 'Select one or more apps first.',
     rollback: !one ? 'Select exactly one app.' : one.pilotVersion ? 'A version is in pilot - promote or withdraw it first.' : 'No earlier release of this app is kept in Intune.',
     cleanup: !one ? 'Select exactly one app.' : 'Only one superseded version (or none) and nothing rolled back - it is kept for rollback.',
@@ -1906,7 +1906,7 @@ function openMenu(x, y, right = false, fromMore = false) {
     const versioned = sel.some(a => !(a.wingetId && isStoreId(a.wingetId)) && !(a.office && !a.wingetId) && !(a.msHint && !a.wingetId));
     const never = {
       package: !own, replacepkg: !own || !anyId, filldetails: !winget, managed: !versioned,
-      promote: !sel.some(a => a.pilotVersion), withdraw: !sel.some(a => a.pilotVersion),
+      promote: !sel.some(a => a.pilotVersion), withdraw: !sel.some(a => a.pilotVersion), syncring: !sel.some(a => a.pilotVersion),
       rollback: !sel.some(a => (a.previousVersions || []).length), cleanup: !sel.some(a => (a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length),
       // Intune's own non-Win32 types (2.38.42): nothing to package or to send settings to; Microsoft 365 is one per catalog.
       pushsettings: sel.every(a => a.msHint && !a.wingetId) || !anyId, duplicate: sel.every(a => a.office && !a.wingetId),
@@ -2040,6 +2040,14 @@ async function menuAction(act) {
   switch (act) {
     // After this click is done: the click going on to the page would close it again at once.
     case 'catalog': setTimeout(() => openCatalogMenu(true), 0); return;
+    // 2.58.0: the devices of its release ring asked to check in with Intune now.
+    case 'syncring': {
+      if (!one) return;
+      toast(`Asking the devices of ${one.name}'s release ring to check in with Intune...`);
+      const r = await api('/api/sync-devices', { name: one.name });
+      toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - their state shows in a few minutes.` : r.error, !r.ok);
+      return;
+    }
     case 'package':
       queueBuild(names);
       break;
