@@ -1010,6 +1010,7 @@ function apHead(a) {
   setEnabled($('btnApTest'), !(a.msHint && !a.wingetId), "Microsoft's own app in Intune - test it through its groups there.");
   // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
   $('btnApReady').hidden = !needsPreparing(a);
+  $('btnApLang').hidden = !a.languagePreset;
   apMark(apTab);
   document.title = `${a.name} - Intune App Catalog`;
 }
@@ -1207,6 +1208,19 @@ function appPageBack() {
   const row = document.querySelector(`#gridBody tr[data-name="${CSS.escape(n)}"] input.rowpick`); if (row) row.focus();
 }
 $('btnApBack').addEventListener('click', appPageBack);
+// Windows language and region (2.51.0): another choice - its scripts are written again, then Send to Intune.
+$('btnApLang').addEventListener('click', async () => {
+  const a = apps.find(x => x.name === apName); if (!a) return;
+  const r = await api('/api/package-list', { starter: true });
+  if (!r.ok) { toast(r.error, true); return; }
+  const pick = await pickOne({ title: `${a.name}: which language and region?`, text: 'The display language, formats, region and keyboard it sets on the PCs it is assigned to - for the welcome screen and new users. Its scripts are written again (the old ones go to Backups); Send to Intune then sends them.', placeholder: 'Search',
+    source: q => (r.languagePresets || []).filter(p => !q || (p.label + ' ' + p.id).toLowerCase().includes(q.toLowerCase())).map(p => ({ value: p.id, label: p.label, sub: p.id === a.languagePreset ? 'chosen now' : p.id })) });
+  if (!pick || pick.value === a.languagePreset) return;
+  const x = await api('/api/starter-language', { name: a.name, preset: pick.value });
+  if (!x.ok) { toast(x.error, true); return; }
+  await loadApps();
+  toast(`${a.name}: ${pick.label} now.`, false, a.hasAppId ? [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }] : []);
+});
 // Escape on the page (no dialog or menu open): back to the list.
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape' || $('viewApp').hidden || document.querySelector('dialog[open]') || !$('appMenu').hidden || e.defaultPrevented) return;

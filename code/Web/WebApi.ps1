@@ -105,6 +105,8 @@ function Global:Get-WebCatalog {
                 # A starter set script app whose scripts aren't the ones this version ships (2.38.79): Update scripts.
                 starterUpdate = [bool]$(if (-not $apps[$i].wingetId) { $ss = Get-WebStarterScriptState $apps[$i]; $ss -and -not $ss.current })
                 starterEdited = $(if (-not $apps[$i].wingetId -and $ss -and -not $ss.current) { $ss.edited } else { $null })
+                # Windows language and region (2.51.0): its choice - the app's page changes it.
+                languagePreset = [string](Get-WebAppLanguagePreset $apps[$i])
                 managed      = [bool]$apps[$i].managedUpdates
                 updatesItself = [bool](Test-AppUpdatesItself $apps[$i])
                 # Company Portal, Microsoft 365 Apps, Store/other Intune types: nothing to package.
@@ -958,6 +960,7 @@ function Global:Invoke-WebApi {
         '/api/package-files'    { return (Get-WebPackageFiles $Data) }
         '/api/starter-update'   { return (Update-WebStarterScripts $Data) }
         '/api/starter-diff'     { return (Get-WebStarterDiff $Data) }
+        '/api/starter-language' { return (Invoke-WithCatalogLock { Set-WebLanguagePreset $Data }) }
         '/api/package-file-delete' { return (Invoke-WithCatalogLock { Remove-WebPackageFile $Data }) }
         '/api/package-setup'    { return (Invoke-WithCatalogLock { Set-WebPackageSetup $Data }) }
         '/api/retire-status'    { return (Get-WebRetireStatus $Data) }
@@ -1002,6 +1005,7 @@ function Global:Invoke-WebApi {
         '/api/update-schedule'  { return (Set-WebUpdateSchedule $Data) }
         '/api/office-from-intune' { return (Get-WebOfficeFromIntune $Data) }
         '/api/portal-store'     { return (Invoke-WithCatalogLock { Set-WebCompanyPortalStore $Data }) }
+        '/api/winget-commands'  { if ($Data.preview) { return (Update-WebWingetCommands $Data) }; return (Invoke-WithCatalogLock { Update-WebWingetCommands $Data }) }
         '/api/wau-switch'       { if ($Data.preview) { return (Invoke-WebWauSwitch $Data) }; return (Invoke-WithCatalogLock { Invoke-WebWauSwitch $Data }) }
         '/api/managed-updates'  { return (Invoke-WithCatalogLock { Set-WebManagedUpdates $Data }) }
         '/api/winget-take-version' { return (Invoke-WithCatalogLock { Set-WebWingetVersions $Data }) }
@@ -1117,7 +1121,7 @@ function Global:Get-WebAppSentValues {
     # a change to send either (Test-OwnContentField). Which fields are its own is bookkeeping, not something Intune gets.
     # Where a starter set script app came from and its scripts' hash (2.38.79) - bookkeeping too: every app showed
     # "Changes to send" for them (2.38.82).
-    $skip = @($skip) + @('ownFields', 'starterId', 'starterScriptHash') + @(Get-OwnContentFieldNames | Where-Object { -not (Test-OwnContentField $App $_) })
+    $skip = @($skip) + @('ownFields', 'starterId', 'starterScriptHash', 'languagePreset') + @(Get-OwnContentFieldNames | Where-Object { -not (Test-OwnContentField $App $_) })
     # Microsoft 365 Apps (2.38.54): only what its send carries (Start-WebDeploy's Office branch) - its Win32 fields
     # (architecture, install context, return codes, ...) never go to Intune, and a Pull empties them.
     $only = if ($App.office -and -not ([string]$App.wingetId).Trim()) { @('owner', 'developer', 'notes', 'isFeatured', 'clearedFields') + @(Get-OwnContentFieldNames) } else { $null }
@@ -1296,7 +1300,7 @@ function Global:Get-WebSentFieldDiffs {
                 elseif ($_ -like 'with *') { 'with ' + ((@($_.Substring(5) -split ', ') | Sort-Object) -join ', ') }
                 else { $_ } }) -join '; '
     }
-    $notSent = @('ownFields', 'starterId', 'starterScriptHash') + @(Get-OwnContentFieldNames) + @('appVersion', 'installCommand', 'uninstallCommand', 'detectionRule', 'returnCodes')
+    $notSent = @('ownFields', 'starterId', 'starterScriptHash', 'languagePreset') + @(Get-OwnContentFieldNames) + @('appVersion', 'installCommand', 'uninstallCommand', 'detectionRule', 'returnCodes')
     $isOffice = [bool]$App.office -and -not ([string]$App.wingetId).Trim()
     $rows = New-Object System.Collections.Generic.List[object]
     $keys = @(@($Was.PSObject.Properties.Name) + @($Now.PSObject.Properties.Name) | Select-Object -Unique)

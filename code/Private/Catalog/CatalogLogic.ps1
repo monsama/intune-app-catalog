@@ -1346,6 +1346,8 @@ function Global:Get-WingetCommandLines {
         [switch]$Legacy,
         # The form of 2.17-2.21 (System context also looked for winget.exe on PATH) - only to recognise commands generated then.
         [switch]$PathFallback,
+        # The form of 2.17-2.50 (winget.exe found was taken as working) - only to recognise commands generated then.
+        [switch]$Before251,
         # Extra winget install options (2.25), as ConvertTo-WingetOptionText writes them - added to the install command only.
         [string]$Options)
 
@@ -1385,7 +1387,14 @@ function Global:Get-WingetCommandLines {
         # registered: winget is looked for up to 5 minutes, then the command
         # exits 9009 - a Retry return code (Add-WingetRetryReturnCode), so
         # Intune tries again later instead of reporting a failure.
-        else { "`$w = `$null; for (`$i = 0; `$i -lt 30 -and -not `$w; `$i++) { `$w = Get-Item `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ErrorAction SilentlyContinue | Sort-Object { `$_.VersionInfo.FileVersionRaw } | Select-Object -Last 1 -ExpandProperty FullName; $($pathPart)if (-not `$w) { Start-Sleep 10 } }; if (-not `$w) { exit 9009 }" }
+        elseif ($Before251 -or $PathFallback) { "`$w = `$null; for (`$i = 0; `$i -lt 30 -and -not `$w; `$i++) { `$w = Get-Item `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ErrorAction SilentlyContinue | Sort-Object { `$_.VersionInfo.FileVersionRaw } | Select-Object -Last 1 -ExpandProperty FullName; $($pathPart)if (-not `$w) { Start-Sleep 10 } }; if (-not `$w) { exit 9009 }" }
+        # 2.51.0: found isn't enough - right after Autopilot winget.exe was there but didn't start (0xC000007B: every
+        # winget app failed within a second while the others installed). Now winget has to answer -v before it is
+        # used. Waited for 2 minutes only, then 9009 (Retry): Intune installs apps one after the other - a long wait here
+        # held every app behind it (and the Enrollment Status Page); on Retry it goes on with the others and tries this
+        # one again about 5 minutes later, three times. Short aliases (gi, sort, select, sleep):
+        # Intune takes 1024 characters, and the longest ID, version and options must still fit.
+        else { "`$w = `$null; for (`$i = 0; `$i -lt 12 -and -not `$w; `$i++) { `$w = gi `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ea 0 | sort { `$_.VersionInfo.FileVersionRaw } | select -l 1 -exp FullName; $($pathPart)if (`$w) { & `$w -v *> `$null; if (`$LASTEXITCODE) { `$w = `$null } }; if (-not `$w) { sleep 10 } }; if (-not `$w) { exit 9009 }" }
         return @{
             Install   = "$ps -Command `"$find; & `$w install --id '$WingetId' -e$pin --source winget$scope --silent --accept-package-agreements --accept-source-agreements$opts; exit `$LASTEXITCODE`""
             Uninstall = "$ps -Command `"$find; & `$w uninstall --id '$WingetId' -e --source winget$scope --silent --accept-source-agreements; exit `$LASTEXITCODE`""
@@ -1414,8 +1423,8 @@ function Global:Get-AppWingetInstallMethod {
     if ($InstallCommand -match " --version '((?:[^']|'')+)'") {
         $pinned = $Matches[1] -replace "''", "'"
         foreach ($context in @("System", "User")) {
-            foreach ($form in 'now', 'path', 'legacy') {
-                $generated = Get-WingetCommandLines -WingetId $WingetId -Method "Managed" -InstallContext $context -Version $pinned -Legacy:($form -eq 'legacy') -PathFallback:($form -eq 'path') -Options $(if ($form -eq 'now') { $opts } else { '' })
+            foreach ($form in 'now', 'v250', 'path', 'legacy') {
+                $generated = Get-WingetCommandLines -WingetId $WingetId -Method "Managed" -InstallContext $context -Version $pinned -Legacy:($form -eq 'legacy') -PathFallback:($form -eq 'path') -Before251:($form -eq 'v250') -Options $(if ($form -in 'now', 'v250') { $opts } else { '' })
                 if ($InstallCommand -eq $generated.Install -and $UninstallCommand -eq $generated.Uninstall) { return "Managed" }
             }
         }
@@ -1423,8 +1432,8 @@ function Global:Get-AppWingetInstallMethod {
     }
     foreach ($method in @("WAU", "Winget")) {
         foreach ($context in @("System", "User")) {
-            foreach ($form in 'now', 'path', 'legacy') {
-                $generated = Get-WingetCommandLines -WingetId $WingetId -Method $method -InstallContext $context -Legacy:($form -eq 'legacy') -PathFallback:($form -eq 'path') -Options $(if ($form -eq 'now' -and $method -ne 'WAU') { $opts } else { '' })
+            foreach ($form in 'now', 'v250', 'path', 'legacy') {
+                $generated = Get-WingetCommandLines -WingetId $WingetId -Method $method -InstallContext $context -Legacy:($form -eq 'legacy') -PathFallback:($form -eq 'path') -Before251:($form -eq 'v250') -Options $(if ($form -in 'now', 'v250' -and $method -ne 'WAU') { $opts } else { '' })
                 if ($InstallCommand -eq $generated.Install -and $UninstallCommand -eq $generated.Uninstall) { return $method }
             }
         }
@@ -2626,14 +2635,58 @@ function Global:Get-SetupAppSet {
         [ordered]@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults'; name = 'Windows desktop defaults'; files = @('DesktopDefaults.ps1'); kind = 'setup'
             why = 'How a new PC looks at the first sign-in: only File Explorer and Edge on the taskbar, search as an icon, no Widgets or Task view, the taskbar on the left; dark mode; no desktop shortcuts except TeamViewer, This PC and the Recycle Bin shown; your wallpaper (or solid black); the lock screen without Windows spotlight, fun facts and tips. Defaults - each user can change them.'
             notes = 'Put your wallpaper in its packages folder as wallpaper.jpg (or .png) - editor > App > Upload another... - then Build package; without one the desktop is solid black. The settings go into the default profile (everyone who signs in for the first time) and the profiles already on the PC (after they sign in again); the taskbar''s pins only for new profiles. Only Edge''s desktop shortcut is held back by a policy; the lock screen picture needs Windows Enterprise or Education (Pro shows Windows'' own picture). To apply a changed script again, raise $SettingsVersion at its top (in Install.ps1 and the detection script). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsDesktopDefaults.log.' }
+        # 2.51.0: the language, formats, region and keyboard of a new PC - chosen when it is added (options = 'language').
+        [ordered]@{ id = 'IntuneAppCatalog.Setup.Language'; name = 'Windows language and region'; files = @('Language.ps1'); kind = 'setup'; options = 'language'
+            why = 'Sets the display language, formats, region and keyboard of a PC for the welcome screen and everyone who signs in for the first time - the language is installed from Windows Update when the Windows image doesn''t have it. For Autopilot: assign it to device groups and put it on the Enrollment Status Page''s list.'
+            notes = 'Chosen when it is added; the app''s page > Language and region... changes it (then Send to Intune). Installs the display language from Windows Update when it isn''t there (the PC must reach Windows Update - it tries again when it can''t), sets the system locale, region, formats and keyboard, and copies them to the welcome screen and the template for new users. Users already signed in keep theirs. Needs Windows 11 22H2 or later; it asks for a restart (3010, a soft reboot). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log.' }
     )
+}
+
+function Global:Get-LanguagePresets {
+    <#
+      Pure (2.51.0): the choices of "Windows language and region" - the display language (the language pack installed),
+      the users' language (in their language list), the formats and system locale, the region (Windows' GeoId) and the
+      keyboard (an input method tip, language:layout). The first is the default when nothing else fits.
+    #>
+    return @(
+        [ordered]@{ id = 'de-CH'; label = 'German (Switzerland)'; display = 'de-DE'; user = 'de-CH'; locale = 'de-CH'; geoId = 223; keyboard = '0807:00000807' }
+        [ordered]@{ id = 'fr-CH'; label = 'French (Switzerland)'; display = 'fr-FR'; user = 'fr-CH'; locale = 'fr-CH'; geoId = 223; keyboard = '100C:0000100C' }
+        [ordered]@{ id = 'it-CH'; label = 'Italian (Switzerland)'; display = 'it-IT'; user = 'it-CH'; locale = 'it-CH'; geoId = 223; keyboard = '0810:0000100C' }
+        [ordered]@{ id = 'en-CH'; label = 'English, with Swiss formats and keyboard (Swiss German)'; display = 'en-US'; user = 'en-US'; locale = 'de-CH'; geoId = 223; keyboard = '0409:00000807' }
+        [ordered]@{ id = 'de-DE'; label = 'German (Germany)'; display = 'de-DE'; user = 'de-DE'; locale = 'de-DE'; geoId = 94; keyboard = '0407:00000407' }
+        [ordered]@{ id = 'de-AT'; label = 'German (Austria)'; display = 'de-DE'; user = 'de-AT'; locale = 'de-AT'; geoId = 14; keyboard = '0C07:00000407' }
+        [ordered]@{ id = 'fr-FR'; label = 'French (France)'; display = 'fr-FR'; user = 'fr-FR'; locale = 'fr-FR'; geoId = 84; keyboard = '040C:0000040C' }
+        [ordered]@{ id = 'it-IT'; label = 'Italian (Italy)'; display = 'it-IT'; user = 'it-IT'; locale = 'it-IT'; geoId = 118; keyboard = '0410:00000410' }
+        [ordered]@{ id = 'nl-NL'; label = 'Dutch (Netherlands)'; display = 'nl-NL'; user = 'nl-NL'; locale = 'nl-NL'; geoId = 176; keyboard = '0413:00020409' }
+        [ordered]@{ id = 'es-ES'; label = 'Spanish (Spain)'; display = 'es-ES'; user = 'es-ES'; locale = 'es-ES'; geoId = 217; keyboard = '0C0A:0000040A' }
+        [ordered]@{ id = 'en-GB'; label = 'English (United Kingdom)'; display = 'en-GB'; user = 'en-GB'; locale = 'en-GB'; geoId = 242; keyboard = '0809:00000809' }
+        [ordered]@{ id = 'en-US'; label = 'English (United States)'; display = 'en-US'; user = 'en-US'; locale = 'en-US'; geoId = 244; keyboard = '0409:00000409' }
+    )
+}
+
+function Global:Get-LanguagePreset {
+    # Pure (2.51.0): one choice by its id ($null when there is none by that id).
+    param([string]$Id)
+    return @(Get-LanguagePresets | Where-Object { $_.id -eq $Id }) | Select-Object -First 1
+}
+
+function Global:Get-LanguageScriptHead {
+    # Pure (2.51.0): the lines at the top of "Windows language and region"'s scripts that say the choice - values from
+    # the fixed list only, so nothing typed ends up in a script that runs as SYSTEM.
+    param([string]$PresetId)
+    $p = Get-LanguagePreset $PresetId
+    if (-not $p) { $p = @(Get-LanguagePresets)[0] }
+    return ("# The choice: {0}`r`n`$DisplayLanguage = '{1}'`r`n`$UserLanguage = '{2}'`r`n`$Locale = '{3}'`r`n`$GeoId = {4}`r`n`$Keyboard = '{5}'`r`n" -f $p.label, $p.display, $p.user, $p.locale, [int]$p.geoId, $p.keyboard)
 }
 
 function Global:Get-SetupStarterItem {
     # Pure (2.38.77): one Windows set-up app as a starter set entry.
     param([int]$Index)
     $c = @(Get-SetupAppSet)[$Index]
-    return [ordered]@{ id = $c.id; name = $c.name; category = 'Windows set-up'; recommended = $true; why = $c.why }
+    # 2.51.0: an app with a choice to make when it is added (options = 'language').
+    $item = [ordered]@{ id = $c.id; name = $c.name; category = 'Windows set-up'; recommended = $true; why = $c.why }
+    if ($c.options) { $item.options = [string]$c.options }
+    return $item
 }
 
 function Global:Get-ScriptStarterAppSet {
@@ -2672,7 +2725,7 @@ function Global:Get-StarterAppSet {
         # 2.38.58: script apps that take what PCs come with off them - see Get-CleanupAppSet.
         (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3),
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
-        (Get-SetupStarterItem 0),
+        (Get-SetupStarterItem 0), (Get-SetupStarterItem 1),
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox'; name = 'Mozilla Firefox'; category = 'Browsers'; recommended = $true; why = 'A second browser beside Edge - many sites and admins expect one.' },
         [ordered]@{ id = 'Google.Chrome'; name = 'Google Chrome'; category = 'Browsers'; recommended = $true; why = 'Chrome''s enterprise MSI - installs for all users, managed by policy.' },
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox.ESR'; name = 'Mozilla Firefox ESR'; category = 'Browsers'; recommended = $false; why = 'Instead of Firefox: a release a year, security fixes only - fewer changes for users.' },
@@ -3476,7 +3529,7 @@ function Global:Get-InstallBlocks {
             $machine = $Install -match ' --scope machine'
             $blocks = @(
                 (New-CommandBlock -Id 'ps' -Kind 'lock' -Label 'PowerShell' -Text '64-bit Windows PowerShell, no profile' -Help "Intune's agent is 32-bit: sysnative reaches the 64-bit PowerShell.")
-                (New-CommandBlock -Id 'find' -Kind 'lock' -Label 'Find winget' -Text 'the newest App Installer - waits up to 5 minutes on a new device, else exit 9009 (Intune retries)')
+                (New-CommandBlock -Id 'find' -Kind 'lock' -Label 'Find winget' -Text 'the newest App Installer, once it starts - waits 2 minutes on a new device, else exit 9009 (Intune retries later)')
                 (New-CommandBlock -Id 'cmd' -Kind 'link' -Label 'Install' -Text "winget install --id $WingetId -e --source winget --silent" -Link 'aWinget' -Help "The Winget ID - changed here or on Basics, the commands follow. -e (exactly this ID), --source winget and --silent are always there - an install with nobody at the device needs them. More switches go in Extra winget options; Edit as text makes it an own command.")
                 (New-CommandBlock -Id 'version' -Kind 'link' -Label 'Version' -Text $(if ($pinned) { "$pinned - pinned (managed updates)" } else { 'the newest winget has' }) -Link 'aMethod' -Help 'The newest winget has, or pinned to the App version (managed updates) - changed here or with Install with on Basics.')
                 (New-CommandBlock -Id 'scope' -Kind 'link' -Label 'For' -Text $(if ($machine) { 'the device (--scope machine)' } else { 'the signed-in user' }) -Link 'xContext' -Help 'Who it installs for - the same as Install for in the requirements; changed here or there, the commands follow.')

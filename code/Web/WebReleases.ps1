@@ -941,6 +941,45 @@ function Global:Get-WebBusyApps {
     return $out
 }
 
+function Global:Get-WebWingetOlderCommands {
+    # The winget apps whose commands are a generated form of an earlier version (2.51.0: before winget had to answer
+    # -v) - each with today's form. Commands edited by hand and apps in a release are left out.
+    param([object[]]$Apps)
+    foreach ($a in @($Apps)) {
+        if (-not $a.wingetId -or (Test-StoreProductId ([string]$a.wingetId)) -or -not $a.metadata -or (Get-WebAppRelease $a)) { continue }
+        $m = $a.metadata; $ic = [string]$m.installCommand; $uc = [string]$m.uninstallCommand
+        $method = Get-AppWingetInstallMethod -WingetId $a.wingetId -InstallCommand $ic -UninstallCommand $uc
+        if ($method -notin 'Managed', 'Winget') { continue }
+        $pinned = ''; if ($method -eq 'Managed' -and $ic -match " --version '((?:[^']|'')+)'") { $pinned = $Matches[1] -replace "''", "'" }
+        $ctx = if ($ic -match ' --scope machine') { 'System' } else { 'User' }
+        $today = Get-WingetCommandLines -WingetId $a.wingetId -Method $method -InstallContext $ctx -Version $pinned -Options (Get-WingetCommandOptions $ic)
+        if ($today.Install.Length -le 1024 -and ($today.Install -cne $ic -or $today.Uninstall -cne $uc)) { [pscustomobject]@{ App = $a; Install = $today.Install; Uninstall = $today.Uninstall } }
+    }
+}
+
+function Global:Update-WebWingetCommands {
+    <#
+      Winget apps' commands brought to today's form (2.51.0) - the form that waits until winget answers, so an app
+      sent right after Autopilot is tried again instead of failing (0x8007007B). -preview lists them. With Undo; the
+      ones in Intune show Changes to send (settings) - Send settings sends the new commands, no package upload.
+    #>
+    param($Data)
+    $rows = @(Get-WebWingetOlderCommands @((Read-WebCatalogRecords).Apps))
+    if ($Data.preview) { return @{ ok = $true; apps = @($rows | ForEach-Object { [ordered]@{ app = [string]$_.App.appName; deployed = [bool]$_.App.appId } }) } }
+    if (-not $rows.Count) { return @{ ok = $true; changed = @(); deployed = @() } }
+    $undo = New-WebUndo 'Winget commands brought up to date'
+    $changed = New-Object System.Collections.Generic.List[string]
+    foreach ($r in $rows) {
+        $r.App.metadata.installCommand = $r.Install; $r.App.metadata.uninstallCommand = $r.Uninstall
+        $r.App.metadata.returnCodes = @(Add-WingetRetryReturnCode $r.App.metadata.returnCodes)
+        Write-WebAppFile -App $r.App -Undo $undo
+        $changed.Add([string]$r.App.appName)
+    }
+    Save-WebUndo $undo
+    Write-Log "[OK] Winget commands brought up to date (winget must answer before it is used): $($changed -join ', ')."
+    return @{ ok = $true; changed = $changed.ToArray(); deployed = @($rows | Where-Object { $_.App.appId } | ForEach-Object { [string]$_.App.appName }) }
+}
+
 function Global:Invoke-WebWauSwitch {
     <#
       Winget-AutoUpdate is gone (2.19): every app still installing through
