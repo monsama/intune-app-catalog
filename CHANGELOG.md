@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.54.0
+
+Fewer clicks and steps in the everyday workflows.
+
+- **Save and send**: the editor has a Save and send button (Ctrl+Shift+S). An app with changed settings and groups gets one "Send changes" step instead of two.
+- **Batch edit** closes its dialog when applied, sends the settings and offers Undo in the toast.
+- **Undo instead of questions**: Clear App ID, managed updates on/off, Pin winget's version and clearing the tenant act at once and offer Undo. Undo only undoes the change it was offered for.
+- **Adding apps**: apps added without groups offer Prepare deployment. A summary where every app is ready and has groups goes straight to sending. The starter list has "Pick the common ones", and the first Getting started step opens it.
+- **Notifications** name the app as a link to its page (failed installs open its devices).
+- **See why** opens the app's devices filtered to the failed ones. A detection error offers "Edit detection rule".
+- **Checks**: Send settings from Compare or the hover card no longer asks again.
+- **Home** items act on the apps they name: Build them (packages not built), Prepare deployment (not in Intune yet), Open it (Winget-AutoUpdate), and Updates opens filtered to the newer versions.
+- **Promote** shows the pilot's install counts in its question. Release all and Promote ready offer "Retry failed".
+- **Keyboard**: Ctrl+Enter runs the selected app's next step. Ctrl+K lists Send changes, Promote and Failed installs per app.
+- **Devices**: Bring up to date opens the device straight away. A failed app on a device links to the app's failed devices.
+
 ## 2.53.1
 
 - **Send to Intune > What Intune gets, laid out**: the app's facts, its install and uninstall commands as code (monospace, on a background of their own, wrapped), and its groups as chips by role - Required, Available, Uninstall - and its dependencies; the card's content lines up with its header, and the version isn't said twice.

@@ -502,7 +502,9 @@ async function promoteRelease(name) {
   if (!a || !a.pilotVersion) { toast(`No version of ${name} is in pilot - Reload shows what is.`, true); return; }
   const info = await api('/api/release-info', { name });
   const st = info.ok && info.pilotStatus;
-  const verdict = st && st.ok ? `Pilot: ${st.reason}${st.action === 'promote' ? ' The release rule says it is ready.' : st.action === 'advance' ? ' The release rule says it is ready for the next ring - promoting now skips the remaining rings.' : st.action === 'hold' ? ' The release rule says: hold.' : ' The release rule says: wait.'}\n\n` : '';
+  // The pilot's install counts in the question (2.54.0) - not a look elsewhere before deciding.
+  const pc = st && st.ok && st.counts, counts = pc ? `Pilot devices: ${pc.installed} installed${pc.failed ? `, ${pc.failed} failed` : ''}${pc.pending ? `, ${pc.pending} pending` : ''}${pc.notInstalled ? `, ${pc.notInstalled} not installed` : ''}.\n` : st && !st.ok ? `The pilot's install counts couldn't be read: ${st.error || 'see the log'}.\n\n` : '';
+  const verdict = counts + (st && st.ok ? `Pilot: ${st.reason}${st.action === 'promote' ? ' The release rule says it is ready.' : st.action === 'advance' ? ' The release rule says it is ready for the next ring - promoting now skips the remaining rings.' : st.action === 'hold' ? ' The release rule says: hold.' : ' The release rule says: wait.'}\n\n` : '');
   if (!(await ask(`Promote ${name} ${a.pilotVersion} to everyone?\n\n${verdict}The version in pilot gets the catalog's groups (${appGroupsText(a)}) and becomes the current one (named "${name}" in Intune); ${a.version || 'the current version'} loses its assignments and is kept in Intune as superseded. Devices that have it are updated to ${a.pilotVersion}.\n\nCheck its install status on the pilot devices first (its page, Devices tab).`, { ok: 'Promote', danger: false }))) return;
   runDialog(`Promote ${name} ${a.pilotVersion}`, 'Assigning the new release to the catalog\'s groups, then taking them off the old one.');
   const p = await releaseStep({ name, flow: 'promote' }, '/api/release-flow', 'runLog', `Promoting ${name} ${a.pilotVersion}...`);

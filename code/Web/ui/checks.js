@@ -317,7 +317,7 @@ function cmpFixButtons(f, cls, before) {
   const go = fn => () => { before(); fn(); };
   return [
     ...(acts.includes('Pull') ? [el('button', { class: cls, text: 'Take from Intune', title: 'Intune is right: take its values into the catalog', onclick: go(() => openPull([name])) })] : []),
-    ...(acts.includes('PushMetadata') ? [el('button', { class: cls, text: 'Send settings', title: 'The catalog is right: send its settings to Intune', onclick: go(() => pushSettings([name])) })] : []),
+    ...(acts.includes('PushMetadata') ? [el('button', { class: cls, text: 'Send settings', title: 'The catalog is right: send its settings to Intune', onclick: go(() => pushSettings([name], { seen: true })) })] : []),
     ...(acts.includes('PushGroups') ? [el('button', { class: cls, text: 'Send assignments', title: 'The catalog is right: send its assignments to Intune', onclick: go(() => openPushGroups([name])) })] : [])];
 }
 
@@ -481,9 +481,10 @@ async function runEach(names, body, opts) {
   }
   return done;
 }
-async function pushSettings(names) {
+// seen (2.54.0): from Compare or the hover card the differences were just shown - the button is the decision, no second question.
+async function pushSettings(names, { seen = false } = {}) {
   if (!names.length) return;
-  if (!(await ask(`Send the catalog's settings for ${names.length === 1 ? `"${names[0]}"` : names.length + ' apps'} to Intune?\n\nDescription, commands, detection rule, requirements, return codes and dependencies are replaced with the catalog's. No package is uploaded; groups aren't touched.`))) return;
+  if (!seen && !(await ask(`Send the catalog's settings for ${names.length === 1 ? `"${names[0]}"` : names.length + ' apps'} to Intune?\n\nDescription, commands, detection rule, requirements, return codes and dependencies are replaced with the catalog's. No package is uploaded; groups aren't touched.`))) return;
   // Through the same queue as the Apps page (2.38.38): sent while another send runs, it waits instead of being refused.
   queueSend('settings', names, done => {
     for (const f of findings.filter(f => done.includes(f.catalogName) && (f.actions || []).includes('PushMetadata'))) dropFinding(f);

@@ -517,8 +517,10 @@ $('btnOlderCsv').addEventListener('click', () => {
 // device in them, one app after another.
 let deviceData = null;
 // The devices to choose from (2.38.102: a list, not a search) - every Windows device in Intune, by name.
-let deviceRun = 0;
-async function openDevice() {
+let deviceRun = 0, devicePreset = null;
+// dev (2.54.0): from a device's page - that device read at once, not a list to wait for and pick it from again.
+async function openDevice(dev) {
+  devicePreset = dev && dev.id ? dev : null;
   // A run still finishing from before (2.38.115) leaves this dialog alone.
   deviceRun++;
   deviceData = null;
@@ -529,7 +531,9 @@ async function openDevice() {
   $('dvPick').replaceChildren(el('option', { value: '', text: 'Reading the devices...' })); $('dvPick').disabled = true;
   if (!$('dlgDevice').open) $('dlgDevice').showModal();
   $('dvFilter').value = ''; $('dvFilter').disabled = true; deviceList = [];
+  if (devicePreset) { $('dvPick').replaceChildren(el('option', { value: devicePreset.id, text: devicePreset.name || devicePreset.id })); $('dvPick').value = devicePreset.id; loadDevice(devicePreset.id); }
   const r = await api('/api/device-find', {});
+  if (!r.ok && devicePreset) { $('dvPick').disabled = false; return; }
   if (!r.ok) { $('dvPick').replaceChildren(el('option', { value: '', text: 'The devices couldn\'t be read' })); $('dvSub').textContent = r.error; return; }
   deviceList = r.devices; deviceMore = !!r.truncated;
   deviceOptions();
@@ -540,6 +544,8 @@ let deviceList = [], deviceMore = false;
 function deviceOptions() {
   const f = $('dvFilter').value.trim().toLowerCase(), cur = $('dvPick').value;
   const shown = deviceList.filter(d => !f || d.id === cur || `${d.name} ${d.user || ''}`.toLowerCase().includes(f));
+  // The device opened from its page stays, even past the first ones of a long list.
+  if (devicePreset && cur === devicePreset.id && !shown.some(d => d.id === cur)) shown.unshift({ id: devicePreset.id, name: devicePreset.name || devicePreset.id });
   const head = !deviceList.length ? 'No Windows device in Intune' : f ? `${nWord(shown.length, 'device')} match - choose one` : `Choose a device (${deviceList.length}${deviceMore ? ', the first ones - filter to find others' : ''})`;
   $('dvPick').replaceChildren(el('option', { value: '', text: head }),
     ...shown.map(d => el('option', { value: d.id, text: `${d.name}${d.user ? ` - ${d.user}` : ''}${d.lastSync ? ` - last sync ${fmtWhen(d.lastSync)}` : ''}` })));
@@ -668,8 +674,9 @@ function bulkCandidates() {
     promote: updRows.filter(x => x.pilot && x.pilot.action === 'promote'),
   };
 }
-async function updReleaseAll() {
-  const list = bulkCandidates().release; if (!list.length) return;
+// only (2.54.0): Retry failed in the toast - the ones that failed, if they still can go.
+async function updReleaseAll(only) {
+  const list = bulkCandidates().release.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be released now - Updates shows why.', true); return; }
   const ri = await api('/api/release-info', { name: list[0].name }), pilots = (ri.ok && ri.pilotGroups) || [];
   const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : x.kind === 'package' ? ' (its package is built first)' : ''}`).join('\n');
   if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes ${pilots.length ? `to the pilot groups (${pilots.join(', ')})` : 'to its own groups at once (there are no pilot groups)'} as its own app in Intune - one after another, in one log. An own package is built from the installer in its folder first.`, { ok: 'Release all', danger: false }))) return;
@@ -700,11 +707,11 @@ async function updReleaseAll() {
     }
     (ok ? done : failed).push(x.name);
   }
-  toast(`${done.length ? `Released: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length);
+  toast(`${done.length ? `Released: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length, failed.length ? [{ label: 'Retry failed', run: () => updReleaseAll(failed) }] : []);
   loadApps(); loadUpdates(true);
 }
-async function updPromoteAll() {
-  const list = bulkCandidates().promote; if (!list.length) return;
+async function updPromoteAll(only) {
+  const list = bulkCandidates().promote.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be promoted now - Updates shows why.', true); return; }
   if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => { const ap = apps.find(y => y.name === x.name); return `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}${ap ? `\n    to ${appGroupsText(ap)}` : ''}`; }).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
   runDialog(`Promote ${nWord(list.length, 'release')}`, 'One app after another - the log shows each.');
   const done = [], failed = [];
@@ -712,7 +719,7 @@ async function updPromoteAll() {
     const p = await releaseStep({ name: x.name, flow: 'promote' }, '/api/release-flow', 'runLog', `${x.name}: promoting ${x.pilot.version}...`);
     ((p.after || {}).flowDone && (p.after || {}).ok !== false ? done : failed).push(x.name);
   }
-  toast(`${done.length ? `Promoted: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length);
+  toast(`${done.length ? `Promoted: ${done.join(', ')}.` : ''}${failed.length ? ` Failed: ${failed.join(', ')} - the log says why.` : ''}`.trim(), !!failed.length, failed.length ? [{ label: 'Retry failed', run: () => updPromoteAll(failed) }] : []);
   loadApps(); loadUpdates(true);
 }
 $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);

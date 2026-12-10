@@ -67,7 +67,8 @@ function stageOf(a) {
   if (a.hasAppId && a.unsent) {
     const s = a.unsent.split(','), what = s.map(x => x === 'settings' ? 'its settings' : 'its groups').join(' and ');
     return { key: 'unsent', label: 'Changes to send', cls: 'warn', why: `Changed in the catalog since it was last sent: ${what}. Intune still has the old ones.`,
-      next: s.includes('settings') ? { label: 'Send settings', title: 'Send its settings to Intune (no package upload, groups untouched)', run: () => sendSettingsNow([a.name]) }
+      next: s.includes('settings') && s.includes('groups') ? { icon: 'send', label: 'Send changes', title: 'Send its settings and its groups to Intune (no package upload)', run: () => sendChangesNow([a.name]) }
+        : s.includes('settings') ? { label: 'Send settings', title: 'Send its settings to Intune (no package upload, groups untouched)', run: () => sendSettingsNow([a.name]) }
         : { label: 'Send assignments', title: 'Send its assignments to Intune', run: () => sendGroupsNow([a.name]) } };
   }
   if (!a.hasAppId) {
@@ -517,7 +518,8 @@ $('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preve
 // ---------------------------------------------------------------- getting started (Home)
 function renderSetup(steps) {
   const left = (steps || []).filter(s => !s.done), go = { 'settings:connection': () => showSettings('connection'), 'settings:packaging': () => showSettings('packaging'), 'settings:updates': () => showSettings('updates'),
-    'settings:automation': () => showSettings('automation'), 'settings:permissions': checkPermissionsNow, add: () => openAdd(), 'apps:notdeployed': () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); } };
+    'settings:automation': () => showSettings('automation'), 'settings:permissions': checkPermissionsNow, // The first apps (2.54.0): straight to the recommended ones - not the winget search, two tabs away from them.
+    add: () => { openAdd('list'); if (!apps.length) $('btnAlStarter').click(); }, 'apps:notdeployed': () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); } };
   // Put away by hand (2.48.2): it stays away in this browser - Ctrl+K "Show Getting started" brings it back.
   let off = false; try { off = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
   $('homeSetup').hidden = !steps || !left.length || off;
@@ -884,6 +886,12 @@ async function runSendQueue() {
 }
 function sendSettingsNow(names) { queueSend('settings', names); }
 function sendGroupsNow(names) { queueSend('groups', names); }
+// Everything an app has waiting (2.54.0): its settings and its groups, as its "Changes to send" says - one click.
+function sendChangesNow(names) {
+  const s = new Set(), g = new Set();
+  for (const n of names) { const a = apps.find(x => x.name === n); const u = (a && a.unsent ? a.unsent.split(',') : ['settings']); if (u.includes('settings')) s.add(n); if (u.includes('groups')) g.add(n); }
+  if (s.size) sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]);
+}
 async function replacePackageNow(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
   if (!(await ask(`Upload ${name}'s package to Intune, under the app it is now?\n\nIt replaces the package Intune has - for the same version (its files changed: a script, a setting, the installer rebuilt - or the last upload didn't finish). Devices that have it already keep what they have; every install from now on gets the new package.${a.managed ? '\n\nA new version goes through Release new version instead - pilot groups first.' : ''}`, { ok: 'Replace package', danger: false }))) return;
@@ -1082,7 +1090,9 @@ async function apRenderPart(a, seq, body, tab) {
     const rank = { failed: 0, pending: 1, other: 2, installed: 3 };
     r.rows.sort((p, q) => rank[kindOf(p)] - rank[kindOf(q)] || String(p.device || '').localeCompare(String(q.device || '')));
     let only = '', limit = 100;
+    const startFailed = apStartFailed; apStartFailed = false;
     const counts = { failed: 0, pending: 0, installed: 0, other: 0 }; for (const x of r.rows) counts[kindOf(x)]++;
+    if (startFailed && counts.failed) only = 'failed';
     const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show devices by state' }, ...[['', 'All', r.rows.length], ['failed', 'Failed', counts.failed], ['pending', 'Pending', counts.pending], ['installed', 'Installed', counts.installed], ['other', 'Other', counts.other]]
       .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; limit = 100; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
     const draw = () => {
@@ -1100,7 +1110,9 @@ async function apRenderPart(a, seq, body, tab) {
     filter.addEventListener('input', () => { limit = 100; draw(); }); draw();
     body.replaceChildren(el('p', { class: 'muted', text: statusSummaryText(r) }),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
-      ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' })))))] : [],
+      ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
+        // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
+        /detect/i.test(`${e.meaning} ${e.fix}`) ? el('button', { type: 'button', class: 'btn small errfix', text: 'Edit detection rule', onclick: () => editAt(a.name, 'detection') }) : ''))))] : [],
       el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
@@ -1222,7 +1234,7 @@ async function apRenderPart(a, seq, body, tab) {
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
 let apMarkTimer = 0, apQuietUntil = 0;
 // Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
-let apFresh = false, appReloadAsked = false;   // a jump's own scrolling doesn't re-mark the bar
+let apFresh = false, appReloadAsked = false, apStartFailed = false;   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;

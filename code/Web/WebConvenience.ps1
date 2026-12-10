@@ -197,7 +197,8 @@ function Global:Get-WebAttention {
     $part = [string]$(if ($Data) { $Data.part })
     if ($part -eq 'intune') { return (Get-WebAttentionIntune -Fresh ([bool]$(if ($Data) { $Data.fresh }))) }
     $items = New-Object System.Collections.Generic.List[object]
-    $add = { param($level, $title, $text, $go) $items.Add([ordered]@{ level = $level; title = $title; text = $text; go = $go }) }
+    # names (2.54.0): the apps an item is about - its button acts on them (Build them, Prepare deployment) instead of opening a list to pick from.
+    $add = { param($level, $title, $text, $go, $names) $items.Add([ordered]@{ level = $level; title = $title; text = $text; go = $go; names = @($names | Where-Object { $_ } | ForEach-Object { [string]$_ }) }) }
     $configured = [bool](Test-GraphCredentialsConfigured -Quiet)
     if (-not $configured) { & $add 'warn' 'Not connected' 'Set up the connection to Intune to deploy and to see install counts.' 'settings:connection' }
     elseif (-not $Global:App.TestGraph) {
@@ -223,7 +224,7 @@ function Global:Get-WebAttention {
             -not ($k -and $k.id -eq [string]$_.wingetId -and -not @($gaps | Where-Object { @($k.missing) -notcontains $_ }).Count)
         })
     if ($bare.Count) { & $add 'info' "$(Format-Count ($bare.Count) 'app') with details missing" ((@($bare | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($bare.Count -gt 5) { ', ...' } else { '' }) + " - no publisher, description or information link yet. winget knows them: fill them in (only empty fields, never the version).") 'do:filldetails' }
-    if ($notDeployed.Count) { & $add 'info' "$(Format-Count ($notDeployed.Count) 'app') not in Intune yet" ((@($notDeployed | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($notDeployed.Count -gt 5) { ', ...' })) 'apps:notdeployed' }
+    if ($notDeployed.Count) { & $add 'info' "$(Format-Count ($notDeployed.Count) 'app') not in Intune yet" ((@($notDeployed | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($notDeployed.Count -gt 5) { ', ...' })) 'do:makeready' @($notDeployed | ForEach-Object { $_.appName }) }
     # winget.exe answers in Windows' display language; its text is read in several languages, but Microsoft's WinGet module is exact in all of them.
     if (-not $Global:App.TestGraph -and @($apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) }).Count -and (Get-UICulture).TwoLetterISOLanguageName -ne 'en' -and (Get-Command winget.exe -ErrorAction SilentlyContinue) -and -not (Test-WingetClientModule)) {
         & $add 'info' 'Install the WinGet PowerShell module' "Windows here isn't in English, so winget's answers are read from translated text. For exact answers in any language, install Microsoft's WinGet module (for your user only, from the PowerShell Gallery) - Install it does it." 'do:wingetmodule'
@@ -242,13 +243,13 @@ function Global:Get-WebAttention {
         # Retire needs it in Intune; one only in the catalog is simply removed (devices that have WAU from elsewhere: uninstall it there).
         $wauText = if ($wauApp[0].appId) { "Managed updates replace it. Once no app uses it any more, take it off the devices: select $($wauApp[0].appName) on Apps, then More > Retire (it's uninstalled where it was assigned)." }
         else { "Managed updates replace it, and it isn't in Intune from this catalog - remove it from the catalog (select it on Apps, then More > Remove from catalog). If devices have WAU from elsewhere, uninstall it there." }
-        & $add 'info' 'Winget-AutoUpdate is still in the catalog' $wauText 'apps:all'
+        & $add 'info' 'Winget-AutoUpdate is still in the catalog' $wauText 'do:openapp' @($wauApp[0].appName)
     }
     # Microsoft's own app types (Company Portal, Microsoft 365 Apps, Store apps) have no package to build - said apart, not as "not built".
     # Not yet in Intune - or Company Portal linked without its Store ID (2.38.20: the button sets that too).
     $builtIn = @($apps | Where-Object { (-not $_.appId -or (-not $_.wingetId -and (Test-CompanyPortalName $_.appName))) -and (Get-NonPackageAppHint $_) })
     $noPkg = @($apps | Where-Object { -not $_.wingetId -and -not $_.appId -and -not $_.office -and -not (Get-NonPackageAppHint $_) -and -not (Resolve-AppPackagePath -AppName $_.appName -Uncommon $true -PackagePath $_.packagePath).Found })
-    if ($noPkg.Count) { & $add 'warn' "$(Format-Count ($noPkg.Count) 'custom package') not built" ((@($noPkg | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + ' - select them and use Build package (More).') 'apps:all' }
+    if ($noPkg.Count) { & $add 'warn' "$(Format-Count ($noPkg.Count) 'custom package') not built" ((@($noPkg | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + ' - Build them builds their packages from the files in their folders.') 'do:buildpkgs' @($noPkg | ForEach-Object { $_.appName }) }
     # Company Portal can be fixed here (its Store ID); Microsoft 365 Apps by its editor (Installs from > Microsoft 365).
     $portal = @($builtIn | Where-Object { -not $_.wingetId -and (Test-CompanyPortalName $_.appName) })
     if ($builtIn.Count) { & $add 'info' "$(Format-Count ($builtIn.Count) 'Microsoft app') that aren't packages" ((@($builtIn | Select-Object -First 3 | ForEach-Object { Get-NonPackageAppHint $_ }) -join ' ') + $(if ($portal.Count) { ' The button sets Company Portal up as the Store app.' } else { '' })) $(if ($portal.Count) { 'do:portalstore' } else { 'apps:all' }) }
@@ -263,7 +264,7 @@ function Global:Get-WebAttention {
     # Pinned versions whose download is gone (the last check): new devices can't install them.
     $dlChecks = Get-WebDownloadChecks
     $dlGone = @($apps | Where-Object { $_.managedUpdates -and $_.wingetId -and $_.metadata -and [string]$_.metadata.appVersion } | Where-Object { $dc = $dlChecks["$($_.wingetId)|$([string]$_.metadata.appVersion)"]; $dc -and [string]$dc.status -in 'gone', 'notinwinget' })
-    if ($dlGone.Count) { & $add 'err' "$(Format-Count ($dlGone.Count) 'app') can't be installed on new devices" ((@($dlGone | Select-Object -First 5 | ForEach-Object { "$($_.appName) $([string]$_.metadata.appVersion)" }) -join ', ') + ' - winget no longer offers the version Intune installs (it keeps only recent ones). The nightly run releases the current one to pilot by itself; to do it now, Release new version on the Updates page.') 'updates' }
+    if ($dlGone.Count) { & $add 'err' "$(Format-Count ($dlGone.Count) 'app') can't be installed on new devices" ((@($dlGone | Select-Object -First 5 | ForEach-Object { "$($_.appName) $([string]$_.metadata.appVersion)" }) -join ', ') + ' - winget no longer offers the version Intune installs (it keeps only recent ones). The nightly run releases the current one to pilot by itself; to do it now, Release new version on the Updates page.') 'updates:available' }
     $managedWinget = @($apps | Where-Object { $_.wingetId -and $_.managedUpdates })
     if ($managedWinget.Count -and -not (Test-Path -LiteralPath (Get-SharedPackagePath))) { & $add 'warn' 'Shared Winget package missing' 'Build init.intunewin - Winget apps can''t be deployed without it.' 'settings:packaging' }
     $runs = Get-WebUpdateRuns
@@ -352,7 +353,7 @@ function Global:Get-WebAttentionIntune {
                     & $add 'ok' "$($x.name) $($x.pilot.version): $(if ($x.pilot.action -eq 'advance') { 'ready for the next ring' } else { 'ready to promote' })" "$(if ($x.pilot.reason) { [string]$x.pilot.reason } else { 'The release rule says it is ready.' })" '' @($act) }
                 # Newer versions: one item per app up to five; more than that is one item (sweep 2.49.0) - a calm Home.
                 $avail = @($ov.rows | Where-Object { $_.available -and -not $_.pilot -and -not ($_.managed -and ($_.detectionProblem -or $_.gate -or ($_.noGroups -and -not $_.inPlace))) })
-                if ($avail.Count -gt 5) { & $add 'info' "$(Format-Count $avail.Count 'newer version') available" ((@($avail | Select-Object -First 6 | ForEach-Object { "$($_.name) $($_.available)" }) -join ', ') + $(if ($avail.Count -gt 6) { ', ...' } else { '' })) 'updates' @() }
+                if ($avail.Count -gt 5) { & $add 'info' "$(Format-Count $avail.Count 'newer version') available" ((@($avail | Select-Object -First 6 | ForEach-Object { "$($_.name) $($_.available)" }) -join ', ') + $(if ($avail.Count -gt 6) { ', ...' } else { '' })) 'updates:available' @() }
                 else {
                 foreach ($x in $avail) {
                     $verb = if ($x.managed) { if ($x.inPlace) { 'Update' } else { 'Release' } } else { 'Send' }
