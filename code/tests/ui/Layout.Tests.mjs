@@ -344,6 +344,52 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.56.0: a simpler GUI - one row above the apps list, one More menu, one button per Home row, Sent off by default.
+  {
+    const label = 'simpler';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(700);
+      const row = await page.evaluate(() => ['whereBar', 'viewChips', 'whereNote'].map(id => { const r = document.getElementById(id).getBoundingClientRect(); return { id, mid: Math.round(r.top + r.height / 2), h: Math.round(r.height) }; }));
+      check(row.every(x => x.h > 0) && Math.max(...row.map(x => x.mid)) - Math.min(...row.map(x => x.mid)) <= 4, `${label}: the counts, the views and when Intune was read are one row above the list`, JSON.stringify(row));
+      check(!(await page.$('#btnCatalog')), `${label}: no separate Catalog button`);
+      check(await page.evaluate(() => $('grid').classList.contains('hide-7') && !document.querySelector('#listLook [data-col="7"]').checked), `${label}: Sent to Intune is off unless asked for`);
+      // Nothing selected: More is the whole catalog's actions.
+      await page.click('#btnMore'); await page.waitForTimeout(200);
+      check(await page.isVisible('#catalogMenu') && !(await page.isVisible('#appMenu')) && !(await page.isVisible('#catBack')), `${label}: More with no app selected shows the whole catalog's actions`);
+      await page.keyboard.press('Escape');
+      check(await page.evaluate(() => $('catalogMenu').hidden && document.activeElement && document.activeElement.id === 'btnMore'), `${label}: Escape closes it and focus goes back to More`);
+      // Apps selected: their actions, and Whole catalog at the end - with a way back.
+      await page.evaluate(() => { selected.clear(); selected.add(apps[0].name); updatePanel(); renderApps(); }); await page.waitForTimeout(300);
+      await page.click('#btnMore'); await page.waitForTimeout(200);
+      check(await page.isVisible('#appMenu') && await page.isVisible('#appMenu [data-act="catalog"]'), `${label}: More with an app selected shows its actions and Whole catalog`);
+      await page.click('#appMenu [data-act="catalog"]'); await page.waitForTimeout(200);
+      check(await page.isVisible('#catalogMenu') && await page.isVisible('#catBack') && !(await page.isVisible('#appMenu')), `${label}: Whole catalog opens the catalog's actions, with Back`);
+      await page.click('#catBack'); await page.waitForTimeout(200);
+      check(await page.isVisible('#appMenu') && !(await page.isVisible('#catalogMenu')), `${label}: Back returns to the selected apps' actions`);
+      await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+      check(!(await page.isVisible('#appMenu')) && !(await page.isVisible('#catalogMenu')), `${label}: Escape closes it`);
+      // More again closes what it opened (the catalog's list - the apps' one is tall enough to cover the button).
+      await page.evaluate(() => { selected.clear(); updatePanel(); renderApps(); }); await page.waitForTimeout(200);
+      await page.click('#btnMore'); await page.waitForTimeout(150); await page.click('#btnMore'); await page.waitForTimeout(150);
+      check(!(await page.isVisible('#catalogMenu')) && await page.getAttribute('#btnMore', 'aria-expanded') === 'false', `${label}: More again closes it`);
+      // A row's right-click menu is about that row - no Whole catalog in it.
+      await page.click('#gridBody tr[data-name] td.name', { button: 'right' }); await page.waitForTimeout(200);
+      check(await page.isVisible('#appMenu') && !(await page.isVisible('#appMenu [data-act="catalog"]')), `${label}: the right-click menu has no Whole catalog`);
+      await page.keyboard.press('Escape');
+      // Home: one button per row, the rest and Put aside in its ⋯ menu.
+      await page.evaluate(() => showView('home')); await page.waitForTimeout(900);
+      const rows = await page.evaluate(() => [...document.querySelectorAll('#homeList li.att:not(.aside)')].map(li => ({ t: li.querySelector('b') && li.querySelector('b').textContent, btns: li.querySelectorAll(':scope > .btn:not(.attmore), :scope .attacts .btn').length, more: !!li.querySelector('.attmore') })));
+      check(rows.length > 3 && rows.every(r => r.btns <= 1 && r.more), `${label}: each Home row has one button and a ⋯ menu`, JSON.stringify(rows.filter(r => r.btns > 1 || !r.more)));
+      const first = rows[0].t;
+      await page.click('#homeList li.att .attmore'); await page.waitForTimeout(200);
+      const items = await page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].map(b => b.textContent));
+      check(items.includes('Put aside') && items.length >= 2, `${label}: the ⋯ menu has the row's other actions and Put aside`, JSON.stringify(items));
+      await page.click('.menu.pop button:has-text("Put aside")'); await page.waitForTimeout(300);
+      check(await page.evaluate(t => ![...document.querySelectorAll('#homeList li.att:not(.aside) b')].some(b => b.textContent === t), first), `${label}: Put aside takes the row off the list`);
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);

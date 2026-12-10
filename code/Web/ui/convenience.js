@@ -328,12 +328,24 @@ function renderHome() {
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
   $('homeList').replaceChildren(...(items.length ? items.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);
-    return el('li', { class: 'att ' + i.level + (busy ? ' busy' : ''), 'data-row': i.go || '', 'aria-busy': String(busy) }, el('span', { class: 'pill fixw ' + p[0], text: p[1] }), el('div', { class: 'body' }, el('b', { text: i.title }), el('span', { class: 'muted', text: i.text })),
-      // The action for each app right here (2.47.0) - its page or the page of all of them stays one click further.
-      (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (['promote', 'release', 'advance'].includes(x.do) ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
-      w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, () => w[1](i)) }, busy ? homeWorking() : w[0]) : '',
-      homeAck.has(homeAckKey(i)) ? el('button', { type: 'button', class: 'btn small ghost ackbtn', text: 'Bring back', title: 'Show it among the others again', onclick: () => { homeAck.delete(homeAckKey(i)); homeAckSave(); renderHome(); } })
-        : el('button', { type: 'button', class: 'btn small ghost iconbtn ackbtn', 'aria-label': `Put aside: ${i.title}`, title: 'Seen - put it aside in this browser. It comes back when it changes (a new failure, another version).', text: '✕', onclick: () => { homeAck.add(homeAckKey(i)); homeAckSave(); renderHome(); } })); })
+    // 2.56.0: one button per row - its main action (a release to give out first, else the first action, else where to
+    // fix it) - and the rest in a ⋯ menu with Put aside (the row had up to three buttons and an ✕).
+    const acts = (i.acts || []).map(x => ({ text: x.label, title: homeActTitle(x), run: () => homeAct(x), primary: ['promote', 'release', 'advance'].includes(x.do) }));
+    const goAct = w ? { text: w[0], title: '', run: () => runHomeAction(i.go, () => w[1](i)), go: true } : null;
+    const all = [...acts, ...(goAct ? [goAct] : [])];
+    const main = all.find(x => x.primary) || all[0];
+    const rest = all.filter(x => x !== main);
+    const aside = homeAck.has(homeAckKey(i));
+    const menuItems = [...rest.map(x => [x.text, x.title, x.run]),
+      aside ? ['Bring back', 'Show it among the others again', () => { homeAck.delete(homeAckKey(i)); homeAckSave(); renderHome(); }]
+        : ['Put aside', 'Seen - put it aside in this browser. It comes back when it changes (a new failure, another version).', () => { homeAck.add(homeAckKey(i)); homeAckSave(); renderHome(); }]];
+    const mainBtn = !main ? '' : main.go
+      ? el('button', { type: 'button', class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': main.text, disabled: busy, title: busy ? 'Still running' : null, onclick: main.run }, busy ? homeWorking() : main.text)
+      : el('button', { type: 'button', class: 'btn small' + (main.primary ? ' primary' : ''), text: main.text, title: main.title, onclick: main.run });
+    const moreBtn = el('button', { type: 'button', class: 'btn small ghost iconbtn ackbtn attmore', text: '\u22EF', 'aria-label': `More for: ${i.title}`, title: rest.length ? `${rest.map(x => x.text).join(', ')} - or put it aside` : 'Put it aside' });
+    moreBtn.addEventListener('click', e => { e.stopPropagation(); popMenu(moreBtn, menuItems); });
+    return el('li', { class: 'att ' + i.level + (busy ? ' busy' : '') + (aside ? ' isaside' : ''), 'data-row': i.go || '', 'aria-busy': String(busy) }, el('span', { class: 'pill fixw ' + p[0], text: p[1] }), el('div', { class: 'body' }, el('b', { text: i.title }), el('span', { class: 'muted', text: i.text })),
+      mainBtn, moreBtn); })
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : asideAll.length ? 'Seen' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : asideAll.length ? 'Nothing new' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : asideAll.length ? 'Everything left is put aside - it shows again when it changes.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
   // Getting started hidden with steps left (sweep 2.49.0): one quiet line says so, with the way back.
   if (setupHidden && setupLeft) $('homeList').prepend(el('li', { class: 'att aside' }, el('span', { class: 'muted', text: `Getting started is hidden - ${nWord(setupLeft, 'step')} left. ` }), el('button', { type: 'button', class: 'linkbtn', text: 'Show', onclick: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } renderHome(); } })));
