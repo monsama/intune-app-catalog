@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.59.0
+
+A quieter app editor.
+
+- **A Winget app's install, detection and requirements on one tab.** Its editor has five tabs instead of seven: "Install & detection" holds the commands, the detection rule (made for winget - one line, with "Set a rule of its own") and the requirements (one line, with Change). An own package keeps Install, Detection and Requirements apart - for it they are what the app is about. A save refused for something on that tab brings it up, as before.
+- **Save and send is the main button for an app in Intune.** What is changed there usually goes to Intune too; Save (and Ctrl+S) still only saves. A new app, or one not sent yet, keeps Save as its main button.
+- **Fixed:** the editor of an own package could stop showing its file list when the server answered without one.
+- **Tested:** five tabs for a Winget app (commands, detection and requirements on its fourth), seven for an own package, the requirements' fields after Change, and the main button for an app in Intune and a new one.
+
 ## 2.58.0
 
 Winget apps as a package if you want - every app chooses, and stays as it is until you do. The devices of a release synced at once, and a hint for apps that update themselves.
