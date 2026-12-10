@@ -1,0 +1,219 @@
+# Intune App Catalog - web interface: how a Winget app reaches the devices (2.58.0), and syncing the devices of a release.
+#
+# Delivery: "winget" (as before - the device runs winget, which downloads the installer from the vendor) or "package"
+# (the installer winget's manifest names, downloaded here, checked against the manifest's SHA256 and put into the app's
+# own Intune package; the device installs from there). Only apps with managed updates: a package holds one version.
+# The catalog keeps the app's winget commands either way - only what is sent differs - so it goes back and forth with
+# one setting. What Intune has now is the app's deliverySent ('package' or empty); a pilot release keeps its own.
+
+function Global:Get-WebWingetManifest {
+    <#
+      The installer manifest of -WingetId at -Version from winget's community repository (the file winget itself reads),
+      parsed (ConvertFrom-SimpleYaml). Kept in memory for an hour. Tests: from the folder in
+      INTUNE_CATALOG_TEST_MANIFESTS (test mode without one: not found). @{ ok; manifest; error }.
+    #>
+    param([string]$WingetId, [string]$Version)
+    $paths = Get-WingetManifestUrlPath -WingetId $WingetId -Version $Version
+    if (-not $paths) { return @{ ok = $false; error = "'$WingetId' $Version isn't an ID and version a manifest can be looked up for." } }
+    if (-not $Global:App.WingetManifestCache) { $Global:App.WingetManifestCache = [hashtable]::Synchronized(@{}) }
+    $key = "$WingetId|$Version".ToLowerInvariant()
+    $hit = $Global:App.WingetManifestCache[$key]
+    if ($hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 60) { return $hit.Value }
+    $text = ''; $err = ''
+    foreach ($p in @($paths.installer, $paths.singleton)) {
+        try {
+            # Tests: manifests from a folder (INTUNE_CATALOG_TEST_MANIFESTS) - never the network; test mode without one finds none.
+            $dir = [string]$env:INTUNE_CATALOG_TEST_MANIFESTS
+            if ($dir -or $Global:App.TestGraph) {
+                $f = if ($dir) { Join-Path $dir ($p -replace '/', [System.IO.Path]::DirectorySeparatorChar) } else { '' }
+                if ($f -and (Test-Path -LiteralPath $f)) { $text = Get-Content -LiteralPath $f -Raw -Encoding UTF8; break }
+                $err = 'not in the test manifests'; continue
+            }
+            $bytes = Invoke-WebHttpsGet -Uri "https://raw.githubusercontent.com/microsoft/winget-pkgs/master/$p" -MaxBytes 2MB -TimeoutSec 30
+            $text = [System.Text.Encoding]::UTF8.GetString($bytes); break
+        }
+        catch { $err = "$($_.Exception.Message)" }
+    }
+    $value = if ($text) {
+        try { @{ ok = $true; manifest = (ConvertFrom-SimpleYaml $text) } } catch { @{ ok = $false; error = "winget's manifest for $WingetId $Version couldn't be read: $($_.Exception.Message)" } }
+    }
+    else { @{ ok = $false; error = "winget's manifest for $WingetId $Version wasn't found in its repository$(if ($err -and $err -notmatch '^404') { " ($err)" })." } }
+    # A failure is asked again next time (the network); a manifest for an hour.
+    if ($value.ok) { $Global:App.WingetManifestCache[$key] = @{ At = (Get-Date); Value = $value } }
+    return $value
+}
+
+function Global:Get-WebAppDeliveryArchitecture {
+    # The architecture a package is made for: the app's, x64 when it has x64 or none said.
+    param($App)
+    $arch = @($(if ($App.metadata) { @($App.metadata.architecture) }) | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    if (-not $arch.Count -or $arch -contains 'x64') { return 'x64' }
+    if ($arch -contains 'arm64') { return 'arm64' }
+    return 'x86'
+}
+
+function Global:Get-WebDeliveryCheck {
+    <#
+      Whether -App can be sent as a package at -Version (its pinned one when none given) - and if not, why.
+      @{ ok; can; reason; delivery (Get-WingetPackageDelivery's, without the script) }.
+    #>
+    param($App, [string]$Version)
+    if (-not $App.wingetId -or (Test-StoreProductId ([string]$App.wingetId))) { return @{ ok = $true; can = $false; reason = 'Only for Winget apps - an own package or a Store app is sent as it is.' } }
+    if (-not $App.managedUpdates) { return @{ ok = $true; can = $false; reason = 'Only with managed updates: a package holds one version, a pinned one.' } }
+    $v = if ($Version) { $Version } else { [string]$(if ($App.metadata) { $App.metadata.appVersion }) }
+    if (-not (Test-ReleaseVersionText $v)) { return @{ ok = $true; can = $false; reason = 'It has no pinned version yet (Pin newest in its side panel).' } }
+    $mf = Get-WebWingetManifest -WingetId ([string]$App.wingetId) -Version $v
+    if (-not $mf.ok) { return @{ ok = $true; can = $false; reason = [string]$mf.error } }
+    $inst = Select-WingetManifestInstaller -Manifest $mf.manifest -Architecture (Get-WebAppDeliveryArchitecture $App)
+    $d = Get-WingetPackageDelivery -Installer $inst -WingetId ([string]$App.wingetId) -Version $v
+    return @{ ok = $true; can = [bool]$d.ok; reason = [string]$d.reason; version = $v; delivery = $d }
+}
+
+function Global:Get-WebDeliveryPackagePath {
+    # Where -App's package for -Version is built: <Shared package folder>\winget-packages\<app>-<version>.intunewin (and its .json).
+    param($App, [string]$Version)
+    $dir = Join-Path (Get-AppFolder -Kind Shared -Create) 'winget-packages'
+    $base = (Get-SafeFileNameForApp -Name ([string]$App.appName)) + '-' + ($Version -replace '[^A-Za-z0-9._+-]', '_')
+    return @{ Dir = $dir; Package = (Join-Path $dir "$base.intunewin"); Record = (Join-Path $dir "$base.json"); Stage = (Join-Path $dir "$base.stage") }
+}
+
+function Global:Get-WebDeliveryPackage {
+    <#
+      -App's package for -Version: built (and still the installer winget's manifest names today - a vendor that
+      replaced it gets a new build), or what keeps it from being one. @{ ok; built; path; delivery; error }.
+    #>
+    param($App, [string]$Version)
+    $chk = Get-WebDeliveryCheck -App $App -Version $Version
+    if (-not $chk.can) { return @{ ok = $false; error = "It can't be sent as a package: $($chk.reason)" } }
+    $p = Get-WebDeliveryPackagePath -App $App -Version $Version
+    $built = $false
+    if ((Test-Path -LiteralPath $p.Package) -and (Test-Path -LiteralPath $p.Record)) {
+        try { $rec = Get-Content -LiteralPath $p.Record -Raw -Encoding UTF8 | ConvertFrom-Json; $built = [string]$rec.sha256 -eq [string]$chk.delivery.sha256 -and [string]$rec.url -eq [string]$chk.delivery.url } catch { $built = $false }
+    }
+    return @{ ok = $true; built = $built; path = $p.Package; paths = $p; delivery = $chk.delivery }
+}
+
+function Global:Start-WebDeliveryBuild {
+    <#
+      The package of -App at -Version, built in a step (WingetPackage.ps1): the installer downloaded, checked against
+      the manifest's SHA256 and its file type, Install-WingetPackage.ps1 beside it, packed. -Then: what to start once it
+      is built (@{ kind = 'release'|'deploy'; data }) - the page follows on to it (after.nextJob).
+    #>
+    param($App, [string]$Version, [hashtable]$Then)
+    $pk = Get-WebDeliveryPackage -App $App -Version $Version
+    if (-not $pk.ok) { return @{ ok = $false; error = $pk.error } }
+    $d = $pk.delivery
+    $resultPath = Join-Path $env:TEMP (".intunepkg_wingetpkg_result_" + [guid]::NewGuid().ToString('N') + ".json")
+    $config = [ordered]@{ AppName = [string]$App.appName; WingetId = [string]$App.wingetId; Version = $Version; Url = [string]$d.url; Sha256 = [string]$d.sha256; FileName = [string]$d.file
+        Script = (Get-WingetPackageScript $d); Stage = $pk.paths.Stage; Package = $pk.paths.Package; Record = $pk.paths.Record; OutputResultPath = $resultPath }
+    $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedWingetPackageScript -Name 'wingetpackage' -ConfigJson ($config | ConvertTo-Json -Depth 4) -ResultPath $resultPath -Kind "Package $($App.appName) $Version" `
+        -After @{ Kind = 'wingetpkg'; AppName = [string]$App.appName; Version = $Version; Then = $Then }
+    if ($started.ok) { Write-Log "[INFO] Packing $($App.appName) ${Version}: the installer from winget's manifest ($($d.file)), checked against its SHA256..." }
+    return $started
+}
+
+function Global:Complete-WebDeliveryBuild {
+    # After the package was built: what was asked for next (the release, the send) is started - its job is followed on.
+    param([hashtable]$After)
+    Write-Log "[OK] $($After.AppName) $($After.Version) is packed (the installer winget's manifest names, SHA256 checked)."
+    $then = $After.Then
+    if (-not $then -or -not $then.kind) { return @{ ok = $true } }
+    $next = switch ([string]$then.kind) { 'release' { Start-WebRelease $then.data } 'deploy' { Start-WebDeploy $then.data } default { @{ ok = $false; error = "Nothing known to do after packing ($($then.kind))." } } }
+    if ($next.ok -and $next.job) { return @{ ok = $true; nextJob = [string]$next.job } }
+    Write-Log "[WARN] $($After.AppName) is packed, but the next step couldn't start: $($next.error)"
+    return @{ ok = $false; error = [string]$next.error }
+}
+
+function Global:Set-WebAppDelivery {
+    <#
+      /api/app-delivery: an app's delivery - 'winget' or 'package' (checked first: refused with the reason when its
+      installer can't go into a package). Nothing is sent here: the next Send to Intune puts it in Intune (the same
+      version's package, under the app as it is), or the next release. @{ ok; delivery; note }.
+    #>
+    param($Data)
+    $name = [string]$Data.name
+    $want = if ([string]$Data.delivery -eq 'package') { 'package' } else { 'winget' }
+    $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $name } | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$name' in the catalog." } }
+    if ($want -eq 'package') {
+        $chk = Get-WebDeliveryCheck -App $a
+        if (-not $chk.can) { return @{ ok = $false; error = "$name stays with winget: $($chk.reason)" } }
+    }
+    [void](Update-WebCatalogApp -Name $name -Change { param($app) Set-WebAppField -App $app -Name 'delivery' -Value $(if ($want -eq 'package') { 'package' } else { '' }) }.GetNewClosure())
+    Add-WebHistoryEntry -App $name -Kind 'catalog' -Text $(if ($want -eq 'package') { 'Delivery: as a package (the installer from winget''s manifest, in its Intune package)' } else { 'Delivery: winget on the device' })
+    $sent = if ([string]$a.deliverySent -eq 'package') { 'package' } else { 'winget' }
+    $note = if (-not $a.appId) { 'It goes to Intune that way when it is sent.' }
+        elseif ($sent -eq $want) { 'Intune has it that way already.' }
+        elseif (Get-WebAppRelease $a) { 'A version is in pilot: the next release (or Send to Intune once it is promoted) puts it in Intune that way.' }
+        else { 'Send to Intune puts it in Intune that way - the same version, under the app as it is (devices that have it keep it) - or the next release does.' }
+    Write-Log "[OK] $name's delivery: $want. $note"
+    return @{ ok = $true; delivery = $want; note = $note }
+}
+
+function Global:Set-WebAppField {
+    # A field of an app's record set - added when the record doesn't have it yet (read from an older file).
+    param($App, [string]$Name, $Value)
+    if ($App.PSObject.Properties[$Name]) { $App.$Name = $Value } else { $App | Add-Member -NotePropertyName $Name -NotePropertyValue $Value }
+}
+
+function Global:Get-WebSentInstallCommand {
+    # Pure-ish: the install command Intune has for -App - its package script's when it was sent as a package, else the catalog's.
+    param($App, [string]$CatalogCommand)
+    if ([string]$App.deliverySent -eq 'package') { return (Get-WingetPackageInstallCommand) }
+    return $CatalogCommand
+}
+
+function Global:Invoke-WebSyncReleaseDevices {
+    <#
+      Asks the devices of -Name's release ring (its pilot groups, or the ring it is in) to check in with Intune now -
+      so a release shows how it goes in minutes, not hours. Devices in the groups, and the Windows devices of users in
+      them; at most 200. Needs DeviceManagementManagedDevices.PrivilegedOperations.All. @{ ok; synced; failed; error }.
+    #>
+    param([string]$Name, [int]$Ring = -1)
+    $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $Name } | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$Name' in the catalog." } }
+    $rel = Get-WebAppRelease $a
+    $r = if ($Ring -ge 0) { $Ring } elseif ($rel) { [int]$rel.ring } else { 0 }
+    $groups = @(Get-ReleaseRingGroups -Rings @(Get-WebReleaseRings) -Ring $r)
+    if (-not $groups.Count) { return @{ ok = $false; error = 'No pilot groups are set (Settings > Updates) - there are no pilot devices to sync.' } }
+    $ids = Resolve-WebGroupIds -Names $groups
+    if (-not $ids.ok) { return @{ ok = $false; error = [string]$ids.error } }
+    # Kept by each name as it is written.
+    $gids = @($groups | ForEach-Object { $ids.ids[([string]$_).Trim()] } | Where-Object { $_ })
+    if (-not $gids.Count) { return @{ ok = $false; error = "The pilot groups ($($groups -join ', ')) weren't found in Entra ID." } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+        param($Graph)
+        $managed = New-Object System.Collections.Generic.HashSet[string]
+        foreach ($g in $gids) {
+            $uri = "https://graph.microsoft.com/v1.0/groups/$g/transitiveMembers?`$select=id,deviceId&`$top=999"
+            while ($uri -and $managed.Count -lt 200) {
+                $page = & $Graph $uri
+                foreach ($m in @($page.value)) {
+                    if ($managed.Count -ge 200) { break }
+                    $type = [string]$m.'@odata.type'
+                    if ($type -eq '#microsoft.graph.device' -and $m.deviceId) {
+                        $f = [Uri]::EscapeDataString("azureADDeviceId eq '$($m.deviceId)'")
+                        foreach ($d in @((& $Graph "https://graph.microsoft.com/v1.0/deviceManagement/managedDevices?`$filter=$f&`$select=id").value)) { [void]$managed.Add([string]$d.id) }
+                    }
+                    elseif ($type -eq '#microsoft.graph.user') {
+                        foreach ($d in @((& $Graph "https://graph.microsoft.com/v1.0/users/$($m.id)/managedDevices?`$select=id,operatingSystem").value)) { if ([string]$d.operatingSystem -eq 'Windows') { [void]$managed.Add([string]$d.id) } }
+                    }
+                }
+                $uri = [string]$page.'@odata.nextLink'
+            }
+        }
+        $list = @($managed); $ok = 0; $bad = 0
+        # 20 at a time in one $batch request - the sync action has no body and answers 204.
+        for ($i = 0; $i -lt $list.Count; $i += 20) {
+            $chunk = @($list[$i..([Math]::Min($i + 20, $list.Count) - 1)])
+            $k = 0
+            $body = @{ requests = @($chunk | ForEach-Object { $k++; @{ id = "$k"; method = 'POST'; url = "/deviceManagement/managedDevices/$_/syncDevice" } }) }
+            $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+            foreach ($x in @($res.responses)) { if ([int]$x.status -lt 300) { $ok++ } elseif ([int]$x.status -in 401, 403) { throw "403 Forbidden: the sync needs DeviceManagementManagedDevices.PrivilegedOperations.All" } else { $bad++ } }
+        }
+        @{ synced = $ok; failed = $bad }
+    }.GetNewClosure()
+    if (-not $read.ok) { return @{ ok = $false; error = "The devices couldn't be synced: $($read.error)" } }
+    Write-Log "[OK] ${Name}: asked $(Format-Count $read.value.synced 'device') of ring $r to check in with Intune now$(if ($read.value.failed) { " ($($read.value.failed) couldn't be asked)" })."
+    return @{ ok = $true; synced = [int]$read.value.synced; failed = [int]$read.value.failed; groups = $groups }
+}

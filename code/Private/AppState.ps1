@@ -97,4 +97,5 @@ function Global:Initialize-AppState {
     $Global:App.EmbeddedSyncMetadataScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\SyncMetadata.ps1") -Raw -Encoding UTF8
     $Global:App.EmbeddedCertUploadScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\CertUpload.ps1") -Raw -Encoding UTF8
     $Global:App.EmbeddedPlatformScriptsScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\PlatformScripts.ps1") -Raw -Encoding UTF8
+    $Global:App.EmbeddedWingetPackageScript = Get-Content -Path (Join-Path $RootPath "code\EmbeddedScripts\WingetPackage.ps1") -Raw -Encoding UTF8
 }

@@ -286,6 +286,13 @@ $testableFunctionNames = @(
     "Get-MetadataCompareText",
     "Set-MarkerScriptVersion",
     "Get-StarterScriptsTarget",
+    # 2.58.0: a Winget app delivered as a package
+    "ConvertFrom-SimpleYaml",
+    "Get-WingetManifestUrlPath",
+    "Select-WingetManifestInstaller",
+    "Get-WingetPackageDelivery",
+    "Get-WingetPackageInstallCommand",
+    "Get-WingetPackageScript",
     "Get-ScriptVersionMismatch",
     "Test-ReleasePinned",
     "Test-ManagedAppEdit",
@@ -3878,6 +3885,79 @@ Write-Host ""
     $one = @(Find-WingetClientPackage -Query 'one')
     Assert-True ($one.Count -eq 1 -and $one[0].Id -eq 'Vendor.One') "winget index: one package found is one row"
 }
+
+
+# ---------------------------------------------------------------- 2.58.0: Winget apps delivered as a package
+# The block YAML winget writes: a list at its key's indent, lists of maps (first key on the dash's line), nested maps,
+# quoted values, comments - as in winget-pkgs' manifests.
+$wyText = @"
+# Created with YamlCreate.ps1
+PackageIdentifier: Vendor.App
+PackageVersion: '2.4'
+InstallerType: exe
+Scope: machine
+InstallModes:
+- interactive
+- silent # all of them
+InstallerSwitches:
+  Silent: /S
+  Custom: /NORESTART
+InstallerSuccessCodes:
+- 3010
+- 1641
+Installers:
+- Architecture: x86
+  InstallerUrl: https://example.com/app-x86.exe
+  InstallerSha256: $('1' * 64)
+- Architecture: x64
+  InstallerType: msi
+  InstallerUrl: https://example.com/dl/App%20Setup-x64.msi
+  InstallerSha256: $('a' * 64)
+  ProductCode: '{11111111-2222-3333-4444-555555555555}'
+  AppsAndFeaturesEntries:
+  - DisplayName: "App: the 64-bit one"
+    ProductCode: '{1}'
+- Architecture: x64
+  Scope: user
+  InstallerUrl: https://example.com/app-user.exe
+  InstallerSha256: $('2' * 64)
+ManifestType: installer
+ManifestVersion: 1.6.0
+"@
+$wy = ConvertFrom-SimpleYaml $wyText
+Assert-True ($wy.PackageVersion -eq '2.4' -and @($wy.InstallModes).Count -eq 2 -and $wy.InstallModes[1] -eq 'silent' -and $wy.InstallerSwitches.Silent -eq '/S' -and @($wy.Installers).Count -eq 3 -and $wy.Installers[1].AppsAndFeaturesEntries[0].DisplayName -eq 'App: the 64-bit one' -and $wy.ManifestVersion -eq '1.6.0') "ConvertFrom-SimpleYaml (2.58.0): winget's manifest - a list at its key's indent, lists of maps, quotes, comments"
+Assert-True ((Get-WingetManifestUrlPath 'Vendor.Sub.App' '2.4').installer -eq 'manifests/v/Vendor/Sub/App/2.4/Vendor.Sub.App.installer.yaml' -and (Get-WingetManifestUrlPath 'Vendor.App' '2.4').singleton -eq 'manifests/v/Vendor/App/2.4/Vendor.App.yaml' -and -not (Get-WingetManifestUrlPath '../x' '2.4') -and -not (Get-WingetManifestUrlPath 'Vendor.App' '1/../2')) "Get-WingetManifestUrlPath (2.58.0): where winget-pkgs keeps an ID's manifest - nothing for an ID or version that couldn't be one"
+$wi = Select-WingetManifestInstaller $wy
+$wd = Get-WingetPackageDelivery $wi 'Vendor.App' '2.4'
+# The x64 one for the device (not the user's), with the manifest's success codes; an .msi gets msiexec's own switches
+# and Custom - not the exe's /S it inherits.
+Assert-True ($wd.ok -and $wd.type -eq 'msi' -and $wd.program -eq 'msiexec' -and $wd.arguments -eq '/qn /norestart /NORESTART' -and $wd.file -eq 'installer.msi' -and $wd.sha256 -eq ('A' * 64) -and @($wd.successCodes) -join ',' -eq '3010,1641') "Get-WingetPackageDelivery (2.58.0): the device's x64 .msi - msiexec quiet, its Custom switch, the manifest's success codes, a file name without spaces"
+$wx = Get-WingetPackageDelivery (Select-WingetManifestInstaller $wy -Architecture x86) 'Vendor.App' '2.4'
+Assert-True ($wx.ok -and $wx.type -eq 'exe' -and $wx.arguments -eq '/S /NORESTART' -and $wx.file -eq 'app-x86.exe') "Get-WingetPackageDelivery (2.58.0): an .exe with the manifest's Silent switch"
+$mkI = { param($h) $b = [ordered]@{ Architecture = 'x64'; InstallerUrl = 'https://example.com/a.exe'; InstallerSha256 = ('b' * 64) }; foreach ($k in $h.Keys) { $b[$k] = $h[$k] }; $b }
+$no = @(
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'zip'; NestedInstallerType = 'msi' }) 'V.A' '1').reason -like '*.zip*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'portable' }) 'V.A' '1').reason -like '*portable*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'exe' }) 'V.A' '1').reason -like '*no switch for a silent install*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'inno'; Scope = 'user' }) 'V.A' '1').reason -like '*one user*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'inno'; Dependencies = [ordered]@{ PackageDependencies = @([ordered]@{ PackageIdentifier = 'Microsoft.VCRedist.2015+.x64' }) } }) 'V.A' '1').reason -like '*Microsoft.VCRedist*first*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'inno'; InstallerUrl = 'http://example.com/a.exe' }) 'V.A' '1').reason -like '*https*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'inno'; InstallerSha256 = 'abc' }) 'V.A' '1').reason -like '*SHA256*'),
+    ((Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'nullsoft'; InstallerSwitches = [ordered]@{ Custom = "/a`n/b" } }) 'V.A' '1').reason -like '*safely*'),
+    (-not (Get-WingetPackageDelivery $null 'V.A' '1').ok))
+Assert-True (-not ($no -contains $false)) "Get-WingetPackageDelivery (2.58.0): what can't go into a package says why - zip, portable, an .exe without a silent switch, one user, dependencies, no https, no SHA256, unsafe switches, none" ($no -join ',')
+$okTypes = @(@{ t = 'inno'; a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-' }, @{ t = 'nullsoft'; a = '/S' }, @{ t = 'burn'; a = '/quiet /norestart' }, @{ t = 'wix'; a = '/qn /norestart' }) | ForEach-Object { (Get-WingetPackageDelivery (& $mkI @{ InstallerType = $_.t }) 'V.A' '1').arguments -eq $_.a }
+Assert-True (-not ($okTypes -contains $false)) "Get-WingetPackageDelivery (2.58.0): Inno, Nullsoft, Burn and WiX get their known silent switches"
+# The script in the package: it parses, checks the installer against the SHA256 before running it, runs an .msi
+# through msiexec, and takes the manifest's success codes as 0. Quotes in a switch stay inside its string.
+$ws = Get-WingetPackageScript $wd
+$wsErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($ws, [ref]$null, [ref]$wsErr)
+Assert-True (-not $wsErr.Count -and $ws -match "Get-FileHash -LiteralPath \`$file -Algorithm SHA256\)\.Hash -ne '$('A' * 64)'" -and $ws -match 'msiexec\.exe' -and $ws -match '@\(3010, 1641\) -contains \$code' -and $ws.IndexOf('Get-FileHash') -lt $ws.IndexOf('Start-Process')) "Get-WingetPackageScript (2.58.0): parses; the SHA256 is checked before the installer runs; msiexec for an .msi; the success codes"
+$wq = Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'exe'; InstallerSwitches = [ordered]@{ Silent = "/S /D='x'; Remove-Item C:\ -Recurse" } }) 'V.A' '1'
+$wqs = Get-WingetPackageScript $wq; $wqErr = $null; $wqAst = [System.Management.Automation.Language.Parser]::ParseInput($wqs, [ref]$null, [ref]$wqErr)
+$wqCmds = @($wqAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+Assert-True (-not $wqErr.Count -and $wqCmds -notcontains 'Remove-Item') "Get-WingetPackageScript (2.58.0): a manifest's switches are the installer's arguments - text in a string, never run as code" ($wqCmds -join ',')
+Assert-True ((Get-WingetPackageInstallCommand) -match '-File Install-WingetPackage\.ps1$' -and (Get-WingetPackageInstallCommand).Length -lt 200) "Get-WingetPackageInstallCommand (2.58.0): the package's script, the same for every version"
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

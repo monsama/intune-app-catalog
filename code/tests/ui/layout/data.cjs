@@ -42,7 +42,9 @@ const ids = apps.filter(a => a.appId).map(a => a.appId);
 const installOverview = { ok: true, at: '09:00', rows: apps.filter(a => a.appId).map((a, i) => ({ name: a.name, installed: 40 + i * 7, failed: i % 4 === 1 ? 3 + i : 0, pending: i % 3, notInstalled: i % 5 })) };
 const updRows = apps.filter(a => a.managed).map((a, i) => ({ name: a.name, kind: 'winget', refKind: 'winget', managed: true, deployed: true, current: a.version, installed: 40 + i, failed: i % 3, pending: 1, notInstalled: 2,
   available: a.newerOnWinget ? a.wingetVersion : '', previous: i % 2 ? ['23.0', '22.1'] : [], older: i % 3 === 0 ? { devices: 7, versions: [{ version: '20.1', devices: 4 }, { version: '19.0', devices: 3 }] } : null,
-  pilot: a.pilotVersion ? { version: a.pilotVersion, ring: a.pilotRing, ringCount: 3, action: i % 2 ? 'hold' : 'promote', reason: 'Only 3 of 10 pilot devices have it after 2 days - waiting for at least 80 % before it goes to everyone', at: '2026-12-01' } : null, notes: [] }));
+  pilot: a.pilotVersion ? { version: a.pilotVersion, ring: a.pilotRing, ringCount: 3, action: i % 2 ? 'hold' : 'promote', reason: 'Only 3 of 10 pilot devices have it after 2 days - waiting for at least 80 % before it goes to everyone', at: '2026-12-01' } : null, notes: [],
+  // 2.58.0: Chrome is past its pinned version on many devices (it updates itself), 7-Zip is sent as a package.
+  newerDevices: a.name === 'Google Chrome' ? 25 : 0, updatesItself: false, delivery: a.name === '7-Zip' ? 'package' : 'winget' }));
 const attention = [
   { level: 'err', title: 'Mozilla Firefox: 3 installs failed', text: 'Firefox failed on 3 devices - 0x87D1041C: the app was not detected after install', go: 'updates', acts: [{ label: 'Promote 133.0.3', do: 'promote', app: 'Mozilla Firefox' }, { label: 'Withdraw', do: 'withdraw', app: 'Mozilla Firefox' }] },
   { level: 'err', title: 'Fabrikam Timesheet: new package to send', text: 'Its package was built again from changed files - Intune still installs the old one.', go: 'apps:all', acts: [{ label: 'Send to Intune', do: 'deploy', app: 'Fabrikam Timesheet' }] },

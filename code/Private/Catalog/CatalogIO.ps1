@@ -156,6 +156,11 @@ function Global:ConvertTo-AppRecord {
         blockedVersions = @(@($Raw.blockedVersions) | ForEach-Object { [string]$_ } | Where-Object { Test-ReleaseVersionText $_ } | Select-Object -Unique -Last 20)
         # The package last uploaded to Intune (its time and size) - a newer one is uploaded again on the next Send to Intune.
         packageStamp = $(if ([string]$Raw.packageStamp -match '^\d{4}-\d{2}-\d{2}T[\d:.]+Z?\|\d+$') { [string]$Raw.packageStamp } else { '' })
+        # 2.58.0: a Winget app delivered as a package (its installer in its Intune package) - else with winget on the device;
+        # how Intune has it now, and the version of the package there.
+        delivery = $(if ([string]$Raw.delivery -eq 'package') { 'package' } else { '' })
+        deliverySent = $(if ([string]$Raw.deliverySent -eq 'package') { 'package' } else { '' })
+        deliveryVersion = $(if (Test-ReleaseVersionText ([string]$Raw.deliveryVersion)) { [string]$Raw.deliveryVersion } else { '' })
         # The app's icon for Intune and the Company Portal (PNG or JPEG,
         # base64) - kept in the app's own file so a rename, a backup and
         # Undo carry it along. Anything else in the field is dropped.
@@ -298,6 +303,8 @@ function Global:ConvertTo-AppReleases {
             # Release rings (pilot only): the ring it is in (0 = the pilot groups) and since when; fastTrack: judged in hours, then straight to everyone.
             ring = $(if ([string]$_.ring -match '^[0-5]$') { [int][string]$_.ring } else { 0 }); ringAt = $(if ([string]$_.ringAt -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$') { [string]$_.ringAt } else { '' })
             fastTrack = [bool]$_.fastTrack
+            # 2.58.0: sent as a package (its installer in it) - else with winget; a promotion or rollback carries it to the app.
+            delivery = $(if ([string]$_.delivery -eq 'package') { 'package' } else { '' })
             # Created in Intune, but its pilot groups not assigned yet (the assignment failed) - the nightly run tries again.
             unassigned = [bool]$_.unassigned }
     })
@@ -377,6 +384,7 @@ function Global:ConvertTo-SingleAppJson {
             if ([int]$r.ring) { $line += ', "ring": ' + [int]$r.ring }
             if ($r.ringAt) { $line += ', "ringAt": ' + (ConvertTo-JsonStringLiteral ([string]$r.ringAt)) }
             if ($r.fastTrack) { $line += ', "fastTrack": true' }
+            if ([string]$r.delivery -eq 'package') { $line += ', "delivery": "package"' }
             if ($r.unassigned) { $line += ', "unassigned": true' }
             $line += ' }'
             if ($j -lt $relItems.Count - 1) { $line += ',' }
@@ -406,6 +414,9 @@ function Global:ConvertTo-SingleAppJson {
     if ($App.lobToRetire) { $fields.Add("  `"lobToRetire`": $(ConvertTo-JsonStringLiteral ([string]$App.lobToRetire))") }
     if (@($App.blockedVersions | Where-Object { $_ }).Count) { $fields.Add("  `"blockedVersions`": $(ConvertTo-JsonStringArray -Items @($App.blockedVersions | Where-Object { $_ }) -IndentLevel 1)") }
     if ($App.packageStamp) { $fields.Add("  `"packageStamp`": $(ConvertTo-JsonStringLiteral ([string]$App.packageStamp))") }
+    if ([string]$App.delivery -eq 'package') { $fields.Add('  "delivery": "package"') }
+    if ([string]$App.deliverySent -eq 'package') { $fields.Add('  "deliverySent": "package"') }
+    if ($App.deliveryVersion -and (Test-ReleaseVersionText ([string]$App.deliveryVersion))) { $fields.Add("  `"deliveryVersion`": $(ConvertTo-JsonStringLiteral ([string]$App.deliveryVersion))") }
     if ($App.assignmentFilter) {
         $fields.Add("  `"assignmentFilter`": $(ConvertTo-JsonStringLiteral ([string]$App.assignmentFilter))")
         $fields.Add("  `"assignmentFilterMode`": $(ConvertTo-JsonStringLiteral $(if ([string]$App.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' }))")

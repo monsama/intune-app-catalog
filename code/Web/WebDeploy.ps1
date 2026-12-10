@@ -309,13 +309,34 @@ function Global:Start-WebDeploy {
         # Another of Intune's own types (2.38.42): Win32 settings can't be patched onto it - refused, not sent and failed.
         elseif ($ty.ok -and $metadataOnly -and $ty.type -ne 'win32LobApp') { return @{ ok = $false; error = "$name is a $(Get-FriendlyIntuneAppType -ODataType $ty.type) in Intune - only a Win32 app's settings can be sent from here. Change it in the Intune portal." } }
     }
+    # How a Winget app with managed updates reaches the devices (2.58.0): what Intune has (deliverySent), unless this
+    # send changes it - a new app, or a send that switches it (the same version's content, under the app as it is; not
+    # while a version is in pilot - the release does it then). Send settings keeps what Intune has.
+    # A package in Intune of another version than the catalog's (raised in place - nobody gets it): the new one goes up too.
+    $useDelivery = ''; $switchDelivery = $false; $asPackage = $null; $deliveryUpload = $false
+    $ver = [string]$(if ($a.metadata) { $a.metadata.appVersion })
+    if ($a.wingetId -and $a.managedUpdates -and -not (Test-StoreProductId ([string]$a.wingetId))) {
+        $want = if ([string]$a.delivery -eq 'package') { 'package' } else { 'winget' }
+        $have = if ([string]$a.deliverySent -eq 'package') { 'package' } else { 'winget' }
+        $pilotNow = Get-WebAppRelease $a
+        $switchDelivery = [bool]($a.appId -and $want -ne $have -and -not $metadataOnly -and -not $pilotNow)
+        $useDelivery = if (-not $a.appId -or $switchDelivery) { $want } else { $have }
+        $staleContent = [bool]($a.appId -and $have -eq 'package' -and -not $switchDelivery -and -not $pilotNow -and [string]$a.deliveryVersion -and [string]$a.deliveryVersion -ne $ver)
+        $deliveryUpload = [bool]($switchDelivery -or $staleContent)
+        if ($useDelivery -eq 'package' -and ((-not $a.appId -and -not $metadataOnly) -or $deliveryUpload)) {
+            $dp = Get-WebDeliveryPackage -App $a -Version $ver
+            if (-not $dp.ok) { return @{ ok = $false; error = "$($name): $($dp.error) Its delivery can go back to winget (its page, Settings)." } }
+            if (-not $dp.built) { return (Start-WebDeliveryBuild -App $a -Version $ver -Then @{ kind = 'deploy'; data = $Data }) }
+            $asPackage = $dp
+        }
+    }
     if ($metadataOnly) {
         if (-not $a.appId) { return @{ ok = $false; error = "$name isn't in Intune yet - Deploy it first." } }
         if (-not $a.metadata) { return @{ ok = $false; error = "$name has no settings of its own yet - Pull them from Intune, or set them in the editor, first." } }
-        $pkg = @{ Found = $true; Path = '' }
+        $pkg = if ($asPackage) { @{ Found = $true; Path = [string]$asPackage.path } } else { @{ Found = $true; Path = '' } }
     }
     else {
-        $pkg = Resolve-AppPackagePath -AppName $a.appName -Uncommon $unc -PackagePath $a.packagePath
+        $pkg = if ($asPackage) { @{ Found = $true; Path = [string]$asPackage.path } } else { Resolve-AppPackagePath -AppName $a.appName -Uncommon $unc -PackagePath $a.packagePath }
         if (-not $pkg.Found) { return @{ ok = $false; error = "$name has no package to upload." } }
     }
     $defaults = $null
@@ -353,10 +374,13 @@ function Global:Start-WebDeploy {
     $sameSource = $stamp -and $a.appId -and -not $a.managedUpdates -and -not $upload -and $stamp -ne [string]$a.packageStamp
     if ($Data.replacePackage -and $metadataOnly) { return @{ ok = $false; error = 'Replace package uploads the package - not with settings only.' } }
     if ($a.appId -and $upload) { $config.ReplaceContent = $true }
+    # Its package's script installs what was packed; switched (either way), the content goes up under the app as it is.
+    if ($useDelivery -eq 'package') { $config.InstallCommand = Get-WingetPackageInstallCommand }
+    if ($deliveryUpload) { $config.ReplaceContent = $true; $upload = $true }
     # Shown as Being changed on every PC while it runs; a second start (a double click, another admin) is refused.
     $busy = Enter-WebAppBusy -Name $a.appName -What 'deploying'; if ($busy) { return @{ ok = $false; error = $busy } }
     $started = Start-WebStepJob -BusyApp $a.appName -ScriptContent $Global:App.EmbeddedCreateAppScript -Name 'createapp' -ConfigJson (ConvertTo-CreateAppConfigJson -Config $config) -ResultPath $resultPath -Kind "$(if ($metadataOnly) { 'Send settings' } else { 'Deploy' }) $name$(if ($a.appId -and $upload) { ' (new package)' })" `
-        -After @{ Kind = 'deploy'; AppName = $a.appName; Defaults = $defaults; WasUpdate = [bool]$a.appId; SentCleared = @($config.ClearedFields); SendGroups = $(if ($null -ne $Data.sendGroups) { [bool]$Data.sendGroups } else { $null }); PackageStamp = $(if ($upload -or $sameSource) { $stamp } else { '' }); Uploaded = [bool]($upload -or (-not $a.appId -and -not $metadataOnly)); PackageSource = $(if ($upload -and $srcRec -and $srcRec.built -eq $stamp) { [string]$srcRec.source } else { '' }); ReplacesLobAppId = $replacesLob }
+        -After @{ Kind = 'deploy'; AppName = $a.appName; Defaults = $defaults; WasUpdate = [bool]$a.appId; SentCleared = @($config.ClearedFields); SendGroups = $(if ($null -ne $Data.sendGroups) { [bool]$Data.sendGroups } else { $null }); PackageStamp = $(if ($upload -or $sameSource) { $stamp } else { '' }); Uploaded = [bool]($upload -or (-not $a.appId -and -not $metadataOnly)); PackageSource = $(if ($upload -and $srcRec -and $srcRec.built -eq $stamp) { [string]$srcRec.source } else { '' }); ReplacesLobAppId = $replacesLob; Delivery = $useDelivery; DeliveryVersion = $(if ($useDelivery -eq 'package' -and ($asPackage -or -not $a.appId)) { $ver } else { '' }) }
     if ($started.ok) { Write-Log "[INFO] $(if ($metadataOnly) { "Pushing $name's settings to Intune" } else { "Deploying $name ($($config.Mode)$(if ($a.appId -and $upload) { ', uploading the new package' }))" })..." }
     return $started
 }
