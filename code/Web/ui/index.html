@@ -98,7 +98,7 @@
         <label class="chk"><input type="checkbox" data-col="4" checked>Assignments</label>
         <label class="chk"><input type="checkbox" data-col="5" checked>Stage</label>
         <label class="chk"><input type="checkbox" data-col="6">Intune App ID</label>
-        <label class="chk" title="What was last sent to Intune from here, and when"><input type="checkbox" data-col="7" checked>Sent to Intune</label>
+        <label class="chk" title="What was last sent to Intune from here, and when"><input type="checkbox" data-col="7">Sent to Intune</label>
         <label class="chk" title="Installed, failed and pending devices, from Intune - shown on windows wider than 1440 pixels"><input type="checkbox" data-col="8" checked>Installed <span class="muted">(wide windows)</span></label>
         <hr>
         <div class="mhead">Rows</div>
@@ -109,26 +109,26 @@
         <p class="mkeys">Click to select; tick the boxes (or Ctrl/Shift+click) for several, double-click to edit, right-click for more. Keys: &uarr;/&darr; (Shift for several), Ctrl+A, Enter to edit, Delete to remove from the catalog, Ctrl+S to save in the editor.</p>
       </div>
       <span class="count" id="count"></span>
+      <span class="wnote" id="whereNote" role="status"></span>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="The selected apps">
         <button class="btn" id="btnEditApp" disabled hidden title="Edit the selected app in the catalog (double-click a row does the same)">Edit</button>
         <button class="btn" id="btnDeploy" disabled title="Create or update the selected apps in Intune - settings, package and groups">Send to Intune</button>
         <button class="btn" id="btnPush" disabled hidden title="Send only the selected apps' groups to Intune">Send assignments</button>
-        <button class="btn" id="btnMore" aria-haspopup="menu" title="More actions for the selected apps">More &#9662;</button>
+        <button class="btn" id="btnMore" aria-haspopup="menu" title="Actions for the selected apps - and for the whole catalog: CSV, replace a group, undo, reload">More &#9662;</button>
       </div>
-      <button class="btn" id="btnCatalog" aria-haspopup="menu" title="Actions on the whole catalog: CSV, replace a group, undo, reload, folder">Catalog &#9662;</button>
       <button class="btn primary" id="btnAddApp" title="Add apps to the catalog - nothing changes in Intune until you send them">Add apps...</button>
       <button class="btn primary" id="btnNext" hidden title="The next step for the selected app">Next step</button>
     </div>
     <div class="appsbar">
       <div class="where" id="whereBar" role="group" aria-label="The catalog and Intune" hidden></div>
+      <div class="viewchips" id="viewChips" role="group" aria-label="Views"></div>
     <div class="banner warn slim" id="tenantBanner" role="region" aria-label="App IDs not in this tenant" hidden>
       <span id="tenantBannerText"></span>
       <button class="btn small" id="btnTenantShow" title="Show only the apps whose App ID this tenant doesn't know">Show them</button>
       <button class="btn small primary" id="btnTenantSetup" title="Clear the old App IDs, create the groups, send the apps and their assignments - step by step">Set up this tenant...</button>
     </div>
     </div>
-    <div class="viewchips" id="viewChips" role="group" aria-label="Views"></div>
     <div class="appsplit">
     <div class="tablewrap" tabindex="0" aria-label="Apps in the catalog">
       <table class="grid" id="grid">
@@ -835,7 +835,7 @@
   <button role="menuitem" data-act="pull" title="Read the apps' settings and groups from Intune into the catalog - you choose per field">Read from Intune...</button>
   <button role="menuitem" data-act="filldetails" title="Publisher, description, links and developer from winget - and the owner from Settings - where they are still empty. Never the App version.">Fill in details from winget</button>
   <button role="menuitem" data-act="batchedit" title="Change the same fields on all selected apps in the catalog">Batch edit...</button>
-  <button role="menuitem" data-act="export" title="The selected apps with their settings, groups, icon and package files as one .zip - Catalog > Import library adds them on another instance">Export...</button>
+  <button role="menuitem" data-act="export" title="The selected apps with their settings, groups, icon and package files as one .zip - More > Whole catalog > Import library adds them on another instance">Export...</button>
   <button role="menuitem" data-act="copyid" title="Copy the app's Intune App ID">Copy App ID</button>
   <button role="menuitem" data-act="clearid" title="Forget the link to Intune - the app in Intune stays">Clear App ID</button>
   <hr>
@@ -844,8 +844,12 @@
   <button role="menuitem" data-act="delete" class="danger" title="Delete the selected apps from Intune - the catalog keeps them; asked first">Delete from Intune...</button>
   <button role="menuitem" data-act="deleteall" class="danger" title="Delete the selected apps from Intune with their older versions (superseded, rolled back), then remove them from the catalog - asked first. A version in pilot must be withdrawn or promoted first">Delete from Intune and catalog...</button>
   <button role="menuitem" data-act="remove" class="danger" title="Remove the app from the catalog only - Intune keeps it">Remove from catalog...</button>
+  <hr class="catlink">
+  <button role="menuitem" data-act="catalog" class="catlink" title="Actions on the whole catalog: tenant setup, CSV and library files, the groups grid, winget checks, Undo, reload">Whole catalog &#9656;</button>
 </div>
 <div class="menu" id="catalogMenu" role="menu" hidden>
+  <button role="menuitem" class="catback" id="catBack" title="Back to the actions for the selected apps" hidden>&#9666; Selected apps</button>
+  <hr class="catback" hidden>
   <div class="mhead" role="presentation">Tenant</div>
   <button role="menuitem" data-cact="tenantsetup" title="What the connected tenant still needs for the catalog - groups, deploys, group pushes - step by step">Set up this tenant...</button>
   <button role="menuitem" data-cact="overview" title="Installed, failed and pending devices for every deployed app, from Intune">Install status of every app...</button>
@@ -982,7 +986,7 @@
   <ol class="retsteps">
     <li><strong>Uninstall</strong> - every group the app was given gets it as Uninstall (the catalog's groups follow), so it is removed from their devices.</li>
     <li><strong>Wait</strong> - until the devices report it gone (the install status, below).</li>
-    <li><strong>Finish</strong> - it is deleted from Intune, archived (Catalog &gt; Retired apps) and removed from the catalog.</li>
+    <li><strong>Finish</strong> - it is deleted from Intune, archived (More &gt; Whole catalog &gt; Retired apps) and removed from the catalog.</li>
   </ol>
   <p class="sub" id="retireGroups"></p>
   <p id="retireProgress" aria-live="polite"></p>
@@ -1560,7 +1564,7 @@
 
 <dialog id="dlgLibExport">
   <h2 id="lxTitle">Export library</h2>
-  <p class="sub">One .zip with each app's settings, groups (by name), icon, commands and detection, and the files in its packages folder - the installer and scripts. The .intunewin isn't in it: the other instance builds it. Import it there with <strong>Catalog &gt; Import library</strong>.</p>
+  <p class="sub">One .zip with each app's settings, groups (by name), icon, commands and detection, and the files in its packages folder - the installer and scripts. The .intunewin isn't in it: the other instance builds it. Import it there with <strong>More &gt; Whole catalog &gt; Import library</strong>.</p>
   <p id="lxSummary" aria-live="polite"></p>
   <div class="progress" id="lxProgress" hidden><div class="bar"><span id="lxBar"></span></div><span id="lxNote"></span></div>
   <p class="formerror" id="lxErr" hidden></p>

@@ -692,8 +692,14 @@ function renderWhere() {
     chip(inCat, 'in the catalog', '', f === 'all' && !showIntuneOnly, 'Every app the catalog manages - click to show them all', () => { $('filter').value = 'all'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
     intuneApps ? chip(deployed, 'of them in Intune', '', f === 'deployed', 'Catalog apps that are in this tenant', () => { $('filter').value = 'deployed'; showIntuneOnly = false; renderApps(); updateViewButtons(); }) : '',
     chip(notDeployed, 'not in Intune yet', notDeployed ? 'info' : '', f === 'notdeployed', 'Not in Intune yet - select them and Send to Intune', () => { $('filter').value = 'notdeployed'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
-    intuneApps ? chip(io.win.length, 'only in Intune', io.win.length ? 'warn' : '', showIntuneOnly, 'Windows apps in Intune that the catalog doesn\'t manage (made in the portal) - add them to the catalog, or delete them in Intune', () => { showIntuneOnly = !showIntuneOnly; if (showIntuneOnly) { selected.clear(); updatePanel(); } renderApps(); updateViewButtons(); }) : '',
-    el('span', { class: 'wnote' + (intuneApps ? ' live' : ''), text: intuneApps ? `Intune read at ${intuneAt}${io.other ? ` - ${nWord(io.other, 'app')} for other platforms not counted` : ''}.` : (state && state.configured ? 'Reading Intune...' : '') }));
+    intuneApps ? chip(io.win.length, 'only in Intune', io.win.length ? 'warn' : '', showIntuneOnly, 'Windows apps in Intune that the catalog doesn\'t manage (made in the portal) - add them to the catalog, or delete them in Intune', () => { showIntuneOnly = !showIntuneOnly; if (showIntuneOnly) { selected.clear(); updatePanel(); } renderApps(); updateViewButtons(); }) : '');
+  // 2.56.0: one row above the list - the counts and the views (Needs a look, Changes to send...) beside them (they were
+  // two rows that both filter the list); when Intune was read is in the toolbar, after how many apps the list shows.
+  const note = $('whereNote');
+  note.className = 'wnote' + (intuneApps ? ' live' : '');
+  // Short, so the row stays one row: the time; the sentence is its tooltip.
+  note.textContent = intuneApps ? `Read ${intuneAt}` : (state && state.configured ? 'Reading Intune...' : '');
+  note.title = intuneApps ? `Intune read at ${intuneAt}${io.other ? ` - ${nWord(io.other, 'app')} for other platforms not counted` : ''}.` : '';
   bar.hidden = false;
 }
 
