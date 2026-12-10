@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.54.1
+
+Windows that fit a smaller browser window, and the package script editor's Save button.
+
+- **Package script editor: Save works again.** The Save button ran the Platform scripts page's save, so clicking it did nothing (Ctrl+S worked). "Saved" now also stays on screen instead of being replaced by the syntax check.
+- **A moved window stays in sight.** A click on a window's title no longer pins it in place, so it stays centred when the browser window gets smaller. A window that was moved is kept inside the browser window when it shrinks, and goes back to the middle when it no longer fits.
+- **Editor tabs**: in a narrow window the tab row scrolls; the part shown is now always in sight in it (Requirements was past the edge).
+- **Updates**: in a narrow window its buttons wrap onto a second line instead of running past the card's edge.
+- Layout tests: the script editor's Save button saves; the editor stays centred after a click on its title, and inside the window when moved and the window gets smaller.
+
 ## 2.54.0
 
 Fewer clicks and steps in the everyday workflows.

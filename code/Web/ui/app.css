@@ -2750,3 +2750,8 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .sendsum .sscmd { display: grid; gap: 3px; }
 .sendsum .sscmd code { display: block; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12px; line-height: 1.5; padding: 6px 9px; background: var(--field); border: 1px solid var(--bd2); border-radius: var(--r-s); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
 .errsum .errfix { margin-left: 8px; vertical-align: middle; }
+/* 2.54.1: a narrow window - the Updates buttons wrap onto a second line instead of running past the card's edge. */
+@media (max-width: 1180px) {
+  #viewUpdates > .toolbar > .btngroup { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
+  #viewUpdates > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
+}

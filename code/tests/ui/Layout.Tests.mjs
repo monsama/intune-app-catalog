@@ -105,6 +105,19 @@ try {
               await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);
               const op = await page.evaluate(() => !!document.querySelector('#dlgApp[open]') && $('viewApp').hidden);
               check(op, `${label}: double-click on a row opens the editor`);
+              // 2.54.1: a click on its title doesn't pin it; moved and the window made smaller, it stays inside (or centred).
+              const pos = async () => page.evaluate(() => { const r = document.getElementById('dlgApp').getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(innerWidth - r.right) }; });
+              const tb = await (await page.$('#dlgApp .wtitle')).boundingBox();
+              await page.mouse.click(tb.x + 40, tb.y + 5);
+              await page.setViewportSize({ width: 1000, height: 800 }); await page.waitForTimeout(200);
+              const c1 = await pos();
+              await page.setViewportSize({ width: w, height: 900 }); await page.waitForTimeout(200);
+              const tb2 = await (await page.$('#dlgApp .wtitle')).boundingBox();
+              await page.mouse.move(tb2.x + 40, tb2.y + 5); await page.mouse.down(); await page.mouse.move(tb2.x + 240, tb2.y + 45, { steps: 4 }); await page.mouse.up();
+              await page.setViewportSize({ width: 1000, height: 800 }); await page.waitForTimeout(200);
+              const c2 = await pos();
+              await page.setViewportSize({ width: w, height: 900 });
+              check(Math.abs(c1.l - c1.r) <= 2 && c2.l >= 0 && c2.r >= 0, `${label}: the editor stays centred after a click on its title, and inside the window when moved and the window gets smaller`, JSON.stringify({ c1, c2 }));
             }
           }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));
@@ -135,6 +148,25 @@ try {
       if (d) { check(d.right <= 1 && d.bottom <= 1, `${label}: inside the window`, JSON.stringify(d)); check(d.side <= 2, `${label}: nothing in it scrolls sideways`, `(${d.side}px)`); }
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
       if (shots) await page.screenshot({ path: join(shots, `dialog-${name}-${w}.png`) });
+    } finally { await ctx.close(); }
+  }
+  // 2.54.1: the package script editor's Save button saves the script (it ran the Platform scripts page's save - nothing happened).
+  {
+    const label = 'script editor', saved = [];
+    const script = "# test\n$SettingsVersion = '1'\nWrite-Output 'x'\n";
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/package-script': { ok: true, text: script, hash: 'h1', files: ['Install.ps1', 'Uninstall.ps1'], folder: '/data/app-packages/X' },
+      '/api/package-script-check': { ok: true, valid: true, errors: [] },
+      '/api/package-script-save': b => { saved.push(b); return { ok: true, hash: 'h2' }; } } });
+    try {
+      await page.evaluate(() => openScriptEditor({ name: 'Mozilla Firefox', file: 'Install.ps1' }));
+      await page.waitForSelector('#dlgCode[open]'); await page.waitForTimeout(300);
+      await page.evaluate(() => { const t = document.getElementById('seText'); t.value = t.value.replace("'1'", "'2'"); t.dispatchEvent(new Event('input')); });
+      await page.waitForFunction(() => !document.getElementById('seSave').disabled, null, { timeout: 5000 }).catch(() => {});
+      await page.click('#seSave'); await page.waitForTimeout(400);
+      check(saved.length === 1 && saved[0].file === 'Install.ps1' && /SettingsVersion = '2'/.test(saved[0].text) && saved[0].hash === 'h1' && /^Saved/.test(await page.textContent('#seStatus')),
+        `${label}: the Save button saves the script`, JSON.stringify({ saved: saved.length, status: await page.textContent('#seStatus') }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
 } finally { await browser.close(); }

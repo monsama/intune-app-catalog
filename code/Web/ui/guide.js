@@ -697,7 +697,12 @@ function renderWhere() {
     const tab = document.activeElement;
     if (field) setTimeout(() => { if (document.activeElement === tab || document.activeElement === document.body) field.focus({ preventScroll: true }); }, 30);
   } })));
-  const mark = i => [...bar.children].forEach((b, k) => b.setAttribute('aria-current', k === i ? 'true' : 'false'));
+  // The part shown is in sight in the tab row (2.54.1): in a narrow window the row scrolls, and Requirements was past its edge.
+  const tabInView = () => { const b = bar.children[cur]; if (!b || bar.scrollWidth <= bar.clientWidth) return;
+    const l = b.getBoundingClientRect().left - bar.getBoundingClientRect().left + bar.scrollLeft, r = l + b.offsetWidth;
+    if (l < bar.scrollLeft) bar.scrollLeft = Math.max(0, l - 24); else if (r > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = r - bar.clientWidth + 24; };
+  addEventListener('resize', () => { if ($('dlgApp').open) tabInView(); });
+  const mark = i => { [...bar.children].forEach((b, k) => b.setAttribute('aria-current', k === i ? 'true' : 'false')); requestAnimationFrame(tabInView); };
   function setPage(i) {
     cur = i;
     for (const [c, p] of pageOf) c.classList.toggle('offpage', p !== i);
