@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.55.1
+
+One look and one behaviour across the app.
+
+- **One movable divider.** Groups, Devices and the Apps side panel have the same bar between the list and its details: drag it, or the arrow keys (Shift for bigger steps), Home and End; double-click puts the default width back. Each page keeps its own width in this browser (the Groups width saved before stays). Devices had room for it but no bar; the side panel was always 360 px.
+- **One scale for sizes.** Font sizes, pill height, card width, popover shadow and the log colours are variables now, and the outliers use them: buttons are 34 or 26 px high (22 inside dense table rows), pills 22 px, page and section titles 16 or 18 px, all headings semibold. The corner cards share one width.
+- **Tested:** a layout test measures buttons, pills and headings on every page in light and dark and fails on a size outside the scale; another drags, keys, reloads and double-clicks each divider.
+
 ## 2.55.0
 
 One kind of card in the corner, and actions of several steps in one card.
