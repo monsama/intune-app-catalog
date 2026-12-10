@@ -2679,3 +2679,9 @@ input[list] { background-image: linear-gradient(45deg, transparent 50%, var(--mu
 .apsec .empty h2 { font-size: 14px; margin: 0 0 4px; }
 .apsec .tablewrap { max-height: 420px; overflow: auto; }
 .apsec h3 { margin-top: 18px; }
+/* Folding parts: the heading is the switch, with an arrow. */
+details.apsec > summary.apsech { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.apsec > summary.apsech::-webkit-details-marker { display: none; }
+details.apsec > summary.apsech::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .12s; }
+details.apsec[open] > summary.apsech::before { transform: rotate(45deg); }
+details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }

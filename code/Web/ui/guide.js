@@ -985,7 +985,16 @@ async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
   const seq = ++apSeq, body = $('apBody');
-  const secs = apParts.map(([k, t]) => { const box = el('div', { class: 'apsecbody' }, el('p', { class: 'muted', text: 'Reading...' })); return [k, el('section', { class: 'apsec', id: 'apsec-' + k, 'aria-label': t || 'Overview' }, t ? el('h2', { class: 'apsech', text: t }) : '', box), box]; });
+  // Devices, Versions and Test fold away (2.49.1) - folded stays folded in this browser.
+  let folded = []; try { folded = JSON.parse(localStorage.getItem('apFolded') || '[]'); } catch (e) { folded = []; }
+  const secs = apParts.map(([k, t]) => {
+    const box = el('div', { class: 'apsecbody' }, el('p', { class: 'muted', text: 'Reading...' }));
+    if (!t) return [k, el('section', { class: 'apsec', id: 'apsec-' + k, 'aria-label': 'Overview' }, box), box];
+    const d = el('details', { class: 'apsec', id: 'apsec-' + k }, el('summary', { class: 'apsech', text: t }), box);
+    d.open = !folded.includes(k) || apTab === k;
+    d.addEventListener('toggle', () => { let f = []; try { f = JSON.parse(localStorage.getItem('apFolded') || '[]'); } catch (e) { } f = f.filter(x => x !== k); if (!d.open) f.push(k); try { localStorage.setItem('apFolded', JSON.stringify(f)); } catch (e) { } });
+    return [k, d, box];
+  });
   body.replaceChildren(...secs.map(x => x[1]));
   if (apTab !== 'overview') requestAnimationFrame(() => { const t = $('apsec-' + apTab); if (t) t.scrollIntoView({ block: 'start' }); });
   await Promise.all(secs.map(([k, , box]) => apRenderPart(a, seq, box, k).catch(() => {})));
@@ -1065,7 +1074,7 @@ async function apRenderPart(a, seq, body, tab) {
 function apJump(tab) {
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
   for (const b of document.querySelectorAll('.aptab')) { const on = b.dataset.tab === apTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
-  const t = $('apsec-' + tab); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.
