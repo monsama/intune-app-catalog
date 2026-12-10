@@ -1211,6 +1211,9 @@ try {
     $lgRow2 = & $row $lgName
     Check (-not $lgBad.ok -and $lgSet.ok -and (& $lgRead) -match "\`$Locale = 'de-CH'" -and (& $lgRead) -match "\`$GeoId = 223" -and $lgRow2.languagePreset -eq 'de-CH' -and -not $lgRow2.starterUpdate -and -not (Invoke-Api '/api/starter-language' @{ name = 'No such app'; preset = 'de-CH' }).ok) 'Windows language and region: another choice writes its scripts again; only a choice of the list, only for that app' (@($lgBad, $lgSet) | ConvertTo-Json -Compress)
     if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
+    # 2.51.1: Update them (Home) reaches its own route - it said "No Winget ID" (the editor's winget-commands answered).
+    $wcu = Invoke-Api '/api/winget-commands-update' @{ preview = $true }
+    Check ($wcu.ok -and $null -ne $wcu.apps) 'winget commands brought up to date: the preview answers with the apps' ($wcu | ConvertTo-Json -Compress -Depth 3)
     $o365Again = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'Microsoft.365Apps.Intune' }) }
     Check (@($o365Again.added).Count -eq 0 -and @($o365Again.skipped) -match 'already in the catalog') 'Microsoft 365 Apps: a second one is refused' ($o365Again | ConvertTo-Json -Compress)
     if ($o365Name) {

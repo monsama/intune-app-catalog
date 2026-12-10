@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.51.1
+
+- **Home > "winget apps with an older install command" > Update them works**: it said "No Winget ID." - its request went to the editor's route of the same name. It has a name of its own now, and a test checks that every route of the server exists only once.
+
 ## 2.51.0
 
 - **Winget apps right after Autopilot: tried again instead of failing.** On a new device winget.exe can be there but not start yet. The install command took the file as working, and every winget app failed within a second with 0x8007007B (the exit code 0xC000007B) while the other apps installed. Now winget has to answer before it is used; until it does, the command waits 2 minutes and then ends with 9009, a Retry code - Intune goes on with the other apps and tries this one again about 5 minutes later (three times). A short wait on purpose: Intune installs apps one after the other, and a long one would hold up every app behind it and the Enrollment Status Page.

@@ -754,6 +754,12 @@ $optApp.metadata.appVersion = '5.2'
 Assert-True ((Set-ManagedAppPin $optApp) -and $optApp.metadata.installCommand -like "*--version '5.2'*" -and (Get-WingetCommandOptions $optApp.metadata.installCommand) -ceq $wo.Options) "Set-ManagedAppPin: a new version keeps them too"
 $longest = Get-WingetCommandLines -WingetId ('V.' + ('a' * 126)) -Method 'Managed' -InstallContext 'System' -Version '1234567890.1234567890.12345' -Options (ConvertTo-WingetOptionText ('--override "' + ('a' * 180) + '"')).Options
 Assert-True ($longest.Install.Length -le 1024) "Get-WingetCommandLines: the longest ID, version and options still fit Intune's 1024 characters ($($longest.Install.Length))"
+# 2.51.1: every route once - a second case with the same path was never reached (Update them ran the editor's
+# winget-commands and said "No Winget ID").
+$apiText = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'Web\WebApi.ps1') -Raw
+$routes = @([regex]::Matches($apiText, "(?m)^\s+'(/api/[^']+)'\s+\{") | ForEach-Object { $_.Groups[1].Value })
+$dupRoutes = @($routes | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+Assert-True ($routes.Count -gt 100 -and -not $dupRoutes.Count) "Invoke-WebApi: every route is there once ($($routes.Count) routes)" ($dupRoutes -join ', ')
 # 2.51.0: winget has to answer before it is used (Autopilot: winget.exe there, but not starting - 0xC000007B); the
 # 2.50 form is still a generated one, and a new pin writes today's.
 $nowCmd = Get-WingetCommandLines -WingetId 'Vendor.App' -Method 'Managed' -InstallContext 'System' -Version '5.1'
