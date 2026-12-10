@@ -2783,7 +2783,7 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .apbody .tablewrap:has(> table.apdevs) { width: 100%; max-width: none; }
 .apbody table.plan.apdevs { width: 100%; }
 /* The other columns as wide as what they hold (a device or user on one line); the error takes what is left. */
-.apbody table.apdevs td:not(:nth-child(5)), .apbody table.apdevs th:not(:nth-child(5)) { white-space: nowrap; }
+@media (min-width: 1280px) { .apbody table.apdevs td:not(:nth-child(5)), .apbody table.apdevs th:not(:nth-child(5)) { white-space: nowrap; } }
 .apbody table.apdevs th:nth-child(5), .apbody table.apdevs td:nth-child(5) { width: 100%; }
 .apbody table.apdevs td:nth-child(5) .why { max-width: none; }
 /* 2.54.5: the app page's tables (inventory, versions, activity, test) use the page's width like its devices - not 720 px
@@ -2796,5 +2796,5 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .apbody table.apact th:last-child { width: auto; }
 .apbody table.apact th:nth-child(3) { width: 100%; }
 /* A date or a name in the first columns on one line - the text column takes what is left. */
-.apbody table.plan:not(.apdevs) td:first-child { white-space: nowrap; }
-.apbody table.apact td:nth-child(2) { white-space: nowrap; }
+/* On a wide window only (CI's wider fonts: at 1000 px a table ran 14 px past its box). */
+@media (min-width: 1280px) { .apbody table.plan:not(.apdevs) td:first-child { white-space: nowrap; } .apbody table.apact td:nth-child(2) { white-space: nowrap; } }
