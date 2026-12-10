@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.49.2
+
+- **Next steps by keyboard on the Apps list too**: the icon buttons are reached by Tab, as on Updates; Enter on one runs that step, and the list's arrow keys leave a focused button alone. The layout test checks it.
+
 ## 2.49.1
 
 - **Next steps as icons**: the Apps list and Updates show each row's next steps as icon buttons of one size (name and what it does on pointing), so every row is one line high. "Only in Intune" rows use the same kind of button for Add to catalog. Build and Build and send, Withdraw, Roll back and Replace package each have their own icon.

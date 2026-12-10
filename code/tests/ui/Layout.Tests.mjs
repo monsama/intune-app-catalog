@@ -60,6 +60,11 @@ try {
           if (pg.name === 'apps' && w >= 1440) {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) <= Math.min(...hs) * 1.25, `${label}: every app row is one line high`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
+            // 2.49.2: the next-step icons are reached by Tab, and Enter on one is that step - not the list's keys.
+            const kb = await page.evaluate(() => { const b = document.querySelector('#gridBody td.nextcol button'); if (!b) return null; b.focus();
+              const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+              return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
+            check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
           }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));
           if (shots) await page.screenshot({ path: join(shots, `${pg.name}-${w}${dark ? '-dark' : ''}.png`) });

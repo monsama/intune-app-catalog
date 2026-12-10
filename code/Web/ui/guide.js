@@ -139,9 +139,10 @@ const stepIconPaths = [
   [/^Update scripts/, '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>'],
   [/^Retire/, '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>'],
 ];
-function stepButton(step, extra, focusable) {
+// Reached by Tab like every other button (2.49.2) - the list's arrow keys leave a focused button alone.
+function stepButton(step, extra) {
   const pathFor = (stepIconPaths.find(([re]) => re.test(step.label)) || [null, '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'])[1];
-  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': step.label.replace(/\.\.\.$/, ''), title: step.label.replace(/\.\.\.$/, '') + (step.title ? ' - ' + step.title : ''), tabindex: focusable ? null : '-1',
+  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': step.label.replace(/\.\.\.$/, ''), title: step.label.replace(/\.\.\.$/, '') + (step.title ? ' - ' + step.title : ''),
     onclick: e => { e.stopPropagation(); step.run(); }, ondblclick: e => e.stopPropagation() });
   b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${pathFor}</svg>`;
   return b;

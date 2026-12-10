@@ -71,7 +71,7 @@ function renderUpdates() {
   $('btnUpdPromoteAll').hidden = !bulk.promote.length; $('btnUpdPromoteAll').textContent = `Promote ready (${bulk.promote.length})...`;
   $('updBody').replaceChildren(...rows.map(x => {
     // Icons, all in view (2.49.1): one line per row; the step's name and what it does on pointing.
-    const btn = (text, title, fn) => { const b = stepButton({ label: text, title, run: fn }, '', true); return b; };
+    const btn = (text, title, fn) => { return stepButton({ label: text, title, run: fn }); };
     const acts = [];
     const p = x.pilot;
     if (p) {
