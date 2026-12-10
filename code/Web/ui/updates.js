@@ -79,7 +79,10 @@ function renderUpdates() {
     const acts = [];
     const p = x.pilot;
     if (p) {
-      if (!p.fastTrack && p.ring < p.ringCount - 1) acts.push(btn('Next ring...', `Give it to the next release ring too`, () => advanceRelease(x.name, p), 'nextring'));
+      // The same rule as the Apps list and the app's page (releaseSteps): See why first when on hold or failing.
+      const rs = releaseSteps(x.name, p, { hold: p.action === 'hold', failed: !!x.failed });
+      if (rs.main === rs.why) acts.push(stepButton(rs.why));
+      if (rs.forward.icon === 'nextring') acts.push(stepButton(rs.forward));
       acts.push(btn('Promote...', promoteText(p.version, x.current), () => promoteRelease(x.name), 'promote'), btn('Withdraw...', withdrawText(p.version, x.current), () => withdrawRelease(x.name), 'withdraw'));
     }
     else if (x.deployed && !x.managed) {
@@ -111,7 +114,6 @@ function renderUpdates() {
       : x.installed === null || !total ? el('span', { class: 'muted', text: x.deployed ? '-' : 'not in Intune yet', title: x.deployed ? 'No device reported it yet' : '' })
       : el('span', { title: `${x.installed} installed, ${x.failed} failed, ${x.pending} pending, ${x.notInstalled} not installed` }, `${x.installed}`, el('span', { class: 'muted', text: ` of ${x.installed + x.failed + x.pending + x.notInstalled}` }));
     // On hold or failing in its release (2.50.0): why comes first - not a step further.
-    if (p && (p.action === 'hold' || x.failed)) acts.unshift(btn('See why...', 'Every device\'s state, and the errors explained', () => openStatus(x.name), 'why'));
     // The main step (2.50.0): the first step forward, with its name - never Roll back or Withdraw.
     const main = acts.find(b => ['why', 'release', 'nextring', 'promote', 'send', 'assign', 'update', 'managed'].includes(b.dataset.step));
     if (main) main.classList.add('primary');

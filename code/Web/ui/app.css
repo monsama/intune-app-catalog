@@ -2730,3 +2730,11 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .licmds pre { white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; margin: 4px 0; padding: 6px 8px; background: var(--field); border-radius: var(--r-s); }
 /* 2.52.0: Updates' table is part of the page, not a short box of its own under the tiles (4 of 12 rows showed). */
 #viewUpdates .tablewrap { flex: none; }
+/* 2.53.0: with the side panel open the list keeps its next steps in view - App ID and Assignments go (the panel has
+   both), as Source and Sent to Intune already do. */
+body:has(#appPanel:not([hidden])) #grid tr > :nth-child(6), body:has(#appPanel:not([hidden])) #grid tr > :nth-child(4) { display: none; }
+body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw; }
+body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 10.5em; max-width: 10.5em; overflow: hidden; text-overflow: ellipsis; }
+body:has(#appPanel:not([hidden])) #grid .instbtn .ovbar.mini { display: none; }
+body:has(#appPanel:not([hidden])) #grid .vcell { max-width: 9em; overflow: hidden; }
+body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }

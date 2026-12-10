@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.53.0
+
+- **One main step for a release, on every page**: an app in pilot whose installs failed (or a release on hold) has See why as its main step - on the Apps list, its page and Updates alike, from one rule; else the next ring while there is one, else Promote. Before, Apps said Next ring/Promote where Updates said See why. A layout test checks it.
+- **Install counts said one way**: "61 of 64" - the devices that have it of those that should - with failures after it ("· 3 failed"), on the Apps list as on Updates; the side panel and the app page say "61 of 64 installed · 3 failed · 1 pending" and when the counts were read.
+- **The Apps list with the side panel open fits**: App ID and Assignments go while it is open (the panel shows both), names, stages and versions are shortened (whole on pointing) and the bar beside Installed goes - the next steps stay in view. Before, the list scrolled sideways and hid them. A layout test checks it.
+
 ## 2.52.0
 
 A full sweep - security, bugs and logic, usability - with the rules behind the recent odd bugs now kept in one place each and checked by tests.
