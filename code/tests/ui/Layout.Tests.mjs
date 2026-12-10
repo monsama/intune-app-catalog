@@ -150,6 +150,50 @@ try {
       if (shots) await page.screenshot({ path: join(shots, `dialog-${name}-${w}.png`) });
     } finally { await ctx.close(); }
   }
+  // 2.55.0: actions of several steps in one card - Prepare deployment from the Standard groups dialog to the send,
+  // a failed step with Try again, and Remove standard groups with the groups deleted after the send.
+  {
+    const label = 'flows', calls = [];
+    let deployFails = 1;
+    const answers = {
+      '/api/standard-groups': b => ({ ok: true, checked: true, exists: [], pattern: 'app-{name}-{role}', apps: (b.apps || []).map(n => ({ app: n, requiredFor: `std-${n}-install`, uninstallFor: `std-${n}-uninstall`, availableFor: `std-${n}-available` })) }),
+      '/api/group-job': b => { calls.push('group:' + (b.mode || '') + ':' + (b.name || (b.names || []).join('+'))); return { ok: true, job: 'j' }; },
+      '/api/batch-groups': b => { calls.push('batch:' + b.mode + ':' + Object.keys(b.roles || {}).sort().join('+')); return { ok: true, changed: b.names, deployed: [] }; },
+      '/api/deploy-plan': b => ({ ok: true, apps: (b.names || []).map(n => ({ name: n, ready: true, build: false, deps: [], warnings: [] })) }),
+      '/api/deploy-start': b => { calls.push('deploy:' + b.name); return deployFails-- > 0 ? { ok: false, error: 'Graph said no (test)' } : { ok: true, job: 'j' }; },
+      '/api/push-start': b => { calls.push('push:' + (b.names || []).join('+')); return { ok: true, job: 'j' }; },
+      '/api/job-poll': { ok: true, done: true, offset: 0, text: '', result: { success: true } },
+      '/api/group-get': { ok: true, members: [{ id: 'm1', name: 'PC-1', type: 'device' }] } };
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      const name = await page.evaluate(() => { const a = apps[0]; a.requiredFor = []; a.availableFor = []; a.uninstallFor = []; a.neededBy = []; a.msHint = ''; a.hasAppId = false; a.unsent = ''; a.testGroup = ''; state.configured = true; return a.name; });
+      const flow = page.evaluate(n => makeReady([n]), name);
+      await page.waitForSelector('#dlgStdGroups[open]');
+      await page.click('#btnStdGo');
+      await flow; await page.waitForTimeout(300);
+      const first = await page.evaluate(() => ({ cls: document.getElementById('dlgRun').className, steps: [...document.querySelectorAll('#runSteps li')].map(li => li.className + ':' + li.children[1].textContent), retry: !document.getElementById('btnRunRetry').hidden }));
+      check(/failed/.test(first.cls) && first.steps.join('|') === 'done:Standard groups|failed:Send to Intune' && first.retry && calls.includes('batch:add:requiredFor+uninstallFor'),
+        `${label}: Prepare deployment runs its steps in one card - the groups made, the send failed, Try again offered`, JSON.stringify({ first, calls }));
+      await page.click('#btnRunRetry'); await page.waitForTimeout(600);
+      const again = await page.evaluate(() => ({ cls: document.getElementById('dlgRun').className, steps: [...document.querySelectorAll('#runSteps li')].map(li => li.className) }));
+      check(/sent/.test(again.cls) && again.steps.join('|') === 'done|done' && calls.filter(c => c.startsWith('group:Save')).length === 2 && calls.filter(c => c.startsWith('deploy:')).length === 2,
+        `${label}: Try again runs only the failed step - the groups aren't made twice`, JSON.stringify({ again, calls }));
+      // Remove standard groups: taken off, sent, then deleted in Entra ID (asked first).
+      calls.length = 0;
+      await page.evaluate(n => { const a = apps.find(x => x.name === n); a.hasAppId = true; a.requiredFor = [`std-${n}-install`, 'other-group']; a.stdAssigned = [{ field: 'requiredFor', name: `std-${n}-install` }]; }, name);
+      await page.evaluate(n => openRemoveStdGroups([n]), name);
+      await page.waitForSelector('#dlgRmStd[open]'); await page.waitForTimeout(300);
+      const dlg = await page.evaluate(() => ({ rows: document.querySelectorAll('#rsRows tr').length, members: document.querySelector('#rsRows td.rsent').textContent, send: document.getElementById('rsSend').checked }));
+      await page.check('#rsDelete'); await page.click('#btnRsGo');
+      await page.waitForSelector('#dlgAsk[open]'); await page.click('#askOk');
+      await page.waitForTimeout(1200);
+      const done = await page.evaluate(() => ({ cls: document.getElementById('dlgRun').className, steps: [...document.querySelectorAll('#runSteps li')].map(li => li.className + ':' + li.children[1].textContent) }));
+      check(dlg.rows === 1 && /member/.test(dlg.members) && dlg.send && calls.join('|') === `batch:remove:requiredFor|push:${name}|group:DeleteMany:std-${name}-install` && /sent/.test(done.cls) && done.steps.length === 3,
+        `${label}: Remove standard groups takes only its standard group off, sends the assignments, then deletes the group - in one card`, JSON.stringify({ dlg, calls, done }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.54.5: the app page's tables use its width - no table at 720 px with the rest of the line empty.
   {
     const label = 'app page tables';

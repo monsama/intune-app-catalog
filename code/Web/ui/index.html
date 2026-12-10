@@ -826,6 +826,7 @@
   <div class="mhead" role="presentation">Assignments</div>
   <button role="menuitem" data-act="addgroups" title="Add groups to all selected apps in the catalog">Add groups...</button>
   <button role="menuitem" data-act="stdgroups" title="Give each selected app its own groups - install, uninstall, available - named as in Settings">Standard groups...</button>
+  <button role="menuitem" data-act="removestd" title="Take the selected apps' own standard groups off them - their other groups stay; optionally deleted in Entra ID">Remove standard groups...</button>
   <button role="menuitem" data-act="removegroups" title="Remove groups from all selected apps in the catalog">Remove groups...</button>
   <button role="menuitem" data-act="replacegroup" title="Swap one group for another on the selected apps, in every role">Replace a group in these apps...</button>
   <hr>
@@ -1212,11 +1213,14 @@
 </dialog>
 
 
-<dialog id="dlgRun" class="tray" aria-labelledby="runTitle">
-  <div class="trayhead"><h2 id="runTitle">Working</h2><span class="spacer"></span><button class="btn small ghost" id="btnRunHide" title="Keep working - the button at the top shows it again">Hide</button></div>
-  <p class="sub" id="runText"></p>
-  <pre class="log" id="runLog" tabindex="0" role="log"></pre>
-  <div class="actions end"><button class="btn" data-close>Close</button></div>
+<!-- 2.55.0: the run window is a card like the sends beside it - status mark, title, what it does, state, progress bar,
+     the steps of an action with several, the log folded under its last line, Try again when it failed. -->
+<dialog id="dlgRun" class="tray sendcard runcard waiting" aria-labelledby="runTitle">
+  <div class="shead"><span class="smark" id="runMark" aria-hidden="true"></span><div class="stitle"><h2 id="runTitle">Working</h2><span class="sapp" id="runText"></span></div><span class="sstate" id="runState" role="status"></span><button type="button" class="sclose" id="btnRunHide" aria-label="Hide - it goes on" title="Hide - it goes on; Working... at the top shows it again">×</button></div>
+  <div class="sbar" aria-hidden="true"><span></span></div>
+  <ol class="ssteps" id="runSteps" hidden></ol>
+  <p class="slast" id="runLast" aria-hidden="true"></p>
+  <div class="sfoot"><details class="slog" id="runLogBox"><summary>Log</summary><pre class="log" id="runLog" tabindex="0" role="log"></pre></details><button type="button" class="btn small" id="btnRunRetry" hidden>Try again</button></div>
 </dialog>
 
 <dialog id="dlgStarterDiff" class="wide" aria-labelledby="sdTitle">
