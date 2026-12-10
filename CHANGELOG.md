@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.57.0
+
+Simpler again, and labels that sit right - with a layout test that keeps them so.
+
+- **Updates: one row of numbers.** The five big tiles are chips like on the Apps page (with managed updates, in release, newer available, on current, older on devices), beside the views (Release on hold, Release ready); one with something in it filters the table, a zero is plain. The long sentence above is a short note - when the counts were read, and if winget was never asked - with the whole sentence as its tooltip. The table starts about 130 px higher.
+- **The app's page says things once.** Its overview no longer repeats where it installs from and how it updates - its Settings part right below has both (the side panel keeps them).
+- **Settings > Connection: the buttons once.** The setup guide shows its buttons on the step to do now only (they were on every step and again beside it), a done step is its title, and the guide folds once the app is connected - not only after Test connection ran.
+- **Checks: one Run checks**, and no empty log box before the first run.
+- **Labels in the middle of their pills.** The pills shown as a block for their "..." - the Failed of an install status, the device page's states, the list's stage - had their words at the top since 2.55.1; all pills are centred now.
+- **The stage card on the app's page** has its words centred on the round mark, one line or more.
+- **Room between the device search and its chips** (they touched); the side panel's close button is the standard size.
+- **A test that keeps it so.** The layout test now goes over every page, the app page's devices, the device page, a group, the side panel, the editor and Add apps, light and dark, and fails when the words in a pill, button or chip aren't in its middle, or when two fields, buttons, chips, pills, cards or tables touch (less than 4 px between them, joined groups aside). The test data has devices not synced for weeks and one without a user, so the device chips are there too.
+
 ## 2.56.0
 
 A simpler screen: fewer bars, fewer buttons, one menu.

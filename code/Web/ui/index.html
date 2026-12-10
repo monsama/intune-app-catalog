@@ -193,8 +193,10 @@
         <button class="btn" id="btnUpdReload" title="Read the counts from Intune again">Reload</button>
       </div>
     </div>
-    <div id="updTiles"></div>
-    <div class="viewchips" id="updChips" role="group" aria-label="Views"></div>
+    <div class="appsbar updsbar">
+      <div class="where" id="updTiles" role="group" aria-label="Updates in numbers - click one to show only those apps"></div>
+      <div class="viewchips" id="updChips" role="group" aria-label="Views"></div>
+    </div>
     <div class="updbar" id="updFilterBar" hidden role="status"><span id="updFilterText"></span><button class="btn small" id="btnUpdFilterAll" type="button">Show all</button></div>
     <div class="tablewrap" tabindex="0" aria-label="Apps with managed updates">
       <table class="grid" id="updGrid">
@@ -239,14 +241,13 @@
       </table>
       <div class="empty" id="checkEmpty">
         <svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/><path class="tick" d="M8.5 12l2.5 2.5 4.5-5"/><path class="bang" d="M12 8v4.5M12 16h.01"/></svg>
-        <h2 id="checkEmptyTitle">Not run yet</h2><p id="checkEmptyText">Run checks to see what needs attention.</p>
+        <h2 id="checkEmptyTitle">Not run yet</h2><p id="checkEmptyText">Run checks (at the top right) to see what needs attention.</p>
         <button class="btn primary" id="btnCheckConnect" hidden title="Fill in the connection to Intune - then Checks compares the catalog with it">Set up the connection</button>
         <ul class="emptylist" id="checkEmptyList">
           <li>Apps in the catalog and in Intune - missing on either side, App IDs that point nowhere</li>
           <li>Settings, groups and dependencies - where the catalog and Intune differ</li>
           <li>Groups that don't exist in Entra ID, Winget IDs winget doesn't know</li>
         </ul>
-        <button class="btn primary" id="btnRunChecksEmpty" type="button">Run checks</button>
       </div>
     </div>
     <pre class="log reserve" id="checkLog" tabindex="0" role="log" aria-label="Log"></pre>

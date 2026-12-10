@@ -311,8 +311,9 @@ async function fillPanel(a, into) {
       (() => { const c = typeof instCounts !== 'undefined' && instCounts && instCounts[a.name]; if (!c) return '';
         return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Devices' }), el('span', {}, el('button', { type: 'button', class: 'linkbtn', title: `Its install status, device by device${instAt ? ` - these counts read at ${instAt}; the Devices part reads them again` : ''}`, onclick: () => into ? apJump('devices') : openStatus(a.name) }, installWords(c, true)), instAt ? el('span', { class: 'muted small', text: ` (read ${instAt})` }) : '')); })(),
       (a.neededBy || []).length ? fact('Needed by', a.neededBy.join(', ')) : '',
-      fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
-      fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
+      // On the app's page (2.57.0): where it installs from and how it updates are in its Settings part right below.
+      into ? '' : fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
+      into ? '' : fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
       // Whether its installer is packaged, and when (2.38.53) - only for an app that installs from its own package.
       fact('Package', !a.wingetId && !a.office && !a.msHint ? (a.packageMissing ? 'not built yet' : a.packageBuilt ? `built ${fmtWhen(a.packageBuilt)}${a.packageStale ? ' - files changed since, build it again' : a.packageToSend ? ' - newer than the one in Intune, send it' : a.packageReplace ? ' - newer than the one in Intune: More > Replace package' : ''}` : '') : ''),
       // What the device shows for a Required install (2.38.109).
@@ -348,7 +349,12 @@ async function fillPanel(a, into) {
 // three small headings - the version, Intune, who gets it - instead of one long list.
 function panelSections(p, s, into) {
   const card = el('div', { class: 'pcard ' + (s.cls || 'muted') });
-  for (const n of [...p.children]) if (n.classList && (n.classList.contains('pstage') || n.classList.contains('pnext') || (into && n.tagName === 'P'))) card.append(n);
+  // On the app's page (2.57.0): its words in one box beside the round mark - centred on it whether they take one line
+  // or several (the mark spanned two grid rows, so one line sat above its middle).
+  const words = into ? el('div', { class: 'pctext' }) : null;
+  for (const n of [...p.children]) if (n.classList && (n.classList.contains('pstage') || n.classList.contains('pnext') || (into && n.tagName === 'P'))) {
+    if (words && !n.classList.contains('pnext')) { if (!words.isConnected) card.append(words); words.append(n); } else card.append(n);
+  }
   const tl = p.querySelector(':scope > .timeline'); if (tl) card.append(tl);
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;

@@ -11,35 +11,41 @@ async function loadUpdates(force) {
   updLoading = true;
   $('updNote').textContent = 'Reading Intune\'s install counts...';
   // The placeholder rows under the real header, with its number of columns - the columns don't jump when the rows come.
-  if (!updRows.length) { skeleton($('updBody'), $('updGrid').tHead.rows[0].cells.length, 4); tileSkeleton($('updTiles'), 5); }
+  if (!updRows.length) skeleton($('updBody'), $('updGrid').tHead.rows[0].cells.length, 4);
+  $('updNote').title = '';
   // Slow (2.38.116): Intune throttling - said, so it doesn't look stuck.
   const slow = setTimeout(() => { if (updLoading) $('updNote').textContent = 'Intune answers slowly right now (it may be throttling requests) - still reading...'; }, 20000);
   try {
     const r = await api('/api/updates-overview');
-    if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').hidden = true; } return; }
+    if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').closest('.updsbar').hidden = true; } return; }
     updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name); updRingGroups = (r.rings || []).map(x => x.groups || []); refreshPilotGroups().then(() => { renderUpdates(); });
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
-    $('updNote').textContent = `${r.summary.managed} app${r.summary.managed === 1 ? '' : 's'} with managed updates${r.rows.length > r.summary.managed ? `, ${r.rows.length - r.summary.managed} in Intune without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget) ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
+    // 2.57.0: a short line - when the counts were read, and winget if it was never asked; the whole sentence is its tooltip.
+    const watchesWinget = typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget);
+    $('updNote').title = `${r.summary.managed} app${r.summary.managed === 1 ? '' : 's'} with managed updates${r.rows.length > r.summary.managed ? `, ${r.rows.length - r.summary.managed} in Intune without` : ''}.${r.connected ? ` Counts read at ${r.at}.` : state && state.configured ? ' No counts from Intune right now.' : ''}${watchesWinget ? wingetAtText(r.wingetAt) : ''}${rings}${r.note ? ' ' + r.note : ''}`;
+    $('updNote').textContent = [r.connected ? `Read ${r.at}` : state && state.configured ? 'No counts from Intune right now' : '', watchesWinget && !r.wingetAt ? 'winget not checked yet' : '', r.note || ''].filter(Boolean).join(' · ');
+    $('updNote').classList.toggle('live', !!r.connected);
     const s = r.summary;
-    // 2.43.0: a tile with something in it filters the table to it (again: all); a zero is quiet.
-    const tile = (n, label, cls, title, key) => {
-      const zero = String(n) === '0', on = key && !zero;
-      const t = el(on ? 'button' : 'div', { class: 'stat ' + (cls || '') + (zero ? ' zero' : '') + (on ? ' tilebtn' : '') + (on && updFilter === key ? ' active' : ''), title: (title ? title + '\n' : '') + (on ? (updFilter === key ? 'Click: show every app again' : 'Click: show only these apps') : ''), ...(on ? { type: 'button', 'aria-pressed': String(updFilter === key), onclick: () => { updFilter = updFilter === key ? '' : key; renderUpdTiles(); renderUpdates(); } } : {}) },
-        el('span', { class: 'n', text: n }), el('span', { class: 'l', text: label }));
-      return t;
+    // 2.57.0: the numbers as one row of chips, as on the Apps page (they were five big tiles above another row of chips):
+    // one with something in it filters the table to it (again: all); a zero is quiet and can't be pressed.
+    const chip = (n, label, cls, title, key) => {
+      const zero = String(n) === '0' || n === '-', on = key && !zero, pressed = on && updFilter === key;
+      return el(on ? 'button' : 'span', { class: 'wchip ' + (zero ? 'zero' : cls || '') + (on ? '' : ' static'), title: (title ? title + '\n' : '') + (on ? (pressed ? 'Click: show every app again' : 'Click: show only these apps') : ''),
+        ...(on ? { type: 'button', 'aria-pressed': String(pressed), onclick: () => { updFilter = pressed ? '' : key; renderUpdTiles(); renderUpdates(); } } : {}) },
+        el('b', { text: String(n) }), el('span', { text: label }));
     };
     renderUpdTiles = () => $('updTiles').replaceChildren(
-      // 2.47.0: every app in Intune is listed - the tile filters to those with managed updates.
-      tile(String(s.managed), `of ${s.listed ?? s.managed} apps listed with managed updates`, '', 'Every app in Intune is listed below - its devices, and older versions on devices (Intune\'s inventory)', 'managedonly'),
-      tile(String(s.inPilot), s.inPilot ? `in release - ${s.ready} ready, ${s.held} on hold` : 'in release', s.held ? 'warn' : s.ready ? 'info' : '', '', 'pilot'),
-      tile(String(s.available), 'newer version available', s.available ? 'info' : '', 'Not counting apps that have a version in release', 'available'),
-      tile(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok', '', s.onCurrentPercent !== null && s.onCurrentPercent < 100 ? 'failed' : ''),
-      r.inventory ? tile(String(s.olderDevices), 'older installs on devices (inventory)', s.olderDevices ? 'warn' : 'ok', 'Catalog apps installed in an older version, from Intune\'s inventory of apps on devices (also versions installed by hand). Counted per app: a device with three apps in an older version counts three times.', 'older')
-        : tile('-', 'older installs on devices (inventory)', '', 'Intune\'s app inventory couldn\'t be read - DeviceManagementManagedDevices.Read.All shows it'));
+      // 2.47.0: every app in Intune is listed - this one filters to those with managed updates.
+      chip(s.managed, 'with managed updates', '', `${s.managed} of the ${s.listed ?? s.managed} apps listed below. Every app in Intune is listed - its devices, and older versions on devices (Intune's inventory).`, 'managedonly'),
+      chip(s.inPilot, 'in release', s.held ? 'warn' : s.ready ? 'info' : '', s.inPilot ? `${s.ready} ready, ${s.held} on hold` : '', 'pilot'),
+      chip(s.available, 'newer available', s.available ? 'info' : '', 'A newer version to release - not counting apps that have a version in release', 'available'),
+      chip(s.onCurrentPercent === null ? '-' : s.onCurrentPercent + ' %', 'on current', s.onCurrentPercent === null ? '' : s.onCurrentPercent < 90 ? 'warn' : 'ok', s.onCurrentPercent === null ? 'No counts from Intune' : `Of ${s.devices} devices, on the version their app is pinned to`, s.onCurrentPercent !== null && s.onCurrentPercent < 100 ? 'failed' : ''),
+      r.inventory ? chip(s.olderDevices, 'older on devices', s.olderDevices ? 'warn' : 'ok', 'Catalog apps installed in an older version, from Intune\'s inventory of apps on devices (also versions installed by hand). Counted per app: a device with three apps in an older version counts three times.', 'older')
+        : chip('-', 'older on devices', '', 'Intune\'s app inventory couldn\'t be read - DeviceManagementManagedDevices.Read.All shows it'));
     renderUpdTiles();
     $('updEmpty').hidden = r.rows.length > 0;
     // No app with managed updates: the message says it - no zero tiles, no empty column headers above it.
-    $('updTiles').hidden = !r.rows.length; $('updGrid').tHead.hidden = !r.rows.length;
+    $('updTiles').closest('.updsbar').hidden = !r.rows.length; $('updGrid').tHead.hidden = !r.rows.length;
     renderUpdates();
     loadTrend(s.onCurrentPercent === null ? null : { percent: s.onCurrentPercent, devices: s.devices });
   } finally {

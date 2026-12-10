@@ -560,7 +560,6 @@ label.gdesc > input { display: block; width: 100%; margin-top: 4px; }
 label.inline { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 label.inline input[type="time"] { width: auto; }
 /* ---- updates page ---- */
-#updTiles { display: grid; gap: 12px; margin: 12px 0; }
 #viewUpdates .toolbar .sub { margin: 0; }
 #updGrid td .why { font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 420px; }
 #updGrid td.act { width: 1%; white-space: nowrap; }
@@ -1062,7 +1061,6 @@ label.inline { margin: 0; }
 /* 2.38.3: every card on this page full width - the second column sat in one narrow cell beside nothing. */
 #sec-defaults .cols > .col { grid-column: 1 / -1; }
 /* Updates: the summary sentence on its own line, the tiles in one row while they fit. */
-#updTiles { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
 /* Focus shows as the app's own ring, not the browser's black box. */
 summary:focus-visible, .tablewrap:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-m); }
 summary:focus:not(:focus-visible), .tablewrap:focus:not(:focus-visible) { outline: none; }
@@ -1297,11 +1295,6 @@ input.preview, textarea.preview { background: var(--bd2); color: var(--muted); c
 
 /* ---------------------------------------------------------------- consistency pass (2.26.1) */
 /* Updates' tiles are Home's tiles. */
-#updTiles .stat { position: relative; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: 14px 16px 12px; display: flex; flex-direction: column; gap: 4px; box-shadow: var(--shadow); overflow: hidden; }
-#updTiles .stat::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--accent); }
-#updTiles .stat.ok::before { background: var(--ok); } #updTiles .stat.warn::before { background: var(--warn); } #updTiles .stat.info::before { background: var(--info); }
-#updTiles .stat .n { font-size: 26px; font-weight: 650; line-height: 1.1; letter-spacing: -0.01em; } #updTiles .stat .l { font-size: 12px; color: var(--muted); }
-#updTiles .stat.ok .n { color: var(--ok); } #updTiles .stat.warn .n { color: var(--warn); } #updTiles .stat.info .n { color: var(--info); }
 /* The blocks' own sizes (out of the one-height rule above). */
 .brec .blk.edit input, .brec .blk.edit select { height: 30px; padding: 0 8px; border-radius: var(--r-s); }
 /* The x of a return-code row: quiet, not a blue ghost button. */
@@ -1872,7 +1865,6 @@ dialog .wctl { z-index: 6; }
 
 #whereBar { min-height: 30px; }
 #whereBar[hidden] { display: flex; visibility: hidden; }
-#updTiles .stat .l { min-height: 2.6em; }
 #updGrid td.act .fixes { flex-wrap: nowrap; }
 #statusRows td:nth-child(7) { white-space: nowrap; }
 .toast .tclose { min-width: 24px; min-height: 24px; display: inline-grid; place-items: center; }
@@ -2425,7 +2417,7 @@ td.nowrap { white-space: nowrap; }
 
 /* The side panel in blocks (2.40.2): a card for its stage and next step, small headings over its facts. */
 .apppanel { gap: 14px; }
-.apppanel .phead .pclose { font-size: 18px; line-height: 1; width: 28px; height: 28px; padding: 0; }
+.apppanel .phead .pclose { font-size: var(--fs-xl); line-height: 1; width: var(--btn-s); height: var(--btn-s); padding: 0; }
 .apppanel .pcard { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border-radius: var(--r-m); border: 1px solid var(--bd2); background: color-mix(in srgb, var(--fg) 3%, transparent); }
 .apppanel .pcard.warn { background: var(--warn-bg); border-color: color-mix(in srgb, var(--warn) 30%, transparent); }
 .apppanel .pcard.ok { background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
@@ -2467,11 +2459,6 @@ details.advanced > summary { cursor: pointer; padding: 10px 0; font-weight: 600;
 details.advanced[open] { padding-bottom: 12px; }
 details.advanced[open] > summary { border-bottom: 1px solid var(--bd2); margin-bottom: 4px; }
 /* 2.43.0: Updates as a work list - tiles that filter, quiet zeros, rows that open the app, a flat trend as one line. */
-#updTiles .stat.tilebtn { font: inherit; color: inherit; text-align: left; cursor: pointer; }
-#updTiles .stat.tilebtn:hover { border-color: var(--accent); }
-#updTiles .stat.tilebtn.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-#updTiles .stat.tilebtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#updTiles .stat.zero .n { color: var(--muted); }
 .updbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--bd2); border-radius: var(--r-m); background: var(--surface); font-size: 13px; }
 .updbar.note { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, var(--bd2)); }
 #updGrid tr.rowlink { cursor: pointer; }
@@ -2697,7 +2684,7 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .apchips .chip[aria-pressed="true"], .viewchips .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #viewChips, #updChips { margin: 0 0 10px; }
-#devChips { margin: 0 0 6px; }
+#devChips { margin: 8px 0 6px; }
 #viewChips:empty, #updChips:empty, #devChips:empty { display: none; }
 /* 2.49.1: every row one line - a newer version's pill shortened (whole on pointing) instead of a second line. */
 #grid .vcell { flex-wrap: nowrap; }
@@ -2856,3 +2843,26 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 /* 2.56.0: Home rows - one main button that fits its label, and the ⋯ menu beside it. */
 #homeList li.att > .btn:not(.iconbtn) { width: auto; min-width: 9.5em; white-space: nowrap; }
 .where .wchip { padding-inline: 12px; }
+
+/* 2.57.0: Updates' numbers - the Apps page's chips (they were tiles); a zero or one that can't filter is plain. */
+.updsbar { margin: 12px 0; }
+.updsbar[hidden] { display: none; }
+.updsbar #updChips { margin: 0; }
+.where .wchip.static { cursor: default; }
+.where .wchip.static:hover { background: var(--surface); }
+.where .wchip.zero b { color: var(--muted); }
+.where .wchip.ok b { color: var(--ok); }
+#updNote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#updNote.live { display: inline-flex; align-items: center; gap: 6px; }
+#updNote.live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+/* 2.57.0: Checks before its first run - one Run checks (the toolbar's), and no empty log box until something runs. */
+#checkLog:empty { display: none; }
+/* 2.57.0: the app page's stage card - the round mark and the words beside it centred on each other, one line or more. */
+.apbody .apoverview .pcard::before { grid-row: 1; align-self: center; }
+.apbody .apoverview .pcard > .pctext { grid-column: 2; grid-row: 1; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.apbody .apoverview .pcard > .pctext > p, .apbody .apoverview .pcard > .pctext > .pstage { margin: 0; color: var(--fg); line-height: 1.5; }
+.apbody .apoverview .pcard > .pnext { grid-row: 1; align-self: center; }
+/* Every pill's words in its middle (2.57.0): the ones shown as a block for their ellipsis (fixed width, the list's
+   stage) are centred by their line height - 2.55.1 gave every pill a fixed height, and these kept their words at its
+   top. The 2 px are a border's, where a pill has one; without, the words sit 1 px high, which doesn't show. */
+.pill { line-height: calc(var(--pill-h) - 2px); }

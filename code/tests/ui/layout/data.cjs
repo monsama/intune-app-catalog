@@ -59,7 +59,8 @@ const groupsResp = { ok: true, favorites: [G[0]], groups: G.filter(g => !g.start
 const groupGet = b => ({ ok: true, found: true, id: '11111111-2222-3333-4444-555555555555', name: b.name, description: 'Standard apps for every Windows device', duplicates: 1,
   members: Array.from({ length: 9 }, (_, i) => ({ id: 'm' + i, name: i % 2 ? 'DESKTOP-' + (1000 + i) + 'ABCDEF' : 'Firstname Lastname ' + i, type: i % 2 ? 'Device' : 'User', upn: i % 2 ? '' : `firstname.lastname${i}@contoso-example.com` })),
   uses: (groupsResp.groups.find(g => g.name === b.name) || { uses: [] }).uses });
-const devices = Array.from({ length: 30 }, (_, i) => ({ id: 'd' + i, name: 'CONTOSO-LT-' + (4000 + i), user: `first.last${i}@contoso-example.com`, userName: 'First Last ' + i, lastSync: '2026-12-08T10:00:00Z' }));
+// Some not synced for weeks and one without a primary user (2.57.0): the list's chips show, as on a real tenant.
+const devices = Array.from({ length: 30 }, (_, i) => ({ id: 'd' + i, name: 'CONTOSO-LT-' + (4000 + i), user: i === 7 ? '' : `first.last${i}@contoso-example.com`, userName: i === 7 ? '' : 'First Last ' + i, lastSync: i % 4 === 3 ? '2026-10-01T10:00:00Z' : '2026-12-08T10:00:00Z' }));
 const devApps = { ok: true, device: { id: 'd1', name: 'CONTOSO-LT-4001', user: 'first.last1@contoso-example.com', os: 'Windows 11 Enterprise 24H2', lastSync: '2026-12-08T10:00:00Z', entraId: 'e1' }, groupsRead: true,
   groups: G.slice(0, 8),
   assigned: apps.slice(0, 19).map((a, i) => ({ app: a.name, role: i % 6 === 5 ? 'Excluded' : i % 4 === 0 ? 'Available' : 'Required', via: [a.groups[0] || G[0]], inIntune: !!a.appId, found: i % 3 ? a.version || '1.0' : (i % 2 ? '' : '0.9'), current: a.version })),
