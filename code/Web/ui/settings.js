@@ -322,15 +322,20 @@ function renderSetupSteps() {
       acts: [btn('Test connection', 'btnTest', 'Sign in and check the permissions - nothing is changed')] },
   ];
   const current = steps.findIndex(s => !s.done);
+  // 2.57.0: the buttons once - on the step to do now; a done step is its title, a later one says what it is (the same
+  // buttons were on every step and again in the Entra ID row beside it).
   $('setupSteps').replaceChildren(...steps.map((s, i) => el('li', { class: 'step' + (s.done ? ' done' : '') + (i === current ? ' current' : ''), 'aria-current': i === current ? 'step' : false },
     el('span', { class: 'num', 'aria-hidden': 'true', text: s.done ? '✓' : String(i + 1) }),
-    el('div', {}, el('h3', {}, s.title, s.done ? el('span', { class: 'sr', text: ' (done)' }) : null), el('p', { text: s.text }), el('div', { class: 'acts' }, s.acts)))));
+    el('div', {}, el('h3', {}, s.title, s.done ? el('span', { class: 'sr', text: ' (done)' }) : null), s.done ? '' : el('p', { text: s.text }), i === current ? el('div', { class: 'acts' }, s.acts) : ''))));
   const doneCount = steps.filter(s => s.done).length;
-  $('guideState').textContent = doneCount === steps.length ? 'Setup complete' : `${doneCount} of ${steps.length} done`;
-  $('guideState').className = 'guidestate' + (doneCount === steps.length ? ' ok' : '');
+  // Connected (the badge says so - it read Intune with these settings): set up, even before Test connection ran
+  // in this session (its checks are what ticks the Entra ID steps).
+  const connected = $('connBadge').classList.contains('ok');
+  $('guideState').textContent = doneCount === steps.length ? 'Setup complete' : connected ? 'Connected' : `${doneCount} of ${steps.length} done`;
+  $('guideState').className = 'guidestate' + (doneCount === steps.length || connected ? ' ok' : '');
   // 2.32.0: while it is being set up, the guide has the Entra ID buttons (once); set up, the guide folds away and
   // the Entra ID row under the connection holds them for later (a new certificate, the permissions again).
-  const complete = doneCount === steps.length;
+  const complete = doneCount === steps.length || connected;
   document.querySelector('#viewSettings .entrarow').hidden = !(complete || (state && state.configured));
   if (guideWasComplete !== complete) { $('guideReg').open = !complete; guideWasComplete = complete; }
 }

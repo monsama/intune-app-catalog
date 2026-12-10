@@ -6,7 +6,7 @@
 //
 //   node code/tests/ui/Layout.Tests.mjs [--shots <folder>]
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 const require = createRequire(import.meta.url);
 const h = require('./layout/harness.cjs');
@@ -282,6 +282,7 @@ try {
     const label = `standards${dark ? ' dark' : ''}`;
     const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark });
     try {
+      await page.addScriptTag({ content: readFileSync(new URL('./layout/gaps.js', import.meta.url), 'utf8') });
       const probe = () => {
         const bad = [];
         const vis = e => e.offsetParent || getComputedStyle(e).position === 'fixed';
@@ -294,6 +295,18 @@ try {
         for (const p of document.querySelectorAll('.pill')) if (vis(p) && Math.round(p.getBoundingClientRect().height) !== 22) bad.push(`pill ${Math.round(p.getBoundingClientRect().height)}px ${name(p)}`);
         for (const x of document.querySelectorAll('h2')) if (vis(x) && !['16px', '18px'].includes(getComputedStyle(x).fontSize)) bad.push(`h2 ${getComputedStyle(x).fontSize} ${name(x)}`);
         for (const x of document.querySelectorAll('h1,h2,h3,h4')) if (vis(x) && getComputedStyle(x).fontWeight !== '600') bad.push(`${x.tagName} weight ${getComputedStyle(x).fontWeight} ${name(x)}`);
+        // 2.57.0: the words in the middle of their pill, button or chip - not at its top (fixed-width pills had them there).
+        for (const x of document.querySelectorAll('.pill, button.btn, .chip, .wchip')) {
+          if (!vis(x) || !(x.textContent || '').trim()) continue;
+          const box = x.getBoundingClientRect(); if (box.height < 12 || box.width < 12 || box.bottom < 0 || box.top > innerHeight) continue;
+          const r = document.createRange(); r.selectNodeContents(x); const lines = [...r.getClientRects()].filter(q => q.height > 0 && q.width > 0); if (!lines.length) continue;
+          const top = Math.min(...lines.map(q => q.top)), bottom = Math.max(...lines.map(q => q.bottom));
+          if (bottom - top > box.height + 1) continue;   // words wrapped past the box: its height is measured elsewhere
+          const off = ((top + bottom) / 2) - (box.top + box.height / 2);
+          if (Math.abs(off) > 2) bad.push(`off-centre ${off.toFixed(1)}px ${name(x)}`);
+        }
+        // And nothing touching (gaps.js): a field and the chips under it had 0 px between them.
+        if (window.__gapProbe) bad.push(...window.__gapProbe().map(x => 'touching ' + x));
         return bad;
       };
       const bad = [];
@@ -303,9 +316,19 @@ try {
       }
       await page.evaluate(() => openAppPage(apps[0].name, 'overview')); await page.waitForTimeout(900);
       bad.push(...(await page.evaluate(probe)).map(x => 'apppage: ' + x));
+      await page.evaluate(() => openAppPage('Mozilla Firefox', 'devices')); await page.waitForTimeout(1200);
+      bad.push(...(await page.evaluate(probe)).map(x => 'app devices: ' + x));
+      await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);
+      bad.push(...(await page.evaluate(probe)).map(x => 'device: ' + x));
+      await page.evaluate(() => { showView('groups'); openGroup('intune-appgroup-win-device-standard'); }); await page.waitForTimeout(900);
+      bad.push(...(await page.evaluate(probe)).map(x => 'group: ' + x));
+      await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); updatePanel(); }); await page.waitForTimeout(900);
+      bad.push(...(await page.evaluate(probe)).map(x => 'side panel: ' + x));
       await page.evaluate(() => { showView('apps'); openEditor(apps[0].name); }); await page.waitForTimeout(700);
       bad.push(...(await page.evaluate(probe)).map(x => 'editor: ' + x));
-      check(!bad.length, `${label}: buttons, pills and headings use the standard sizes`, bad.slice(0, 12).join(' | '));
+      await page.evaluate(() => { document.getElementById('dlgApp').close(); openAdd(); }); await page.waitForTimeout(900);
+      bad.push(...(await page.evaluate(probe)).map(x => 'add apps: ' + x));
+      check(!bad.length, `${label}: buttons, pills and headings use the standard sizes`, bad.slice(0, 20).join(' | '));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
@@ -390,6 +413,48 @@ try {
       check(items.includes('Put aside') && items.length >= 2, `${label}: the ⋯ menu has the row's other actions and Put aside`, JSON.stringify(items));
       await page.click('.menu.pop button:has-text("Put aside")'); await page.waitForTimeout(300);
       check(await page.evaluate(t => ![...document.querySelectorAll('#homeList li.att:not(.aside) b')].some(b => b.textContent === t), first), `${label}: Put aside takes the row off the list`);
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.57.0: simpler again - Updates' numbers as one row of chips, no repeated facts on the app's page, the setup guide's
+  // buttons once, one Run checks.
+  {
+    const label = 'simpler 2';
+    const { page, errors, ctx } = await h.open({ browser, view: 'updates', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForFunction(() => document.querySelectorAll('#updTiles .wchip').length > 0, null, { timeout: 8000 }).catch(() => {});
+      const u = await page.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(), t = box('updTiles'), c = box('updChips');
+        return { chips: document.querySelectorAll('#updTiles .wchip').length, tiles: document.querySelectorAll('#updTiles .stat').length, oneRow: Math.abs((t.top + t.height / 2) - (c.top + c.height / 2)) <= 4,
+          zeroIsButton: [...document.querySelectorAll('#updTiles .wchip.zero')].some(x => x.tagName === 'BUTTON'), note: $('updNote').textContent, noteTip: $('updNote').title.length }; });
+      check(u.chips === 5 && !u.tiles && u.oneRow && !u.zeroIsButton && /^Read /.test(u.note) && u.noteTip > 40, `${label}: Updates - the numbers are one row of chips beside the views, the note is short with the whole sentence as its tooltip`, JSON.stringify(u));
+      const all = await page.evaluate(() => document.querySelectorAll('#updBody tr').length);
+      await page.click('#updTiles button.wchip:has-text("in release")'); await page.waitForTimeout(200);
+      const f = await page.evaluate(() => ({ rows: document.querySelectorAll('#updBody tr').length, pressed: document.querySelector('#updTiles button.wchip[aria-pressed="true"]') && document.querySelector('#updTiles button.wchip[aria-pressed="true"]').textContent }));
+      check(f.rows > 0 && f.rows < all && /in release/.test(f.pressed || ''), `${label}: Updates - a number chip filters the table to its apps`, JSON.stringify({ all, ...f }));
+      await page.click('#updTiles button.wchip[aria-pressed="true"]'); await page.waitForTimeout(200);
+      check(await page.evaluate(() => document.querySelectorAll('#updBody tr').length) === all, `${label}: Updates - pressed again, every app is back`);
+      // The app's page: where it installs from and how it updates once - in its Settings part, not again in the overview.
+      await page.evaluate(() => openAppPage('Mozilla Firefox', 'overview')); await page.waitForTimeout(1200);
+      const ov = await page.evaluate(() => [...document.querySelectorAll('#apsec-overview .kv .k')].map(k => k.textContent));
+      check(!ov.includes('Source') && !ov.includes('Updates') && ov.includes('Version'), `${label}: the app page's overview doesn't repeat Source and Updates`, JSON.stringify(ov));
+      // The stage card's words centred on its round mark - one line, and two (a longer text).
+      const mid = () => page.evaluate(() => { const c = document.querySelector('#apsec-overview .pcard'), t = c && c.querySelector('.pctext'); if (!t) return null;
+        const cr = c.getBoundingClientRect(), tr = t.getBoundingClientRect(), cs = getComputedStyle(c), top = cr.top + parseFloat(cs.paddingTop) + parseFloat(cs.borderTopWidth), bottom = cr.bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+        return { off: Math.round(((tr.top + tr.bottom) / 2 - (top + bottom) / 2) * 10) / 10, lines: Math.round(tr.height / 19) }; });
+      const one = await mid();
+      await page.evaluate(() => { const p = document.querySelector('#apsec-overview .pcard .pctext p'); if (p) p.textContent += ' ' + 'A longer explanation of what happens next, so the words take a second line in the card. '.repeat(3); });
+      const two = await mid();
+      check(one && two && Math.abs(one.off) <= 2 && Math.abs(two.off) <= 2 && two.lines > one.lines, `${label}: the stage card's words are centred on its mark, one line or more`, JSON.stringify({ one, two }));
+      await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); updatePanel(); }); await page.waitForTimeout(800);
+      check(await page.evaluate(() => [...document.querySelectorAll('#appPanel .kv .k')].some(k => k.textContent === 'Source')), `${label}: the side panel still says where it installs from`);
+      // Settings > Connection: connected - the guide is folded and says so; opened, only the step to do has buttons.
+      await page.evaluate(() => showSettings('connection')); await page.waitForTimeout(600);
+      const g = await page.evaluate(() => ({ open: $('guideReg').open, state: $('guideState').textContent, acts: document.querySelectorAll('#setupSteps .acts').length, current: document.querySelectorAll('#setupSteps .step.current').length }));
+      check(!g.open && g.state === 'Connected' && g.acts === g.current && g.acts <= 1, `${label}: the setup guide is folded once connected, and only the step to do has buttons`, JSON.stringify(g));
+      // Checks before its first run: one Run checks, no empty log box.
+      await page.evaluate(() => showView('checks')); await page.waitForTimeout(400);
+      const c = await page.evaluate(() => ({ runs: [...document.querySelectorAll('#viewChecks button')].filter(b => b.offsetParent && /^Run checks$/.test(b.textContent.trim())).length, log: !!$('checkLog').offsetParent }));
+      check(c.runs === 1 && !c.log, `${label}: Checks before its first run - one Run checks, no empty log`, JSON.stringify(c));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

@@ -605,6 +605,8 @@ async function checkConnection() {
   const r = await api('/api/connection-status');
   if (!r.ok) { setBadge('error', 'Connection problem', r.error || ''); return; }
   setBadge(r.state === 'none' ? 'none' : r.state, r.text, r.detail);
+  // The setup guide folds once it is connected (2.57.0).
+  if (typeof renderSetupSteps === 'function') renderSetupSteps();
 }
 $('connBadge').addEventListener('click', () => {
   // Not set up yet: the setup guide, step by step; set up: the connection fields and Test connection.

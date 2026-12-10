@@ -65,7 +65,7 @@ async function runChecks(names) {
     }
     // No findings: the empty state says what wasn't compared - the note above doesn't say it again.
     $('checkNotes').textContent = [r.summary || '', ...(findings.length ? notes : [])].join(' ').trim();
-    $('checkEmptyList').hidden = true; $('btnRunChecksEmpty').hidden = true;
+    $('checkEmptyList').hidden = true;
     // Not everything compared (2.38.23): said in the title - not the green "Nothing to fix" with the catch in small print.
     const offline = notes.some(n => /no connection|not connected|connection (isn't|is not) set up/i.test(String(n)));
     // Not connected (2.38.41): only the catalog was checked - not "no findings", and one blue button (Set up), not two.
@@ -521,7 +521,6 @@ $('btnFindWinget').addEventListener('click', () => openWinget($('aName').value.t
   $('aWinget').dispatchEvent(new Event('input', { bubbles: true }));
 }));
 $('wgQuery').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); searchWinget(); } });
-$('btnRunChecksEmpty').addEventListener('click', () => $('btnRunChecks').click());
 
 // 2.32.0: what Run checks reads, as one Options drop-down next to it (the two switches stay as they were).
 {
