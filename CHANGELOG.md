@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.50.1
+
+- **"Why installs fail" explains 0x8007007B**: an invalid file, folder or drive name (Windows error 123). On a device just set up with Autopilot it is most often the setup itself - an install for the user before the user's profile was there, or a restart in the middle - and Intune tries again by itself; otherwise what to look for in the install command and where the device logs it. Before, it showed only the general "Windows error 123" text.
+- 0x87D30065 ("Failed to retrieve content information") also names many apps at once on a device being set up with Autopilot as a cause.
+
 ## 2.50.0
 
 - **Updates rows two lines high, all the same**: a value on top, what it means below - the app's kind and whether its updates are managed under its name, a release's reason under its stage. Longer text is shortened (whole on pointing); a third note shows as "+N more". The trend chart moved below the table, so the rows are in view first.
