@@ -166,6 +166,13 @@ async function loadInstallCounts(force) {
     renderApps();
   } finally { instLoading = false; }
 }
+// One way to say install counts everywhere (2.53.0): "61 of 66" - the devices that have it of those that should -
+// with failures after it; the long form also says pending. (The list said "61 · 4 failed", Updates "61 of 66".)
+function installTotal(c) { return c.installed + c.failed + c.pending + c.notInstalled; }
+function installWords(c, long) {
+  return el('span', { class: 'insttext' }, el('span', { text: `${c.installed} of ${installTotal(c)}${long ? ' installed' : ''}` }),
+    c.failed ? el('span', { class: 'err', text: ` · ${c.failed} failed` }) : '', long && c.pending ? el('span', { class: 'muted', text: ` · ${c.pending} pending` }) : '');
+}
 function installCell(a) {
   const c = instCounts && instCounts[a.name];
   if (!a.hasAppId) return el('td', { class: 'instcol muted', text: '' });
@@ -175,7 +182,7 @@ function installCell(a) {
   const tip = `${c.installed} installed, ${c.failed} failed, ${c.pending} pending, ${c.notInstalled} not installed${instAt ? ` (read ${instAt})` : ''} - click for the devices`;
   const b = el('button', { type: 'button', class: 'instbtn', title: tip, 'aria-label': `${a.name}: ${tip}`, onclick: e => { e.stopPropagation(); if (typeof openStatus === 'function') openStatus(a.name); } },
     el('span', { class: 'ovbar mini' }, seg(c.installed, 'ok'), seg(c.failed, 'err'), seg(c.pending, 'info'), seg(c.notInstalled, 'none')),
-    el('span', { class: 'insttext' }, el('span', { text: String(c.installed) }), c.failed ? el('span', { class: 'err', text: ` · ${c.failed} failed` }) : ''));
+    installWords(c));
   return el('td', { class: 'instcol' }, b);
 }
 // Assignments (2.38.113): "4 groups" opens a card with the groups by role, the filter and the notifications.

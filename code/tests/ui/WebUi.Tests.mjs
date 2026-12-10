@@ -381,7 +381,7 @@ try {
       check(pk.all === 3 && pk.one === 'Banana' && pk.got === 'Banana' && pk.closed, `${label}: pick one from a list - filtered as typed, Enter picks (2.40.2)`, JSON.stringify(pk));
       check(v40.shown && v40.notSent && v40.tabSel === 'true' && v40.back, `${label}: an app's page opens on a tab, says what isn't there yet, and goes back to the list (2.40.0)`, JSON.stringify(v40));
       check(v39.bell.n === 2 && v39.bell.badge === '2' && v39.bell.shown && v39.after, `${label}: the bell counts what failed and releases - not the rest - and clears when read (2.39.0)`, JSON.stringify(v39.bell));
-      check(v39.cell === '12 · 2 failed', `${label}: Installed in the list shows the count and the failed (2.39.0)`, v39.cell);
+      check(v39.cell === '12 of 15 · 2 failed', `${label}: Installed in the list shows the count of all and the failed (2.39.0, "of" since 2.53.0)`, v39.cell);
       check(v39.none, `${label}: a search that matches nothing offers Show all apps (2.39.0)`);
       // 2.45.0: the Devices page and an app's page in the screenshots and the layout checks, like every other page.
       await page.evaluate(() => showView('devices'));

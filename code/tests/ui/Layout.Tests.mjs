@@ -85,6 +85,21 @@ try {
               const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
               return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
             check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
+            // 2.53.0: one main step for a release on every page - an app in pilot with failed installs: See why, on Apps as on Updates.
+            if (w === 1440 && !dark) {
+              const ms = await page.evaluate(async () => {
+                const inPilot = apps.filter(a => a.pilotVersion), out = [];
+                for (const a of inPilot) { const s = stageOf(a); out.push({ name: a.name, apps: s.next && (s.next.icon || ''), failed: !!(instCounts && instCounts[a.name] && instCounts[a.name].failed) }); }
+                return out; });
+              check(ms.length && ms.every(m => (m.failed ? m.apps === 'why' : m.apps !== 'why')), `${label}: a release's main step is See why exactly when devices failed it`, JSON.stringify(ms));
+            }
+            // 2.53.0: with the side panel open (a row clicked) the list still fits - its next steps in view.
+            if (w === 1440) {
+              await page.click('#gridBody tr[data-name] td.stagecol', { position: { x: 4, y: 8 } }); await page.waitForTimeout(400);
+              const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'); return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth }; });
+              check(pan.open && pan.over <= 2, `${label}: with the side panel open the list fits`, JSON.stringify(pan));
+              await page.keyboard.press('Escape'); await page.evaluate(() => { selected.clear(); syncSel(); updatePanel && updatePanel(); });
+            }
             // 2.51.2: a double-click on a row opens the editor (as before 2.50.0).
             if (!dark && w === 1440) {
               await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);

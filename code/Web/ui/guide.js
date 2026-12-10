@@ -80,11 +80,13 @@ function stageOf(a) {
     return { key: 'ready', label: 'Ready to send', cls: 'info', why: 'Everything is set - not in Intune yet.', next: { label: 'Send to Intune', title: 'Create it in Intune', run: () => openDeploy([a.name]) } };
   }
   if (a.pilotVersion) {
+    // The same main step as on Updates and Home (2.53.0): failed installs first - See why - then the ring or Promote.
+    const steps = releaseSteps(a.name, { version: a.pilotVersion, ring: a.pilotRing || 0, ringCount: 1 + ((prefs && prefs.releaseRings) || []).length, fastTrack: !!a.pilotFast }, { failed: !!(instCounts && instCounts[a.name] && instCounts[a.name].failed) });
     // As on Updates: a ring still to go is the next step; everyone only after the last ring (or on the fast track).
     const rings = 1 + ((prefs && prefs.releaseRings) || []).length, next = !a.pilotFast && (a.pilotRing || 0) < rings - 1;
     const p = { version: a.pilotVersion, ring: a.pilotRing || 0, ringCount: rings, ringName: (a.pilotRing || 0) === 0 ? 'Pilot' : ((((prefs && prefs.releaseRings) || [])[(a.pilotRing || 0) - 1] || {}).name || `Ring ${(a.pilotRing || 0) + 1}`) };
     return { key: 'pilot', label: 'In pilot', cls: 'warn', why: `${a.pilotVersion} is with ${p.ringName === 'Pilot' ? 'the pilot groups' : p.ringName}; everyone else has ${a.version || 'the current version'}.`,
-      next: next ? { label: 'Next ring...', title: 'Give it to the next release ring too', run: () => advanceRelease(a.name, p) } : { label: 'Promote...', title: 'Give it to everyone (shows how the pilot went first)', run: () => promoteRelease(a.name) } };
+      next: steps.main, also: steps.main.icon === 'why' ? steps.forward : null };
   }
   // An own package watching winget (2.36.0): the new installer is fetched first, then released.
   // In Intune (2.38.28): said as what it is for the devices - released (and which version), deployed, an update waiting,
@@ -171,6 +173,15 @@ const stepIconFor = [
 // Reached by Tab like every other button (2.49.2) - the list's arrow keys leave a focused button alone.
 // Its name and what it does in a tooltip on pointing and on focus (2.50.0); on a narrow screen the name beside the icon.
 // The main step is filled (2.50.0) - the others quiet next to it.
+// A release's steps (2.53.0), one rule for Apps, Updates and an app's page: the main one is See why when it is on hold
+// or devices failed it, else the next ring while there is one, else Promote. -forward: the step on (ring or Promote).
+function releaseSteps(name, p, o) {
+  const ringLeft = !p.fastTrack && p.ring < p.ringCount - 1;
+  const forward = ringLeft ? { icon: 'nextring', label: 'Next ring...', title: 'Give it to the next release ring too', run: () => advanceRelease(name, p) }
+    : { icon: 'promote', label: 'Promote...', title: 'Give it to everyone (shows how the pilot went first)', run: () => promoteRelease(name) };
+  const why = { icon: 'why', label: 'See why...', title: 'Every device\'s state, and the errors explained', run: () => openStatus(name) };
+  return { main: o && (o.hold || o.failed) ? why : forward, forward, why };
+}
 function stepButton(step, extra) {
   const key = (step.icon && stepIcons[step.icon] ? step.icon : '') || (stepIconFor.find(([re]) => re.test(step.label)) || [null, 'go'])[1];
   const name = step.label.replace(/\.\.\.$/, '');
@@ -297,7 +308,7 @@ async function fillPanel(a, into) {
       })(),
       // 2.39.0: on its devices (the list's Installed), and which apps need it - one place for the app at a glance.
       (() => { const c = typeof instCounts !== 'undefined' && instCounts && instCounts[a.name]; if (!c) return '';
-        return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Devices' }), el('span', {}, el('button', { type: 'button', class: 'linkbtn', text: `${c.installed} installed${c.failed ? `, ${c.failed} failed` : ''}${c.pending ? `, ${c.pending} pending` : ''}`, title: 'Its install status, device by device', onclick: () => into ? apJump('devices') : openStatus(a.name) }))); })(),
+        return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Devices' }), el('span', {}, el('button', { type: 'button', class: 'linkbtn', title: `Its install status, device by device${instAt ? ` - these counts read at ${instAt}; the Devices part reads them again` : ''}`, onclick: () => into ? apJump('devices') : openStatus(a.name) }, installWords(c, true)), instAt ? el('span', { class: 'muted small', text: ` (read ${instAt})` }) : '')); })(),
       (a.neededBy || []).length ? fact('Needed by', a.neededBy.join(', ')) : '',
       fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
       fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
