@@ -439,6 +439,40 @@ $('btnTheme').addEventListener('click', () => {
   applyTheme(t); try { localStorage.setItem('theme', t); } catch (e) { }
 });
 
+// ---------------------------------------------------------------- the bar between a list and its details (2.55.1)
+// One behaviour for every movable divider (Groups, Devices, the Apps side panel): drag it, or the arrow keys (Shift:
+// bigger steps), Home and End; double-click goes back to the page's default. Each page keeps its own width in this
+// browser. edge: the side the resized box is on - 'left' (a list) or 'right' (a side panel).
+function makeSplitter({ bar, side, edge = 'left', prop, key, min = 220, room = 532 }) {
+  const split = bar.parentElement;
+  const max = () => Math.max(min, Math.round(split.clientWidth - room));
+  const now = () => Math.round(side().getBoundingClientRect().width);
+  const aria = () => { bar.setAttribute('aria-valuemin', String(min)); bar.setAttribute('aria-valuemax', String(max())); bar.setAttribute('aria-valuenow', String(now())); };
+  const setW = (w, keep) => {
+    w = Math.round(Math.min(max(), Math.max(min, w)));
+    split.style.setProperty(prop, w + 'px'); aria();
+    if (keep) { try { localStorage.setItem(key, String(w)); } catch (e) { /* private window: not kept */ } }
+  };
+  let saved = 0; try { saved = parseInt(localStorage.getItem(key) || '', 10) || 0; } catch (e) { saved = 0; }
+  if (saved) split.style.setProperty(prop, Math.max(min, saved) + 'px');
+  aria(); window.addEventListener('resize', aria); bar.addEventListener('focus', aria);
+  const at = ev => { const r = split.getBoundingClientRect(); return edge === 'left' ? ev.clientX - r.left - 6 : r.right - ev.clientX - 6; };
+  bar.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');
+    const move = ev => setW(at(ev), false);
+    const up = ev => { bar.releasePointerCapture(ev.pointerId); bar.classList.remove('dragging'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); setW(at(ev), true); };
+    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
+  });
+  bar.addEventListener('keydown', e => {
+    // The arrow points where the bar goes: right widens a list on the left and narrows a panel on the right.
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); const grow = (e.key === 'ArrowRight') === (edge === 'left'); setW(now() + (grow ? 1 : -1) * (e.shiftKey ? 64 : 16), true); }
+    else if (e.key === 'Home') { e.preventDefault(); setW(edge === 'left' ? min : max(), true); }
+    else if (e.key === 'End') { e.preventDefault(); setW(edge === 'left' ? max() : min, true); }
+  });
+  bar.addEventListener('dblclick', () => { split.style.removeProperty(prop); try { localStorage.removeItem(key); } catch (e) { /* not kept */ } aria(); });
+}
+
 // ---------------------------------------------------------------- views
 // Coffee and theme sit top right in the page bar, on every page and at every width (the bar stays at the top).
 function placePageBtns() {

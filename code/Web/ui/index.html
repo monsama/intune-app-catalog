@@ -151,6 +151,7 @@
         <p class="path" id="emptyPath"></p>
       </div>
     </div>
+    <div class="gsplitter" id="appSplitter" role="separator" aria-orientation="vertical" aria-controls="appPanel" aria-label="Width of the app's side panel - drag, or use the arrow keys" tabindex="0" title="Drag to make the side panel wider or narrower (double-click: back to the default)"></div>
     <aside class="apppanel" id="appPanel" aria-label="The selected app" hidden></aside>
     </div>
   </section>
@@ -338,7 +339,7 @@
         <p class="muted small" id="devNote" role="status">Every Windows device in Intune - type to narrow the list.</p>
         <ul class="glist" id="devFound" role="listbox" aria-label="Devices"></ul>
       </div>
-      <div></div>
+      <div class="gsplitter" id="devSplitter" role="separator" aria-orientation="vertical" aria-controls="devFound" aria-label="Width of the device list - drag, or use the arrow keys" tabindex="0" title="Drag to make the device list wider or narrower (double-click: back to the default)"></div>
       <section class="panel" id="devPane">
         <div class="empty" id="devEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
         <div id="devDetail" hidden>

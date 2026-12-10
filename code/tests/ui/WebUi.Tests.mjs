@@ -437,7 +437,7 @@ try {
         const box = await page.evaluate(() => { const r = $('groupSplitter').getBoundingClientRect(); return `${Math.round(r.width)}x${Math.round(r.height)}`; });
         await page.evaluate(() => $('groupSplitter').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
         const w2 = await gw();
-        check(w1 - w0 >= 30 && w1 - w0 <= 34 && w2 === 300, `${label}: the bar beside the group list widens it, double-click resets it (2.38.132)`, `${w0} ${w1} ${w2} bar ${box}`);
+        check(w1 - w0 >= 30 && w1 - w0 <= 34 && w2 === w0, `${label}: the bar beside the group list widens it, double-click resets it (2.38.132)`, `${w0} ${w1} ${w2} bar ${box}`);
       }
       await page.evaluate(had => { if (had) $('viewGroups').classList.add('noconn'); showView('updates'); }, hadNoconn);
 

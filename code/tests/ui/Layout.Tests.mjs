@@ -309,6 +309,41 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.55.1: one movable bar between a list and its details - Groups, Devices and the Apps side panel behave the same:
+  // the arrow keys and a drag move it, the width is kept after a reload, double-click puts the default back.
+  for (const sp of [
+    { name: 'groups', view: 'groups', bar: 'groupSplitter', box: '#viewGroups .panel.side', edge: 'left' },
+    { name: 'devices', view: 'devices', bar: 'devSplitter', box: '#viewDevices .panel.side', edge: 'left' },
+    { name: 'apps side panel', view: 'apps', bar: 'appSplitter', box: '#appPanel', edge: 'right', run: p => p.evaluate(() => { selected.clear(); selected.add(apps[0].name); updatePanel(); }) },
+  ]) {
+    const label = `splitter ${sp.name}`;
+    const { page, errors, ctx } = await h.open({ browser, view: sp.view, viewport: { width: 1440, height: 900 } });
+    try {
+      const prep = async () => { await page.evaluate(v => { showView(v); document.querySelectorAll('.view.noconn').forEach(x => x.classList.remove('noconn')); }, sp.view); if (sp.run) await sp.run(page); await page.waitForTimeout(500); };
+      await prep();
+      const w = () => page.evaluate(s => Math.round(document.querySelector(s).getBoundingClientRect().width), sp.box);
+      const shown = await page.evaluate(id => getComputedStyle(document.getElementById(id)).display !== 'none', sp.bar);
+      check(shown, `${label}: the bar is there`);
+      if (!shown) continue;
+      const w0 = await w();
+      await page.focus('#' + sp.bar); await page.keyboard.press('ArrowRight'); await page.keyboard.press('ArrowRight');
+      const w1 = await w();
+      const want = sp.edge === 'left' ? 32 : -32;
+      check(w1 - w0 === want, `${label}: two presses of the right arrow move the bar right`, `${w0} -> ${w1}`);
+      const r = await page.evaluate(id => { const b = document.getElementById(id).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2, w: Math.round(b.width) }; }, sp.bar);
+      await page.mouse.move(r.x, r.y); await page.mouse.down(); await page.mouse.move(r.x + (sp.edge === 'left' ? 60 : -60), r.y, { steps: 4 }); await page.mouse.up();
+      const w2 = await w();
+      check(Math.abs((w2 - w1) - 60) <= 2, `${label}: dragging the bar 60 px makes the box 60 px wider`, `${w1} -> ${w2}`);
+      check(r.w >= 12 && r.w <= 14, `${label}: the bar is the same width as on the other pages`, `${r.w}px`);
+      await page.reload(); await page.waitForTimeout(600); await prep();
+      const w3 = await w();
+      check(Math.abs(w3 - w2) <= 1, `${label}: the width is kept after a reload`, `${w2} -> ${w3}`);
+      await page.dispatchEvent('#' + sp.bar, 'dblclick'); await page.waitForTimeout(100);
+      const w4 = await w();
+      check(w4 === w0, `${label}: double-click puts the default width back`, `${w0} vs ${w4}`);
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);

@@ -705,38 +705,8 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
 $('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
 
 // ---------------------------------------------------------------- the bar between list and group (2.38.132)
-// Dragged, or the arrow keys: the group list's width, kept in this browser. Double-click: the default again.
-{
-  const bar = $('groupSplitter'), split = bar.parentElement, DEF = 300, MIN = 220;
-  // Room left for the group (2.38.133): at most what keeps it 520 px wide - 60 % squeezed it to 324 px on a narrower window.
-  const max = () => Math.max(MIN, Math.round(split.clientWidth - 532));
-  const setW = (w, keep) => {
-    w = Math.round(Math.min(max(), Math.max(MIN, w)));
-    split.style.setProperty('--gside', w + 'px');
-    bar.setAttribute('aria-valuenow', String(w)); bar.setAttribute('aria-valuemin', String(MIN)); bar.setAttribute('aria-valuemax', String(max()));
-    if (keep) { try { localStorage.setItem('ica.groupListWidth', String(w)); } catch (e) { /* private window: not kept */ } }
-  };
-  let saved = 0; try { saved = parseInt(localStorage.getItem('ica.groupListWidth') || '', 10) || 0; } catch (e) { saved = 0; }
-  if (saved) split.style.setProperty('--gside', Math.max(MIN, saved) + 'px');
-  // Its values for screen readers from the start, and again when the window changes (2.38.133: only after a drag).
-  const aria = () => { const side = split.querySelector('.panel.side').getBoundingClientRect().width; bar.setAttribute('aria-valuemin', String(MIN)); bar.setAttribute('aria-valuemax', String(max())); bar.setAttribute('aria-valuenow', String(Math.round(side || saved || DEF))); };
-  aria(); window.addEventListener('resize', aria); bar.addEventListener('focus', aria);
-  bar.addEventListener('pointerdown', e => {
-    if (e.button !== 0) return;
-    e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');
-    const left = split.getBoundingClientRect().left;
-    const move = ev => setW(ev.clientX - left - 6, false);
-    const up = ev => { bar.releasePointerCapture(ev.pointerId); bar.classList.remove('dragging'); bar.removeEventListener('pointermove', move); bar.removeEventListener('pointerup', up); bar.removeEventListener('pointercancel', up); setW(ev.clientX - left - 6, true); };
-    bar.addEventListener('pointermove', move); bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
-  });
-  bar.addEventListener('keydown', e => {
-    const now = split.querySelector('.panel.side').getBoundingClientRect().width;
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setW(now + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 64 : 16), true); }
-    else if (e.key === 'Home') { e.preventDefault(); setW(MIN, true); }
-    else if (e.key === 'End') { e.preventDefault(); setW(max(), true); }
-  });
-  bar.addEventListener('dblclick', () => { setW(DEF, false); try { localStorage.removeItem('ica.groupListWidth'); } catch (e) { /* not kept */ } });
-}
+// The group's room (2.38.133): the list stops where the group would get narrower than 520 px.
+makeSplitter({ bar: $('groupSplitter'), side: () => document.querySelector('#viewGroups .panel.side'), prop: '--gside', key: 'ica.groupListWidth', min: 220, room: 532 });
 
 // ---------------------------------------------------------------- make ready (2.39.0)
 // One step for what an app still needs to reach its devices: its standard groups when it has none (not a dependency -
