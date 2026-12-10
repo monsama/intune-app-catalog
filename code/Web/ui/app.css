@@ -911,7 +911,6 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
 .setupdone { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; margin: 10px 0 0; font-size: 12px; }
 .setupdone:empty { display: none; }
 .donechip { color: var(--ok); background: var(--ok-bg); border-radius: var(--r-s); padding: 1px 8px; }
-.btn.moreacts { padding: 3px 9px; font-size: 14px; line-height: 1.1; letter-spacing: 1px; }
 /* Checks: the fix buttons only with findings; a fuller first look. */
 .fixbar { display: contents; }
 .fixbar[hidden] { display: none !important; }
@@ -1155,7 +1154,6 @@ label.chk > input[type="checkbox"], label.chk > input[type="radio"] { margin-top
 /* One height for buttons, fields and dropdowns (34px), one for small buttons (26px). */
 .btn:not(.small):not(.iconbtn), input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not(.chipinput):not(#palQuery):not(.brec input), select:not([multiple]):not([size]):not(.brec select) { height: 34px; box-sizing: border-box; }
 .btn.small { height: var(--btn-s); padding: 0 10px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; line-height: 1; }
-.btn.small.next { padding: 0 10px; }
 .pver { height: 34px; }
 /* The file picker looks like the app's own buttons. */
 input[type="file"]::file-selector-button { font: inherit; font-weight: 500; height: 30px; padding: 0 12px; margin-right: 10px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); color: var(--fg); cursor: pointer; }
@@ -2000,7 +1998,6 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
 @media (min-width: 801px) { .attention .att > button, .attention .att > .btn { width: 172px; justify-content: center; text-align: center; white-space: normal; } }
 #sec-packaging .cols > .col, #sec-diagnostics .cols > .col { grid-column: 1 / -1; }
 /* 2.38.37: the Stage column's next-step buttons one width (Send settings, Checks, Edit, ...), so they line up like the pills. */
-.stage .btn.small.next { min-width: 112px; justify-content: center; text-align: center; }
 /* 2.38.39: one small window per send, side by side in the bottom right corner - the newest left of the others. */
 .sendstack { position: fixed; right: 16px; bottom: 16px; z-index: 41; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 10px; max-width: calc(100vw - 32px); max-height: 60vh; overflow-y: auto; pointer-events: none; }
 /* 2.38.69: the send cards look like the dialogs - a status mark, title and app, a bar while it runs, the log folded. */
@@ -2387,7 +2384,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .aptabs { display: flex; gap: 4px; border-bottom: 1px solid var(--bd); }
 .aptab { border: 0; background: none; color: var(--muted); font: inherit; padding: 8px 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
 .aptab:hover { color: var(--fg); }
-.aptab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.aptab[aria-current="location"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .aptab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-s); }
 .apbody { flex: 1; min-height: 0; }
 .apfilter { max-width: 360px; margin: 6px 0 10px; }
@@ -2439,7 +2436,6 @@ td.nowrap { white-space: nowrap; }
 #dlgPick .picklist { max-height: min(52vh, 420px); overflow: auto; margin-top: 4px; border: 1px solid var(--bd2); border-radius: var(--r-m); padding: 4px; }
 #dlgPick .picklist:empty { display: none; }
 /* 2.41.1: the second next step is a plain button next to the first - sized to its text. */
-.stage .btn.small.next.also { min-width: 0; }
 /* 2.42.0: Updates is a view of Apps - All apps | Updates beside the page title. */
 .appseg { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--bg); }
 .appseg .segbtn { font: inherit; font-size: 13px; height: var(--btn-s); padding: 0 12px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
@@ -2536,8 +2532,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 #updGrid td.act { text-align: right; }
 #updGrid td.act .fixes { justify-content: flex-end; }
 #gridBody td.nextcol { width: 1%; text-align: right; }
-#updGrid td.act .btn, #gridBody td.nextcol .btn, .gtable td.act .btn { height: var(--btn-xs); padding-block: 0; min-width: 10.5em; justify-content: center; text-align: center; }
-#updGrid td.act .btn.moreacts, #gridBody td.nextcol .btn.moreacts, .gtable td.act .btn.moreacts { min-width: var(--btn-xs); }
+.gtable td.act .btn { height: var(--btn-xs); padding-block: 0; min-width: 10.5em; justify-content: center; text-align: center; }
 
 @media (max-width: 1000px) {
   #updGrid tr > :nth-child(6), #updGrid tr > :nth-child(7) { display: revert; }
@@ -2593,7 +2588,7 @@ td.wrapany { overflow-wrap: break-word; }
 #grid td.sentcol .sentitem { width: auto; }
 #grid td.sentcol .sentitems { gap: 12px; }
 #gridBody td.nextcol { white-space: normal; }
-#gridBody td.nextcol .stage { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+#gridBody td.nextcol .stage { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
 #grid .vcell { flex-wrap: wrap; row-gap: 2px; }
 /* Updates: headings may wrap, names get more room, narrower windows drop the Updates column and show the release's current stage only. */
 #updGrid th { white-space: normal; }
@@ -2601,7 +2596,6 @@ td.wrapany { overflow-wrap: break-word; }
 @media (max-width: 1600px) { #updGrid tr > :nth-child(3) { display: none; } #updGrid td .timeline li:not(.now) { display: none; } }
 /* The sticky actions: one clean line, not a shadow broken at every row; a lone button lines up with the others. */
 #updGrid td.act, #updGrid th:last-child { box-shadow: none; border-left: 1px solid var(--bd2); }
-#updGrid td.act .fixes > .btn:only-child { margin-right: calc(var(--btn-xs) + 6px); }
 /* An empty log takes a line, not 200px of black. */
 pre.log.reserve:empty, pre.log.reserve[hidden] { height: auto; min-height: 2.6em; }
 pre.log.reserve:empty::before { content: 'The log appears here when it runs.'; color: #8b94a3; }
@@ -2661,5 +2655,33 @@ input[list] { background-image: linear-gradient(45deg, transparent 50%, var(--mu
    Superseded column below 2200px, names and action buttons capped - their full text in the tooltip. */
 @media (max-width: 2200px) { #updGrid tr > :nth-child(10) { display: none; } #updGrid td .timeline li:not(.now) { display: none; } }
 #updGrid td.name .linkbtn { max-width: min(32ch, 13vw); }
-#updGrid td.act .btn:not(.moreacts) { max-width: 13em; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 1600px) { #updGrid td.name .linkbtn { max-width: 12vw; } #updGrid td.act .btn:not(.moreacts) { max-width: 10.5em; min-width: 0; } }
+@media (max-width: 1600px) { #updGrid td.name .linkbtn { max-width: 12vw; } }
+/* 2.49.1: next steps as icon buttons - one line per row, the same size everywhere. */
+#gridBody td.nextcol .btn.iconbtn.next, #updGrid td.act .btn.iconbtn.next { width: var(--btn-s); min-width: 0; max-width: none; height: var(--btn-s); padding: 0; display: inline-grid; place-items: center; }
+.btn.iconbtn.next svg { display: block; }
+#updGrid td.act .fixes { gap: 6px; }
+/* 2.49.1: an app's page is one page - its parts one under the other, the bar above jumps to them. */
+.apsec { scroll-margin-top: 4px; }
+.apsec + .apsec { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--bd2); }
+.apsec > .apsech { margin: 0 0 12px; font-size: var(--h-title); font-weight: 600; }
+.apsec .empty { padding: 16px 0; text-align: left; }
+.apsec .empty h2 { font-size: 14px; margin: 0 0 4px; }
+.apsec h3 { margin-top: 18px; font-size: var(--h-sec); }
+/* Folding parts: the heading is the switch, with an arrow. */
+details.apsec > summary.apsech { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details.apsec > summary.apsech::-webkit-details-marker { display: none; }
+details.apsec > summary.apsech::before { content: ''; width: 7px; height: 7px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); transition: transform .12s; }
+details.apsec[open] > summary.apsech::before { transform: rotate(45deg); }
+details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
+/* 2.49.1: chips that pick what a list shows (an app's devices by state, the Apps list's views). */
+.apfilterrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 10px; }
+.apfilterrow .apfilter { margin: 0; }
+.apchips, .viewchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.apchips .chip, .viewchips .chip { white-space: nowrap; }
+.apchips .chip[aria-pressed="true"], .viewchips .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#viewChips { margin: 0 0 10px; }
+#viewChips:empty { display: none; }
+/* 2.49.1: every row one line - a newer version's pill shortened (whole on pointing) instead of a second line. */
+#grid .vcell { flex-wrap: nowrap; }
+#grid .vcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }

@@ -132,7 +132,24 @@ const filters = {
   updtodo: a => !!a.managed && (!!a.newerOnWinget || !!a.pilotVersion),
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
+  // 2.49.1: the views most work starts with.
+  unsent: a => !!a.hasAppId && !!a.unsent,
+  failedinst: a => !!(instCounts && instCounts[a.name] && instCounts[a.name].failed),
 };
+// Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
+// All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
+const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo'];
+function renderViewChips() {
+  const box = $('viewChips'); if (!box) return;
+  const cur = showIntuneOnly ? '' : $('filter').value;
+  box.replaceChildren(...listViews.map(k => {
+    const opt = $('filter').querySelector(`option[value="${k}"]`), f = filters[k]; if (!opt || !f) return '';
+    const n = apps.filter(a => { try { return f(a); } catch (e) { return false; } }).length;
+    if (k !== cur && !n) return '';
+    // Pressed again: back to all apps.
+    return el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), text: `${opt.textContent} ${n}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } });
+  }));
+}
 // Installed (2.39.0): devices that have it, failed and pending - a bar and the numbers, from Intune (read at most every
 // 10 minutes, after the list is drawn). Click: the app's install status, device by device.
 let instCounts = null, instAt = '', instLoading = false, instErr = '', instErrAt = 0;
@@ -235,6 +252,7 @@ function parseSearch(raw) {
   return { text: raw.replace(groupRe, ' ').trim().toLowerCase(), groups };
 }
 function renderApps() {
+  renderViewChips();
   if (typeof updSegCount === 'function') updSegCount();
   const { text: q, groups: gq } = parseSearch($('search').value);
   const f = currentFilter();
@@ -2199,7 +2217,7 @@ function openStatus(name) { openAppPage(name, 'devices'); }
 // What the report says, in a sentence: reported, waiting for their first report (and on the version before), notes.
 function statusSummaryText(r) {
   const waitN = r.waiting || 0, reported = (r.rows || []).length - waitN;
-  return (reported ? String(r.summary).replace(/\.?\s*$/, '.') : 'No device has reported yet.') + (r.truncated ? ' (Only the first rows are shown.)' : '')
+  return (reported ? String(r.summary || '').replace(/\.?\s*$/, '.') : 'No device has reported yet.') + (r.truncated ? ' (Only the first rows are shown.)' : '')
     + (waitN ? ` ${waitN} more in its groups haven't reported yet${r.onPrevious ? ` (${r.onPrevious} of them ${r.onPrevious === 1 ? 'has' : 'have'} ${r.previousVersion}, the version before - updated when ${r.onPrevious === 1 ? 'it checks' : 'they check'} in)` : ''} - a Required one appears once its device checks in and tries the app (Company Portal > Sync speeds it up), an Available one once its user installs it from the Company Portal.` : '')
     + ((r.targetNotes || []).length ? ' ' + r.targetNotes.join(' ') : '');
 }

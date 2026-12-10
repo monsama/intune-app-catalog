@@ -70,7 +70,8 @@ function renderUpdates() {
   $('btnUpdReleaseAll').hidden = !bulk.release.length; $('btnUpdReleaseAll').textContent = `Release all (${bulk.release.length})...`;
   $('btnUpdPromoteAll').hidden = !bulk.promote.length; $('btnUpdPromoteAll').textContent = `Promote ready (${bulk.promote.length})...`;
   $('updBody').replaceChildren(...rows.map(x => {
-    const btn = (text, title, fn) => el('button', { class: 'btn small', text, title, onclick: fn });
+    // Icons, all in view (2.49.1): one line per row; the step's name and what it does on pointing.
+    const btn = (text, title, fn) => { const b = stepButton({ label: text, title, run: fn }, '', true); return b; };
     const acts = [];
     const p = x.pilot;
     if (p) {
@@ -120,7 +121,7 @@ function renderUpdates() {
       el('td', {}, x.older ? el('span', { title: x.older.versions.map(v => `${v.version}: ${v.devices}`).join('\n') }, el('button', { type: 'button', class: 'linkbtn', text: `${x.older.devices} device${x.older.devices === 1 ? '' : 's'}`, title: 'Which devices - and put them in a group that gets the current version', onclick: () => openOlder(x.name) }), el('div', { class: 'why', text: x.older.versions.slice(0, 3).map(v => `${v.version} (${v.devices})`).join(', ') + (x.older.versions.length > 3 ? ', ...' : '') })) : el('span', { class: 'muted', text: '-' })),
       el('td', { class: 'mono', text: x.previous.length ? x.previous.join(', ') : '-' }),
       el('td', { class: 'notes' }, ...updNotes(x)),
-      el('td', { class: 'act' }, el('div', { class: 'fixes' }, ...rowActions(acts))));
+      el('td', { class: 'act' }, el('div', { class: 'fixes' }, ...acts)));
   }));
 }
 

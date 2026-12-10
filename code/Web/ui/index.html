@@ -68,6 +68,8 @@
           <option value="notdeployed">Not in Intune yet</option>
           <option value="notintenant">Not in this tenant</option>
           <option value="nogroups">Assigned to no group</option>
+          <option value="unsent">Changes to send</option>
+          <option value="failedinst">Failed installs</option>
           <option value="pkgmissing">Package missing</option>
           <option value="pkgstale">Rebuild package</option>
           <option value="pkgsend">New package to send</option>
@@ -126,6 +128,7 @@
       <button class="btn small primary" id="btnTenantSetup" title="Clear the old App IDs, create the groups, send the apps and their assignments - step by step">Set up this tenant...</button>
     </div>
     </div>
+    <div class="viewchips" id="viewChips" role="group" aria-label="Views"></div>
     <div class="appsplit">
     <div class="tablewrap" tabindex="0" aria-label="Apps in the catalog">
       <table class="grid" id="grid">
@@ -362,13 +365,14 @@
       <button class="btn" id="btnApReady" title="What it still needs: its standard groups, then Send to Intune">Prepare deployment...</button>
       <button class="btn" id="btnApMore" aria-haspopup="menu" title="Every action for this app">More ▾</button>
     </div>
-    <div class="aptabs" role="tablist" aria-label="Parts of the app's page">
-      <button class="aptab" role="tab" id="aptab-overview" aria-controls="apBody" data-tab="overview" aria-selected="true">Overview</button>
-      <button class="aptab" role="tab" id="aptab-devices" aria-controls="apBody" data-tab="devices" aria-selected="false">Devices</button>
-      <button class="aptab" role="tab" id="aptab-versions" aria-controls="apBody" data-tab="versions" aria-selected="false">Versions</button>
-      <button class="aptab" role="tab" id="aptab-test" aria-controls="apBody" data-tab="test" aria-selected="false">Test</button>
-    </div>
-    <section class="panel apbody" id="apBody" role="tabpanel"></section>
+    <nav class="aptabs" aria-label="On this page">
+      <button type="button" class="aptab" id="aptab-overview" data-tab="overview" aria-current="location">Overview</button>
+      <button type="button" class="aptab" id="aptab-devices" data-tab="devices">Devices</button>
+      <button type="button" class="aptab" id="aptab-versions" data-tab="versions">Versions</button>
+      <button type="button" class="aptab" id="aptab-activity" data-tab="activity">Activity</button>
+      <button type="button" class="aptab" id="aptab-test" data-tab="test">Test</button>
+    </nav>
+    <section class="panel apbody" id="apBody" aria-label="The app's page"></section>
   </section>
 
   <section class="view" id="viewScripts" hidden>

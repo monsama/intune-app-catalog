@@ -56,11 +56,40 @@ try {
           }
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
+          // 2.49.1: the Apps list's rows one line each - versions, labels and next steps don't make some rows taller.
+          if (pg.name === 'apps' && w >= 1440) {
+            const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
+            check(hs.length && Math.max(...hs) <= Math.min(...hs) * 1.25, `${label}: every app row is one line high`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
+          }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));
           if (shots) await page.screenshot({ path: join(shots, `${pg.name}-${w}${dark ? '-dark' : ''}.png`) });
         } finally { await ctx.close(); }
       }
     }
+  }
+  // 2.49.1: the main dialogs with realistic content - inside the window, nothing scrolling sideways in them.
+  const plan = names => ({ ok: true, apps: names.map((n, i) => ({ name: n, ready: i !== 2, reason: i === 2 ? 'It needs a detection rule - Send to Intune refuses a custom package without one.' : '', update: i % 2 === 1, build: i === 3,
+    summary: { version: '1.2.3', publisher: 'Vendor', install: 'setup.exe /S', uninstall: 'uninstall.exe /S', detection: 'File exists', required: ['intune-appgroup-win-device-standard'], available: [] } })) });
+  const dialogs = {
+    editor: p => p.evaluate(() => openEditor('Mozilla Firefox')),
+    send: p => p.evaluate(() => openDeploy(['Google Chrome', 'Zoom Workplace', 'Draft package without detection', 'Fabrikam Timesheet', 'Microsoft Visual C++ 2015-2022 Redistributable (x64) Extended Edition'])),
+    add: p => p.evaluate(() => openAdd()),
+    release: p => p.evaluate(() => openRelease('Google Chrome')),
+  };
+  for (const w of [2000, 1440, 1000]) for (const [name, run] of Object.entries(dialogs)) {
+    const label = `dialog ${name} ${w}px`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: w, height: 900 }, answers: {
+      '/api/deploy-plan': b => plan(b.names),
+      '/api/release-info': { ok: true, kind: 'winget', current: '131.0.6778.86', latest: '131.0.6778.109', pilotGroups: ['intune-appgroup-win-device-pilot'], rings: [{ name: 'Pilot' }, { name: 'Ring 1' }], fastTrackHours: 4, installer: {} } } });
+    try {
+      await run(page); await page.waitForTimeout(900);
+      const d = await page.evaluate(() => { const x = [...document.querySelectorAll('dialog[open]')].filter(e => e.matches(':modal')).pop(); if (!x) return null; const r = x.getBoundingClientRect();
+        return { id: x.id, right: r.right - innerWidth, bottom: r.bottom - innerHeight, side: x.scrollWidth - x.clientWidth }; });
+      check(!!d, `${label}: it opens`);
+      if (d) { check(d.right <= 1 && d.bottom <= 1, `${label}: inside the window`, JSON.stringify(d)); check(d.side <= 2, `${label}: nothing in it scrolls sideways`, `(${d.side}px)`); }
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+      if (shots) await page.screenshot({ path: join(shots, `dialog-${name}-${w}.png`) });
+    } finally { await ctx.close(); }
   }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);

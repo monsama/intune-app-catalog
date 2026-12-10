@@ -324,10 +324,10 @@ try {
       // the action (Withdraw..., and every other one in such a menu) never ran.
       await page.evaluate(() => { window.__wdRan = ''; updRows = [{ name: 'ZZ Menu', current: '1.0', deployed: true, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'promote', reason: 'x' }, previous: [], available: '', older: null, download: null }];
         window.__wdOrig = withdrawRelease; withdrawRelease = n => { window.__wdRan = n; }; renderUpdates(); });
-      await page.click('#updBody .moreacts');
-      await page.click('.rowmenu button:has-text("Withdraw...")');
+      // 2.49.1: every action is its own icon in the row (named for screen readers and on pointing) - no ⋯ menu any more.
+      await page.click('#updBody button[aria-label="Withdraw"]');
       const wdRan = await page.evaluate(() => { const r = window.__wdRan; withdrawRelease = window.__wdOrig; updRows = []; renderUpdates(); return r; });
-      check(wdRan === 'ZZ Menu', `${label}: an action chosen in a row's ⋯ menu runs (2.38.127)`, wdRan);
+      check(wdRan === 'ZZ Menu', `${label}: a row's action icon runs its action (2.38.127, icons 2.49.1)`, wdRan);
       // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
       // Drawn while the page is hidden, it waits and draws once the plot has a width.
       await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewUpdates').hidden = true;
@@ -362,7 +362,7 @@ try {
         const shown = !$('viewApp').hidden && $('viewApps').hidden && $('apTitle').textContent === 'ZZ Page';
         await new Promise(r => setTimeout(r, 100));
         const notSent = /Not in Intune yet/.test($('apBody').textContent);
-        const tabSel = document.querySelector('.aptab[data-tab="devices"]').getAttribute('aria-selected');
+        const tabSel = document.querySelector('.aptab[data-tab="devices"]').getAttribute('aria-current') === 'location' ? 'true' : 'false';
         // 2.48.2: back where it was opened from - the browser's own step back, which comes a moment later.
         const label = $('btnApBack').textContent; $('btnApBack').click(); await new Promise(r => setTimeout(r, 300)); const back = $('viewApp').hidden && !$('viewApps').hidden && label === '← Apps';
         apps = was; renderApps();
