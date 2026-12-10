@@ -10,6 +10,7 @@
 - **The app page's stage card** is calmer: the normal card colour with the stage's colour as a bar on its left and a round symbol (! / i / ✓), the words in the normal text colour, the next step on their right.
 - **The app page's tables use its width**: its devices, inventory, versions, activity and backups - not 720 px with the rest of the line empty. Dates, devices and users stay on one line; the column with the text (the error and its explanation, what happened) gets the rest.
 - **A device's apps** show the groups they come through in full (wrapped), not cut after 24 characters.
+- **Not sent when Install.ps1 and the detection script disagree.** A starter script's `$SettingsVersion` raised in the detection script but not in Install.ps1 (or the other way round) made every device report 0x87D1041C (not detected). Send to Intune, Send settings and Replace package now refuse it and say which versions differ. (A package whose files changed after it was built was already rebuilt by the send.)
 - Tests for the version handling, the install details, the device column and the app page's table widths.
 
 ## 2.54.4

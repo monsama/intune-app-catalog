@@ -85,6 +85,8 @@ function Global:Get-WebDeployPlan {
         }
         elseif (-not $store -and $a.managedUpdates -and $a.wingetId -and -not (Test-ReleaseVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })))) { $reason = "Managed updates deploy a fixed version - set its App version first (Pin newest in its side panel)." }
         elseif ($unc -and -not $store -and -not ($a.metadata -and $a.metadata.detectionRule)) { $reason = "No detection rule yet - an app with a custom package needs one (the editor's Detection)." }
+        # Its install and detection scripts at different versions (2.54.5): every device would fail - not sent.
+        elseif ($unc -and -not $store -and ($vm = Get-WebScriptVersionMismatch $a)) { $reason = $vm }
         $lob = $a.appId -and (Test-IntuneLobMsiType ([string]$typeOf[([string]$a.appId).ToLowerInvariant()]))
         # What doesn't fit together (2.36.0): said, not blocking - each can be on purpose.
         $warnings = if ($unc -and -not $store -and -not $reason) { @(Get-WebPackageWarnings $a) } else { @() }
@@ -101,6 +103,17 @@ function Global:Get-WebDeployPlan {
             note = $(if ($lob) { 'An MSI line-of-business app in Intune - it can''t be updated as Win32, so it is created as a new Win32 app with its groups. The MSI app stays until you retire it (the side panel).' } else { '' }) }
     }
     return @{ ok = $true; apps = @($plan); circular = @($order.CircularNames); note = $note }
+}
+
+function Global:Get-WebScriptVersionMismatch {
+    # An own package's Install.ps1 (its packages folder - what the package is built from) against its detection script (2.54.5).
+    param($App)
+    if (-not $App -or ([string]$App.wingetId).Trim() -or -not $App.metadata -or -not $App.metadata.detectionRule) { return '' }
+    $rule = $App.metadata.detectionRule
+    if ([string]$rule.Type -ne 'Script' -or -not [string]$rule.Script_Content) { return '' }
+    $p = Join-Path (Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)) 'Install.ps1'
+    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return '' }
+    try { return (Get-ScriptVersionMismatch -Install ([System.IO.File]::ReadAllText($p)) -Detect ([string]$rule.Script_Content)) } catch { return '' }
 }
 
 function Global:Test-WebPackageNeedsBuild {
@@ -248,6 +261,9 @@ function Global:Start-WebDeploy {
         if ($started.ok) { Write-Log "[INFO] Sending $name to Intune as Microsoft 365 Apps ($(Get-OfficeSettingsSummary $a.office))..." }
         return $started
     }
+    # Install and detection scripts at different versions (2.54.5): refused here too - Send settings, Replace package and
+    # a send started without the plan would otherwise put it in Intune all the same.
+    if ($unc -and -not (Test-StoreProductId ([string]$a.wingetId)) -and ($vm = Get-WebScriptVersionMismatch $a)) { return @{ ok = $false; error = "$($a.appName): $vm" } }
     # A Microsoft Store app: created (or updated) as Intune's own Store type - the Store installs and updates it.
     if (Test-StoreProductId ([string]$a.wingetId)) {
         if ($Data.metadataOnly -and -not $a.appId) { return @{ ok = $false; error = "$name isn't in Intune yet - send it first." } }

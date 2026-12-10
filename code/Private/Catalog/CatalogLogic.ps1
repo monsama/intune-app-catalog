@@ -3135,6 +3135,20 @@ function Global:Add-WingetRetryReturnCode {
     return $list
 }
 
+function Global:Get-ScriptVersionMismatch {
+    <#
+      Pure (2.54.5): an install script and a detection script with different $SettingsVersion = '<n>' lines - the
+      install writes one version, the detection looks for the other, and Intune reports 0x87D1041C on every device
+      (Windows desktop defaults: the detection raised to '2', Install.ps1 still '1'). '' when they agree or either has
+      no such line; else what to fix.
+    #>
+    param([string]$Install, [string]$Detect)
+    $re = "(?m)^\s*\`$SettingsVersion\s*=\s*'([^']*)'"
+    $i = [regex]::Match([string]$Install, $re); $d = [regex]::Match([string]$Detect, $re)
+    if (-not $i.Success -or -not $d.Success -or $i.Groups[1].Value -ceq $d.Groups[1].Value) { return '' }
+    return "Install.ps1 sets `$SettingsVersion '$($i.Groups[1].Value)', the detection script looks for '$($d.Groups[1].Value)' - every device would report it as not detected (0x87D1041C). Set both to the same version (the editor: Files > Install.ps1, and Detection), then send."
+}
+
 function Global:Get-StarterScriptsTarget {
     <#
       Pure (2.54.5): the starter scripts Update scripts writes, against the ones the app has now. A starter script's

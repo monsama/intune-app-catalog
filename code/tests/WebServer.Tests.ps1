@@ -1057,6 +1057,15 @@ try {
     Check (@($depBefore.deploy.dependencies) -contains $mgName -and @($depAfter.deploy.dependencies) -contains "$mgName R" -and @($depAfter.deploy.dependencies) -notcontains $mgName) 'rename: another app''s dependency follows the new name' (@{ before = $depBefore.deploy.dependencies; after = $depAfter.deploy.dependencies } | ConvertTo-Json -Compress)
     [void](Invoke-Api '/api/app-remove' @{ name = $depName }); [void](Invoke-Api '/api/app-remove' @{ name = "$mgName R" })
     # Winget-AutoUpdate removed (2.19): an app still on its commands is switched to managed updates, its WAU dependency dropped.
+    # 2.54.5: Install.ps1 and the detection script at different $SettingsVersion - every device would fail: not sent.
+    $vmName = 'ZZ VerMis ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
+    Set-Content -LiteralPath (Join-Path $catDir ($vmName.Replace(' ', '-') + '.json')) -Encoding UTF8 -Value (@{ appName = $vmName; wingetId = ''; appId = ''; metadata = @{ description = 'v'; appVersion = '1'; installContext = 'System'; installCommand = 'powershell.exe -File Install.ps1'; uninstallCommand = 'powershell.exe -File Uninstall.ps1'; detectionRule = @{ Type = 'Script'; Script_Content = "`$SettingsVersion = '2'`nexit 1" } } } | ConvertTo-Json -Depth 5)
+    $vmDir = Join-Path (Invoke-Api '/api/packaging').packagesFolder (Get-SafeFileNameForApp -Name $vmName)
+    [void](New-Item -ItemType Directory -Path $vmDir -Force); Set-Content -LiteralPath (Join-Path $vmDir 'Install.ps1') -Value "`$SettingsVersion = '1'`nexit 0"
+    $vmSend = Invoke-Api '/api/deploy-start' @{ name = $vmName }
+    $vmSet = Invoke-Api '/api/deploy-start' @{ name = $vmName; metadataOnly = $true }
+    Check (-not $vmSend.ok -and $vmSend.error -like "*'1'*'2'*0x87D1041C*" -and -not $vmSet.ok) 'send (2.54.5): an app whose Install.ps1 and detection script are at different versions is not sent - it says which' ($vmSend | ConvertTo-Json -Compress)
+    [void](Invoke-Api '/api/app-remove' @{ name = $vmName })
     $wauName = 'ZZ Wau ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
     $wauCmd = '%SystemRoot%\sysnative\WindowsPowerShell\v1.0\powershell.exe -ExecutionPolicy Bypass -NoProfile -File "C:\Program Files\Winget-AutoUpdate\Winget-Install.ps1" -AppIDs "Contoso.Wau"'
     Set-Content -LiteralPath (Join-Path $catDir ($wauName.Replace(' ', '-') + '.json')) -Encoding UTF8 -Value (@{ appName = $wauName; wingetId = 'Contoso.Wau'; appId = ''; metadata = @{ description = 'w'; appVersion = '2.5'; installContext = 'System'; installCommand = $wauCmd; uninstallCommand = "$wauCmd -Uninstall"; dependencies = @('Winget-AutoUpdate') } } | ConvertTo-Json -Depth 4)
