@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.51.2
+
+- **An app's page and its editor linked**: the page has a Settings part - where it installs from, version and updates, its commands, install for, detection rule, return codes, requirements and dependencies - each with a pencil that opens the editor right there. The editor has "App page →" (asked first when something isn't saved). On the Apps list a double-click or Enter opens the editor again, as before 2.50.0; the app's name opens its page.
+- **Updates: every step one icon of one size** - the main one filled, its name in the tooltip like the others. A layout test checks it on Apps and Updates. "0 of 0" devices shows "-"; Superseded in the normal font; the trend ends with today's value ("now"), not last night's - it disagreed with the tile above.
+- **Windows language and region, added with 2.51.0/2.51.1**: their choice wasn't kept - it is read back from their scripts now, and an unknown one is never taken as German (Switzerland) ("Newer scripts" was offered and would have rewritten them to German). Language and region... shows for every such app, asks first when its scripts were changed here, and keeps the choice only together with the scripts written for it. Undo in its history no longer changes the choice without the scripts. It may run 2 hours, and a language with only its keyboard counts as not installed.
+- **New winget commands not sent yet** stay on Home until they are - a managed app's commands don't show as Changes to send. Undo of "Winget commands brought up to date" isn't offered where it would keep the new command without its Retry code.
+- **Why installs fail** explains 0x8007000F (a drive not found, or exit code 15). The Details column no longer repeats the error code in Intune's own form ("N2147024881").
+- **The history** names one source per change ("Build package" was "Build package Packages folder"). An app's devices and inventory are read again after a change (also one made while they were read) and on a reload of its page.
+- **Tests**: every route exists once, every route the page asks for exists, every change has one source name; a language app's choice is read back from its scripts.
+
 ## 2.51.1
 
 - **Home > "winget apps with an older install command" > Update them works**: it said "No Winget ID." - its request went to the editor's route of the same name. It has a name of its own now, and a test checks that every route of the server exists only once.

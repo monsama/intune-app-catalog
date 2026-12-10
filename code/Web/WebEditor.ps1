@@ -582,7 +582,10 @@ function Global:Restore-WebAppBackup {
 function Global:Get-WebChangeSource {
     # Pure: where a change came from, by the request that made it - shown in the history.
     param([string]$Path)
-    switch -Wildcard ($Path) {
+    # The first that fits (2.51.2): a request matching a name and a wildcard below it got both ("Build package
+    # Packages folder") - the specific names come first.
+    $hit = @(switch -Wildcard ($Path) {
+        '/api/starter-language' { 'Language and region' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
         '/api/app-save' { 'Editor' } '/api/app-quick' { 'Side panel' } '/api/app-restore' { 'Earlier versions (restore)' } '/api/history-undo' { 'History (undo)' }
         '/api/batch-*' { 'Batch edit' } '/api/replace-group' { 'Replace group' } '/api/assignments-set' { 'Groups x apps' } '/api/undo-last' { 'Undo' }
         '/api/pull-apply' { 'Pull from Intune' } '/api/csv-import' { 'CSV import' } '/api/add-*' { 'Add apps' } '/api/checks-fix' { 'Checks (fix)' }
@@ -594,7 +597,8 @@ function Global:Get-WebChangeSource {
         '/api/app-remove' { 'Remove from catalog' } '/api/app-installer' { 'Installer upload' } '/api/app-duplicate' { 'Duplicate' } '/api/package-*' { 'Packages folder' }
         '/api/upload-*' { 'Installer upload' } '/api/winget-*' { 'Winget' } '/api/fill-details' { 'Fill in details' } '/api/icon-*' { 'Icon' } '/api/marker-version' { 'Release' }
         default { if ($Path) { $w = ($Path -replace '^/api/', '' -replace '-', ' '); $w.Substring(0, 1).ToUpperInvariant() + $w.Substring(1) } else { 'This app' } }
-    }
+    })
+    return [string]$hit[0]
 }
 
 function Global:Add-WebHistoryEntry {
@@ -685,7 +689,7 @@ function Global:Get-WebAppHistory {
         })
         # PowerShell 7 reads the time as a date - written back in UTC (ISO), as it was stored.
         $rows.Add([ordered]@{ id = [string]$e.id; at = $(if ($e.at -is [datetime]) { $e.at.ToUniversalTime().ToString('o') } else { [string]$e.at }); app = [string]$e.app; kind = [string]$e.kind; source = [string]$e.source; text = [string]$e.text; changes = $changes
-            canUndo = ($e.kind -eq 'catalog' -and -not $e.legacy -and @($changes | Where-Object { $_.revertable }).Count -gt 0 -and -not @($changes | Where-Object { $_.field -in 'releases', 'appId' }).Count) })
+            canUndo = ($e.kind -eq 'catalog' -and -not $e.legacy -and @($changes | Where-Object { $_.revertable }).Count -gt 0 -and -not @($changes | Where-Object { $_.field -in 'releases', 'appId' }).Count -and -not ($e.kind -eq 'catalog' -and @($changes | Where-Object { $_.field -in 'metadata.installCommand', 'metadata.uninstallCommand' }).Count -and @($changes | Where-Object { $_.field -eq 'metadata.returnCodes' }).Count)) })
         if ($rows.Count -ge 300) { break }
     }
     return @{ ok = $true; app = $name; entries = $rows.ToArray() }

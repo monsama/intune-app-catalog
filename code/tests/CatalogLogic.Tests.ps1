@@ -760,6 +760,25 @@ $apiText = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot
 $routes = @([regex]::Matches($apiText, "(?m)^\s+'(/api/[^']+)'\s+\{") | ForEach-Object { $_.Groups[1].Value })
 $dupRoutes = @($routes | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
 Assert-True ($routes.Count -gt 100 -and -not $dupRoutes.Count) "Invoke-WebApi: every route is there once ($($routes.Count) routes)" ($dupRoutes -join ', ')
+# ...and every route the page asks for is there (2.51.2) - here or in the listener (Start-WebApp: hello, ping, logout).
+$uiDir = Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/ui'
+$startText = Get-Content -LiteralPath (Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/Start-WebApp.ps1') -Raw
+$asked = @(Get-ChildItem -LiteralPath $uiDir -Filter '*.js' | ForEach-Object { [regex]::Matches((Get-Content -LiteralPath $_.FullName -Raw), "api\('(/api/[a-z0-9-]+)'") | ForEach-Object { $_.Groups[1].Value } } | Sort-Object -Unique)
+$noRoute = @($asked | Where-Object { $routes -notcontains $_ -and $startText -notmatch [regex]::Escape("'$_'") })
+Assert-True ($asked.Count -gt 100 -and -not $noRoute.Count) "The page asks only for routes the server has ($($asked.Count))" ($noRoute -join ', ')
+# 2.51.2: a language app whose choice wasn't kept (2.51.0/2.51.1) - read back from its detection script, never the
+# list's first; nothing known is '' (not compared, not rewritten).
+$addAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebAdd.ps1'), [ref]$null, [ref]$null)
+. ([scriptblock]::Create($addAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Global:Get-WebAppLanguagePreset' }, $true).Extent.Text))
+$mkLang = { param($det, $kept) [pscustomobject]@{ metadata = [pscustomobject]@{ languagePreset = $kept; detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = $det } } } }
+$frDet = "# x`n`$Action = 'Detect'`n`n" + ((Get-LanguageScriptHead 'fr-FR') -replace "`r", '') + "`n# body"
+Assert-True ((Get-WebAppLanguagePreset (& $mkLang $frDet '')) -eq 'fr-FR' -and (Get-WebAppLanguagePreset (& $mkLang $frDet 'it-CH')) -eq 'it-CH' -and (Get-WebAppLanguagePreset (& $mkLang 'no choice here' '')) -eq '' -and (Get-WebAppLanguagePreset (& $mkLang ($frDet -replace "fr-FR", 'xx-XX') '')) -eq '') "Get-WebAppLanguagePreset: the kept choice; else read back from the detection script; else nothing (never the first of the list)"
+# ...and a change's source is one name, the first that fits (2.51.2: "Build package Packages folder").
+$edAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebEditor.ps1'), [ref]$null, [ref]$null)
+$srcFn = $edAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Global:Get-WebChangeSource' }, $true)
+. ([scriptblock]::Create($srcFn.Extent.Text))
+$srcBad = @(foreach ($r in $routes) { $v = Get-WebChangeSource $r; if (@($v).Count -ne 1 -or -not ([string]$v).Trim()) { "$r => $(@($v) -join ' | ')" } })
+Assert-True (-not $srcBad.Count -and (Get-WebChangeSource '/api/package-start') -eq 'Build package' -and (Get-WebChangeSource '/api/upload-start') -eq 'Upload' -and (Get-WebChangeSource '/api/starter-language') -eq 'Language and region') "Get-WebChangeSource: one name for every route, the most specific" ($srcBad -join '; ')
 # 2.51.0: winget has to answer before it is used (Autopilot: winget.exe there, but not starting - 0xC000007B); the
 # 2.50 form is still a generated one, and a new pin writes today's.
 $nowCmd = Get-WingetCommandLines -WingetId 'Vendor.App' -Method 'Managed' -InstallContext 'System' -Version '5.1'
@@ -1260,6 +1279,7 @@ Assert-Equal 0 @(ConvertFrom-WingetVersionsOutput 'No package found matching inp
 $e1 = Get-InstallErrorInfo -2016345060
 Assert-True ($e1.hex -eq '0x87D1041C' -and $e1.meaning -like '*detected*' -and $e1.fix -like '*detection rule*') "Get-InstallErrorInfo: 0x87D1041C (as the report's signed decimal) - not detected after install, check the detection rule"
 Assert-True ((Get-InstallErrorInfo -2147024879).meaning -like '*hash mismatch*' -and (Get-InstallErrorInfo 2316632081).meaning -like '*hash*' -and (Get-InstallErrorInfo -2147024896).fix -like '*Replace package*') "Get-InstallErrorInfo (2.38.64): winget's hash mismatch, a script -File didn't find"
+Assert-True ((Get-InstallErrorInfo '0x8007000F (-2147024881)').meaning -like '*drive*' -and (Get-InstallErrorInfo -2147024881).fix -like '*mapped*') "Get-InstallErrorInfo: 0x8007000F (2.51.2) - a drive not found, explained"
 Assert-True ((Get-InstallErrorInfo '0x8007007B (-2147024773)').meaning -like '*Autopilot*' -and (Get-InstallErrorInfo -2147024773).fix -like '*device groups*') "Get-InstallErrorInfo: 0x8007007B (2.50.1) - an invalid name, explained with Autopilot and what to do, not the general Windows-error text"
 Assert-True ((Get-InstallErrorInfo '0x87D1041C (-2016345060)').hex -eq '0x87D1041C' -and (Get-InstallErrorInfo 2147944003).hex -eq '0x80070643' -and $null -eq (Get-InstallErrorInfo 0) -and $null -eq (Get-InstallErrorInfo '')) "Get-InstallErrorInfo: hex as the app formats it, unsigned decimal; no error for 0 and blank"
 Assert-True ((Get-InstallErrorInfo '0x80070BC2').fix -like '*Soft reboot*' -and (Get-InstallErrorInfo '0x80070659').meaning -eq 'Windows Installer error 1625.' -and (Get-InstallErrorInfo '0x87D30001').meaning -like '*Intune Management Extension*' -and (Get-InstallErrorInfo 1234).meaning -eq 'The installer exited with 1234.') "Get-InstallErrorInfo: 3010 is a restart, not a failure; unknown codes by family (MSI, agent, exit code)"

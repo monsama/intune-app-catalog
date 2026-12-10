@@ -58,6 +58,11 @@ try {
           }
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
+          // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
+          if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
+            const sz = await page.evaluate(() => [...document.querySelectorAll('#updBody td.act .btn.iconbtn.next, #gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+            check(sz.length && new Set(sz).size === 1, `${label}: every next-step button one icon of one size`, [...new Set(sz)].join(', '));
+          }
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
             // Room to spare (2.50.0): CI's fonts run up to ~40px wider - the table's narrowest still leaves 6 % of its box.
@@ -80,11 +85,11 @@ try {
               const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
               return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
             check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
-            // 2.50.0: a double-click on a row opens the app's page, as a row on Updates does.
+            // 2.51.2: a double-click on a row opens the editor (as before 2.50.0).
             if (!dark && w === 1440) {
               await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);
-              const op = await page.evaluate(() => !$('viewApp').hidden && !!$('apTitle').textContent && !document.querySelector('#dlgApp[open]'));
-              check(op, `${label}: double-click on a row opens its page`);
+              const op = await page.evaluate(() => !!document.querySelector('#dlgApp[open]') && $('viewApp').hidden);
+              check(op, `${label}: double-click on a row opens the editor`);
             }
           }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));

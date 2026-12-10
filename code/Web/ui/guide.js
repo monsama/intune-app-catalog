@@ -931,7 +931,8 @@ async function updateStarterScripts(a) {
 // went there). Edit, Test on a device, Make ready and More in its head.
 let apName = '', apTab = 'overview', apSeq = 0, apFrom = null;
 // Intune's detail for a device's state in a column of its own (2.48.4) - its empty codes ("E0", "Detail 0") left out.
-function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+)$/i.test(t) ? '' : t; }
+// Nor the error code once more in Intune's own form (2.51.2: "N2147024881" for 0x8007000F) - the Error column has it.
+function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+|N?-?\d{6,})$/i.test(t) ? '' : t; }
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
   // Where it was opened from (2.48.2): Back goes there - Updates, Home, a device - not always to the Apps list.
@@ -953,7 +954,7 @@ function openAppPage(name, tab) {
 // An app's page, Versions (2.46.0): what Intune's inventory says is on devices - every version, how many devices have
 // it, and how it compares with the version they should have (where one is known). A count lists its devices.
 async function apInventory(a, box, seq) {
-  const r = await api('/api/app-inventory', { name: a.name });
+  const r = await api('/api/app-inventory', { name: a.name, fresh: apFresh });
   if (seq !== apSeq || !box.isConnected) return;
   if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
   const stateWord = { current: ['ok', 'current'], older: ['warn', 'older'], newer: ['info', 'newer'] };
@@ -1010,13 +1011,13 @@ function apHead(a) {
   setEnabled($('btnApTest'), !(a.msHint && !a.wingetId), "Microsoft's own app in Intune - test it through its groups there.");
   // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
   $('btnApReady').hidden = !needsPreparing(a);
-  $('btnApLang').hidden = !a.languagePreset;
+  $('btnApLang').hidden = !a.languageApp;
   apMark(apTab);
   document.title = `${a.name} - Intune App Catalog`;
 }
 // One page (2.49.1): the overview, the devices, the versions and the test one under the other - the bar above jumps
 // to a part instead of hiding the others.
-const apParts = [['overview', ''], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
+const apParts = [['overview', ''], ['settings', 'Settings'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
 async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
@@ -1060,7 +1061,7 @@ async function apRenderPart(a, seq, body, tab) {
   if (tab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
   if (tab === 'devices') {
     if (!a.hasAppId) { body.replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Not in Intune yet' }), el('p', { text: 'Once it is sent, every device that gets it shows here - installed, failed (with the error explained), pending.' }), el('button', { class: 'btn primary', text: 'Prepare deployment...', onclick: () => makeReady([a.name]) }))); return; }
-    const r = await api('/api/install-status', { name: a.name });
+    const r = await api('/api/install-status', { name: a.name, fresh: apFresh });
     if (seq !== apSeq) return;
     if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
     const filter = el('input', { type: 'search', class: 'apfilter', placeholder: 'Filter by device, user or state', 'aria-label': 'Filter the devices', autocomplete: 'off' });
@@ -1110,6 +1111,29 @@ async function apRenderPart(a, seq, body, tab) {
         el('tbody', {}, ...b.backups.slice(0, 30).map(x => el('tr', {}, el('td', { text: backupWhen(x) }), el('td', { text: x.changed.length ? x.changed.map(c => fieldLabel[c] || c).join(', ') : 'nothing - same as now' }))))))
         : el('p', { class: 'muted small', text: 'None kept yet - one is kept each time it is saved.' }));
     await apInventory(a, inv, seq);
+    return;
+  }
+  if (tab === 'settings') {
+    // How it installs and who gets it (2.51.2) - the editor's main settings at a glance; each pencil opens the editor there.
+    const g = await api('/api/app-get', { name: a.name });
+    if (seq !== apSeq) return;
+    if (!g.ok) { body.replaceChildren(el('p', { class: 'formerror', text: g.error })); return; }
+    const x = g.app, m = x.metadata || {}, d = x.deploy || {};
+    const det = d.detection || {}, detText = { Script: 'Script', Msi: `MSI product code ${det.productCode || ''}`, File: `File ${[det.path, det.name].filter(Boolean).join('\\')}`, Registry: `Registry ${det.keyPath || ''}${det.valueName ? ' > ' + det.valueName : ''}` }[det.type] || 'None yet';
+        const rows = [
+      ['Installs from', x.wingetId ? `winget ${x.wingetId}` : x.office ? 'Microsoft 365 Apps' : 'Its own package', 'src'],
+      ['Version and updates', [m.appVersion || (x.wingetId ? 'newest' : '-'), a.managed ? 'managed updates' : 'updates not managed'].join(' - '), 'updates'],
+      ['Install command', m.installCommand || (x.wingetId ? 'winget install - made when it is sent' : '-'), 'install', !!m.installCommand],
+      ['Uninstall command', m.uninstallCommand || (x.wingetId ? 'winget uninstall - made when it is sent' : '-'), 'install', !!m.uninstallCommand],
+      ['Install for', d.installContext || 'System', 'context'],
+      ['Detection rule', detText, 'detection'],
+      ['Return codes', (d.returnCodes || []).map(r => `${r.returnCode} ${r.type}`).join(', ') || 'Intune\'s defaults', 'returncodes'],
+      ['Requirements', [(d.architecture || []).join(', '), d.minOSKey || ''].filter(Boolean).join(' - ') || 'none', 'requirements'],
+      ['Dependencies', (d.dependencies || []).join(', ') || 'none', 'dependencies'],
+    ];
+    body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono]) => el('div', { class: 'apfact' },
+      el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: v }),
+      stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) })))));
     return;
   }
   if (tab === 'activity') {
@@ -1164,7 +1188,7 @@ async function apRenderPart(a, seq, body, tab) {
           await loadApps(); toast(`The test of ${a.name} is ended.`);
         } }) : '')];
     if (!assigned || !group) { body.replaceChildren(...head, el('p', { class: 'muted', text: 'No test running - no PC is in its test group as a Required group.' })); return; }
-    const [gd, st] = await Promise.all([api('/api/group-get', { name: group }), a.hasAppId ? api('/api/install-status', { name: a.name }) : Promise.resolve({ ok: false })]);
+    const [gd, st] = await Promise.all([api('/api/group-get', { name: group }), a.hasAppId ? api('/api/install-status', { name: a.name, fresh: apFresh }) : Promise.resolve({ ok: false })]);
     if (seq !== apSeq) return;
     const members = gd.ok && gd.found ? gd.members.filter(m => m.type === 'Device') : [];
     const byDev = new Map((st.ok ? st.rows : []).map(x => [String(x.device || '').toLowerCase(), x]));
@@ -1178,7 +1202,9 @@ async function apRenderPart(a, seq, body, tab) {
 }
 // The bar marks the part in view - after a jump and while scrolling.
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
-let apMarkTimer = 0, apQuietUntil = 0;   // a jump's own scrolling doesn't re-mark the bar
+let apMarkTimer = 0, apQuietUntil = 0;
+// Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
+let apFresh = false;   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;
@@ -1191,6 +1217,19 @@ $('apBody').addEventListener('scroll', () => {
     if (cur !== apTab) { apTab = cur; apMark(cur); if (history.state && history.state.view === 'app') history.replaceState({ ...history.state, tab: cur }, ''); }
   }, 80);
 }, { passive: true });
+// The editor opened at one of its settings (2.51.2) - from the app page's Settings.
+const editTargets = { src: '#appForm .srcpick', updates: '#aUpdHead', install: '#mInstallCommand', context: '#xContext', detection: '#deploySec h3', returncodes: '#deploySec textarea[id*="Return"], #deploySec textarea', requirements: '#deploySec h3:last-of-type', dependencies: '#xDeps', assign: '#aAssignHead' };
+async function editAt(name, at) {
+  await openEditor(name);
+  // After the editor's own first focus (its name field) - else that took the focus back.
+  await new Promise(r => setTimeout(r, 200));
+  const t = document.querySelector(editTargets[at] || '#aName'); if (!t) return;
+  const sec = t.closest('details'); if (sec) sec.open = true;
+  // Not shown for this kind of app (a winget app's commands are blocks): its part of the editor instead.
+  const at2 = t.offsetParent ? t : (t.closest('section') || t.closest('details') || t);
+  at2.scrollIntoView({ block: t.offsetParent ? 'center' : 'start' });
+  if (t.offsetParent && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) t.focus({ preventScroll: true });
+}
 function apJump(tab) {
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
   apMark(tab); apQuietUntil = Date.now() + 900;
@@ -1199,7 +1238,7 @@ function apJump(tab) {
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.
   const f = document.activeElement; if (f && $('apBody').contains(f) && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
-  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); for (const k of ['overview', 'test']) apRefreshPart(k); } }
+  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); apFresh = true; for (const k of ['overview', 'test']) apRefreshPart(k); setTimeout(() => { apFresh = false; }, 3000); } }
 for (const b of document.querySelectorAll('.aptab')) b.addEventListener('click', () => { apJump(b.dataset.tab); });
 function appPageBack() {
   // Opened from another page in this window: the browser's own step back restores it as it was (filter, scroll).
@@ -1216,6 +1255,10 @@ $('btnApLang').addEventListener('click', async () => {
   const pick = await pickOne({ title: `${a.name}: which language and region?`, text: 'The display language, formats, region and keyboard it sets on the PCs it is assigned to - for the welcome screen and new users. Its scripts are written again (the old ones go to Backups); Send to Intune then sends them.', placeholder: 'Search',
     source: q => (r.languagePresets || []).filter(p => !q || (p.label + ' ' + p.id).toLowerCase().includes(q.toLowerCase())).map(p => ({ value: p.id, label: p.label, sub: p.id === a.languagePreset ? 'chosen now' : p.id })) });
   if (!pick || pick.value === a.languagePreset) return;
+  // Its scripts changed here (2.51.2): written again for the choice - said first, as Update scripts does.
+  const d = await api('/api/starter-diff', { name: a.name });
+  const changed = d.ok && a.languagePreset && d.files.some(f => !f.same);
+  if (changed && !(await ask(`${a.name}'s scripts were changed here since they were written. For ${pick.label} they are written again - those changes are replaced (the old scripts go to Backups).`, { ok: 'Replace them' }))) return;
   const x = await api('/api/starter-language', { name: a.name, preset: pick.value });
   if (!x.ok) { toast(x.error, true); return; }
   await loadApps();

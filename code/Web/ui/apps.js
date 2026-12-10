@@ -280,8 +280,8 @@ function renderApps() {
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
       sentCell(a), installCell(a), el('td', { class: 'nextcol' }, nextStepCell(a)));
     tr.addEventListener('click', e => selectRow(a.name, e));
-    // Double-click opens its page (2.50.0) - as a row on Updates does; Edit (or Ctrl+Enter) opens the editor.
-    tr.addEventListener('dblclick', () => openAppPage(a.name, 'overview'));
+    // Double-click opens the editor (back in 2.51.2 - 2.50.0 opened the app's page, which is the name's link).
+    tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
   }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
@@ -777,6 +777,12 @@ async function closeEditorAsking() {
 }
 $('dlgApp').addEventListener('cancel', e => { e.preventDefault(); if (!$('dlgAsk').open) closeEditorAsking(); });
 $('btnAppCancel').addEventListener('click', closeEditorAsking);
+// From the editor to the app's page (2.51.2) - asked first when something here isn't saved.
+$('btnEdAppPage').addEventListener('click', async () => {
+  const n = editingName; if (!n) return;
+  if (editorState() !== editorSnapshot && !(await ask(`Discard your changes to ${n}?\n\nNothing you changed in this dialog is saved.`, { ok: 'Discard', danger: true }))) return;
+  $('dlgApp').close(); openAppPage(n, 'overview');
+});
 
 // ---------------------------------------------------------------- the app's icon (editor)
 let editorIcon = null, iconChange = 'keep';
@@ -887,6 +893,7 @@ async function openEditor(name) {
     fillEditor(r.app);
     $('knownGroups').textContent = r.knownGroups.length ? 'Groups used in this catalog: ' + r.knownGroups.join(', ') : '';
     $('appTitle').textContent = 'Edit ' + name;
+    $('btnEdAppPage').hidden = false;
   } else {
     editorInstaller = null; editorWingetOffers = ''; fillOffice(null);
     editorApps = apps.map(a => a.name); editorMinOs = (prefs && prefs.minOsChoices) || [];
@@ -896,6 +903,7 @@ async function openEditor(name) {
     fillEditor({ ...(dp ? { requiredFor: dp.required, availableFor: dp.available, excludeFor: dp.exclude } : {}), hasMetadata: false, managedUpdates: !!(prefs && prefs.defaults && prefs.defaults.wingetInstallMethod === 'Managed'), deploy: prefs && prefs.defaults ? { ...prefs.defaults, detection: { type: '' }, dependencies: prefs.defaults.defaultDependencyAppNames || [] } : null });
     $('knownGroups').textContent = '';
     $('appTitle').textContent = 'Add an app';
+    $('btnEdAppPage').hidden = true;
   }
   $('btnRemoveApp').hidden = !name;
   $('btnAppHistory').hidden = !name;
@@ -1370,7 +1378,7 @@ function listKeys(e) {
     e.preventDefault(); selected.clear(); for (const n of visible) selected.add(n);
     syncSel(); updateActions();
   }
-  else if (e.key === 'Enter' && selected.size === 1) { e.preventDefault(); if (ctrl) openEditor([...selected][0]); else openAppPage([...selected][0], 'overview'); }
+  else if (e.key === 'Enter' && selected.size === 1) { e.preventDefault(); openEditor([...selected][0]); }
   else if (e.key === 'Delete' && selected.size === 1) { e.preventDefault(); menuAction('remove'); }
 }
 let cursor = null;

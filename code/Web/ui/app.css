@@ -2709,16 +2709,21 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .itip span { display: block; opacity: .85; margin-top: 2px; }
 /* 2.50.0: on Updates the main step says its name - the rows are two lines high, there is room; the others stay icons.
    On Apps the main step is tinted, not filled - a whole column of filled buttons stood out as nothing. */
-#updGrid td.act .btn.iconbtn.next.primary { width: auto; padding: 0 10px 0 8px; display: inline-flex; align-items: center; gap: 6px; }
-#updGrid td.act .btn.iconbtn.next.primary .iblabel { display: inline; font-size: 12px; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 2.51.2: the main step on Updates an icon too (filled) - its name in the tooltip; the labelled one made every row's buttons a different width. */
 #gridBody td.nextcol .btn.iconbtn.next.primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 #gridBody td.nextcol .btn.iconbtn.next.primary:hover { background: var(--accent); color: var(--accent-fg); filter: none; }
 #updTrend { margin-top: 16px; }
-/* Below 1600px the main step is an icon again (filled) - the name is in its tooltip. */
-@media (max-width: 1600px) { #updGrid td.act .btn.iconbtn.next.primary { width: var(--btn-s); padding: 0; display: inline-grid; place-items: center; } #updGrid td.act .btn.iconbtn.next.primary .iblabel { display: none; } }
 /* The line under an app's name no wider than its name may be - the columns keep room on every font. */
 #updGrid td.name .why { max-width: min(32ch, 13vw); }
 @media (max-width: 1600px) { #updGrid td.name .why, #updGrid td.name .linkbtn { max-width: 10vw; } }
 @media (max-width: 1600px) { #updGrid td:not(.name) .why { max-width: 22ch; } }
 .aloptrow { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
 .aloptrow select { max-width: 100%; }
+/* 2.51.2: an app's settings on its page - label, value, the pencil that opens the editor there. */
+.apfacts { display: grid; gap: 2px; }
+.apfact { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--bd2); }
+.apfact .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apfact .v.mono { font-size: 12px; }
+.apfact .btn.iconbtn.next { width: var(--btn-s); height: var(--btn-s); padding: 0; display: inline-grid; place-items: center; min-width: 0; }
+@media (max-width: 700px) { .apfact { grid-template-columns: minmax(0, 1fr) auto; } .apfact .k { grid-column: 1 / -1; } }
+#dlgApp .edpagelink { display: inline-block; margin: -6px 0 10px; font-size: 13px; }

@@ -53,7 +53,8 @@ foreach ($c in 'Install-Language', 'Get-InstalledLanguage', 'Set-SystemPreferred
     if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { Write-LanguageLog "Failed: $c is missing - Windows 11 22H2 or later is needed."; exit 1 }
 }
 try {
-    $have = @(Get-InstalledLanguage -ErrorAction Stop | ForEach-Object { [string]$_.LanguageId })
+    # Installed means with its language pack - a language with only a keyboard (its typing features) is listed too.
+    $have = @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })
     if ($have -notcontains $DisplayLanguage) {
         Write-LanguageLog "Installing $DisplayLanguage from Windows Update (can take several minutes)..."
         [void](Install-Language -Language $DisplayLanguage -CopyToSettings -ErrorAction Stop)
