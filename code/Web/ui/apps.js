@@ -146,8 +146,12 @@ function renderViewChips() {
     const opt = $('filter').querySelector(`option[value="${k}"]`), f = filters[k]; if (!opt || !f) return '';
     const n = apps.filter(a => { try { return f(a); } catch (e) { return false; } }).length;
     if (k !== cur && !n) return '';
-    // Pressed again: back to all apps.
-    return el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), text: `${opt.textContent} ${n}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } });
+    // Pressed again: back to all apps. 2.57.1: as the counts beside them - the number first, in the colour of what it
+    // means (work to do, a problem), then the words.
+    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info' }[k] || '') : 'zero';
+    const t = opt.textContent;
+    return el('button', { type: 'button', class: 'wchip ' + tone, 'aria-pressed': String(k === cur), title: `${t}: ${n} - click to show only these apps${k === cur ? ' (again: all apps)' : ''}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } },
+      el('b', { text: String(n) }), el('span', { text: t.charAt(0).toLowerCase() + t.slice(1) }));
   }));
 }
 // Installed (2.39.0): devices that have it, failed and pending - a bar and the numbers, from Intune (read at most every

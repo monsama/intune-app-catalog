@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.57.1
+
+- **The views look like the counts beside them.** On Apps (Needs a look, Changes to send, Assigned to no group, Failed installs, Updates to do) and on Updates (Release on hold, Release ready) the views were small chips next to the bigger row of counts; now they are a row of their own in the same look - one height, the number first in the colour of what it means (orange: needs a look, red: failed, blue: to do), then the words. The counts are one of each; the views stay a group apart beside them.
+- **Tested:** the layout test checks that every count and view in the row is the same height and that each view starts with its number.
+
 ## 2.57.0
 
 Simpler again, and labels that sit right - with a layout test that keeps them so.
