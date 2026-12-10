@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.54.4
+
+- **Prepare deployment lets you choose the standard groups.** It made Required and Uninstall, with nothing to choose. Its first step is now the Standard groups dialog: Required, Uninstall and Available to tick, what follows (sent to Intune) below them, then Continue. Uninstall alone is refused - it would install nowhere.
+- **The choice is remembered** (in this browser): the Standard groups dialog, Prepare deployment and Add apps' "Make standard groups" start with the groups ticked last.
+- Layout test for it.
+
 ## 2.54.3
 
 - **Home says when starter apps have newer scripts.** Newer scripts are mostly fixes (2.54.2's clean-up fixes among them); they showed only as the app's stage on the Apps page. Home now lists the apps, with Update scripts: each one's changes are shown and put in, one after another, then one Send to Intune for them. Scripts changed here since the app was added make it a warning - updating replaces those changes (the old ones go to Backups).
