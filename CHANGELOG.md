@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.51.0
+
+- **Winget apps right after Autopilot: tried again instead of failing.** On a new device winget.exe can be there but not start yet. The install command took the file as working, and every winget app failed within a second with 0x8007007B (the exit code 0xC000007B) while the other apps installed. Now winget has to answer before it is used; until it does, the command waits (up to 10 minutes) and then ends with 9009, a Retry code - Intune tries again a few minutes later.
+  - Apps already in the catalog: Home shows "winget apps with an older install command" - Update them, then Send settings for the ones in Intune (no package upload). A new pinned version writes today's command anyway.
+- **New in the starter set: Windows language and region.** Sets a PC's display language (installed from Windows Update when the Windows image doesn't have it), formats, system locale, region and keyboard for the welcome screen and everyone who signs in for the first time - for Autopilot, on device groups and the Enrollment Status Page's list.
+  - Chosen when it is added (German, French or Italian for Switzerland, English with Swiss formats, German for Germany or Austria, French, Italian, Dutch, Spanish, English UK/US); the app's page > Language and region... changes it.
+  - The formats and keyboard are set for the account it runs as before they are copied to the welcome screen and new users - copying alone hands on the old ones. It asks for a restart (3010); Windows Update not reachable yet is a retry (1618). Needs Windows 11 22H2 or later.
+
 ## 2.50.1
 
 - **"Why installs fail" explains 0x8007007B**: an invalid file, folder or drive name (Windows error 123). On a device just set up with Autopilot it is most often the setup itself - an install for the user before the user's profile was there, or a restart in the middle - and Intune tries again by itself; otherwise what to look for in the install command and where the device logs it. Before, it showed only the general "Windows error 123" text.

@@ -319,7 +319,7 @@ function renderHome() {
   const where = { 'settings:connection': ['Settings', () => showSettings('connection')], 'settings:permissions': ['Check permissions', checkPermissionsNow], 'settings:defaults': ['Settings', () => showSettings('defaults')], 'settings:updates': ['Settings', () => showSettings('updates')], 'settings:automation': ['Settings', () => showSettings('automation')], 'settings:packaging': ['Settings', () => showSettings('packaging')],
     'apps:notdeployed': ['Show them', () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); }], 'apps:all': ['Apps', () => showView('apps')],
     updates: ['Updates', () => showView('updates')], checks: ['Checks', () => showView('checks')],
-    'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
+    'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
   $('homeList').replaceChildren(...(items.length ? items.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);
@@ -486,6 +486,19 @@ async function takeVersionsForManaged() {
 }
 
 // Winget-AutoUpdate is no longer used: apps still installing through it (or depending on it) move to managed updates.
+// Winget commands of an earlier form (2.51.0): today's waits until winget answers - after Autopilot they failed at once.
+async function wingetCommandsUpdate() {
+  const p = await api('/api/winget-commands', { preview: true });
+  if (!p.ok) { toast(p.error, true); return; }
+  if (!p.apps.length) { toast('Every winget app has today\'s command.'); loadHome(); return; }
+  const dep = p.apps.filter(a => a.deployed).map(a => a.app);
+  if (!(await ask(`Bring the install commands of ${nWord(p.apps.length, 'winget app')} up to date?\n\n${p.apps.slice(0, 12).map(a => a.app).join(', ')}${p.apps.length > 12 ? ', ...' : ''}\n\nToday's command waits until winget answers (up to 10 minutes) instead of failing at once on a device just set up. Same app, same version and options - only how winget is started changes.${dep.length ? ` The ${dep.length} in Intune need their settings sent (no package upload) - offered after this.` : ''}`, { ok: 'Update them', danger: false }))) return;
+  const r = await api('/api/winget-commands', {});
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps();
+  toast(`Updated the commands of ${nWord(r.changed.length, 'app')}.`, false, r.deployed.length ? [{ label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) }] : []);
+  loadHome();
+}
 async function wauSwitch() {
   const p = await api('/api/wau-switch', { preview: true });
   if (!p.ok) { toast(p.error, true); return; }

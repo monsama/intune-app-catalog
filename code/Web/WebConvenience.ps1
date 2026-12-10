@@ -228,6 +228,9 @@ function Global:Get-WebAttention {
     if (-not $Global:App.TestGraph -and @($apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) }).Count -and (Get-UICulture).TwoLetterISOLanguageName -ne 'en' -and (Get-Command winget.exe -ErrorAction SilentlyContinue) -and -not (Test-WingetClientModule)) {
         & $add 'info' 'Install the WinGet PowerShell module' "Windows here isn't in English, so winget's answers are read from translated text. For exact answers in any language, install Microsoft's WinGet module (for your user only, from the PowerShell Gallery) - Install it does it." 'do:wingetmodule'
     }
+    # 2.51.0: winget commands of an earlier form - right after Autopilot they failed at once (0x8007007B) instead of waiting.
+    $olderCmd = @(Get-WebWingetOlderCommands $apps)
+    if ($olderCmd.Count) { & $add 'warn' "$(Format-Count ($olderCmd.Count) 'winget app') with an older install command" ((@($olderCmd | Select-Object -First 5 | ForEach-Object { $_.App.appName }) -join ', ') + $(if ($olderCmd.Count -gt 5) { ', ...' }) + " - on a device just set up (Autopilot) they can fail at once with 0x8007007B when winget isn't ready yet. Today's command waits until winget answers.") 'do:wingetcommands' }
     # Winget-AutoUpdate is no longer used (2.19): apps still relying on it are switched to managed updates.
     $wau = @($apps | Where-Object { @(Get-WauUse $_).Count })
     if ($wau.Count) { & $add 'warn' "$(Format-Count ($wau.Count) 'app') still use Winget-AutoUpdate" ((@($wau | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + " - this catalog no longer uses WAU. Switch them to $(if ([string]$Global:App.DefaultAppSettings.WingetInstallMethod -eq 'Winget') { 'the winget command' } else { 'managed updates: a fixed version, released to the pilot groups first' }), and send the new commands to Intune.") 'do:wauswitch' }
@@ -457,7 +460,9 @@ function Global:Read-WebPackageList {
             if ($hit) { $have[$k0] = [string]$hit.appName }
         }
         return @{ ok = $true; starter = $true; items = @(Get-StarterAppSet | ForEach-Object { $k = ([string]$_.id).ToLowerInvariant()
-            [ordered]@{ id = $_.id; name = $_.name; category = $_.category; recommended = [bool]$_.recommended; why = $_.why; inCatalog = $(if ($have.ContainsKey($k)) { $have[$k] } else { '' }) } }) }
+            [ordered]@{ id = $_.id; name = $_.name; category = $_.category; recommended = [bool]$_.recommended; why = $_.why; options = [string]$_.options; inCatalog = $(if ($have.ContainsKey($k)) { $have[$k] } else { '' }) } })
+            # 2.51.0: the choices of the apps that ask for one when they are added.
+            languagePresets = @(Get-LanguagePresets | ForEach-Object { [ordered]@{ id = $_.id; label = $_.label } }) }
     }
     $json = [string]$Data.json
     if ($Data.thisPc) {

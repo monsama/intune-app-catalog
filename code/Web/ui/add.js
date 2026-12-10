@@ -2,7 +2,7 @@
 // Loaded after apps.js (openEditor, loadApps, releaseStep, runDialog live there).
 'use strict';
 
-let alItems = [], alPicked = new Set();
+let alItems = [], alPicked = new Set(), alLangPresets = [], alLang = '';
 let addExclude = [];   // a profile's excluded groups (no field of their own in the dialog - the summary says them)
 let addSrc = 'winget', awPickedBy = { winget: new Map(), store: new Map() }, awPicked = awPickedBy.winget, awTimer = 0, awSeq = 0, aiUpload = null, aiInfo = null, asTemplates = [];
 const addLines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
@@ -435,7 +435,7 @@ async function doAdd(send) {
       // Five at a time: each asks winget for its details, and the page shows how far it got.
       for (let i = 0; i < items.length; i += 5) {
         $(note).textContent = `Adding ${Math.min(i + 5, items.length)} of ${items.length} - ${addSrc === 'store' ? 'adding them as Store apps' : 'reading each one\'s details from winget'}...`;
-        const r = await api('/api/add-winget', { items: items.slice(i, i + 5), managed: addSrc === 'store' ? false : addSrc === 'winget' ? $('awManaged').checked : $('alManaged').checked, ...groups });
+        const r = await api('/api/add-winget', { items: items.slice(i, i + 5), languagePreset: alLang, managed: addSrc === 'store' ? false : addSrc === 'winget' ? $('awManaged').checked : $('alManaged').checked, ...groups });
         // A batch that failed (2.38.42): the ones not added are named in the summary - before, the dialog closed on
         // the ones that were, and its error went with it.
         if (!r.ok) { showAddError(r.error); batchErr = r.error; notAdded = items.slice(i).map(x => x.name || x.id); break; }
@@ -545,6 +545,9 @@ async function readList(body) {
   const r = await api('/api/package-list', body);
   if (!r.ok) { $('alNote').textContent = r.error; return; }
   alItems = r.items; $('alSearch').value = '';
+  // Windows language and region (2.51.0): its choice, first the one this browser's language matches.
+  alLangPresets = r.languagePresets || [];
+  if (!alLang && alLangPresets.length) { const nl = (navigator.language || '').toLowerCase(); const hit = alLangPresets.find(p => p.id.toLowerCase() === nl) || alLangPresets.find(p => p.id.slice(0, 2).toLowerCase() === nl.slice(0, 2)); alLang = (hit || alLangPresets.find(p => p.id === 'en-US') || alLangPresets[0]).id; }
   $('alGrid').tHead.rows[0].cells[1].textContent = r.starter ? 'App' : 'Winget ID';
   // The starter set: nothing ticked (2.38.2) - each is chosen; the ones nearly everyone deploys say "common".
   alPicked = new Set(r.starter ? [] : r.items.filter(x => !x.inCatalog).map(x => x.id));
@@ -572,7 +575,9 @@ function renderList() {
     // The starter set: a heading per category, the app's name and why beside its Winget ID.
     // A plain cell (2.38.1): the table's heading cells stay at the top while it scrolls, and a category heading did too - over the column names.
     const head = x.category && x.category !== cat ? [el('tr', { class: 'grouprow' }, el('td', { colspan: 3, text: (cat = x.category) }))] : [];
-    const what = x.name ? el('td', {}, el('b', { text: x.name }), ' ', x.recommended ? el('span', { class: 'pill info', text: 'common', title: 'Nearly every organisation deploys it' }) : '', ' ', el('span', { class: 'mono muted', text: x.id === 'Microsoft.365Apps.Intune' ? "Intune's Office app" : x.id.startsWith('IntuneAppCatalog.') ? 'script app' : isStoreId(x.id) ? `Store ${x.id}` : x.id }), x.why ? el('div', { class: 'muted small clamp2', text: x.why, title: x.why }) : '')
+    const what = x.name ? el('td', {}, el('b', { text: x.name }), ' ', x.recommended ? el('span', { class: 'pill info', text: 'common', title: 'Nearly every organisation deploys it' }) : '', ' ', el('span', { class: 'mono muted', text: x.id === 'Microsoft.365Apps.Intune' ? "Intune's Office app" : x.id.startsWith('IntuneAppCatalog.') ? 'script app' : isStoreId(x.id) ? `Store ${x.id}` : x.id }), x.why ? el('div', { class: 'muted small clamp2', text: x.why, title: x.why }) : '',
+      // A choice to make when it is added (2.51.0): which language and region.
+      x.options === 'language' && alLangPresets.length && !x.inCatalog ? (() => { const sel = el('select', { class: 'alopt', 'aria-label': `${x.name}: language and region` }, ...alLangPresets.map(p => el('option', { value: p.id, text: p.label, selected: p.id === alLang }))); sel.addEventListener('change', () => { alLang = sel.value; }); sel.addEventListener('click', e => e.stopPropagation()); return el('label', { class: 'aloptrow' }, el('span', { class: 'muted small', text: 'Language and region ' }), sel); })() : '')
       : el('td', { class: 'mono', text: x.id });
     return [...head, el('tr', { class: x.inCatalog ? 'dim' : '' }, el('td', { class: 'chk' }, box), what, el('td', { text: x.inCatalog || '-' }))];
   }));

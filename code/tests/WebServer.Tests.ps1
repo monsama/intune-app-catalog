@@ -1197,6 +1197,20 @@ try {
     Check (-not $suOther.ok) 'starter script apps: Update scripts refuses an app that is not one of them' ($suOther | ConvertTo-Json -Compress)
     # Not left for the next test file (WebGraph reads the same catalog, and its groups).
     if ($clName) { [void](Invoke-Api '/api/app-remove' @{ name = $clName }) }
+    # 2.51.0: Windows language and region - added with a choice; the choice in all three scripts; another choice writes
+    # them again; only a choice of the list is taken; its scripts count as this version's (no "Update scripts").
+    $lg = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.Language' }); languagePreset = 'fr-CH' }
+    $lgName = @($lg.added)[0]
+    $lgFiles = if ($lgName) { Invoke-Api '/api/package-files' @{ name = $lgName } }
+    $lgRead = { if ($lgFiles -and $lgFiles.folder) { Get-Content -LiteralPath (Join-Path $lgFiles.folder 'Install.ps1') -Raw } else { '' } }
+    $lgApp = if ($lgName) { (Invoke-Api '/api/app-get' @{ name = $lgName }).app }
+    $lgRow = & $row $lgName
+    Check ($lgName -eq 'Windows language and region' -and (& $lgRead) -match "\`$Locale = 'fr-CH'" -and (& $lgRead) -match "\`$Action = 'Install'" -and [string]$lgApp.deploy.detection.script -match "\`$Locale = 'fr-CH'" -and $lgRow.languagePreset -eq 'fr-CH' -and -not $lgRow.starterUpdate) 'Windows language and region: added with the choice made, in Install.ps1 and the detection script; its scripts are this version''s' (@($lg, $lgRow) | ConvertTo-Json -Compress -Depth 4)
+    $lgBad = Invoke-Api '/api/starter-language' @{ name = $lgName; preset = "x'; calc" }
+    $lgSet = Invoke-Api '/api/starter-language' @{ name = $lgName; preset = 'de-CH' }
+    $lgRow2 = & $row $lgName
+    Check (-not $lgBad.ok -and $lgSet.ok -and (& $lgRead) -match "\`$Locale = 'de-CH'" -and (& $lgRead) -match "\`$GeoId = 223" -and $lgRow2.languagePreset -eq 'de-CH' -and -not $lgRow2.starterUpdate -and -not (Invoke-Api '/api/starter-language' @{ name = 'No such app'; preset = 'de-CH' }).ok) 'Windows language and region: another choice writes its scripts again; only a choice of the list, only for that app' (@($lgBad, $lgSet) | ConvertTo-Json -Compress)
+    if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
     $o365Again = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'Microsoft.365Apps.Intune' }) }
     Check (@($o365Again.added).Count -eq 0 -and @($o365Again.skipped) -match 'already in the catalog') 'Microsoft 365 Apps: a second one is refused' ($o365Again | ConvertTo-Json -Compress)
     if ($o365Name) {
