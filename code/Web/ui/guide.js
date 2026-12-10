@@ -7,10 +7,10 @@ function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([nam
 function stateClass(state, waiting) { const s = String(state || ''); return /^installed/i.test(s) ? 'ok' : /fail|error/i.test(s) ? 'err' : waiting || /not applicable|not installed|not reported|waiting|not sent/i.test(s) ? 'muted' : 'info'; }
 function ownGets(a) { const t = String(a.testGroup || '').toLowerCase(); return [...(a.requiredFor || []), ...(a.availableFor || [])].filter(g => !t || String(g).toLowerCase() !== t); }
 // 2.39.0: everything it still needs in one go - its standard groups, then Send to Intune with them.
-const makeReadyStep = a => ({ label: 'Prepare deployment...', title: 'Adds its standard groups (install, uninstall), then sends it to Intune - you confirm first', run: () => makeReady([a.name]) });
-const stdGroupsStep = a => ({ label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
-const whoGetsItStep = a => ({ label: 'Assignments...', title: 'Choose its groups (the editor, Assignments) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
-const buildSendStep = a => ({ label: 'Build and send to Intune', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
+const makeReadyStep = a => ({ icon: 'prepare', label: 'Prepare deployment...', title: 'Adds its standard groups (install, uninstall), then sends it to Intune - you confirm first', run: () => makeReady([a.name]) });
+const stdGroupsStep = a => ({ icon: 'stdgroups', label: 'Standard groups...', title: 'Make its own groups (install, uninstall, available) and add them to it', run: () => openStdGroups([a.name], false) });
+const whoGetsItStep = a => ({ icon: 'assign', label: 'Assignments...', title: 'Choose its groups (the editor, Assignments) - then send them', run: async () => { await openEditor(a.name); const t = document.querySelector('.edtab[data-i="2"]'); if (t) t.click(); } });
+const buildSendStep = a => ({ icon: 'buildsend', label: 'Build and send to Intune', title: 'Build the package, then send it to Intune', run: () => buildAndSend(a.name) });
 // Intune App Catalog - web interface: finding the way. Each app's stage and next step, the
 // side panel, "Ready to deploy?" in the editor, getting started, the "?" explanations, the
 // release timeline, and the job tray. Loaded last but one (before app.js starts the page).
@@ -113,43 +113,77 @@ function stageCell(a) {
 // Its next step in a column of its own (2.48.2): the stage is a label, the buttons line up at the right in one size.
 // Next steps as icons in the list (2.49.1): every row one line high; the step's name and what it does on pointing.
 // Static icon shapes only - nothing from the catalog goes into them.
-const stepIconPaths = [
-  [/^Assignments/, '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>'],
-  [/^Standard groups/, '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/>'],
-  [/^Prepare deployment/, '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/><path d="M5 5v14"/>'],
-  [/^Send assignments/, '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/><circle cx="6" cy="19" r="2"/>'],
-  [/^Send/, '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'],
-  [/^Build and send/, '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/><path d="M2 22l4-4M2 18v4h4"/>'],
-  [/^Build/, '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/>'],
-  [/^Replace package/, '<path d="M4 8h14l-4-4"/><path d="M20 16H6l4 4"/>'],
-  [/^Update older/, '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/><path d="M12 7v6M9.5 9.5 12 7l2.5 2.5"/>'],
-  [/^Update to|^Update\.\.\./, '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'],
-  [/^Withdraw/, '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'],
-  [/^Roll back/, '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/><path d="M12 8v4l3 2"/>'],
-  [/^Add to catalog/, '<path d="M12 5v14M5 12h14"/>'],
-  [/^Turn on managed/, '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'],
-  [/^Release/, '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'],
-  [/^Promote/, '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>'],
-  [/^Next ring/, '<path d="M6 17l5-5-5-5"/><path d="M13 17l5-5-5-5"/>'],
-  [/^Get new installer/, '<path d="M12 3v12"/><path d="M6 11l6 6 6-6"/><path d="M4 21h16"/>'],
-  [/^Pin/, '<path d="M12 17v5"/><path d="M8 3h8l-1 6 3 3H6l3-3z"/>'],
-  [/^Edit/, '<path d="M4 20h4L19 9l-4-4L4 16z"/>'],
-  [/^Checks/, '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>'],
-  [/^Clear App ID/, '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>'],
-  [/^Update scripts/, '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>'],
-  [/^Retire/, '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>'],
+const stepIcons = {
+  assign: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
+  stdgroups: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/>',
+  prepare: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/><path d="M5 5v14"/>',
+  sendgroups: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/><circle cx="6" cy="19" r="2"/>',
+  send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  buildsend: '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/><path d="M2 22l4-4M2 18v4h4"/>',
+  build: '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/>',
+  replace: '<path d="M4 8h14l-4-4"/><path d="M20 16H6l4 4"/>',
+  older: '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/><path d="M12 7v6M9.5 9.5 12 7l2.5 2.5"/>',
+  update: '<circle cx="12" cy="12" r="9"/><path d="M12 16V8"/><path d="M8.5 11.5 12 8l3.5 3.5"/>',
+  withdraw: '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>',
+  rollback: '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/><path d="M12 8v4l3 2"/>',
+  add: '<path d="M12 5v14M5 12h14"/>',
+  managed: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  release: '<path d="M12 17V4"/><path d="M6 10l6-6 6 6"/><path d="M4 21h16"/>',
+  promote: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+  nextring: '<path d="M6 17l5-5-5-5"/><path d="M13 17l5-5-5-5"/>',
+  installer: '<path d="M12 3v12"/><path d="M6 11l6 6 6-6"/><path d="M4 21h16"/>',
+  pin: '<path d="M12 17v5"/><path d="M8 3h8l-1 6 3 3H6l3-3z"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  checks: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
+  clearid: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  scripts: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>',
+  retire: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>',
+  why: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M11 8v3.5M11 14h.01"/>',
+  go: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+};
+// A step without its own icon key gets one by its label.
+const stepIconFor = [
+  [/^Assignments/, 'assign'],
+  [/^Standard groups/, 'stdgroups'],
+  [/^Prepare deployment/, 'prepare'],
+  [/^Send assignments/, 'sendgroups'],
+  [/^Send/, 'send'],
+  [/^Build and send/, 'buildsend'],
+  [/^Build/, 'build'],
+  [/^Replace package/, 'replace'],
+  [/^Update older/, 'older'],
+  [/^Update to|^Update\.\.\./, 'update'],
+  [/^Withdraw/, 'withdraw'],
+  [/^Roll back/, 'rollback'],
+  [/^Add to catalog/, 'add'],
+  [/^Turn on managed/, 'managed'],
+  [/^Release/, 'release'],
+  [/^Promote/, 'promote'],
+  [/^Next ring/, 'nextring'],
+  [/^Get new installer/, 'installer'],
+  [/^Pin/, 'pin'],
+  [/^Edit/, 'edit'],
+  [/^Checks/, 'checks'],
+  [/^Clear App ID/, 'clearid'],
+  [/^Update scripts/, 'scripts'],
+  [/^Retire/, 'retire'],
 ];
-function stepButton(step, extra, focusable) {
-  const pathFor = (stepIconPaths.find(([re]) => re.test(step.label)) || [null, '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'])[1];
-  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': step.label.replace(/\.\.\.$/, ''), title: step.label.replace(/\.\.\.$/, '') + (step.title ? ' - ' + step.title : ''), tabindex: focusable ? null : '-1',
+// Reached by Tab like every other button (2.49.2) - the list's arrow keys leave a focused button alone.
+// Its name and what it does in a tooltip on pointing and on focus (2.50.0); on a narrow screen the name beside the icon.
+// The main step is filled (2.50.0) - the others quiet next to it.
+function stepButton(step, extra) {
+  const key = (step.icon && stepIcons[step.icon] ? step.icon : '') || (stepIconFor.find(([re]) => re.test(step.label)) || [null, 'go'])[1];
+  const name = step.label.replace(/\.\.\.$/, '');
+  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': name, 'data-itip': name, 'data-itipmore': step.title || '', 'data-step': key,
     onclick: e => { e.stopPropagation(); step.run(); }, ondblclick: e => e.stopPropagation() });
-  b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${pathFor}</svg>`;
+  b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[key]}</svg>`;
+  b.append(el('span', { class: 'iblabel', text: name, 'aria-hidden': 'true' }));
   return b;
 }
 function nextStepCell(a) {
   const s = stageOf(a);
   if (!s.next) return '';
-  return el('span', { class: 'stage' }, stepButton(s.next), s.also ? stepButton(s.also, 'also') : '');
+  return el('span', { class: 'stage' }, stepButton(s.next, 'primary'), s.also ? stepButton(s.also, 'also') : '');
 }
 
 function unsentPill(a, s) {
@@ -1006,7 +1040,8 @@ async function apRender() {
   // Opened at a part: scrolled to it once the parts above it are filled - they would push it down otherwise.
   if (apTab !== 'overview') {
     const i = apParts.findIndex(p => p[0] === apTab);
-    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); if (t) t.scrollIntoView({ block: 'start' }); });
+    apQuietUntil = Date.now() + 3000;
+    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); apQuietUntil = Date.now() + 600; if (t) t.scrollIntoView({ block: 'start' }); });
   }
   await Promise.all(runs);
 }
@@ -1033,23 +1068,27 @@ async function apRenderPart(a, seq, body, tab) {
     const kindOf = x => /fail|error/i.test(x.state) ? 'failed' : /pend|wait|progress/i.test(x.state) ? 'pending' : /^installed/i.test(x.state) ? 'installed' : 'other';
     const rank = { failed: 0, pending: 1, other: 2, installed: 3 };
     r.rows.sort((p, q) => rank[kindOf(p)] - rank[kindOf(q)] || String(p.device || '').localeCompare(String(q.device || '')));
-    let only = '';
+    let only = '', limit = 100;
     const counts = { failed: 0, pending: 0, installed: 0, other: 0 }; for (const x of r.rows) counts[kindOf(x)]++;
     const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show devices by state' }, ...[['', 'All', r.rows.length], ['failed', 'Failed', counts.failed], ['pending', 'Pending', counts.pending], ['installed', 'Installed', counts.installed], ['other', 'Other', counts.other]]
-      .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
+      .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; limit = 100; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
-      const rows = r.rows.filter(x => (!only || kindOf(x) === only) && (!q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q)));
+      const all = r.rows.filter(x => (!only || kindOf(x) === only) && (!q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q)));
+      // The first 100 (2.50.0) - a large tenant's thousands of rows would make the page slow; the rest one click away.
+      const rows = all.slice(0, limit);
+      more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
-        return el('tr', {}, el('td', { class: 'wrapany', text: x.device || '-' }), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
-          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
+          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
         : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
-    filter.addEventListener('input', draw); draw();
+    const more = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { limit = Infinity; draw(); } });
+    filter.addEventListener('input', () => { limit = 100; draw(); }); draw();
     body.replaceChildren(el('p', { class: 'muted', text: statusSummaryText(r) }),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' })))))] : [],
-      el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)));
+      el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
   if (tab === 'versions') {
@@ -1077,12 +1116,36 @@ async function apRenderPart(a, seq, body, tab) {
     const r = await api('/api/app-history', { name: a.name });
     if (seq !== apSeq) return;
     if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
-    const rows = (r.entries || []).slice(0, 25);
-    body.replaceChildren(rows.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What'].map(h => el('th', { text: h })))),
-      el('tbody', {}, ...rows.map(e => el('tr', {}, el('td', { class: 'nowrap', text: fmtWhen(e.at) }), el('td', { text: e.source || '' }),
+    // Catalog or Intune only (2.50.0), and Undo in the row for a catalog change that can still be undone.
+    const entries = r.entries || [];
+    let only = '', alimit = 25;
+    const amore = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { alimit = Infinity; draw(); } });
+    const tbody = el('tbody'), table = el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What', ''].map(h => el('th', { text: h })))), tbody));
+    const none = el('p', { class: 'muted', text: 'Nothing recorded yet.' });
+    const undo = e => el('button', { type: 'button', class: 'btn small ghost', text: 'Undo', title: 'Put the fields this change changed back - only those not changed again since', onclick: async () => {
+      if (!(await ask(`Undo this change to ${a.name}?\n\n${(e.changes || []).filter(c => c.revertable).map(c => `${histField(c.field)}: back to ${c.before || '(empty)'}`).join('\n')}\n\nOnly the catalog changes - Send to Intune sends it there.`, { ok: 'Undo' }))) return;
+      const x = await api('/api/history-undo', { name: a.name, id: e.id });
+      if (!x.ok) { toast(x.error, true); return; }
+      // The catalog differs from Intune now (2.50.0): sending it is one click in the toast.
+      const now = apps.find(z => z.name === a.name) || a;
+      toast(`Undone: ${x.undone.map(histField).join(', ')}${x.skipped.length ? ` - left alone: ${x.skipped.join('; ')}` : ''}`, false, now.hasAppId ? [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }] : []);
+      await loadApps(); apRefreshPart('activity'); apRefreshPart('overview');
+    } });
+    const draw = () => {
+      const hit = entries.filter(e => !only || (only === 'intune') === (e.kind === 'intune')), rows = hit.slice(0, alimit);
+      amore.hidden = hit.length <= alimit; amore.textContent = `Show all ${hit.length}`;
+      tbody.replaceChildren(...rows.map(e => el('tr', {}, el('td', { class: 'nowrap', text: fmtWhen(e.at) }), el('td', { text: e.source || '' }),
         el('td', {}, e.kind === 'intune' ? el('span', { class: 'pill info fixw', text: 'Intune' }) : el('span', { class: 'pill muted fixw', text: 'Catalog' }), ' ',
-          e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed')))))) : el('p', { class: 'muted', text: 'Nothing recorded yet.' }),
-      el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
+          e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed'),
+        el('td', { class: 'nowrap' }, e.canUndo ? undo(e) : ''))));
+      if (!rows.length) tbody.replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing of this kind recorded yet.' })));
+    };
+    const n = { '': entries.length, catalog: entries.filter(e => e.kind !== 'intune').length, intune: entries.filter(e => e.kind === 'intune').length };
+    const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show changes by kind' }, ...[['', 'All'], ['catalog', 'Catalog'], ['intune', 'Intune']].map(([k, t]) => {
+      const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n[k]}`, onclick: () => { only = k; alimit = 25; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
+    draw();
+    body.replaceChildren(...(entries.length ? [el('div', { class: 'apfilterrow' }, chips), table] : [none]),
+      el('div', { class: 'actions' }, amore, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
     return;
   }
   if (tab === 'test') {
@@ -1108,15 +1171,16 @@ async function apRenderPart(a, seq, body, tab) {
       members.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Device' }), el('th', { text: 'State' }), el('th', { text: 'Error' }), el('th', { text: 'Reported' }))),
         el('tbody', {}, ...members.map(m => { const x = byDev.get(String(m.name).toLowerCase()); const s = x ? x.state : (a.hasAppId ? 'Waiting for report' : 'Not sent yet');
           const cls = stateClass(s, !x);
-          return el('tr', {}, el('td', { text: m.name }), el('td', {}, el('span', { class: 'pill ' + cls, text: s })), el('td', {}, x && x.error ? el('span', { class: 'mono', text: x.error }) : '', x && x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { text: x && x.lastSeen ? fmtWhen(x.lastSeen) : '' })); }))))
+          return el('tr', {}, el('td', {}, deviceLink(m.name)), el('td', {}, el('span', { class: 'pill ' + cls, text: s })), el('td', {}, x && x.error ? el('span', { class: 'mono', text: x.error }) : '', x && x.meaning ? el('span', { class: 'why', text: x.meaning, title: x.fix || '' }) : ''), el('td', { text: x && x.lastSeen ? fmtWhen(x.lastSeen) : '' })); }))))
         : el('p', { class: 'muted', text: gd.ok ? (gd.found ? `No PC in ${group} yet.` : gd.pending ? `${group} was just made - Entra ID is still taking it in. Look again in a minute.` : `${group} isn't in Entra ID yet.`) : `Its members couldn't be read: ${gd.error}` }));
   }
 }
 // The bar marks the part in view - after a jump and while scrolling.
 function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
-let apMarkTimer = 0;
+let apMarkTimer = 0, apQuietUntil = 0;   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
+  if (Date.now() < apQuietUntil) return;
   apMarkTimer = setTimeout(() => {
     const body = $('apBody'), top = body.getBoundingClientRect().top + 40;
     let cur = apParts[0][0];
@@ -1128,7 +1192,7 @@ $('apBody').addEventListener('scroll', () => {
 }, { passive: true });
 function apJump(tab) {
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
-  apMark(tab);
+  apMark(tab); apQuietUntil = Date.now() + 900;
   const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 function appPageRefresh() {

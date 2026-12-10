@@ -2329,7 +2329,9 @@ input[aria-invalid="true"] { border-color: var(--err); }
 .ovbar.mini { width: 56px; height: 6px; }
 .insttext { font-size: 13px; font-variant-numeric: tabular-nums; }
 .insttext .err { color: var(--bar-fail); }
-@media (max-width: 1440px) { #grid tr > :nth-child(8) { display: none; } }
+/* 2.50.0: on a laptop's width the Sent column goes, not Installed - a failed install stays in view. */
+@media (max-width: 1440px) { #grid tr > :nth-child(7) { display: none; } }
+@media (max-width: 1100px) { #grid tr > :nth-child(8) { display: none; } }
 /* Devices (2.39.0): the list's two lines per device, the groups as chips that open the group, the gap the splitter has elsewhere. */
 #devFound li .gn { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 #devFound li.sel { border-left-color: var(--accent); }
@@ -2680,8 +2682,41 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .apchips .chip, .viewchips .chip { white-space: nowrap; }
 .apchips .chip[aria-pressed="true"], .viewchips .chip[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
 .chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-#viewChips { margin: 0 0 10px; }
-#viewChips:empty { display: none; }
+#viewChips, #updChips { margin: 0 0 10px; }
+#devChips { margin: 0 0 6px; }
+#viewChips:empty, #updChips:empty, #devChips:empty { display: none; }
 /* 2.49.1: every row one line - a newer version's pill shortened (whole on pointing) instead of a second line. */
 #grid .vcell { flex-wrap: nowrap; }
 #grid .vcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
+/* 2.50.0: every Updates row two lines high - a value on top, what it means below; longer text shortened (whole on
+   pointing), a third note behind "+N". */
+#updGrid tbody td { height: 52px; padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
+#updGrid td .why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30ch; margin-top: 2px; line-height: 1.35; }
+#updGrid td.notes .pill.quiet { display: block; width: fit-content; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; margin: 1px 0; }
+#updGrid td.notes .pill.quiet + .pill.quiet { margin-top: 3px; }
+/* 2.50.0: the main next step filled, the others quiet beside it. */
+#gridBody td.nextcol .btn.iconbtn.next.primary, #updGrid td.act .btn.iconbtn.next.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+#gridBody td.nextcol .btn.iconbtn.next.primary:hover, #updGrid td.act .btn.iconbtn.next.primary:hover { filter: brightness(1.08); }
+.btn.iconbtn.next .iblabel { display: none; }
+/* On a narrow screen (2.50.0): no pointing, so the step's name beside its icon. */
+@media (max-width: 700px) {
+  #gridBody td.nextcol .btn.iconbtn.next, #updGrid td.act .btn.iconbtn.next { width: auto; padding: 0 9px; display: inline-flex; gap: 6px; align-items: center; }
+  .btn.iconbtn.next .iblabel { display: inline; font-size: 12px; }
+}
+/* 2.50.0: the icon buttons' tooltip - the step's name, and what it does below. */
+.itip { position: fixed; z-index: 1000; max-width: 320px; padding: 7px 10px; border-radius: var(--r-s); background: var(--fg); color: var(--bg); font-size: 12px; line-height: 1.4; box-shadow: 0 4px 14px rgba(0,0,0,.18); pointer-events: none; }
+.itip strong { display: block; font-weight: 600; }
+.itip span { display: block; opacity: .85; margin-top: 2px; }
+/* 2.50.0: on Updates the main step says its name - the rows are two lines high, there is room; the others stay icons.
+   On Apps the main step is tinted, not filled - a whole column of filled buttons stood out as nothing. */
+#updGrid td.act .btn.iconbtn.next.primary { width: auto; padding: 0 10px 0 8px; display: inline-flex; align-items: center; gap: 6px; }
+#updGrid td.act .btn.iconbtn.next.primary .iblabel { display: inline; font-size: 12px; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#gridBody td.nextcol .btn.iconbtn.next.primary { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+#gridBody td.nextcol .btn.iconbtn.next.primary:hover { background: var(--accent); color: var(--accent-fg); filter: none; }
+#updTrend { margin-top: 16px; }
+/* Below 1600px the main step is an icon again (filled) - the name is in its tooltip. */
+@media (max-width: 1600px) { #updGrid td.act .btn.iconbtn.next.primary { width: var(--btn-s); padding: 0; display: inline-grid; place-items: center; } #updGrid td.act .btn.iconbtn.next.primary .iblabel { display: none; } }
+/* The line under an app's name no wider than its name may be - the columns keep room on every font. */
+#updGrid td.name .why { max-width: min(32ch, 13vw); }
+@media (max-width: 1600px) { #updGrid td.name .why, #updGrid td.name .linkbtn { max-width: 10vw; } }
+@media (max-width: 1600px) { #updGrid td:not(.name) .why { max-width: 22ch; } }

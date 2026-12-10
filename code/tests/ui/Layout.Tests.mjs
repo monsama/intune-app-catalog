@@ -28,14 +28,16 @@ const pages = [
   { name: 'home', view: 'home' },
   { name: 'groups', view: 'groups', fit: { '*': [2000, 1440] }, run: p => p.evaluate(() => openGroup('intune-appgroup-win-device-standard')) },
   { name: 'devices', view: 'devices', fit: { '*': [2000, 1440] }, run: p => p.evaluate(() => { devSearch(); openDevicePage('d1'); }) },
-  { name: 'apppage', view: 'apps', fit: { '*': [2000, 1440, 1000] }, run: p => p.evaluate(() => openAppPage('Mozilla Firefox', 'overview')) },
+  { name: 'apppage', view: 'apps', mobile: true, fit: { '*': [2000, 1440, 1000] }, run: p => p.evaluate(() => openAppPage('Mozilla Firefox', 'overview')) },
 ];
 
 const browser = await chromium.launch();
 try {
   for (const dark of [false, true]) {
-    for (const w of [2000, 1440, 1000]) {
+    for (const w of [2000, 1440, 1000, 390]) {
       for (const pg of pages) {
+        // A phone's width (2.50.0): the pages meant for it.
+        if (w === 390 && !pg.mobile) continue;
         const label = `${pg.name} ${w}px${dark ? ' dark' : ''}`;
         const { page, errors, ctx } = await h.open({ browser, view: pg.view, viewport: { width: w, height: 900 }, dark });
         try {
@@ -56,10 +58,34 @@ try {
           }
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
+          // 2.50.0: every Updates row two lines high - the same height for all.
+          if (pg.name === 'updates' && w >= 1440) {
+            // Room to spare (2.50.0): CI's fonts run up to ~40px wider - the table's narrowest still leaves 6 % of its box.
+            const room = await page.evaluate(() => { const t = $('updGrid'), box = t.closest('.tablewrap').clientWidth; t.style.width = 'min-content'; const n = t.getBoundingClientRect().width; t.style.width = ''; return { box, n: Math.round(n) }; });
+            check(room.n <= room.box * 0.94, `${label}: the Updates table has room to spare for wider fonts`, JSON.stringify(room));
+            const hs = await page.evaluate(() => [...document.querySelectorAll('#updBody tr')].map(r => r.getBoundingClientRect().height));
+            check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
+            // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.
+            const tip = await page.evaluate(async () => { const b = document.querySelector('#updBody td.act button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
+              document.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); itipShow(b); const t = $('itip'); const r = t.getBoundingClientRect();
+              return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itipmore' }; });
+            check(tip && tip.shown && tip.text > 3 && tip.inside && tip.described, `${label}: an icon's tooltip shows its name, inside the window`, JSON.stringify(tip));
+          }
           // 2.49.1: the Apps list's rows one line each - versions, labels and next steps don't make some rows taller.
           if (pg.name === 'apps' && w >= 1440) {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) <= Math.min(...hs) * 1.25, `${label}: every app row is one line high`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
+            // 2.49.2: the next-step icons are reached by Tab, and Enter on one is that step - not the list's keys.
+            const kb = await page.evaluate(() => { const b = document.querySelector('#gridBody td.nextcol button'); if (!b) return null; b.focus();
+              const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+              return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
+            check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
+            // 2.50.0: a double-click on a row opens the app's page, as a row on Updates does.
+            if (!dark && w === 1440) {
+              await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);
+              const op = await page.evaluate(() => !$('viewApp').hidden && !!$('apTitle').textContent && !document.querySelector('#dlgApp[open]'));
+              check(op, `${label}: double-click on a row opens its page`);
+            }
           }
           check(!errors.length, `${label}: no script errors`, errors.join(' | '));
           if (shots) await page.screenshot({ path: join(shots, `${pg.name}-${w}${dark ? '-dark' : ''}.png`) });
