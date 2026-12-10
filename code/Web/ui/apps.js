@@ -1501,14 +1501,20 @@ function deployProgress() {
 $('btnDeploy').addEventListener('click', () => openDeploy([...selected]));
 function sendSummary(s, name) {
   // What Intune gets (2.48.3): a link that opens it in a card on hover or click - the row stays one line.
-  const row = (k, v) => v ? el('div', { class: 'sumrow' }, el('span', { class: 'muted', text: k }), el('span', { class: 'mono', text: v })) : '';
-  const g = (k, l) => l && l.length ? row(k, l.join(', ')) : '';
+  // Laid out in parts (2.53.1): the facts, the commands as code, the groups as chips by role.
+  const fact = (k, v) => v ? el('div', { class: 'ssfact' }, el('span', { class: 'k', text: k }), el('span', { class: 'v', text: v })) : '';
+  const cmd = (k, v) => v ? el('div', { class: 'sscmd' }, el('span', { class: 'k', text: k }), el('code', { text: v })) : '';
+  const chips = (k, l) => l && l.length ? el('div', { class: 'ssgroups' }, el('span', { class: 'k', text: k }), el('span', { class: 'v' }, ...l.map(g => el('span', { class: 'chip static', text: g })))) : '';
+  const part = (title, ...kids) => { const k = kids.filter(Boolean); return k.length ? el('section', { class: 'sspart' }, el('h4', { text: title }), ...k) : ''; };
   const nobody = !(s.required || []).length && !(s.available || []).length;
   const b = el('button', { type: 'button', class: 'linkbtn sendsumbtn', text: 'What Intune gets', 'aria-haspopup': 'dialog', 'aria-expanded': 'false' });
-  return hoverCardOn(b, () => hcOpenBody(b, { title: `${name || 'This app'} - what Intune gets`, sub: s.version ? `version ${s.version}` : '', cls: 'sendsumcard',
-    body: el('div', { class: 'sendsum' }, row('Version', s.version), row('Publisher', s.publisher), row('Install', s.install), row('Uninstall', s.uninstall), row('Detection', s.detection),
-      g('Required for', s.required), g('Available for', s.available), g('Uninstall for', s.uninstallFor), g('Dependencies', s.dependencies),
-      nobody ? el('div', { class: 'muted small', text: 'No group gets it - in Intune for nobody until one does (or another app depends on it).' }) : ''),
+  return hoverCardOn(b, () => hcOpenBody(b, { title: name || 'This app', sub: 'what Intune gets', cls: 'sendsumcard',
+    body: el('div', { class: 'sendsum' },
+      part('App', fact('Version', s.version), fact('Publisher', s.publisher), fact('Detection', s.detection)),
+      part('Commands', cmd('Install', s.install), cmd('Uninstall', s.uninstall)),
+      part('Assignments', chips('Required', s.required), chips('Available', s.available), chips('Uninstall', s.uninstallFor),
+        nobody ? el('p', { class: 'muted small', text: 'No group gets it - in Intune for nobody until one does (or another app depends on it).' }) : ''),
+      part('Dependencies', chips('Installed first', s.dependencies))),
     note: 'Click to keep it open · Esc closes' }));
 }
 async function openDeploy(names, opts = {}) {
