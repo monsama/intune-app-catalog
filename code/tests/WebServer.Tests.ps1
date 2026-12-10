@@ -1195,6 +1195,8 @@ try {
     $suBefore = & $row $clName
     if ($clFiles -and $clFiles.folder) { Add-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Value '# changed here' }
     $suChanged = & $row $clName
+    # 2.54.3: Home says it too - the app named, its button acting on it; a warning, as it was changed here.
+    $suHome = @((Invoke-Api '/api/attention' @{ part = 'local' }).items | Where-Object { $_.go -eq 'do:starterupdate' }) | Select-Object -First 1
     # 2.38.98: what Update scripts would change, before it does - the line added here shows as removed, nothing else.
     $sd = Invoke-Api '/api/starter-diff' @{ name = $clName }
     $sdInst = @($sd.files | Where-Object { $_.file -eq 'Install.ps1' }) | Select-Object -First 1
@@ -1204,6 +1206,8 @@ try {
     $suAfter = & $row $clName
     $suInstall = if ($clFiles -and $clFiles.folder) { Get-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Raw } else { '' }
     Check ($suBefore -and -not $suBefore.starterUpdate -and $suChanged.starterUpdate -and $suChanged.starterEdited -eq $true -and $su.ok -and $su.backup -and (Test-Path -LiteralPath (Join-Path $su.backup 'Install.ps1')) -and -not $suAfter.starterUpdate -and $suInstall -notmatch 'changed here' -and $suInstall -match 'HP Support Assistant' -and (@((Invoke-Api '/api/app-get' @{ name = $clName }).app.requiredFor) -contains 'SG-ZZ-Clean')) 'starter script apps: changed scripts are seen, Update scripts puts this version''s back (old ones in Backups), groups kept' (@($suBefore.starterUpdate, $suChanged.starterUpdate, $suChanged.starterEdited, $su) | ConvertTo-Json -Compress -Depth 3)
+    $suHomeAfter = @((Invoke-Api '/api/attention' @{ part = 'local' }).items | Where-Object { $_.go -eq 'do:starterupdate' -and @($_.names) -contains $clName }).Count
+    Check ($suHome -and @($suHome.names) -contains $clName -and $suHome.level -eq 'warn' -and $suHome.text -like "*Changed here since added: *$clName*" -and $suHomeAfter -eq 0) 'starter script apps (2.54.3): Home names an app with newer scripts (a warning when changed here) - and no longer once updated' ($suHome | ConvertTo-Json -Compress)
     $suOther = Invoke-Api '/api/starter-update' @{ name = 'No such app' }
     Check (-not $suOther.ok) 'starter script apps: Update scripts refuses an app that is not one of them' ($suOther | ConvertTo-Json -Compress)
     # Not left for the next test file (WebGraph reads the same catalog, and its groups).

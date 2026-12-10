@@ -553,28 +553,42 @@ const groupEmptyDefault = $('groupEmptyText').textContent;
 // From the editor (one app: its boxes are filled and it is saved) or the More menu (several apps).
 const SG_ROLES = [['requiredFor', 'Required', true], ['uninstallFor', 'Uninstall', true], ['availableFor', 'Available', false]];
 let sg = null, sgAdd = new Map(), sgSeq = 0;
-async function openStdGroups(names, fromEditor) {
-  if (!names.length || !names[0]) { toast('Give the app a name first.', true); return; }
+// Which standard groups are ticked (2.54.4): the last choice, kept in this browser - Prepare deployment and Add apps'
+// "standard groups" make the same ones, not always Required and Uninstall.
+const SG_PREF_KEY = 'ica.stdGroupRoles';
+function sgPref() {
+  try { const v = JSON.parse(localStorage.getItem(SG_PREF_KEY) || 'null'); if (Array.isArray(v) && v.length && v.every(f => SG_ROLES.some(r => r[0] === f))) return v; } catch (e) { /* not kept */ }
+  return SG_ROLES.filter(r => r[2]).map(r => r[0]);
+}
+function sgPrefSave(fields) { try { localStorage.setItem(SG_PREF_KEY, JSON.stringify(fields)); } catch (e) { /* private window: not kept */ } }
+// opts.then (2.54.4): Prepare deployment's first step - the dialog is its question; then(apps that got an install group),
+// or then(null) when closed without going on. opts.note: what follows (sent to Intune).
+async function openStdGroups(names, fromEditor, opts = {}) {
+  if (!names.length || !names[0]) { toast('Give the app a name first.', true); if (opts.then) opts.then(null); return; }
   const r = await api('/api/standard-groups', { apps: names });
-  if (!r.ok) { toast(r.error, true); return; }
-  sg = { names, fromEditor, rows: r.apps, exists: new Set((r.exists || []).map(lc)), checked: r.checked };
+  if (!r.ok) { toast(r.error, true); if (opts.then) opts.then(null); return; }
+  if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); }
+  sg = { names, fromEditor, rows: r.apps, exists: new Set((r.exists || []).map(lc)), checked: r.checked, then: opts.then || null, went: false };
   sgAdd = new Map(); sgSeq++;
   const one = r.apps.length === 1;
-  $('stdTitle').textContent = one ? `Standard groups for ${r.apps[0].app}` : `Standard groups for ${nWord(r.apps.length, 'app')}`;
+  $('stdTitle').textContent = (sg.then ? 'Prepare deployment: ' : '') + (one ? `Standard groups for ${r.apps[0].app}` : `Standard groups for ${nWord(r.apps.length, 'app')}`);
   $('stdText').textContent = (one ? 'Its own groups, named as in Settings' : 'Each app gets its own groups, named as in Settings')
     + ` (${r.pattern}). Ticked groups are made in Entra ID as security groups when they aren't there yet, and added to ${one ? 'the app' : 'each app'}${fromEditor ? ' - the editor is saved with them' : ' in the catalog'}.`;
   $('stdRows').replaceChildren(...SG_ROLES.map(([field, label, on]) => {
     const all = r.apps.map(a => a[field]), there = all.filter(n => sg.exists.has(lc(n))).length;
     const state = !r.checked ? ['muted', 'Not checked'] : one ? (there ? ['ok', 'In Entra ID'] : ['info', 'New']) : [there === all.length ? 'ok' : 'info', there ? `${there} of ${all.length} there` : 'New'];
-    const cb = el('input', { type: 'checkbox', 'data-sg': field, 'aria-label': `${label}: ${all[0]}` }); cb.checked = on;
+    const cb = el('input', { type: 'checkbox', 'data-sg': field, 'aria-label': `${label}: ${all[0]}` }); cb.checked = sgPref().includes(field); void on;
     cb.addEventListener('change', sgMembersShown);
     return el('tr', {}, el('td', {}, cb), el('td', {}, el('span', { class: 'pill fixw ' + (field === 'uninstallFor' ? 'muted' : 'info'), text: label })),
       el('td', { class: 'mono', text: all[0] + (all.length > 1 ? `  (and ${all.length - 1} more like it)` : '') }), el('td', {}, el('span', { class: 'pill ' + state[0], text: state[1] })));
   }));
-  $('stdNote').textContent = r.checked ? '' : (r.note ? `Entra ID couldn't be checked: ${r.note}` : 'Not connected - which groups exist is checked when they are made.');
+  $('stdNote').textContent = [r.checked ? '' : (r.note ? `Entra ID couldn't be checked: ${r.note}` : 'Not connected - which groups exist is checked when they are made.'), opts.note || ''].filter(Boolean).join(' ');
   $('stdFind').value = ''; memberDrop('std').close(); sgRenderAdd();
   const inIntune = names.some(n => { const a = apps.find(x => x.name === n); return a && a.hasAppId; });
-  $('stdPushRow').hidden = !inIntune; $('stdPush').checked = true;
+  // Prepare deployment sends them itself, after this step.
+  $('stdPushRow').hidden = !inIntune || !!sg.then; $('stdPush').checked = true;
+  if (!$('btnStdGo').dataset.text) $('btnStdGo').dataset.text = $('btnStdGo').textContent;
+  $('btnStdGo').textContent = sg.then ? 'Continue' : $('btnStdGo').dataset.text;
   $('stdErr').hidden = true; $('btnStdGo').disabled = false;
   sgMembersShown();
   $('dlgStdGroups').showModal();
@@ -605,6 +619,10 @@ $('btnStdGo').addEventListener('click', async () => {
   if (!sg) return;
   const fields = [...document.querySelectorAll('#stdRows [data-sg]:checked')].map(c => c.dataset.sg);
   if (!fields.length) { $('stdErr').textContent = 'Tick at least one group.'; $('stdErr').hidden = false; return; }
+  // Prepared for deployment, it must reach someone: Uninstall alone installs it nowhere.
+  if (sg.then && !fields.some(f => f !== 'uninstallFor')) { $('stdErr').textContent = 'Tick Required or Available - with only Uninstall it is installed nowhere.'; $('stdErr').hidden = false; return; }
+  sgPrefSave(fields);
+  const then = sg.then; sg.went = true;
   $('btnStdGo').disabled = true;
   const { rows, fromEditor } = sg, members = $('stdMembersBox').hidden ? [] : [...sgAdd.keys()], push = !$('stdPushRow').hidden && $('stdPush').checked;
   const label = Object.fromEntries(SG_ROLES.map(([f, l]) => [f, l]));
@@ -650,19 +668,25 @@ $('btnStdGo').addEventListener('click', async () => {
   else {
     const deployed = [];
     let changed = 0;
+    const got = [];
     for (const a of rows) {
       const roles = pick(a); if (!Object.keys(roles).length) continue;
       const r = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles });
       if (!r.ok) { toast(`${a.app}: ${r.error}`, true); continue; }
+      if (roles.requiredFor || roles.availableFor) got.push(a.app);
       changed += r.changed.length; deployed.push(...r.deployed);
     }
-    loadApps();
+    await loadApps();
     toast(`Standard groups added to ${nWord(changed, 'app')} in the catalog.${failed.length ? ` ${failed.join(', ')} couldn't be made - see the log.` : ''}`, failed.length > 0);
     if (push && deployed.length) sendGroupsNow(deployed);
+    // Prepare deployment goes on with the apps that got a group that installs (Required or Available).
+    if (then) then(got);
   }
   if (groupsLoaded) loadGroups();
 });
 $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').value.trim()], true));
+// Closed without Continue: Prepare deployment stops there.
+$('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
 
 // ---------------------------------------------------------------- the bar between list and group (2.38.132)
 // Dragged, or the arrow keys: the group list's width, kept in this browser. Double-click: the default again.
@@ -705,12 +729,14 @@ $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').valu
 // Standard groups (install, uninstall) for apps with none (2.39.0: Make ready, and Add apps' "standard groups for them"):
 // made in Entra ID when not there - no members - then added to each app in the catalog. The apps that got their Required
 // group (2.39.0 sweep: a group that couldn't be made left the app without - it was sent all the same); null: not started.
-async function applyStdGroups(names) {
+// fields (2.54.4): the standard groups chosen last (Standard groups...) - not always Required and Uninstall.
+async function applyStdGroups(names, fields = sgPref()) {
   const r = await api('/api/standard-groups', { apps: names });
   if (!r.ok) { toast(r.error, true); return null; }
   const got = [];
   const exists = new Set((r.exists || []).map(lc));
-  const make = r.apps.flatMap(a => [[a.requiredFor, a.app, 'Required'], [a.uninstallFor, a.app, 'Uninstall']]).filter(([n]) => !exists.has(lc(n)));
+  const label = Object.fromEntries(SG_ROLES.map(([f, l]) => [f, l]));
+  const make = r.apps.flatMap(a => fields.map(f => [a[f], a.app, label[f]])).filter(([n]) => n && !exists.has(lc(n)));
   let done = [];
   if (make.length) {
     runDialog('Standard groups', make.map(([n]) => n).join(', '));
@@ -718,8 +744,8 @@ async function applyStdGroups(names) {
   }
   for (const a of r.apps) {
     const roles = {};
-    if (exists.has(lc(a.requiredFor)) || done.includes(a.requiredFor)) { roles.requiredFor = [a.requiredFor]; got.push(a.app); }
-    if (exists.has(lc(a.uninstallFor)) || done.includes(a.uninstallFor)) roles.uninstallFor = [a.uninstallFor];
+    for (const f of fields) if (a[f] && (exists.has(lc(a[f])) || done.includes(a[f]))) roles[f] = [a[f]];
+    if (roles.requiredFor || roles.availableFor) got.push(a.app);
     if (Object.keys(roles).length) { const x = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles }); if (!x.ok) { toast(`${a.app}: ${x.error}`, true); const i = got.indexOf(a.app); if (i >= 0) got.splice(i, 1); } }
   }
   await loadApps();
@@ -734,26 +760,17 @@ async function makeReady(names) {
   const noGroups = list.filter(a => !ownGets(a).length && !(a.neededBy || []).length && !a.msHint);
   const toSend = list.filter(a => !a.hasAppId).map(a => a.name);
   const unsent = list.filter(a => a.hasAppId && a.unsent);
-  // 2.45.3: the groups by name - as Settings names them, and whether each is there already or is made new.
-  let stdLines = '';
-  if (noGroups.length) {
-    const r = await api('/api/standard-groups', { apps: noGroups.map(a => a.name) });
-    if (r.ok) {
-      const there = new Set((r.exists || []).map(lc)), state_ = g => !r.checked ? '' : there.has(lc(g)) ? ' (there already - used)' : ' (made new)';
-      stdLines = r.apps.map(x => `\n    ${noGroups.length > 1 ? x.app + ': ' : ''}Required ${x.requiredFor}${state_(x.requiredFor)}, Uninstall ${x.uninstallFor}${state_(x.uninstallFor)}`).join('');
-    }
-  }
   const lines_ = [
-    noGroups.length ? `• Standard groups for ${noGroups.map(a => a.name).join(', ')}${noGroups.some(a => a.hasAppId) ? ' - then their groups sent to Intune for those already there' : ''}:${stdLines}` : '',
     toSend.length ? `• Send to Intune: ${toSend.join(', ')} - packages built first where needed, with their groups` : '',
     unsent.length ? `• Send what Intune doesn't have yet: ${unsent.map(a => `${a.name} (${a.unsent.replace(',', ' and ')})`).join(', ')}` : ''].filter(Boolean);
-  if (!lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
-  if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
-  // 1. Standard groups: made in Entra ID when not there, then added to each app in the catalog.
+  if (!noGroups.length && !lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
+  // 1. Standard groups (2.54.4): the Standard groups dialog - tick the ones wanted (Required, Uninstall, Available) - is
+  // this step's question, with what follows below it. Before, Required and Uninstall were made, nothing to choose.
   if (noGroups.length) {
-    const got = await applyStdGroups(noGroups.map(a => a.name));
+    const then = [lines_.length ? 'Then: ' + lines_.map(l => l.replace(/^• /, '')).join('; ') + '.' : '', noGroups.some(a => a.hasAppId) ? 'Their groups are sent to Intune for those already there.' : ''].filter(Boolean).join(' ');
+    const got = await new Promise(resolve => openStdGroups(noGroups.map(a => a.name), false, { then: resolve, note: then }));
     if (!got) return;
-    // Without its group it isn't sent - it would reach nobody (said, not done quietly).
+    // Without a group that installs it isn't sent - it would reach nobody (said, not done quietly).
     const left = noGroups.filter(a => !got.includes(a.name)).map(a => a.name);
     if (left.length) {
       toast(`${left.join(', ')} didn't get ${left.length === 1 ? 'its group' : 'their groups'} - not sent. The log says why; Prepare deployment again once it is fixed.`, true);
@@ -761,6 +778,7 @@ async function makeReady(names) {
       noGroups.splice(0, noGroups.length, ...noGroups.filter(a => got.includes(a.name)));
     }
   }
+  else if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
   // 2. Settings / groups for the apps in Intune - queued, one after the other.
   const fresh = n => apps.find(a => a.name === n) || {};
   const sets = list.filter(a => a.hasAppId && (fresh(a.name).unsent || '').includes('settings')).map(a => a.name);

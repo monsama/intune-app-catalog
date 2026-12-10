@@ -150,6 +150,38 @@ try {
       if (shots) await page.screenshot({ path: join(shots, `dialog-${name}-${w}.png`) });
     } finally { await ctx.close(); }
   }
+  // 2.54.4: Prepare deployment asks with the Standard groups dialog - its groups ticked as chosen last, to untick or tick.
+  {
+    const label = 'prepare deployment', calls = [];
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/standard-groups': b => { calls.push('std'); return { ok: true, checked: true, exists: [], pattern: 'app-{name}-{role}', apps: (b.apps || []).map(n => ({ app: n, requiredFor: `app-${n}-required`, uninstallFor: `app-${n}-uninstall`, availableFor: `app-${n}-available` })) }; },
+      '/api/group-job': b => { calls.push('job:' + b.name); return { ok: true }; } } });
+    try {
+      const name = await page.evaluate(() => { const a = apps[0]; a.requiredFor = []; a.availableFor = []; a.neededBy = []; a.msHint = ''; a.hasAppId = false; a.testGroup = ''; return a.name; });
+      const ticks = async () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#stdRows [data-sg]')].map(c => [c.dataset.sg, c.checked])));
+      const done = page.evaluate(n => makeReady([n]).then(() => 'ended'), name);
+      await page.waitForSelector('#dlgStdGroups[open]');
+      const first = { ticks: await ticks(), title: await page.textContent('#stdTitle'), go: await page.textContent('#btnStdGo'), push: await page.isHidden('#stdPushRow'), note: await page.textContent('#stdNote') };
+      // Only Uninstall: refused - it would install nowhere.
+      await page.evaluate(() => { for (const c of document.querySelectorAll('#stdRows [data-sg]')) c.checked = c.dataset.sg === 'uninstallFor'; });
+      await page.click('#btnStdGo'); await page.waitForTimeout(150);
+      const refused = { open: await page.evaluate(() => document.getElementById('dlgStdGroups').open), err: await page.textContent('#stdErr') };
+      await page.evaluate(() => document.getElementById('dlgStdGroups').close());
+      const ended = await Promise.race([done, new Promise(r => setTimeout(() => r('hung'), 2000))]);
+      check(first.ticks.requiredFor && first.ticks.uninstallFor && !first.ticks.availableFor && /^Prepare deployment: /.test(first.title) && first.go === 'Continue' && first.push && /Then: Send to Intune/.test(first.note),
+        `${label}: the Standard groups dialog is its question - Required and Uninstall ticked to start, what follows below, Continue`, JSON.stringify(first));
+      check(refused.open && /Required or Available/.test(refused.err) && ended === 'ended' && !calls.some(c => c.startsWith('job:')) && !(await page.evaluate(() => document.getElementById('dlgDeploy') && document.getElementById('dlgDeploy').open)),
+        `${label}: Uninstall alone is refused; closed, nothing is made or sent`, JSON.stringify({ refused, ended, calls }));
+      // The choice made last is what it starts with next time.
+      await page.evaluate(() => localStorage.setItem('ica.stdGroupRoles', JSON.stringify(['requiredFor', 'availableFor'])));
+      page.evaluate(n => makeReady([n]), name).catch(() => {});
+      await page.waitForSelector('#dlgStdGroups[open]');
+      const second = await ticks();
+      await page.evaluate(() => document.getElementById('dlgStdGroups').close());
+      check(second.requiredFor && second.availableFor && !second.uninstallFor, `${label}: the standard groups ticked last are ticked next time`, JSON.stringify(second));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.54.1: the package script editor's Save button saves the script (it ran the Platform scripts page's save - nothing happened).
   {
     const label = 'script editor', saved = [];
