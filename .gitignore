@@ -4,3 +4,4 @@ logs/*.log
 data/
 node_modules/
 init/
+node_modules
