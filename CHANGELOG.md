@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.49.1
+
+- **Next steps as icons**: the Apps list and Updates show each row's next steps as icon buttons of one size (name and what it does on pointing), so every row is one line high. "Only in Intune" rows use the same kind of button for Add to catalog. Build and Build and send, Withdraw, Roll back and Replace package each have their own icon.
+- **Stage labels without versions**: "In pilot", "Update available" and "In Intune" - the versions are in their own columns.
+- **An app's page is one page**: Overview, Devices, Versions, Activity and Test one under the other. The bar above jumps to a part and marks the part in view while scrolling. Devices, Versions, Activity and Test fold away and stay folded in this browser; a folded part is read from Intune only when it is opened, and a refresh re-reads only parts already shown. A part that can't be shown says why instead of "Reading..." staying. Changing the name on devices re-reads only Versions.
+- **Devices on the app page**: failed first, then pending, then the rest by name, with a chip per state and its count to show only those.
+- **Activity on the app page**: the last 25 changes - who or what, catalog or Intune - with History and restore... for all of them.
+- **Views above the Apps list**: chips for Needs attention, Changes to send, Assigned to no group, Failed installs and Updates to do, each with how many apps it has now (pressed again: all apps). New Show filters: Changes to send, Failed installs.
+- **GUI cleanup**: chips use the one chip style; section headings use the heading sizes; the leftover row menu code and CSS for the old text next-step buttons are gone; the app page's bar is a page navigation instead of tabs.
+- **Tests**: the layout test also opens the main dialogs (editor, Send to Intune, Add apps, Release) at three widths and checks that every Apps row is one line high.
+
 ## 2.49.0
 
 - **The inventory suggests the app's name on devices**: when Intune's inventory has nothing under an app's name (Versions tab), names that look like it are offered with their device counts - one click makes it the app's name on devices. "Adobe Acrobat Reader (64-bit)" finds "Adobe Acrobat (64-bit)"; a winget app is also looked up by its package's name. No more typing it in by hand.

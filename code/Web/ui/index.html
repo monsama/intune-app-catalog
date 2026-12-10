@@ -365,14 +365,14 @@
       <button class="btn" id="btnApReady" title="What it still needs: its standard groups, then Send to Intune">Prepare deployment...</button>
       <button class="btn" id="btnApMore" aria-haspopup="menu" title="Every action for this app">More ▾</button>
     </div>
-    <div class="aptabs" role="tablist" aria-label="Parts of the app's page">
-      <button class="aptab" role="tab" id="aptab-overview" aria-controls="apBody" data-tab="overview" aria-selected="true">Overview</button>
-      <button class="aptab" role="tab" id="aptab-devices" aria-controls="apBody" data-tab="devices" aria-selected="false">Devices</button>
-      <button class="aptab" role="tab" id="aptab-versions" aria-controls="apBody" data-tab="versions" aria-selected="false">Versions</button>
-      <button class="aptab" role="tab" id="aptab-activity" aria-controls="apBody" data-tab="activity" aria-selected="false">Activity</button>
-      <button class="aptab" role="tab" id="aptab-test" aria-controls="apBody" data-tab="test" aria-selected="false">Test</button>
-    </div>
-    <section class="panel apbody" id="apBody" role="tabpanel"></section>
+    <nav class="aptabs" aria-label="On this page">
+      <button type="button" class="aptab" id="aptab-overview" data-tab="overview" aria-current="location">Overview</button>
+      <button type="button" class="aptab" id="aptab-devices" data-tab="devices">Devices</button>
+      <button type="button" class="aptab" id="aptab-versions" data-tab="versions">Versions</button>
+      <button type="button" class="aptab" id="aptab-activity" data-tab="activity">Activity</button>
+      <button type="button" class="aptab" id="aptab-test" data-tab="test">Test</button>
+    </nav>
+    <section class="panel apbody" id="apBody" aria-label="The app's page"></section>
   </section>
 
   <section class="view" id="viewScripts" hidden>

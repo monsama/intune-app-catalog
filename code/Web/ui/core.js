@@ -583,49 +583,8 @@ async function loadState() {
   if ($('dirtyNote').hidden) { setFields(r.settings); setCertStatus(r.cert); } else updateDirty();
 }
 
-// ---------------------------------------------------------------- row actions: one main button, the rest behind "⋯"
-let rowMenuEl = null, rowMenuAnchor = null;
-function closeRowMenu(refocus) {
-  if (!rowMenuEl) return;
-  // Forgotten before it is taken away (2.38.127): taking the focused menu away fires its focusout, which closed it
-  // again - the second remove threw, and the action chosen in it never ran (Withdraw... did nothing).
-  const m = rowMenuEl; rowMenuEl = null; m.remove();
-  if (rowMenuAnchor) { rowMenuAnchor.setAttribute('aria-expanded', 'false'); if (refocus) rowMenuAnchor.focus(); }
-  rowMenuAnchor = null;
-}
-function openRowMenu(anchor, items) {
-  const same = rowMenuAnchor === anchor;
-  closeRowMenu();
-  if (same) return;
-  rowMenuEl = el('div', { class: 'menu rowmenu', role: 'menu' }, ...items.map(b => el('button', { type: 'button', role: 'menuitem', text: b.textContent, title: b.title || '', disabled: b.disabled,
-    onclick: e => { e.stopPropagation(); closeRowMenu(true); b.click(); } })));
-  rowMenuEl.addEventListener('focusout', e => { if (rowMenuEl && !rowMenuEl.contains(e.relatedTarget) && e.relatedTarget !== rowMenuAnchor) closeRowMenu(); });
-  rowMenuEl.addEventListener('keydown', e => {
-    const list = [...rowMenuEl.querySelectorAll('button:not(:disabled)')], i = list.indexOf(document.activeElement);
-    if (e.key === 'Escape') { e.preventDefault(); closeRowMenu(true); }
-    else if (e.key === 'ArrowDown') { e.preventDefault(); list[(i + 1) % list.length].focus(); }
-    else if (e.key === 'ArrowUp') { e.preventDefault(); list[(i - 1 + list.length) % list.length].focus(); }
-  });
-  document.body.append(rowMenuEl);
-  rowMenuAnchor = anchor; anchor.setAttribute('aria-expanded', 'true');
-  const a = anchor.getBoundingClientRect(), m = rowMenuEl.getBoundingClientRect();
-  rowMenuEl.style.left = Math.max(8, Math.min(a.right - m.width, innerWidth - m.width - 8)) + 'px';
-  rowMenuEl.style.top = (a.bottom + 4 + m.height > innerHeight - 8 ? Math.max(8, a.top - 4 - m.height) : a.bottom + 4) + 'px';
-  const first = rowMenuEl.querySelector('button:not(:disabled)'); if (first) first.focus();
-}
-document.addEventListener('click', () => closeRowMenu());
-addEventListener('scroll', e => { if (rowMenuAnchor && (e.target === document || (e.target.contains && e.target.contains(rowMenuAnchor)))) closeRowMenu(); }, true);
-// The first button stays as it is; any others go into a "⋯" menu next to it.
 // A button whose text changes (to "Done") keeps the width it had (2.38.129): the footer beside it doesn't shift.
 function keepWidth(b) { if (b && !b.classList.contains('keepw')) { b.style.setProperty('--keepw', Math.ceil(b.getBoundingClientRect().width) + 'px'); b.classList.add('keepw'); } }
-function rowActions(acts) {
-  const list = acts.filter(Boolean), btns = list.filter(a => a.tagName === 'BUTTON');
-  if (btns.length <= 1) return list;
-  const [main, ...rest] = btns;
-  const more = el('button', { type: 'button', class: 'btn small moreacts', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'More actions: ' + rest.map(b => b.textContent.replace(/\.\.\.$/, '')).join(', '),
-    title: rest.map(b => b.textContent.replace(/\.\.\.$/, '')).join(', '), text: '⋯', onclick: e => { e.stopPropagation(); openRowMenu(more, rest); } });
-  return [main, more];
-}
 
 // ---------------------------------------------------------------- loading placeholders
 // Grey shimmering rows in a table body (or list) while its content is read - the layout doesn't jump when it arrives.

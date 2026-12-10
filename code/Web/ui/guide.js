@@ -119,12 +119,14 @@ const stepIconPaths = [
   [/^Prepare deployment/, '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/><path d="M5 5v14"/>'],
   [/^Send assignments/, '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/><circle cx="6" cy="19" r="2"/>'],
   [/^Send/, '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>'],
+  [/^Build and send/, '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/><path d="M2 22l4-4M2 18v4h4"/>'],
   [/^Build/, '<path d="M14.7 6.3a4 4 0 0 0 5 5L22 14l-8 8-2.3-2.3a4 4 0 0 0-5-5L4 12l8-8z"/>'],
-  [/^Replace package/, '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>'],
+  [/^Replace package/, '<path d="M4 8h14l-4-4"/><path d="M20 16H6l4 4"/>'],
   [/^Update older/, '<rect x="3" y="4" width="18" height="12" rx="1"/><path d="M8 20h8M12 16v4"/><path d="M12 7v6M9.5 9.5 12 7l2.5 2.5"/>'],
   [/^Update to|^Update\.\.\./, '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'],
-  [/^Withdraw/, '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>'],
-  [/^Roll back/, '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/>'],
+  [/^Withdraw/, '<circle cx="12" cy="12" r="9"/><path d="M8 12h8"/>'],
+  [/^Roll back/, '<path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 3v6h6"/><path d="M12 8v4l3 2"/>'],
+  [/^Add to catalog/, '<path d="M12 5v14M5 12h14"/>'],
   [/^Turn on managed/, '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'],
   [/^Release/, '<path d="M12 19V5"/><path d="M6 11l6-6 6 6"/>'],
   [/^Promote/, '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>'],
@@ -137,9 +139,9 @@ const stepIconPaths = [
   [/^Update scripts/, '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/><path d="M10 13l-2 2 2 2M14 13l2 2-2 2"/>'],
   [/^Retire/, '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>'],
 ];
-function stepButton(step, extra) {
+function stepButton(step, extra, focusable) {
   const pathFor = (stepIconPaths.find(([re]) => re.test(step.label)) || [null, '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>'])[1];
-  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': step.label.replace(/\.\.\.$/, ''), title: step.label.replace(/\.\.\.$/, '') + (step.title ? ' - ' + step.title : ''), tabindex: '-1',
+  const b = el('button', { type: 'button', class: 'btn small iconbtn next' + (extra ? ' ' + extra : ''), 'aria-label': step.label.replace(/\.\.\.$/, ''), title: step.label.replace(/\.\.\.$/, '') + (step.title ? ' - ' + step.title : ''), tabindex: focusable ? null : '-1',
     onclick: e => { e.stopPropagation(); step.run(); }, ondblclick: e => e.stopPropagation() });
   b.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${pathFor}</svg>`;
   return b;
@@ -511,7 +513,7 @@ function intuneOnlyRows(q) {
     el('td', { class: 'name', text: x.name }), el('td', { class: 'mono src', text: typeName(x.type) }), el('td', {}), el('td', { class: 'muted', text: '-' }),
     // Every column of the grid (sweep 2.48.5) - the label in Stage, its button in the next-step column, as for catalog apps.
     el('td', { class: 'stagecol' }, el('span', { class: 'pill muted', text: 'Only in Intune' })), el('td', { class: 'mono appidcol', text: x.id ? String(x.id).slice(0, 8) + '…' : '', title: x.id || '' }), el('td'), el('td', { class: 'instcol' }),
-    el('td', { class: 'nextcol' }, el('button', { class: 'btn small next', text: 'Add to catalog', title: 'Read its settings and groups from Intune into the catalog', onclick: e => { e.stopPropagation(); addFromIntune([{ appId: x.id, app: x.name }]); } }))));
+    el('td', { class: 'nextcol' }, el('span', { class: 'stage' }, stepButton({ label: 'Add to catalog', title: 'Read its settings and groups from Intune into the catalog', run: () => addFromIntune([{ appId: x.id, app: x.name }]) })))));
 }
 function renderWhere() {
   const bar = $('whereBar');
@@ -926,7 +928,7 @@ async function apInventory(a, box, seq) {
     if (v === null || v === undefined || v === false) return;
     const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: String(v) });
     if (!q.ok) { toast(q.error, true); return; }
-    await loadApps(); if (apName === a.name) apRender();
+    await loadApps(); if (apName === a.name) apRefreshPart('versions');
   } });
   const head = el('p', { class: 'muted' }, `Matched by the name "${r.name}" on devices${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
   if (!r.rows.length) {
@@ -936,7 +938,7 @@ async function apInventory(a, box, seq) {
       (r.suggestions || []).length ? el('div', { class: 'invsuggest' }, el('span', { class: 'muted', text: 'Is it one of these? ' }), ...r.suggestions.map(sg => el('button', { type: 'button', class: 'btn small', text: `${sg.name} (${sg.devices})`, title: `Use "${sg.name}" as ${a.name}'s name on devices - its versions are then read under it`, onclick: async () => {
         const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: sg.name });
         if (!q.ok) { toast(q.error, true); return; }
-        toast(`${a.name} is matched by "${sg.name}" on devices now.`); await loadApps(); if (apName === a.name) apRender();
+        toast(`${a.name} is matched by "${sg.name}" on devices now.`); await loadApps(); if (apName === a.name) apRefreshPart('versions');
       } }))) : '');
     return;
   }
@@ -974,13 +976,12 @@ function apHead(a) {
   setEnabled($('btnApTest'), !(a.msHint && !a.wingetId), "Microsoft's own app in Intune - test it through its groups there.");
   // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
   $('btnApReady').hidden = !needsPreparing(a);
-  for (const b of document.querySelectorAll('.aptab')) { const on = b.dataset.tab === apTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
-  $('apBody').setAttribute('aria-labelledby', 'aptab-' + apTab);
+  apMark(apTab);
   document.title = `${a.name} - Intune App Catalog`;
 }
 // One page (2.49.1): the overview, the devices, the versions and the test one under the other - the bar above jumps
 // to a part instead of hiding the others.
-const apParts = [['overview', ''], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test on a device']];
+const apParts = [['overview', ''], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
 async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
@@ -996,12 +997,28 @@ async function apRender() {
     return [k, d, box];
   });
   body.replaceChildren(...secs.map(x => x[1]));
-  if (apTab !== 'overview') requestAnimationFrame(() => { const t = $('apsec-' + apTab); if (t) t.scrollIntoView({ block: 'start' }); });
+  body.scrollTop = 0;
   // A folded part is read when it is opened (2.49.1) - not every part from Intune at once on each visit.
-  await Promise.all(secs.map(([k, sec, box]) => {
-    if (sec.tagName === 'DETAILS' && !sec.open) { box.replaceChildren(); sec.addEventListener('toggle', () => { if (sec.open && !box.dataset.read && seq === apSeq) { box.dataset.read = '1'; box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' })); apRenderPart(a, seq, box, k).catch(() => {}); } }); return null; }
-    box.dataset.read = '1'; return apRenderPart(a, seq, box, k).catch(() => {});
-  }));
+  const runs = secs.map(([k, sec, box]) => {
+    if (sec.tagName === 'DETAILS' && !sec.open) { box.replaceChildren(); sec.addEventListener('toggle', () => { if (sec.open && !box.dataset.read && seq === apSeq) apLoadPart(a, seq, box, k); }); return null; }
+    return apLoadPart(a, seq, box, k);
+  });
+  // Opened at a part: scrolled to it once the parts above it are filled - they would push it down otherwise.
+  if (apTab !== 'overview') {
+    const i = apParts.findIndex(p => p[0] === apTab);
+    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); if (t) t.scrollIntoView({ block: 'start' }); });
+  }
+  await Promise.all(runs);
+}
+// One part read (again): an error shows in the part instead of "Reading..." staying.
+function apLoadPart(a, seq, box, k) {
+  box.dataset.read = '1';
+  if (!box.firstChild) box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
+  return apRenderPart(a, seq, box, k).catch(e => { if (seq === apSeq && box.isConnected) box.replaceChildren(el('p', { class: 'formerror', text: `It couldn't be shown: ${(e && e.message) || e}` })); });
+}
+function apRefreshPart(k) {
+  const a = apps.find(x => x.name === apName), box = document.querySelector(`#apsec-${k} .apsecbody`);
+  if (a && box && box.dataset.read) apLoadPart(a, apSeq, box, k);
 }
 async function apRenderPart(a, seq, body, tab) {
   if (tab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
@@ -1018,8 +1035,8 @@ async function apRenderPart(a, seq, body, tab) {
     r.rows.sort((p, q) => rank[kindOf(p)] - rank[kindOf(q)] || String(p.device || '').localeCompare(String(q.device || '')));
     let only = '';
     const counts = { failed: 0, pending: 0, installed: 0, other: 0 }; for (const x of r.rows) counts[kindOf(x)]++;
-    const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show' }, ...[['', 'All', r.rows.length], ['failed', 'Failed', counts.failed], ['pending', 'Pending', counts.pending], ['installed', 'Installed', counts.installed], ['other', 'Other', counts.other]]
-      .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chipbtn' + (k === only ? ' on' : ''), 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; for (const c of chips.children) { const on = c === b; c.classList.toggle('on', on); c.setAttribute('aria-pressed', String(on)); } draw(); } }); return b; }));
+    const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show devices by state' }, ...[['', 'All', r.rows.length], ['failed', 'Failed', counts.failed], ['pending', 'Pending', counts.pending], ['installed', 'Installed', counts.installed], ['other', 'Other', counts.other]]
+      .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
       const rows = r.rows.filter(x => (!only || kindOf(x) === only) && (!q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q)));
@@ -1051,22 +1068,21 @@ async function apRenderPart(a, seq, body, tab) {
       el('h3', { text: 'Earlier versions in the catalog' }),
       b.ok && b.backups.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Saved' }), el('th', { text: 'What changed since' }))),
         el('tbody', {}, ...b.backups.slice(0, 30).map(x => el('tr', {}, el('td', { text: backupWhen(x) }), el('td', { text: x.changed.length ? x.changed.map(c => fieldLabel[c] || c).join(', ') : 'nothing - same as now' }))))))
-        : el('p', { class: 'muted small', text: 'None kept yet - one is kept each time it is saved.' }),
-      el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'History and restore...', title: 'Compare an earlier version or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
-    apInventory(a, inv, seq);
+        : el('p', { class: 'muted small', text: 'None kept yet - one is kept each time it is saved.' }));
+    await apInventory(a, inv, seq);
     return;
   }
   if (tab === 'activity') {
     // Who changed what, and what was sent to Intune and when (2.49.1) - the app's own history, newest first.
     const r = await api('/api/app-history', { name: a.name });
     if (seq !== apSeq) return;
-    if (!r.ok) { body.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
-    const rows = r.entries.slice(0, 25);
+    if (!r.ok) { body.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
+    const rows = (r.entries || []).slice(0, 25);
     body.replaceChildren(rows.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What'].map(h => el('th', { text: h })))),
       el('tbody', {}, ...rows.map(e => el('tr', {}, el('td', { class: 'nowrap', text: fmtWhen(e.at) }), el('td', { text: e.source || '' }),
         el('td', {}, e.kind === 'intune' ? el('span', { class: 'pill info fixw', text: 'Intune' }) : el('span', { class: 'pill muted fixw', text: 'Catalog' }), ' ',
           e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed')))))) : el('p', { class: 'muted', text: 'Nothing recorded yet.' }),
-      el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'All changes and undo...', title: 'Every change field by field, with Undo (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
+      el('div', { class: 'actions' }, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
     return;
   }
   if (tab === 'test') {
@@ -1096,25 +1112,30 @@ async function apRenderPart(a, seq, body, tab) {
         : el('p', { class: 'muted', text: gd.ok ? (gd.found ? `No PC in ${group} yet.` : gd.pending ? `${group} was just made - Entra ID is still taking it in. Look again in a minute.` : `${group} isn't in Entra ID yet.`) : `Its members couldn't be read: ${gd.error}` }));
   }
 }
+// The bar marks the part in view - after a jump and while scrolling.
+function apMark(tab) { for (const b of document.querySelectorAll('.aptab')) { if (b.dataset.tab === tab) b.setAttribute('aria-current', 'location'); else b.removeAttribute('aria-current'); } }
+let apMarkTimer = 0;
+$('apBody').addEventListener('scroll', () => {
+  clearTimeout(apMarkTimer);
+  apMarkTimer = setTimeout(() => {
+    const body = $('apBody'), top = body.getBoundingClientRect().top + 40;
+    let cur = apParts[0][0];
+    for (const [k] of apParts) { const s = $('apsec-' + k); if (s && s.getBoundingClientRect().top <= top) cur = k; }
+    // At the end the last parts can't reach the top: the one jumped to stays marked while it is in view.
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) { const inView = [...body.querySelectorAll('.apsec')].filter(s => s.getBoundingClientRect().top < body.getBoundingClientRect().bottom).map(s => s.id.replace('apsec-', '')); cur = inView.includes(apTab) ? apTab : inView.pop() || cur; }
+    if (cur !== apTab) { apTab = cur; apMark(cur); if (history.state && history.state.view === 'app') history.replaceState({ ...history.state, tab: cur }, ''); }
+  }, 80);
+}, { passive: true });
 function apJump(tab) {
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
-  for (const b of document.querySelectorAll('.aptab')) { const on = b.dataset.tab === apTab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  apMark(tab);
   const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
 }
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.
   const f = document.activeElement; if (f && $('apBody').contains(f) && /^(INPUT|SELECT|TEXTAREA)$/.test(f.tagName)) return;
-  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); for (const k of ['overview', 'test']) { const box = document.querySelector(`#apsec-${k} .apsecbody`); if (box) apRenderPart(a, apSeq, box, k); } } }
-for (const b of document.querySelectorAll('.aptab')) {
-  b.addEventListener('click', () => { apJump(b.dataset.tab); });
-  b.addEventListener('keydown', e => {
-    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
-    e.preventDefault();
-    const all = [...document.querySelectorAll('.aptab')], i = all.indexOf(b);
-    const n = e.key === 'Home' ? all[0] : e.key === 'End' ? all[all.length - 1] : all[(i + (e.key === 'ArrowRight' ? 1 : all.length - 1)) % all.length];
-    apJump(n.dataset.tab); n.focus();
-  });
-}
+  if (!$('viewApp').hidden && apName) { if (!apps.some(a => a.name === apName)) { showView('apps'); return; } const a = apps.find(x => x.name === apName); apHead(a); for (const k of ['overview', 'test']) apRefreshPart(k); } }
+for (const b of document.querySelectorAll('.aptab')) b.addEventListener('click', () => { apJump(b.dataset.tab); });
 function appPageBack() {
   // Opened from another page in this window: the browser's own step back restores it as it was (filter, scroll).
   if (apFrom && history.state && history.state.view === 'app' && history.state.n > 0) { history.back(); return; }

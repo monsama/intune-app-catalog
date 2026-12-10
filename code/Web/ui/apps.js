@@ -137,14 +137,17 @@ const filters = {
   failedinst: a => !!(instCounts && instCounts[a.name] && instCounts[a.name].failed),
 };
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
-const listViews = [['all', 'All'], ['attention', 'Needs attention'], ['unsent', 'Changes to send'], ['nogroups', 'No assignments'], ['failedinst', 'Failed installs'], ['updtodo', 'Updates to do'], ['notdeployed', 'Not in Intune yet']];
+// All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
+const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo'];
 function renderViewChips() {
   const box = $('viewChips'); if (!box) return;
-  const cur = $('filter').value;
-  box.replaceChildren(...listViews.map(([k, t]) => {
-    const f = filters[k] || (() => true), n = k === 'all' ? apps.length : apps.filter(a => { try { return f(a); } catch (e) { return false; } }).length;
-    if (k !== 'all' && k !== cur && !n) return '';
-    return el('button', { type: 'button', class: 'chipbtn' + (k === cur ? ' on' : ''), 'aria-pressed': String(k === cur), text: `${t} ${n}`, onclick: () => { $('filter').value = k; $('filter').dispatchEvent(new Event('change')); } });
+  const cur = showIntuneOnly ? '' : $('filter').value;
+  box.replaceChildren(...listViews.map(k => {
+    const opt = $('filter').querySelector(`option[value="${k}"]`), f = filters[k]; if (!opt || !f) return '';
+    const n = apps.filter(a => { try { return f(a); } catch (e) { return false; } }).length;
+    if (k !== cur && !n) return '';
+    // Pressed again: back to all apps.
+    return el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === cur), text: `${opt.textContent} ${n}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } });
   }));
 }
 // Installed (2.39.0): devices that have it, failed and pending - a bar and the numbers, from Intune (read at most every
@@ -2214,7 +2217,7 @@ function openStatus(name) { openAppPage(name, 'devices'); }
 // What the report says, in a sentence: reported, waiting for their first report (and on the version before), notes.
 function statusSummaryText(r) {
   const waitN = r.waiting || 0, reported = (r.rows || []).length - waitN;
-  return (reported ? String(r.summary).replace(/\.?\s*$/, '.') : 'No device has reported yet.') + (r.truncated ? ' (Only the first rows are shown.)' : '')
+  return (reported ? String(r.summary || '').replace(/\.?\s*$/, '.') : 'No device has reported yet.') + (r.truncated ? ' (Only the first rows are shown.)' : '')
     + (waitN ? ` ${waitN} more in its groups haven't reported yet${r.onPrevious ? ` (${r.onPrevious} of them ${r.onPrevious === 1 ? 'has' : 'have'} ${r.previousVersion}, the version before - updated when ${r.onPrevious === 1 ? 'it checks' : 'they check'} in)` : ''} - a Required one appears once its device checks in and tries the app (Company Portal > Sync speeds it up), an Available one once its user installs it from the Company Portal.` : '')
     + ((r.targetNotes || []).length ? ' ' + r.targetNotes.join(' ') : '');
 }

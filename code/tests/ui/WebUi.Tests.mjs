@@ -362,7 +362,7 @@ try {
         const shown = !$('viewApp').hidden && $('viewApps').hidden && $('apTitle').textContent === 'ZZ Page';
         await new Promise(r => setTimeout(r, 100));
         const notSent = /Not in Intune yet/.test($('apBody').textContent);
-        const tabSel = document.querySelector('.aptab[data-tab="devices"]').getAttribute('aria-selected');
+        const tabSel = document.querySelector('.aptab[data-tab="devices"]').getAttribute('aria-current') === 'location' ? 'true' : 'false';
         // 2.48.2: back where it was opened from - the browser's own step back, which comes a moment later.
         const label = $('btnApBack').textContent; $('btnApBack').click(); await new Promise(r => setTimeout(r, 300)); const back = $('viewApp').hidden && !$('viewApps').hidden && label === '← Apps';
         apps = was; renderApps();
