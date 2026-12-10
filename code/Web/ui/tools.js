@@ -44,7 +44,7 @@ async function exportCsv() {
   const a = el('a', { href: url, download: `intune-app-catalog-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  toast(`Exported ${nWord(r.count, 'app')} to your Downloads folder. Edit in Excel, save as CSV, then Catalog > Import from CSV.`);
+  toast(`Exported ${nWord(r.count, 'app')} to your Downloads folder. Edit in Excel, save as CSV, then More > Whole catalog > Import from CSV.`);
 }
 let csvText = '', csvChanges = [];
 function openCsvImport() {
@@ -190,7 +190,7 @@ $('btnLxGo').addEventListener('click', async () => {
   say('', 1); $('lxProgress').hidden = true;
   $('lxSummary').textContent = `${fileName} saved (${fmtMB(s.size)}): ${nWord(st.apps, 'app')}, ${nWord(st.files, 'package file')}.${(st.skipped || []).length ? ` Left out (links): ${st.skipped.length}.` : ''}`;
   keepWidth($('btnLxGo')); $('btnLxGo').textContent = 'Done'; $('btnLxGo').disabled = false; $('btnLxClose').hidden = true;
-  toast(`Exported ${nWord(st.apps, 'app')} to ${fileName}. On the other instance: Catalog > Import library.`);
+  toast(`Exported ${nWord(st.apps, 'app')} to ${fileName}. On the other instance: More > Whole catalog > Import library.`);
 });
 
 // Import: the .zip is uploaded in pieces (as an installer is), then shown app by app before anything is added.
@@ -424,7 +424,7 @@ async function openRelease(name) {
   const where = noPilotText
     ? `The new version becomes its own app in Intune ("${name} ${nextVer}") that updates devices which have ${r.current || 'the current one'}, and gets the app's groups right away - there are no pilot groups to try it on first.`
     : `The new version becomes its own app in Intune ("${name} ${nextVer} (pilot)") that updates devices which have ${r.current || 'the current one'}, assigned Required to the pilot groups only. Promote gives it to everyone; Withdraw takes it back.`;
-  $('relText').textContent = `Now: ${r.current || '(no version)'} for everyone.${pkg ? (inst.found ? ` The installer in its folder is ${inst.file}${inst.version ? ', version ' + inst.version : ''}.` : ` Put the new installer in ${inst.folder} first.`) : (r.latest ? ` winget offers ${r.latest}.` : ' Catalog > Check winget for new versions finds the newest.')} ${where}${pkg ? ' Its detection rule is set to the new version' + (inst.productCode ? ' and the MSI\'s product code' : '') + '.' : ''}`;
+  $('relText').textContent = `Now: ${r.current || '(no version)'} for everyone.${pkg ? (inst.found ? ` The installer in its folder is ${inst.file}${inst.version ? ', version ' + inst.version : ''}.` : ` Put the new installer in ${inst.folder} first.`) : (r.latest ? ` winget offers ${r.latest}.` : ' More > Whole catalog > Check winget for new versions finds the newest.')} ${where}${pkg ? ' Its detection rule is set to the new version' + (inst.productCode ? ' and the MSI\'s product code' : '') + '.' : ''}`;
   const suggest = pkg ? inst.version : r.latest;
   $('relVersion').value = suggest && suggest !== r.current ? suggest : '';
   $('relBuildRow').hidden = !pkg; $('relFolder').textContent = pkg ? `(${inst.folder})` : '';

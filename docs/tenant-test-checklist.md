@@ -146,7 +146,7 @@ blocks and the code editor (section 10c).
 - [ ] **More > Retire...** on a test app with groups: its assignments in
       the portal become Uninstall for the same groups, the list says
       *Retiring*, and the dialog counts the devices that still have it.
-      **Finish** deletes it from the portal, and **Catalog > Retired
+      **Finish** deletes it from the portal, and **More > Whole catalog > Retired
       apps** lists it; **Restore** brings it back without App ID or groups.
 
 ## 8b. Assignment filters, history, built-in packages
@@ -185,7 +185,7 @@ group with another device.
 - [ ] **Send to Intune** - one app in Intune under the catalog's name. On the
       `ZZ-Test-B` device, that exact version installs and Intune reports it
       installed (the detection script works under SYSTEM).
-- [ ] Catalog > **Check winget for new versions** - the app shows
+- [ ] More > Whole catalog > **Check winget for new versions** - the app shows
       "-> newest".
 - [ ] **More > Release new version...** with the newest version - a second
       app "*name version (pilot)*" appears in the portal. It supersedes the
@@ -260,7 +260,7 @@ group with another device.
       the report and alert list it. With *put the catalog's groups back*,
       the next run restores the catalog's groups.
 - [ ] **Backup:** after a full run, Backups has `catalog-<date>.zip`.
-- [ ] **Apps worth adding:** Catalog > Apps worth adding... lists apps from
+- [ ] **Apps worth adding:** More > Whole catalog > Apps worth adding... lists apps from
       the devices; **Add...** opens a new app with winget searched.
 - [ ] **Unattended:** **Create the setup script**, run it as administrator,
       **Check again** - all three steps OK. Sign out; the next run still
@@ -280,7 +280,7 @@ group with another device.
 
 - [ ] **Groups by object ID:** push groups for the 7-Zip test app, then
       rename `ZZ-Test-A` in the Entra portal and push again - the step stops
-      with "renamed in Entra ID to ..." and points to Catalog > Replace a
+      with "renamed in Entra ID to ..." and points to More > Whole catalog > Replace a
       group in all apps; nothing is sent. Replace it there; the next push
       works.
       `<catalog>\.integrity\groups.json` holds the group's ID.
@@ -291,7 +291,7 @@ group with another device.
       open the same catalog, start **Release new version...** on the managed
       app; on the first PC the Apps list shows the row as "Being changed"
       with the other user and PC. When it's done, the row is back to normal.
-      **Catalog > Recent changes** shows who made each change.
+      **More > Whole catalog > Recent changes** shows who made each change.
 - [ ] **Windows in another language:** on a PC with German (or another)
       display language, without the WinGet PowerShell module: search winget
       on Add apps, open a Winget app's version picker, run Checks with
@@ -306,7 +306,7 @@ group with another device.
 - [ ] **Compliance report:** Updates > **Compliance report** - the CSV has
       a Compliance column per app and a totals row; Excel opens it with
       umlauts intact.
-- [ ] **Recent changes, Undo:** edit an app's owner, then Catalog > Recent
+- [ ] **Recent changes, Undo:** edit an app's owner, then More > Whole catalog > Recent
       changes > **Undo** - the old value is back.
 
 ## 10c. Blocks and the code editor (2.25 - 2.26)

@@ -46,10 +46,10 @@ it opens can talk to it.
   code, an EXE's maker and silent switch - commands and detection worked
   out, the file put in its packages folder), or a **PowerShell script** app
   from a template, detected by a version marker.
-- **Export to CSV / Import from CSV** (Catalog menu): edit many apps in
+- **Export to CSV / Import from CSV** (More > Whole catalog): edit many apps in
   Excel; the import shows every change first and is checked like the editor.
 - Saved views in the Apps list, and `group:name` in the search box.
-- **Set up this tenant** (Catalog menu, or the banner after copying a
+- **Set up this tenant** (More > Whole catalog, or the banner after copying a
   catalog): stale App IDs, missing groups, apps to deploy and groups to
   push, step by step.
 - **Install status of every app** at once, worst first.

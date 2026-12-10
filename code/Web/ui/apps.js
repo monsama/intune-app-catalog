@@ -1302,9 +1302,11 @@ function menuStep(e, m) {
   return true;
 }
 for (const m of document.querySelectorAll('.menu')) m.addEventListener('keydown', e => menuStep(e, m));
-$('btnCatalog').addEventListener('click', async e => {
-  e.stopPropagation();
+// 2.56.0: no button of its own - More opens it when no app is selected, and "Whole catalog" at the end of More's
+// list does when apps are (Back returns to their actions).
+function openCatalogMenu(back) {
   closeMenu();
+  for (const n of catMenu.querySelectorAll('.catback')) n.hidden = !back;
   setEnabled(catMenu.querySelector('[data-cact=undo]'), !!undoInfo, 'Nothing to undo - no bulk change since the app started.');
   setEnabled(catMenu.querySelector('[data-cact=replace]'), apps.some(a => (a.groups || []).length), 'No app is assigned to a group.');
   setEnabled(catMenu.querySelector('[data-cact=export]'), apps.length > 0, 'The catalog is empty.');
@@ -1312,14 +1314,16 @@ $('btnCatalog').addEventListener('click', async e => {
   setEnabled(catMenu.querySelector('[data-cact=tenantsetup]'), conn && apps.length > 0, conn ? 'The catalog is empty.' : 'Set up the connection in Settings first.');
   setEnabled(catMenu.querySelector('[data-cact=overview]'), conn && apps.some(a => a.hasAppId), conn ? 'No app in the catalog is in Intune yet.' : 'Set up the connection in Settings first.');
   setEnabled(catMenu.querySelector('[data-cact=wingetcheck]'), apps.some(a => a.wingetId || a.watchWinget), 'No app in the catalog has a Winget ID or watches a winget package.');
-  const r = $('btnCatalog').getBoundingClientRect();
+  const r = $('btnMore').getBoundingClientRect();
   placeMenu(catMenu, r.right, r.bottom + 4, true);
-});
-document.addEventListener('click', e => { if (!catMenu.contains(e.target)) catMenu.hidden = true; });
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !catMenu.hidden) { catMenu.hidden = true; $('btnCatalog').focus(); } });
+  $('btnMore').setAttribute('aria-expanded', 'true');
+}
+document.addEventListener('click', e => { if (!catMenu.contains(e.target) && !catMenu.hidden) { catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !catMenu.hidden) { catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); $('btnMore').focus(); } });
 catMenu.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
-  catMenu.hidden = true;
+  catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false');
+  if (b.id === 'catBack') { setTimeout(() => { const r = $('btnMore').getBoundingClientRect(); const right = r.left > innerWidth / 2; openMenu(right ? r.right : r.left, r.bottom + 4, right, true); }, 0); return; }
   ({ export: exportCsv, import: openCsvImport, libexport: () => openLibExport([]), libimport: openLibImport, fillall: () => fillDetails([]), replace: () => openReplace({}), undo: undoLast, recent: openRecent, tenantsetup: openTenantSetup, overview: openOverview, retired: openRetired, suggest: openSuggest, matrix: openMatrix, wingetcheck: checkWingetVersions,
     reload: () => { loadApps(); loadState(); }, folder: () => openFolder('catalog-folder') })[b.dataset.cact]();
 });
@@ -1857,7 +1861,8 @@ $('btnGbGo').addEventListener('click', async () => {
 // ---------------------------------------------------------------- more menu (also on right-click)
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }
-function openMenu(x, y, right = false) {
+function openMenu(x, y, right = false, fromMore = false) {
+  catMenu.hidden = true;
   menuOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
@@ -1872,7 +1877,7 @@ function openMenu(x, y, right = false) {
     rollback: !!(one && (one.previousVersions || []).length && !one.pilotVersion), cleanup: !!(one && ((one.previousVersions || []).length > 1 || (one.rolledBackVersions || []).length)) };
   const why = {
     replacepkg: !one ? 'Select exactly one app.' : !one.hasAppId ? 'This app isn\'t in Intune yet - Send to Intune uploads its package.' : (one.wingetId || one.office) ? 'Only for an app with a custom package.' : 'Not for Microsoft\'s own apps in Intune.',
-    edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - Catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
+    edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - More > Whole catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
     deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', removestd: any ? 'None of them has its standard groups.' : 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
@@ -1880,13 +1885,14 @@ function openMenu(x, y, right = false) {
     copyid: 'None of the selected apps has an App ID.', clearid: 'None of the selected apps has an App ID.',
     delete: 'None of the selected apps is in Intune.', remove: 'Select one or more apps first.', deleteall: 'Select one or more apps first.',
     retire: one ? 'This app isn\'t in Intune - Remove from catalog is enough.' : 'Select exactly one app.',
-    takeversion: sel.some(a => a.managed && a.hasAppId) ? 'Apps in Intune with managed updates get a new version through Release new version.' : apps.some(a => a.wingetVersion) ? 'winget offers nothing newer for the selected apps.' : 'Ask winget first: Catalog > Check winget for new versions.',
+    takeversion: sel.some(a => a.managed && a.hasAppId) ? 'Apps in Intune with managed updates get a new version through Release new version.' : apps.some(a => a.wingetVersion) ? 'winget offers nothing newer for the selected apps.' : 'Ask winget first: More > Whole catalog > Check winget for new versions.',
     release: one && one.managed && one.hasAppId && !one.pilotVersion ? 'winget offers nothing newer - Check winget for new versions first.' : !one ? 'Select exactly one app.' : !one.managed ? 'Turn managed updates on first (More > Turn on managed updates).' : !one.hasAppId ? 'Send it to Intune first - that is its first release.' : 'A version is in pilot already - promote or withdraw it first.',
     promote: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', withdraw: one ? 'No version of this app is in pilot.' : 'Select exactly one app.',
     managed: 'Select one or more apps first.',
     rollback: !one ? 'Select exactly one app.' : one.pilotVersion ? 'A version is in pilot - promote or withdraw it first.' : 'No earlier release of this app is kept in Intune.',
     cleanup: !one ? 'Select exactly one app.' : 'Only one superseded version (or none) and nothing rolled back - it is kept for rollback.',
   };
+  enable.catalog = true;
   for (const b of menu.querySelectorAll('button')) setEnabled(b, !!enable[b.dataset.act], why[b.dataset.act]);
   // 2.37.0: what can never apply to the selected apps isn't listed at all - greyed out with a reason stays only
   // what could be made to apply (send it first, select one). A section with nothing left loses its heading too.
@@ -1921,6 +1927,8 @@ function openMenu(x, y, right = false) {
   settle();
   // No rule before the first section that is shown.
   const firstShown = [...menu.children].find(n => !n.hidden); if (firstShown && firstShown.tagName === 'HR') firstShown.hidden = true;
+  // The whole catalog's actions: from the More button only - not on a row's right-click menu.
+  for (const n of menu.querySelectorAll('.catlink')) n.hidden = !fromMore;
   menu.querySelector('[data-act=package]').textContent = !any ? 'Package every app with a custom installer' : enable.package ? `Package ${sel.length > 1 ? 'the selected apps' : 'this app'} (build .intunewin)` : 'Package (Winget apps use the shared package)';
   const allManaged = sel.length && sel.every(a => a.managed);
   menu.querySelector('[data-act=managed]').textContent = allManaged ? 'Turn off managed updates...' : 'Turn on managed updates...';
@@ -1940,7 +1948,13 @@ function openMenu(x, y, right = false) {
 let menuOpener = null;
 function closeMenu(back) { const was = !menu.hidden; menu.hidden = true; if (back && was && menuOpener && menuOpener.isConnected) menuOpener.focus(); }
 // Lined up with the More button: from its left edge - or, in the right half of the window, ending at its right edge (2.38.66).
-$('btnMore').addEventListener('click', e => { e.stopPropagation(); const r = $('btnMore').getBoundingClientRect(); const right = r.left > innerWidth / 2; openMenu(right ? r.right : r.left, r.bottom + 4, right); });
+$('btnMore').addEventListener('click', e => {
+  e.stopPropagation();
+  // Open already (its list or the catalog's): the button closes it.
+  if (!menu.hidden || !catMenu.hidden) { closeMenu(); catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); return; }
+  if (!selected.size) { openCatalogMenu(false); return; }
+  const r = $('btnMore').getBoundingClientRect(); const right = r.left > innerWidth / 2; openMenu(right ? r.right : r.left, r.bottom + 4, right, true);
+});
 $('gridBody').addEventListener('contextmenu', e => {
   const tr = e.target.closest('tr'); if (!tr) return;
   e.preventDefault();
@@ -2020,6 +2034,8 @@ menu.addEventListener('click', e => {
 async function menuAction(act) {
   const names = [...selected], one = oneSelected(), sel = () => names.map(n => apps.find(a => a.name === n)).filter(Boolean);
   switch (act) {
+    // After this click is done: the click going on to the page would close it again at once.
+    case 'catalog': setTimeout(() => openCatalogMenu(true), 0); return;
     case 'package':
       queueBuild(names);
       break;
@@ -2257,7 +2273,7 @@ $('btnRetireStart').addEventListener('click', async () => {
 $('btnRetireFinish').addEventListener('click', async () => {
   const name = retiring, a = apps.find(x => x.name === name);
   const still = /still have it/.test($('retireProgress').textContent);
-  if (!(await ask(`Delete ${name} from Intune and remove it from the catalog?\n\n${still ? 'Some devices still have it - deleting it now leaves it on them, unmanaged.\n\n' : ''}A copy is archived (Catalog > Retired apps).`, { ok: 'Delete and archive', danger: true }))) return;
+  if (!(await ask(`Delete ${name} from Intune and remove it from the catalog?\n\n${still ? 'Some devices still have it - deleting it now leaves it on them, unmanaged.\n\n' : ''}A copy is archived (More > Whole catalog > Retired apps).`, { ok: 'Delete and archive', danger: true }))) return;
   $('dlgRetire').close();
   if (!a || !a.hasAppId) {
     const r = await api('/api/retire-finish', { name });
@@ -2299,6 +2315,9 @@ function statusSummaryText(r) {
   const menu = $('listLook'), btn = $('btnListLook'), grid = $('grid');
   let look = { hidden: [], density: 'comfortable' };
   try { look = { ...look, ...JSON.parse(localStorage.getItem('listLook') || '{}') }; } catch (e) { }
+  // 2.56.0: Sent to Intune is off unless asked for - the Stage column already says "Changes to send"; once, for lists
+  // saved before (the column menu turns it back on, and that stays).
+  if (!(look.v >= 2)) { if (!look.hidden.includes(7)) look.hidden = [...look.hidden, 7]; look.v = 2; }
   const apply = () => {
     for (const c of [2, 3, 4, 5, 7, 8]) grid.classList.toggle('hide-' + c, look.hidden.includes(c));
     // The App ID column is off unless asked for (a list saved before it existed doesn't get it all of a sudden).
