@@ -179,7 +179,12 @@ function activity(text) {
 }
 // Adds text at the end of a log (2.38.71): as a new text node, so the lines already shaped stay and only the new ones
 // are shaped (setting textContent again rebuilt the whole log on every line - slow once it is long).
-function logAppend(pre, text) { pre.append(document.createTextNode(text)); }
+function logAppend(pre, text) {
+  pre.append(document.createTextNode(text));
+  // A card in the corner shows the log's last line under it (2.55.0) - what is happening now, without opening the log.
+  const card = pre.closest('.sendcard'), last = card && card.querySelector('.slast');
+  if (last) { const l = String(text).split('\n').map(x => x.trim()).filter(Boolean).pop(); if (l) last.textContent = l.replace(/^\d{1,2}:\d{2}(:\d{2})?\s+/, ''); }
+}
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
 // 2.38.8: every log colours its lines - failures red, warnings amber, OK green - whoever writes to it (they all set

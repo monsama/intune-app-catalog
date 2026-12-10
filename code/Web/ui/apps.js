@@ -1588,6 +1588,35 @@ async function deployOne(name) {
     }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Running...') }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
   });
 }
+// Send to Intune as a step of a flow (2.55.0): the plan, then each ready app in its order - its package built first when
+// needed, its groups after (as the Send dialog's "and their groups"); an app whose dependency failed is skipped.
+async function flowSendToIntune(ctx, names) {
+  const plan = await api('/api/deploy-plan', { names });
+  if (!plan.ok) return { ok: false, error: plan.error };
+  const bad = [], done = [], failed = new Set(plan.apps.filter(a => !a.ready).map(a => a.name));
+  for (const a of plan.apps) {
+    if (!a.ready) { bad.push(`${a.name}: ${a.reason}`); continue; }
+    const blocker = (a.deps || []).find(d => failed.has(d));
+    if (blocker) { failed.add(a.name); bad.push(`${a.name}: skipped - it needs ${blocker}, which wasn't sent`); continue; }
+    // What doesn't fit together in its package (the Send dialog shows it before): said in the log, not blocking.
+    for (const w of a.warnings || []) logAppend($(ctx.log), `⚠ ${a.name}: ${w}\n`);
+    if (a.build) {
+      ctx.note(`${a.name}: building its package...`);
+      const b = await ctx.job('/api/package-start', { names: [a.name] }, `Building ${a.name}'s package...`);
+      if (!b.ok) { failed.add(a.name); bad.push(`${a.name}: its package didn't build`); continue; }
+    }
+    ctx.note(`${a.name}: sending...`);
+    const d = await ctx.job('/api/deploy-start', { name: a.name, sendGroups: true }, `Deploying ${a.name}...`);
+    if (!d.ok) { failed.add(a.name); bad.push(`${a.name}: ${d.result.error || 'see the log'}`); continue; }
+    if (d.after && d.after.pushGroups) {
+      ctx.note(`${a.name}: sending its groups...`);
+      const g = await ctx.job('/api/push-start', { names: [a.name], mode: 'AfterDeploy' }, `Sending ${a.name}'s groups...`);
+      if (!g.ok) { bad.push(`${a.name}: sent, its assignments failed`); continue; }
+    }
+    done.push(a.name);
+  }
+  return bad.length ? { ok: false, error: bad.join(' · ') } : { ok: true, text: done.length === 1 ? `${done[0]} sent` : `${nWord(done.length, 'app')} sent` };
+}
 // Runs the queue in plan order. An app whose dependency failed (or was skipped) is skipped, saying which.
 async function runDeployQueue(names) {
   deployRunning = true; deployStop = false;
@@ -1944,8 +1973,7 @@ async function runBuildQueue() {
   buildLoopRunning = true;
   // Another step (a send, a check) still running: the builds wait for it - its window stays as it is until then.
   while (jobRunning) await new Promise(r => setTimeout(r, 1000));
-  $('runTitle').textContent = 'Package'; $('runLog').textContent = '';
-  if (!$('dlgRun').open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) $('dlgRun').showModal(); else $('dlgRun').show(); }
+  runCardOpen('Package', '');
   const done = [], failed = [], afters = [];
   try {
     while (buildQueue.length) {
@@ -1971,10 +1999,10 @@ function runDialog(title, text) {
   // between the two, so a Retire that waited doesn't run under the window's "Package" (2.38.96).
   if (jobRunning || buildLoopRunning) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
   runHead = { title, text: text || '', deferred: false };
-  $('runTitle').textContent = title; $('runText').textContent = text || ''; $('runLog').textContent = '';
-  // A tray in the corner, not a modal: keep working while it runs (Hide - the button at the top brings it back).
+  // 2.55.0: the card's title, text and state - Running, its log empty.
+  // A card in the corner, not a modal: keep working while it runs (× hides it - Working... at the top brings it back).
   // Above a dialog that's open (the app editor, the code editor), it opens on top of it - otherwise it would be hidden under it.
-  if (!$('dlgRun').open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) $('dlgRun').showModal(); else $('dlgRun').show(); }
+  runCardOpen(title, text);
 }
 menu.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;

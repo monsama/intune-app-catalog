@@ -637,6 +637,8 @@ $('btnStdGo').addEventListener('click', async () => {
     else if (m.length) jobs.set(n, { mode: 'Save', name: n, keepDescription: true, memberIds: m });
   }
   $('dlgStdGroups').close();
+  // Prepare deployment (2.55.0): the choice goes to its flow - made there, as its first step, in its card.
+  if (then) { then({ jobs, rows, fields, exists }); return; }
   let failed = [];
   if (jobs.size) {
     runDialog('Standard groups', [...jobs.keys()].join(', '));
@@ -679,8 +681,6 @@ $('btnStdGo').addEventListener('click', async () => {
     await loadApps();
     toast(`Standard groups added to ${nWord(changed, 'app')} in the catalog.${failed.length ? ` ${failed.join(', ')} couldn't be made - see the log.` : ''}`, failed.length > 0);
     if (push && deployed.length) sendGroupsNow(deployed);
-    // Prepare deployment goes on with the apps that got a group that installs (Required or Available).
-    if (then) then(got);
   }
   if (groupsLoaded) loadGroups();
 });
@@ -764,29 +764,48 @@ async function makeReady(names) {
     toSend.length ? `• Send to Intune: ${toSend.join(', ')} - packages built first where needed, with their groups` : '',
     unsent.length ? `• Send what Intune doesn't have yet: ${unsent.map(a => `${a.name} (${a.unsent.replace(',', ' and ')})`).join(', ')}` : ''].filter(Boolean);
   if (!noGroups.length && !lines_.length) { toast(`${names.length === 1 ? names[0] + ' is' : 'They are'} ready - nothing to do.`); return; }
-  // 1. Standard groups (2.54.4): the Standard groups dialog - tick the ones wanted (Required, Uninstall, Available) - is
-  // this step's question, with what follows below it. Before, Required and Uninstall were made, nothing to choose.
+  // One flow (2.55.0): its steps in one card - the standard groups, the settings and assignments Intune doesn't have
+  // yet, Send to Intune for the apps not there. The Standard groups dialog (groups to tick) or the question is its review.
+  let choice = null;
   if (noGroups.length) {
     const then = [lines_.length ? 'Then: ' + lines_.map(l => l.replace(/^• /, '')).join('; ') + '.' : '', noGroups.some(a => a.hasAppId) ? 'Their groups are sent to Intune for those already there.' : ''].filter(Boolean).join(' ');
-    const got = await new Promise(resolve => openStdGroups(noGroups.map(a => a.name), false, { then: resolve, note: then }));
-    if (!got) return;
-    // Without a group that installs it isn't sent - it would reach nobody (said, not done quietly).
-    const left = noGroups.filter(a => !got.includes(a.name)).map(a => a.name);
-    if (left.length) {
-      toast(`${left.join(', ')} didn't get ${left.length === 1 ? 'its group' : 'their groups'} - not sent. The log says why; Prepare deployment again once it is fixed.`, true);
-      for (const n of left) { const i = toSend.indexOf(n); if (i >= 0) toSend.splice(i, 1); }
-      noGroups.splice(0, noGroups.length, ...noGroups.filter(a => got.includes(a.name)));
-    }
+    choice = await new Promise(resolve => openStdGroups(noGroups.map(a => a.name), false, { then: resolve, note: then }));
+    if (!choice) return;
   }
   else if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
-  // 2. Settings / groups for the apps in Intune - queued, one after the other.
-  const fresh = n => apps.find(a => a.name === n) || {};
-  const sets = list.filter(a => a.hasAppId && (fresh(a.name).unsent || '').includes('settings')).map(a => a.name);
-  const grps = list.filter(a => a.hasAppId && (fresh(a.name).unsent || '').includes('groups') || (a.hasAppId && noGroups.includes(a))).map(a => a.name);
-  if (sets.length) sendSettingsNow(sets);
-  if (grps.length) sendGroupsNow([...new Set(grps)]);
-  // 3. The apps not in Intune: Send to Intune, groups too, started at once (this was the review).
-  if (toSend.length) { $('dpGroups').checked = true; openDeploy(toSend, { autostart: true }); }
+  const sets = unsent.filter(a => a.unsent.includes('settings')).map(a => a.name);
+  const grps = [...new Set([...unsent.filter(a => a.unsent.includes('groups')), ...noGroups.filter(a => a.hasAppId)].map(a => a.name))];
+  const steps = [];
+  if (choice) steps.push({ label: 'Standard groups', run: async ctx => {
+    const r = await stdGroupsStep(ctx, choice);
+    // Without a group that installs it isn't sent - it would reach nobody.
+    for (const a of noGroups) if (!r.got.includes(a.name)) { const i = toSend.indexOf(a.name); if (i >= 0) toSend.splice(i, 1); const j = grps.indexOf(a.name); if (j >= 0) grps.splice(j, 1); }
+    return r.failed.length ? { ok: false, error: `Not made or not added: ${r.failed.join(', ')} - the log says why.` } : { ok: true, text: `${nWord(r.made, 'group')} made, added to ${nWord(r.got.length, 'app')}` };
+  } });
+  if (sets.length) steps.push(flowSendStep('settings', sets));
+  if (grps.length) steps.push(flowSendStep('groups', grps));
+  if (toSend.length) steps.push({ label: 'Send to Intune', run: ctx => flowSendToIntune(ctx, toSend) });
+  await runFlow(`Prepare deployment: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => loadApps() });
+}
+// Standard groups as a step of a flow (2.55.0): made in Entra ID (or their members added), then added to each app in the
+// catalog - a group that couldn't be made isn't added (it would reach nobody). { got: apps with a group that installs, failed, made }.
+async function stdGroupsStep(ctx, c) {
+  const failed = []; let made = 0;
+  for (const [n, body] of c.jobs) {
+    ctx.note(`${n}...`);
+    const r = await ctx.job('/api/group-job', body, `Creating/updating ${n}...`);
+    if (r.ok) made += body.keepDescription ? 0 : 1; else if (!c.exists.has(lc(n))) failed.push(n);
+  }
+  const got = [];
+  for (const a of c.rows) {
+    const roles = Object.fromEntries(c.fields.map(f => [f, failed.includes(a[f]) ? [] : [a[f]]]).filter(([, v]) => v.length));
+    if (!Object.keys(roles).length) continue;
+    const r = await api('/api/batch-groups', { mode: 'add', names: [a.app], roles });
+    if (!r.ok) { failed.push(`${a.app} (${r.error})`); continue; }
+    if (roles.requiredFor || roles.availableFor) got.push(a.app);
+  }
+  await loadApps(); if (groupsLoaded) loadGroups();
+  return { got, failed, made };
 }
 
 // ---------------------------------------------------------------- Devices (2.39.0)

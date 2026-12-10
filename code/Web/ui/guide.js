@@ -1,5 +1,5 @@
-// Build and send (2.38.128): the package built, then Send to Intune opened for it - one step instead of two.
-function buildAndSend(name) { queueBuild([name], ok => { if (ok) openDeploy([name]); }); }
+// Build and send (2.55.0): one card with both steps - the build, then the send.
+function buildAndSend(name) { return buildAndSendFlow(name); }
 // No group gets it (2.38.130): the next step is choosing who - the editor at Assignments; sending would change nothing.
 // 2.38.131: the app's own groups in one go - made in Entra ID and added to it (Settings: Name of standard groups).
 // Assignments (2.40.1): its Required and Available groups - not its test group while a test runs (one PC isn't "who").
@@ -498,8 +498,109 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !helpPop.hidden) { helpPop.hidden = true; if (helpFor) { helpFor.setAttribute('aria-expanded', 'false'); helpFor.focus(); } helpFor = null; e.stopPropagation(); } }, true);
 for (const b of document.querySelectorAll('button.help')) b.setAttribute('aria-expanded', 'false');
 
-// ---------------------------------------------------------------- the job tray
+// ---------------------------------------------------------------- the job tray: a card like the sends (2.55.0)
+// The run window is the same kind of card as a send's: its state (Waiting, Running, Done, Failed) as a mark, a word
+// and the bar; the log folded under its last line, open when it failed; Done folds it and it goes by itself, a failure
+// stays until it is closed. Actions of several steps (runFlow) show them as a list on it.
+let runCardFail = false, runCardJobs = 0, runCardTimer = 0, runFlowNow = null;
+function runCardSet(cls, text) {
+  const d = $('dlgRun');
+  for (const k of ['waiting', 'sending', 'sent', 'failed', 'folded']) d.classList.remove(k);
+  d.classList.add(cls);
+  $('runMark').textContent = sendIcon[cls] || '';
+  $('runState').textContent = text || '';
+  $('runLogBox').open = cls === 'failed';
+  $('btnRunHide').title = cls === 'sending' || cls === 'waiting' ? 'Hide - it goes on; Working... at the top shows it again' : 'Close';
+  $('btnRunHide').setAttribute('aria-label', cls === 'sending' || cls === 'waiting' ? 'Hide - it goes on' : 'Close');
+  clearTimeout(runCardTimer);
+  // Done: folded after a moment, gone a while later - not while the pointer or focus is on it (as a send's card).
+  if (cls === 'sent') {
+    const later = () => { runCardTimer = setTimeout(() => { if (!d.open || !d.classList.contains('sent')) return; if (d.matches(':hover, :focus-within')) later(); else d.close(); }, 20000); };
+    setTimeout(() => { if (d.open && d.classList.contains('sent') && !d.matches(':hover, :focus-within')) d.classList.add('folded'); }, 4000);
+    later();
+  }
+}
+// The window opened for an action (runDialog): Running, its log empty, no steps.
+function runCardOpen(title, text) {
+  $('runTitle').textContent = title; $('runText').textContent = text || ''; $('runLog').textContent = ''; $('runLast').textContent = '';
+  if (!runFlowNow) { $('runSteps').hidden = true; $('runSteps').replaceChildren(); $('btnRunRetry').hidden = true; }
+  runCardFail = false; runCardSet('sending', 'Running...');
+  const d = $('dlgRun');
+  if (!d.open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) d.showModal(); else d.show(); }
+}
+// Its steps follow the jobs writing to it (followJob): one failed - Failed; all ended and no other started for a moment
+// (the next app of a batch, the step after) - Done. A flow says so itself, at its end.
+function runCardJob(phase, ok) {
+  if (phase === 'start') { runCardJobs++; if (!$('dlgRun').classList.contains('sending')) runCardSet('sending', 'Running...'); return; }
+  if (!ok) runCardFail = true;
+  const seen = runCardJobs;
+  setTimeout(() => { if (runFlowNow || seen !== runCardJobs || jobRunning || buildLoopRunning || !$('dlgRun').classList.contains('sending')) return; runCardSet(runCardFail ? 'failed' : 'sent', runCardFail ? 'Failed' : 'Done'); }, 1500);
+}
 $('btnRunHide').addEventListener('click', () => $('dlgRun').close());
+
+// A send as a step of a flow (2.55.0): settings, assignments or the package, app after app, in the flow's card - not a
+// card of its own beside it. Names read when it runs (a step before may have taken some out).
+function flowSendStep(kind, names) {
+  const k = sendKinds[kind];
+  return { label: k.title, run: async ctx => {
+    if (!names.length) return { ok: true, text: 'Nothing to send' };
+    const failed = [];
+    for (const n of names) { ctx.note(`${n}...`); const r = await ctx.job(k.path, k.body(n), k.start + n + '...'); if (!r.ok) failed.push(n); }
+    return failed.length ? { ok: false, error: `Not sent: ${failed.join(', ')} - the log says why.` } : { ok: true, text: names.length === 1 ? names[0] : nWord(names.length, 'app') };
+  } };
+}
+// An action of several steps (2.55.0) - Prepare deployment, Save and send, Build and send, Release all...: one card with
+// its steps as a list (waiting, running, done, failed, not run), one log, Try again from the step that failed. Each
+// step: { label, run: async ctx => ({ ok, text, error }), keepGoing } - keepGoing: the next ones run even when it
+// failed (one app of a batch). ctx.job(path, body, startText) runs one server step into the card's log.
+async function runFlow(title, steps, opts = {}) {
+  while (runFlowNow) await new Promise(r => setTimeout(r, 500));
+  const flow = runFlowNow = { title, steps: steps.map(x => ({ ...x, state: 'waiting', text: '' })) };
+  const render = () => {
+    $('runSteps').hidden = false;
+    $('runSteps').replaceChildren(...flow.steps.map(x => el('li', { class: x.state },
+      el('span', { class: 'stm', 'aria-hidden': 'true', text: { done: '✓', failed: '!', notrun: '–' }[x.state] || '' }),
+      el('span', { text: x.label }), x.text ? el('span', { class: 'std', text: x.text }) : '')));
+    const k = flow.steps.filter(x => ['done', 'failed', 'notrun'].includes(x.state)).length;
+    $('runTitle').textContent = flow.steps.length > 1 && flow.running ? `${title} (${Math.min(k + 1, flow.steps.length)} of ${flow.steps.length})` : title;
+  };
+  const ctx = step => ({
+    log: 'runLog',
+    note: text => { step.text = text; render(); },
+    job: (path, body, startText) => new Promise(res => runJob(body, (ok, result, after) => res({ ok, result: result || {}, after: after || {} }),
+      { path, log: 'runLog', startText, wait: true, waitNote: false }).then(started => { if (!started) res({ ok: false, result: { error: 'It could not start - see Activity.' }, after: {} }); })),
+  });
+  // Try again (retry): the steps that failed or didn't run, the done ones kept.
+  const go = async retry => {
+    flow.running = true; runFlowNow = flow;
+    runCardOpen(title, opts.text || '');
+    $('btnRunRetry').hidden = true;
+    let stopped = false;
+    for (let i = 0; i < flow.steps.length; i++) {
+      const x = flow.steps[i];
+      if (retry && x.state === 'done') continue;
+      if (stopped) { x.state = 'notrun'; x.text = 'Not run - a step before it failed.'; continue; }
+      x.state = 'running'; x.text = ''; render();
+      logAppend($('runLog'), `\n---- ${x.label} ----\n`);
+      let r;
+      try { r = await x.run(ctx(x)) || { ok: true }; } catch (e) { r = { ok: false, error: String(e && e.message || e) }; }
+      x.state = r.ok ? 'done' : 'failed'; x.text = r.ok ? (r.text || '') : (r.error || 'It failed - the log says why.');
+      if (!r.ok && !x.keepGoing) stopped = true;
+      render();
+    }
+    flow.running = false; render();
+    const failed = flow.steps.filter(x => x.state === 'failed');
+    runCardSet(failed.length ? 'failed' : 'sent', failed.length ? `${failed.length} failed` : 'Done');
+    $('btnRunRetry').hidden = !failed.length;
+    $('btnRunRetry').onclick = () => { if (!runFlowNow) go(true); };
+    // Hidden meanwhile: said how it went, with the way back to it.
+    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); } }]);
+    runFlowNow = null;
+    if (opts.done) { try { opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
+    return failed.length === 0;
+  };
+  return go(false);
+}
 // Working... (2.38.56): to where the running step shows its log - its page (Checks), with the log opened, or its
 // dialog (restored when minimized); the run tray only for a step that writes there.
 $('jobChip').addEventListener('click', () => {
@@ -810,7 +911,7 @@ function sendCard(kind, name, after) {
   const retry = el('button', { type: 'button', class: 'btn small', text: 'Try again', hidden: true, title: 'Send it again' });
   const card = el('section', { class: 'sendcard waiting', 'aria-label': `${sendKinds[kind].title}: ${name}` },
     el('div', { class: 'shead' }, mark, el('div', { class: 'stitle' }, el('h2', { text: sendKinds[kind].title }), el('span', { class: 'sapp', text: name, title: name })), state, close),
-    el('div', { class: 'sbar', 'aria-hidden': 'true' }, el('span')), el('div', { class: 'sfoot' }, logBox, retry));
+    el('div', { class: 'sbar', 'aria-hidden': 'true' }, el('span')), el('p', { class: 'slast', 'aria-hidden': 'true' }), el('div', { class: 'sfoot' }, logBox, retry));
   close.addEventListener('click', () => { const i = sendQueue.findIndex(q => q.card && q.card.id === id); if (i >= 0) sendQueue.splice(i, 1); card.remove(); tidySendStack(); });
   // Try again keeps the follow-up (2.38.71): a retry started from Checks still drops the finding once it is sent.
   retry.addEventListener('click', () => { card.remove(); tidySendStack(); queueSend(kind, [name], after); });
@@ -892,10 +993,18 @@ async function runSendQueue() {
 function sendSettingsNow(names) { queueSend('settings', names); }
 function sendGroupsNow(names) { queueSend('groups', names); }
 // Everything an app has waiting (2.54.0): its settings and its groups, as its "Changes to send" says - one click.
+// Both waiting (2.55.0): one card with the two steps - not two cards side by side.
 function sendChangesNow(names) {
   const s = new Set(), g = new Set();
   for (const n of names) { const a = apps.find(x => x.name === n); const u = (a && a.unsent ? a.unsent.split(',') : ['settings']); if (u.includes('settings')) s.add(n); if (u.includes('groups')) g.add(n); }
+  if (s.size && g.size) { runFlow(`Send changes: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, [flowSendStep('settings', [...s]), flowSendStep('groups', [...g])], { done: () => loadApps() }); return; }
   if (s.size) sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]);
+}
+// Build and send (2.55.0): the package built, then sent - two steps of one card.
+function buildAndSendFlow(name) {
+  return runFlow(`Build and send: ${name}`, [
+    { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
+    { label: 'Send to Intune', run: ctx => flowSendToIntune(ctx, [name]) }], { done: () => loadApps() });
 }
 async function replacePackageNow(name) {
   const a = apps.find(x => x.name === name); if (!a) return;

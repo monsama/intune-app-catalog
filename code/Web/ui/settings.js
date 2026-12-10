@@ -169,7 +169,7 @@ async function runJob(body, onDone, opts = {}) {
   if (jobRunning) { toast(busy, true); if (onDone) onDone(false, { error: busy }); return false; }
   if (opts.onStart) opts.onStart();
   if (head && head.deferred) {
-    $('runTitle').textContent = head.title; $('runText').textContent = head.text;
+    $('runTitle').textContent = head.title; $('runText').textContent = head.text; if (typeof runCardSet === 'function') runCardSet('sending', 'Running...');
     const log = $('runLog'); if (log.textContent) logAppend(log, `\n---- ${head.title} ----\n`);
   }
   // Taken before the request: two quick clicks must not start two steps.
@@ -189,6 +189,10 @@ async function runJob(body, onDone, opts = {}) {
 let jobLogId = '';
 function followJob(job, onDone, opts = {}) {
   jobRunning = true; jobButtons(false); jobLogId = opts.log || '';
+  // The run card's state follows the steps writing to it (2.55.0).
+  const onCard = opts.log === 'runLog' && typeof runCardJob === 'function';
+  if (onCard) runCardJob('start');
+  const doneTo = onDone; onDone = (ok, ...rest) => { if (onCard) runCardJob('end', ok); if (doneTo) return doneTo(ok, ...rest); };
   const extra = opts.log ? $(opts.log) : null;
   const both = t => { activity(t); if (extra) { logAppend(extra, t.endsWith('\n') ? t : t + '\n'); extra.scrollTop = extra.scrollHeight; } };
   both(`${stamp()} ${opts.startText || 'Sign in in the window that opens...'}`);
