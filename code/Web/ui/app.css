@@ -2866,3 +2866,7 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
    stage) are centred by their line height - 2.55.1 gave every pill a fixed height, and these kept their words at its
    top. The 2 px are a border's, where a pill has one; without, the words sit 1 px high, which doesn't show. */
 .pill { line-height: calc(var(--pill-h) - 2px); }
+/* 2.57.1: the views beside the counts look like them - one height, the number first in its colour - as a group of
+   their own (they can be added to the counts; the counts are one of each). */
+.viewchips.where { gap: 0; flex-wrap: wrap; }
+.where .wchip.err b { color: var(--err); }

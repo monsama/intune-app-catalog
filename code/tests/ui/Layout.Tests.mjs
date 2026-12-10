@@ -375,9 +375,12 @@ try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(700);
       // With room to spare: the views' box doesn't wrap, and it ends before the row does (74 px were left with CI's wider
       // fonts, 133 px here). With every view showing a count it may go on a second line - flex wraps it, nothing is cut.
-      const row = await page.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(), w = box('whereBar'), v = box('viewChips'), bar = document.querySelector('.appsbar').getBoundingClientRect(), chips = [...document.querySelectorAll('#viewChips .chip')].map(c => Math.round(c.getBoundingClientRect().top));
+      const row = await page.evaluate(() => { const box = id => document.getElementById(id).getBoundingClientRect(), w = box('whereBar'), v = box('viewChips'), bar = document.querySelector('.appsbar').getBoundingClientRect(), chips = [...document.querySelectorAll('#viewChips .wchip')].map(c => Math.round(c.getBoundingClientRect().top));
         return { where: Math.round(w.top + w.height / 2), views: Math.round(v.top + v.height / 2), chipRows: new Set(chips).size, room: Math.round(bar.right - v.right), note: $('whereNote').textContent, noteInToolbar: !!$('whereNote').closest('.toolbar') }; });
       check(Math.abs(row.where - row.views) <= 4 && row.chipRows === 1 && row.room >= 24 && row.noteInToolbar && /^Read /.test(row.note), `${label}: the counts and the views are one row above the list, with room to spare; when Intune was read is in the toolbar`, JSON.stringify(row));
+      // 2.57.1: the views look like the counts - one height for every one of them, the number first.
+      const hs = await page.evaluate(() => ({ h: [...document.querySelectorAll('#whereBar .wchip, #viewChips .wchip')].map(x => Math.round(x.getBoundingClientRect().height)), first: [...document.querySelectorAll('#viewChips .wchip')].every(x => x.firstElementChild && x.firstElementChild.tagName === 'B' && /^\d+$/.test(x.firstElementChild.textContent)) }));
+      check(hs.h.length > 5 && new Set(hs.h).size === 1 && hs.first, `${label}: the counts and the views are one height, each view with its number first`, JSON.stringify(hs));
       check(!(await page.$('#btnCatalog')), `${label}: no separate Catalog button`);
       check(await page.evaluate(() => $('grid').classList.contains('hide-7') && !document.querySelector('#listLook [data-col="7"]').checked), `${label}: Sent to Intune is off unless asked for`);
       // Nothing selected: More is the whole catalog's actions.

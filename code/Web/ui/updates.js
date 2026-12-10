@@ -69,7 +69,9 @@ function renderUpdates() {
   // Views the tiles don't split (2.50.0): a release on hold, a release ready - each with its count; pressed again: all.
   const vc = [['hold', 'Release on hold', x => !!x.pilot && x.pilot.action === 'hold'], ['ready', 'Release ready', x => !!x.pilot && ['promote', 'advance'].includes(x.pilot.action)]]
     .map(([k, t, f]) => [k, t, updRows.filter(f).length]).filter(([k, , n]) => n || updFilter === k);
-  $('updChips').replaceChildren(...vc.map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(updFilter === k), text: `${t} ${n}`, onclick: () => { updFilter = updFilter === k ? '' : k; renderUpdTiles(); renderUpdates(); } })));
+  // 2.57.1: as the numbers beside them - the number first, coloured, then the words.
+  $('updChips').replaceChildren(...vc.map(([k, t, n]) => el('button', { type: 'button', class: 'wchip ' + (k === 'hold' ? 'warn' : 'ok'), 'aria-pressed': String(updFilter === k), title: `${t}: ${n} - click to show only these apps`, onclick: () => { updFilter = updFilter === k ? '' : k; renderUpdTiles(); renderUpdates(); } },
+    el('b', { text: String(n) }), el('span', { text: t.charAt(0).toLowerCase() + t.slice(1) }))));
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
   // The page's More items only when they can do something (sweep 2.48.1) - not a toast that says there was nothing.
