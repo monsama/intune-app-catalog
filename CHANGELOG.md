@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.56.0
+
+A simpler screen: fewer bars, fewer buttons, one menu.
+
+- **One row above the apps list.** The counts (in the catalog, in Intune, not in Intune yet, only in Intune) and the views (Needs a look, Changes to send, Failed installs, Updates to do) are side by side - they were two rows that both filter the list. When Intune was read is a short note at its end, the full sentence in its tooltip.
+- **One More menu instead of More and Catalog.** With apps selected it lists their actions and, at its end, Whole catalog - the catalog's actions, with a way back. With nothing selected it opens the catalog's actions straight away. A row's right-click menu stays about that row. The hints that said "Catalog > ..." say "More > Whole catalog > ...".
+- **One button per Home row.** Each item shows its main action (a release to give out first); the others and Put aside are in its ⋯ menu - a row had up to three buttons and an ✕.
+- **Sent to Intune is off by default** in the apps list - the Stage column already says Changes to send. The column menu turns it back on, and that is kept.
+- **Tested:** the one row, the More menu with and without a selection (Whole catalog, Back, Escape, More again closes it, nothing of it on right-click), one button and a ⋯ menu on every Home row, Put aside from it, and the hidden column.
+
 ## 2.55.1
 
 One look and one behaviour across the app.
