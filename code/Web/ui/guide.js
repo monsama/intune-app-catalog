@@ -968,6 +968,18 @@ async function updateStarterScriptsAll(names) {
 let apName = '', apTab = 'overview', apSeq = 0, apFrom = null;
 // Intune's detail for a device's state in a column of its own (2.48.4) - its empty codes ("E0", "Detail 0") left out.
 // Nor the error code once more in Intune's own form (2.51.2: "N2147024881" for 0x8007000F) - the Error column has it.
+// An install state Intune hasn't reported again for long (2.54.5): days since, when a state other than Installed is older
+// than 14 days - or than the device's last sync by 3 days (the device checks in, the app's state isn't renewed).
+function staleDays(seen, synced) {
+  const t = Date.parse(String(seen || '').replace(' ', 'T')); if (isNaN(t)) return 0;
+  const days = Math.floor((Date.now() - t) / 864e5), s = Date.parse(String(synced || ''));
+  return (!isNaN(s) && s - t > 3 * 864e5) || days > 14 ? days : 0;
+}
+function staleMark(state, seen, synced) {
+  if (/^installed/i.test(String(state || ''))) return '';
+  const d = staleDays(seen, synced); if (!d) return '';
+  return el('span', { class: 'stale', text: 'old', title: `Reported ${d} days ago and not since${synced ? ` - the device last synced ${fmtWhen(synced)}` : ''}. Intune keeps the last state it got: it may no longer be true. A sync on the device (Company Portal > Sync) or a new install attempt renews it.` });
+}
 function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+|N?-?\d{6,})$/i.test(t) ? '' : t; }
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
@@ -1120,7 +1132,7 @@ async function apRenderPart(a, seq, body, tab) {
       more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
         return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
-          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap', text: x.lastSeen ? fmtWhen(x.lastSeen) : '' })); })
+          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen))); })
         : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
     const more = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { limit = Infinity; draw(); } });

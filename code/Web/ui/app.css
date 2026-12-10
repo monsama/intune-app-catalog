@@ -2755,3 +2755,11 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
   #viewUpdates > .toolbar > .btngroup { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
   #viewUpdates > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
 }
+/* 2.54.5: an install state not renewed for long - a small marker after its time or state. */
+.stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
+/* The device's Intune column: state, its marker, why and Failed devices with room between them (2.54.5). */
+#devApps td.devstate { min-width: 220px; }
+#devApps td.devstate > .pill + .stale { margin-left: 8px; }
+/* Failed devices and the why each on a line of their own, at the start - not wrapped under the state, indented. */
+#devApps td.devstate > .linkbtn { display: block; margin: 4px 0 0; padding: 0; }
+#devApps td.devstate > .why { display: block; margin-top: 3px; white-space: normal; overflow: visible; text-overflow: clip; }

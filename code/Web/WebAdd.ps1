@@ -253,9 +253,12 @@ function Global:Get-WebStarterScriptState {
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)
     $read = { param($f) $p = Join-Path $folder $f; if (Test-Path -LiteralPath $p -PathType Leaf) { [System.IO.File]::ReadAllText($p) } else { '' } }
     $det = if ($App.metadata -and $App.metadata.detectionRule -and $App.metadata.detectionRule.PSObject.Properties['Script_Content']) { [string]$App.metadata.detectionRule.Script_Content } else { '' }
-    $now = Get-WebScriptTextHash @((& $read 'Install.ps1'), (& $read 'Uninstall.ps1'), $det)
+    $texts = @{ Install = (& $read 'Install.ps1'); Uninstall = (& $read 'Uninstall.ps1'); Detect = $det }
+    $now = Get-WebScriptTextHash @($texts.Install, $texts.Uninstall, $texts.Detect)
     $added = if ($App.metadata.PSObject.Properties['starterScriptHash']) { [string]$App.metadata.starterScriptHash } else { '' }
-    return @{ id = [string]$def.id; name = [string]$def.name; current = ($now -eq (Get-WebScriptTextHash @($sc.Install, $sc.Uninstall, $sc.Detect))); edited = $(if ($added) { $now -ne $added } else { $null }) }
+    # Its $SettingsVersion raised by hand isn't "newer scripts" (2.54.5) - Get-StarterScriptsTarget compares without it.
+    $target = Get-StarterScriptsTarget -Now $texts -Shipped @{ Install = $sc.Install; Uninstall = $sc.Uninstall; Detect = $sc.Detect }
+    return @{ id = [string]$def.id; name = [string]$def.name; current = [bool]$target.Current; edited = $(if ($added) { $now -ne $added } else { $null }) }
 }
 
 function Global:Get-WebStarterDiff {
@@ -271,6 +274,8 @@ function Global:Get-WebStarterDiff {
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $app.appName)
     $read = { param($f) $p = Join-Path $folder $f; if ((Test-Path -LiteralPath $p -PathType Leaf) -and -not (Test-WebPathThroughLink $p)) { [System.IO.File]::ReadAllText($p) } else { '' } }
     $detNow = [string]$(if ($app.metadata -and $app.metadata.detectionRule -and [string]$app.metadata.detectionRule.Type -eq 'Script') { $app.metadata.detectionRule.Script_Content })
+    # What Update scripts writes (2.54.5): the shipped scripts with the version never lowered - shown as it will be.
+    $sc = Get-StarterScriptsTarget -Now @{ Install = (& $read 'Install.ps1'); Uninstall = (& $read 'Uninstall.ps1'); Detect = $detNow } -Shipped @{ Install = $sc.Install; Uninstall = $sc.Uninstall; Detect = $sc.Detect }
     $files = foreach ($f in @(@{ file = 'Install.ps1'; now = (& $read 'Install.ps1'); new = [string]$sc.Install }, @{ file = 'Uninstall.ps1'; now = (& $read 'Uninstall.ps1'); new = [string]$sc.Uninstall }, @{ file = 'Detection script'; now = $detNow; new = [string]$sc.Detect })) {
         $d = Get-TextLineDiff ([string]$f.now).TrimStart([char]0xFEFF) ([string]$f.new).TrimStart([char]0xFEFF)
         [ordered]@{ file = $f.file; added = $d.Added; removed = $d.Removed; same = $d.Same; missing = -not [string]$f.now
@@ -295,6 +300,10 @@ function Global:Update-WebStarterScripts {
     $sc = Get-WebCleanupScripts $def $preset
     $folder = Join-Path (Get-AppFolder -Kind Packages -Create) (Get-SafeFileNameForApp -Name $app.appName)
     [void](New-Item -ItemType Directory -Path $folder -Force)
+    # Its version never lowered (2.54.5): raised by hand, it stays - and goes one up when the scripts change.
+    $readNow = { param($f) $p = Join-Path $folder $f; if ((Test-Path -LiteralPath $p -PathType Leaf) -and -not (Test-WebPathThroughLink $p)) { [System.IO.File]::ReadAllText($p) } else { '' } }
+    $detNow = [string]$(if ($app.metadata -and $app.metadata.detectionRule -and [string]$app.metadata.detectionRule.Type -eq 'Script') { $app.metadata.detectionRule.Script_Content })
+    $sc = Get-StarterScriptsTarget -Now @{ Install = (& $readNow 'Install.ps1'); Uninstall = (& $readNow 'Uninstall.ps1'); Detect = $detNow } -Shipped @{ Install = $sc.Install; Uninstall = $sc.Uninstall; Detect = $sc.Detect }
     foreach ($f in 'Install.ps1', 'Uninstall.ps1') { if (Test-WebPathThroughLink (Join-Path $folder $f)) { return @{ ok = $false; error = "$f in its packages folder is a link - not written." } } }
     $bk = Join-Path (Join-Path (Get-AppFolder -Kind Backups -Create) ('starter-update_' + (Get-Date -Format 'yyyy-MM-dd_HHmmss'))) (Split-Path $folder -Leaf)
     [void](New-Item -ItemType Directory -Path $bk -Force)

@@ -303,6 +303,41 @@ function New-CleanupPrivateFolder([string]$Parent, [string]$Prefix) {
     return $dir
 }
 
+function Invoke-McAfeeRemovalTool($Tool) {
+    <#
+      McAfee's removal tool, run unattended - and what it says (2.54.5): its version, its output and the log files it
+      wrote while it ran, in this log. Before, only its exit code was there ("2", ended in the same second) and nothing
+      said why. Run in its own folder; 30 minutes at most. Returns its exit code.
+    #>
+    $arguments = '-p StopServices,MFSY,PEF,MXD,CSP,Sustainability,MOCP,MFP,APPSTATS,Auth,EMproxy,FWdiver,HW,MAS,MAT,MBK,MCPR,McProxy,McSvcHost,VUL,MHN,MNA,MOBK,MPFP,MPFPCU,MPS,SHRED,MPSCU,MQC,MQCCU,MSAD,MSHR,MSK,MSKCU,MWL,NMC,RedirSvc,VS,REMEDIATION,MSC,YAP,TRUEKEY,LAM,PCB,Symlink,SafeConnect,MGS,WMIRemover,RESIDUE -v -s'
+    $folder = $Tool.DirectoryName
+    $version = try { [string](Get-Item -LiteralPath $Tool.FullName -ErrorAction Stop).VersionInfo.FileVersion } catch { '' }
+    $files = @(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue).Count
+    Write-CleanupLog "  McAfee removal tool$(if ($version) { " $version" }) - $files files in its folder"
+    Write-CleanupLog "  run: $($Tool.FullName) $arguments"
+    $out = Join-Path $folder 'ica-output.txt'; $err = Join-Path $folder 'ica-errors.txt'
+    $start = Get-Date
+    try {
+        $proc = Start-Process -FilePath $Tool.FullName -ArgumentList $arguments -WorkingDirectory $folder -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -ErrorAction Stop
+        if ($proc.WaitForExit(30 * 60000)) { $code = [int]$proc.ExitCode } else { try { $proc.Kill() } catch { $null = $_ }; Write-CleanupLog '  stopped after 30 minutes'; $code = 1460 }
+    }
+    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return 1 }
+    $seconds = [int]((Get-Date) - $start).TotalSeconds
+    Write-CleanupLog "  ended after $seconds s"
+    foreach ($f in $out, $err) {
+        $said = @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue | Where-Object { "$_".Trim() })
+        if ($said.Count) { Write-CleanupLog "  it wrote ($([System.IO.Path]::GetFileName($f))):"; foreach ($l in @($said | Select-Object -Last 25)) { Write-CleanupLog "    $l" } }
+    }
+    # The log files it wrote while it ran: its folder, the temp folders, McAfee's own folder - the newest three, their end.
+    $dirs = @($folder, $env:TEMP, (Join-Path $env:SystemRoot 'Temp'), $(if ($env:ProgramData) { Join-Path $env:ProgramData 'McAfee' })) | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Container) } | Select-Object -Unique
+    $logs = @(foreach ($d in $dirs) { Get-ChildItem -LiteralPath $d -Recurse -Depth 3 -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.log', '.txt' -and $_.LastWriteTime -ge $start.AddSeconds(-2) -and $_.FullName -ne $out -and $_.FullName -ne $err -and $_.FullName -notlike '*\IntuneManagementExtension\Logs\*' } }) | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+    foreach ($l in $logs) { Write-CleanupLog "  its log $($l.FullName):"; foreach ($x in @(Get-Content -LiteralPath $l.FullName -Tail 20 -ErrorAction SilentlyContinue)) { Write-CleanupLog "    $x" } }
+    if (-not $logs.Count) { Write-CleanupLog '  it wrote no log file' }
+    # Ended at once without removing anything: newer builds run only started from their own window (McClnUI.exe).
+    if ($code -ne 0 -and $seconds -le 5) { Write-CleanupLog "  it ended at once: newer builds of McAfee's tool may run only from their own window, not unattended. An older MCPR's files (mccleanup.exe and the rest) in this app's packages folder are used instead of the download - then Build package." }
+    return $code
+}
+
 function Get-McAfeeRemovalTool {
     <#
       McAfee's removal tool from McAfee (2.38.63), for when its files aren't in the packages folder: MCPR.exe from
@@ -371,9 +406,7 @@ if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -lik
     # Not in the packages folder: fetched from McAfee (2.38.63) - see Get-McAfeeRemovalTool.
     if (-not $tool) { $tool = Get-McAfeeRemovalTool }
     if ($tool) {
-        # Run in its own folder (2.54.2): it reads the files next to it from the current folder - started elsewhere
-        # (the Intune Management Extension's folder) it ended at once with exit code 2 and removed nothing.
-        $code = Invoke-CleanupProcess $tool.FullName '-p StopServices,MFSY,PEF,MXD,CSP,Sustainability,MOCP,MFP,APPSTATS,Auth,EMproxy,FWdiver,HW,MAS,MAT,MBK,MCPR,McProxy,McSvcHost,VUL,MHN,MNA,MOBK,MPFP,MPFPCU,MPS,SHRED,MPSCU,MQC,MQCCU,MSAD,MSHR,MSK,MSKCU,MWL,NMC,RedirSvc,VS,REMEDIATION,MSC,YAP,TRUEKEY,LAM,PCB,Symlink,SafeConnect,MGS,WMIRemover,RESIDUE -v -s' 30 $tool.DirectoryName
+        $code = Invoke-McAfeeRemovalTool $tool
         Write-CleanupLog "  McAfee removal tool: exit code $code$(if ($code -notin 0, 1641, 3010) { ' - it didn''t remove the suite' })"
         # A restart finishes what it removed - not what it failed to remove: "a restart may finish it" only when it worked.
         if ($code -in 0, 1641, 3010) { $restart = $true }
