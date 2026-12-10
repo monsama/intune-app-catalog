@@ -152,8 +152,16 @@ function Global:Start-WebRelease {
         if ($dl.status -in 'gone', 'notinwinget') { return @{ ok = $false; error = "Not released: $($dl.text)" } }
     }
     # No pilot groups: the release goes to everyone at once (2.38.41) - the page and the nightly run promote it right after.
-    if (-not $own) { [void](Initialize-SharedWingetPackage) }
-    $pkg = Resolve-AppPackagePath -AppName $a.appName -Uncommon $own -PackagePath $a.packagePath
+    # Delivered as a package (2.58.0): this version's package - built first (the release follows on once it is), or used.
+    $asPackage = $null
+    if (-not $own -and [string]$a.delivery -eq 'package') {
+        $dp = Get-WebDeliveryPackage -App $a -Version $version
+        if (-not $dp.ok) { return @{ ok = $false; error = "Not released: $($dp.error) Its delivery can go back to winget (its page, Settings)." } }
+        if (-not $dp.built) { return (Start-WebDeliveryBuild -App $a -Version $version -Then @{ kind = 'release'; data = $Data }) }
+        $asPackage = $dp
+    }
+    if (-not $own -and -not $asPackage) { [void](Initialize-SharedWingetPackage) }
+    $pkg = if ($asPackage) { @{ Found = $true; Path = [string]$asPackage.path } } else { Resolve-AppPackagePath -AppName $a.appName -Uncommon $own -PackagePath $a.packagePath }
     if (-not $pkg.Found) { return @{ ok = $false; error = $(if ($own) { "$name has no package to upload - upload the new installer in its editor (App) - this release then builds and sends it." } else { "The shared Winget package (init.intunewin) isn't built yet - Settings > Packaging & folders builds it." }) } }
     $defaults = $null
     $m = $a.metadata
@@ -169,6 +177,8 @@ function Global:Start-WebRelease {
     $config = New-WebCreateAppConfig -Catalog $catalog -App $a -Metadata $next.metadata -Defaults $null -PackagePath $pkg.Path -ResultPath $resultPath
     $config.Mode = 'Create'; $config.ExistingAppId = ''
     $config.AppName = "$($a.appName) $version (pilot)"
+    # As a package: its script installs the installer packed with it - the catalog keeps its winget commands.
+    if ($asPackage) { $config.InstallCommand = Get-WingetPackageInstallCommand }
     # Supersedes the current release (update: devices that have it get this one) - and, since 2.38.42, what the catalog's
     # app supersedes and its own earlier releases, with its Featured flag: once promoted, this is the app, and before
     # the promotion dropped both (Checks showed them, Changes to send didn't).
@@ -189,7 +199,8 @@ function Global:Start-WebRelease {
             PackageStamp = $(if ($own) { Get-WebPackageStamp $pkg.Path } else { '' })
             # What the server does next (2.38.42): the pilot groups - or, with none, everyone (promote and retire).
             Flow = $(if (@(Get-ReleaseRingGroups -Rings @(Get-WebReleaseRings) -Ring 0).Count) { 'pilot' } else { 'promote' })
-            ProductCode = $(if ($own) { [string]$next.metadata.detectionRule.Msi_ProductCode } else { '' }) }
+            ProductCode = $(if ($own) { [string]$next.metadata.detectionRule.Msi_ProductCode } else { '' })
+            Delivery = $(if ($asPackage) { 'package' } else { '' }) }
     if ($started.ok) { Write-Log "[INFO] Releasing $name $version to pilot$(if ($Data.fastTrack) { ' on the fast track' }) (a new app superseding $current)..." }
     return $started
 }
@@ -209,7 +220,7 @@ function Global:Complete-WebRelease {
     [void](Update-WebCatalogApp -Name $After.AppName -Change {
             param($app)
             $now = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-            $app.releases = @(@($app.releases) | Where-Object { $_.state -ne 'pilot' }) + @([pscustomobject]@{ version = $version; appId = $newId; state = 'pilot'; at = $now; productCode = $code; ring = 0; ringAt = $now; fastTrack = $fast; unassigned = $true })
+            $app.releases = @(@($app.releases) | Where-Object { $_.state -ne 'pilot' }) + @([pscustomobject]@{ version = $version; appId = $newId; state = 'pilot'; at = $now; productCode = $code; ring = 0; delivery = [string]$After.Delivery; ringAt = $now; fastTrack = $fast; unassigned = $true })
             $app.blockedVersions = @(@($app.blockedVersions) | Where-Object { $_ -and [string]$_ -ne $version })
             # The built package is now the pilot version's: not "newer than the one in Intune" - in pilot Replace package
             # is refused, once promoted it is the one in Intune (2.38.66: the flag stayed on for good).
@@ -354,6 +365,11 @@ function Global:Complete-WebReleaseFlow {
     if ($retireError) { Write-Log "[WARN] $($name): the old release kept its groups - $retireError" }
     $out = @{ flowDone = $true; flow = [string]$After.Flow; retireFailed = [bool]$retireError; retireError = $retireError }
     foreach ($k in @($done.Keys)) { $out[$k] = $done[$k] }
+    # 2.58.0: a release just given to a ring (the pilot groups, or the next ring) - its devices asked to check in now.
+    if ($done.ok -ne $false -and [string]$After.Flow -in 'pilot', 'advance' -and $Global:App.ReleasePolicy.SyncPilot) {
+        try { $sync = Invoke-WebSyncReleaseDevices -Name $name; $out.synced = [int]$sync.synced; if (-not $sync.ok) { $out.syncError = [string]$sync.error; Write-Log "[WARN] $($name): $($sync.error)" } }
+        catch { Write-Log "[WARN] $($name): the ring's devices couldn't be synced: $($_.Exception.Message)" }
+    }
     return $out
 }
 
@@ -411,9 +427,12 @@ function Global:Complete-WebPromotion {
     $a.metadata.appVersion = [string]$pilot.version
     [void](Set-ManagedAppPin $a -ProductCode ([string]$pilot.productCode))
     $kept = @(@($a.releases) | Where-Object { $_.state -ne 'pilot' })
-    if ($oldId) { $kept += [pscustomobject]@{ version = $oldVersion; appId = $oldId; state = 'previous'; at = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); productCode = $oldCode } }
+    if ($oldId) { $kept += [pscustomobject]@{ version = $oldVersion; appId = $oldId; state = 'previous'; at = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); productCode = $oldCode; delivery = [string]$a.deliverySent } }
     $a.releases = $kept
     $a.appId = [string]$pilot.appId
+    # How Intune delivers it now (2.58.0): as the promoted release was sent - a rollback goes back to the old one's.
+    Set-WebAppField -App $a -Name 'deliverySent' -Value ([string]$pilot.delivery)
+    Set-WebAppField -App $a -Name 'deliveryVersion' -Value $(if ([string]$pilot.delivery -eq 'package') { [string]$pilot.version } else { '' })
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
     $Global:App.IntuneAppsCache = $null
@@ -604,10 +623,13 @@ function Global:Complete-WebRollback {
     $a.metadata.appVersion = [string]$prev.version
     [void](Set-ManagedAppPin $a -ProductCode ([string]$prev.productCode))
     $leftCode = $leftCodeBefore
-    $a.releases = @(@($a.releases) | Where-Object { [string]$_.appId -ne [string]$prev.appId }) + @([pscustomobject]@{ version = $oldVersion; appId = $oldId; state = 'rolledback'; at = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); productCode = $leftCode })
+    $a.releases = @(@($a.releases) | Where-Object { [string]$_.appId -ne [string]$prev.appId }) + @([pscustomobject]@{ version = $oldVersion; appId = $oldId; state = 'rolledback'; delivery = [string]$a.deliverySent; at = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); productCode = $leftCode })
     # The version rolled back from isn't released again by itself (the nightly run).
     $a.blockedVersions = @(@($a.blockedVersions) + $oldVersion | Where-Object { $_ } | Select-Object -Unique)
     $a.appId = [string]$prev.appId
+    # Delivered as that release was (2.58.0) - kept on it when it was superseded.
+    Set-WebAppField -App $a -Name 'deliverySent' -Value ([string]$prev.delivery)
+    Set-WebAppField -App $a -Name 'deliveryVersion' -Value $(if ([string]$prev.delivery -eq 'package') { [string]$prev.version } else { '' })
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
     $Global:App.IntuneAppsCache = $null

@@ -195,6 +195,15 @@ $answers = [ordered]@{
     "GET v1.0/groups?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName&`$top=25" = @{ value = @(@{ id = $groupId; displayName = 'ZZ Group' }) }
     "GET v1.0/users?`$filter=startswith(displayName,'ZZ') or startswith(userPrincipalName,'ZZ') or startswith(mail,'ZZ') or startswith(givenName,'ZZ') or startswith(surname,'ZZ')&`$select=id,displayName,userPrincipalName&`$top=25" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges' } } }
     "GET v1.0/devices?`$filter=startswith(displayName,'ZZ')&`$select=id,displayName,operatingSystem,deviceId,approximateLastSignInDateTime&`$top=25" = @{ value = @(@{ id = $oldEntra1; displayName = 'ZZ-PC1'; operatingSystem = 'Windows'; deviceId = $oldDev1; approximateLastSignInDateTime = '2026-11-30T08:00:00Z' }) }
+    # 2.58.0: syncing a release ring's devices - the pilot group's members (a device, a user with a Windows PC and an
+    # iPhone), each found in Intune, then asked to sync through $batch.
+    "GET v1.0/groups/$groupId/transitiveMembers?`$select=id,deviceId&`$top=999" = @{ value = @(
+            @{ '@odata.type' = '#microsoft.graph.device'; id = 'e-dev-1'; deviceId = 'aad-dev-1' }, @{ '@odata.type' = '#microsoft.graph.user'; id = 'u-sync' }, @{ '@odata.type' = '#microsoft.graph.group'; id = 'g-nested' }) }
+    "GET v1.0/groups?`$filter=displayName in ('SG-ZZ-Exists')&`$select=id,displayName&`$top=999" = @{ value = @(@{ id = $groupId; displayName = 'SG-ZZ-Exists' }) }
+    "GET v1.0/deviceManagement/managedDevices?`$filter=azureADDeviceId eq 'aad-dev-1'&`$select=id" = @{ value = @(@{ id = 'md-1' }) }
+    "GET v1.0/users/u-sync/managedDevices?`$select=id,operatingSystem" = @{ value = @(@{ id = 'md-2'; operatingSystem = 'Windows' }, @{ id = 'md-3'; operatingSystem = 'iOS' }) }
+    "POST v1.0/deviceManagement/managedDevices/md-1/syncDevice" = @{ __status = 204 }
+    "POST v1.0/deviceManagement/managedDevices/md-2/syncDevice" = @{ __status = 204 }
     # 2.38.132: the device's primary user in Intune (read through `$batch - answered request by request).
     "GET beta/deviceManagement/managedDevices?`$filter=azureADDeviceId eq '$oldDev1'&`$select=userPrincipalName,userDisplayName,lastSyncDateTime" = @{ value = @(@{ userPrincipalName = 'anna@contoso.com'; userDisplayName = 'Anna Example'; lastSyncDateTime = '2026-12-01T09:00:00Z' }) }
 }
@@ -555,6 +564,13 @@ try {
     Check ($info.ok -and $info.managed -and $info.pilot.version -eq '2.0' -and $info.current -eq '1.0') 'release: the app''s pilot and current versions' ($info | ConvertTo-Json -Compress -Depth 4)
     Check ($info.pilotStatus.ok -and $info.pilotStatus.counts.installed -eq 4 -and $info.pilotStatus.counts.failed -eq 1 -and $info.pilotStatus.action -eq 'hold') 'release: pilot status from Intune - 20 % failed is more than the 5 % allowed, so hold' ($info.pilotStatus | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/release-start' @{ name = $relName; version = '3.0' }).ok) 'release: refused while a version is in pilot'
+    # 2.58.0: the devices of its ring (the pilot group) asked to check in now - the Windows ones, a user's PC too; none
+    # without pilot groups.
+    $noRing = Invoke-Api '/api/sync-devices' @{ name = $relName }
+    [void](Invoke-Api '/api/prefs-save' @{ pilotGroups = @('SG-ZZ-Exists') })
+    $sync = Invoke-Api '/api/sync-devices' @{ name = $relName }
+    [void](Invoke-Api '/api/prefs-save' @{ pilotGroups = @() })
+    Check (-not $noRing.ok -and $noRing.error -like '*No pilot groups*' -and $sync.ok -and $sync.synced -eq 2 -and $sync.failed -eq 0) 'sync devices: the pilot group''s device and its user''s Windows PC asked to check in (not the iPhone); none without pilot groups' "$($noRing.error) | $($sync | ConvertTo-Json -Compress)"
     # 2.38.125: no pilot groups and no groups of its own - refused before anything is made in Intune (it was made, and
     # then "giving it the app's groups" failed).
     $ngName = 'ZZ Rel No Groups'

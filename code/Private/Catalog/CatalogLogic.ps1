@@ -2378,6 +2378,7 @@ function Global:Get-PermissionReport {
         @('Mail.Send', [bool]$Usage.Mail, 'Email alerts from the nightly run, sent from the mailbox set under Alerts (limit it to that mailbox with an application access policy)', 'Email alerts are set up.'),
         @('User.Read.All', [bool]$Usage.GroupsPage, 'Users, read only: the Groups page searches users to add as members and shows the members'' names', 'The Groups page adds users to groups.'),
         @('DeviceManagementConfiguration.Read.All', [bool]$Usage.Filters, 'Assignment filters, read only: the editor lists them, and each send looks the app''s filter up by its name', 'Apps have an assignment filter - it is looked up by name.'),
+        @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices: right after a release, the devices of its ring are asked to check in with Intune (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
         @('Device.Read.All', [bool]$Usage.Devices, 'Devices, read only: install status lists the devices in an app''s groups that haven''t reported yet, and the Groups page shows device members by name', 'Apps are assigned to groups - install status lists their devices that haven''t reported yet; without it Graph gives those devices no name.')
     )
     foreach ($f in $feat) {
@@ -2387,12 +2388,13 @@ function Global:Get-PermissionReport {
         # 2.38.13: the Scripts page reads and sends platform scripts in Intune, whether or not this folder has one yet.
         elseif ($isGranted -and $f[0] -eq 'DeviceManagementScripts.ReadWrite.All') { & $row $f[0] 'optional' $f[2] 'For the Scripts page (platform scripts in Intune) - keep it if you use that page, remove it if you don''t.' }
         # Narrow read permissions "Add required permissions" grants: kept, not "remove it" (Mail.Send can send as anyone - that one is flagged).
+        elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'unused' $f[2] 'Syncing devices after a release is off (Settings > Updates) - remove it, or turn that on.' }
         elseif ($isGranted -and $f[0] -ne 'Mail.Send') { & $row $f[0] 'optional' $f[2] 'Read only - nothing here uses it yet; it is used as soon as you do. Fine to keep.' }
         elseif ($isGranted) { & $row $f[0] 'unused' $f[2] $(if ($f[0] -eq 'Mail.Send') { 'No email alerts are set up - and Mail.Send can send as any mailbox: remove it, or limit it with an application access policy.' } else { 'Nothing here uses it yet.' }) }
         # Not there and not needed yet (2.38.45): its own status - "Optional" alone read the same as one that is there.
         else { & $row $f[0] 'notset' $f[2] 'Not needed yet - add it once you use this.' }
     }
-    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
+    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
     # Directory.Read.All covers Device.Read.All and User.Read.All - known (not "remove it") when it stands in for it.
     if (($Usage.Devices -and -not (& $has 'Device.Read.All')) -or ($Usage.GroupsPage -and -not (& $has 'User.Read.All'))) { $known += 'Directory.Read.All' }
     # ReadWrite stands in for Read.All when filters are used; otherwise it's a broad one never needed (below).
@@ -4246,4 +4248,210 @@ function Global:Get-OfficeSettingsSummary {
     $op = Get-OfficeProducts
     if (@($s.products).Count) { $txt += '; with ' + ((@($op.Keys | Where-Object { @($s.products) -contains $_ }) | ForEach-Object { $op[$_].name }) -join ', ') }
     return $txt
+}
+
+# ---------------------------------------------------------------- winget apps delivered as a package (2.58.0)
+# A Winget app with managed updates can be delivered two ways: "winget" (as before: the device runs winget, which
+# downloads the installer from the vendor) or "package" (the catalog downloads the installer winget's manifest names,
+# checks it against the manifest's SHA256 and puts it into the app's Intune package - the device installs from there,
+# without winget and without the vendor's site). The catalog keeps its winget commands either way; only what is sent
+# differs, so an app switches back and forth with one setting.
+
+function Global:ConvertFrom-SimpleYaml {
+    <#
+      Pure: the block YAML winget's manifests are written in, as hashtables and arrays - maps (key: value), lists
+      (- item, also at the same indent as their key, as winget writes them), lists of maps, quoted and plain
+      scalars, comments. Not flow style ([a, b] stays text, except an empty []), not anchors or multi-line strings
+      (a | or > value is read as its following lines joined) - a winget manifest doesn't need them.
+    #>
+    param([string]$Text)
+    $lines = New-Object System.Collections.Generic.List[object]
+    foreach ($raw in ($Text -replace "`r", '' -split "`n")) {
+        if ($raw -match '^\s*(#|$)' -or $raw -match '^(---|\.\.\.)\s*$') { continue }
+        $indent = $raw.Length - $raw.TrimStart(' ').Length
+        $lines.Add([pscustomobject]@{ Indent = $indent; Text = $raw.Substring($indent) })
+    }
+    $scalar = {
+        param([string]$v)
+        $v = $v.Trim()
+        if ($v -eq '[]') { return , @() }
+        if ($v.Length -ge 2 -and $v[0] -eq "'" ) { $end = $v.LastIndexOf("'"); if ($end -gt 0) { return $v.Substring(1, $end - 1).Replace("''", "'") } }
+        if ($v.Length -ge 2 -and $v[0] -eq '"') { $end = $v.LastIndexOf('"'); if ($end -gt 0) { return ($v.Substring(1, $end - 1) -replace '\\"', '"' -replace '\\\\', '\') } }
+        # A comment after a plain value: " #" (a # inside a URL has no space before it).
+        $c = $v.IndexOf(' #'); if ($c -ge 0) { $v = $v.Substring(0, $c).TrimEnd() }
+        return $v
+    }
+    # The read position, shared by the nested calls below (a plain variable would be copied into each one's scope).
+    $st = @{ pos = 0 }
+    $isItem = { param($l) $l.Text.StartsWith('- ') -or $l.Text -eq '-' }
+    $parse = $null
+    $parse = {
+        param([int]$Indent)
+        if ($st.pos -ge $lines.Count) { return $null }
+        if (& $isItem $lines[$st.pos]) {
+            $list = New-Object System.Collections.Generic.List[object]
+            while ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -eq $Indent -and (& $isItem $lines[$st.pos])) {
+                $rest = if ($lines[$st.pos].Text.Length -gt 2) { $lines[$st.pos].Text.Substring(2) } else { '' }
+                if ($rest -match '^[^''"\s][^:]*:(\s|$)') {
+                    # A map as the item: its first key on the dash's line - read as if the dash were a space.
+                    $lines[$st.pos] = [pscustomobject]@{ Indent = $Indent + 2; Text = $rest }
+                    $list.Add((& $parse ($Indent + 2)))
+                }
+                elseif (-not $rest.Trim()) { $st.pos++; if ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -gt $Indent) { $list.Add((& $parse $lines[$st.pos].Indent)) } else { $list.Add($null) } }
+                else { $list.Add((& $scalar $rest)); $st.pos++ }
+            }
+            return , $list.ToArray()
+        }
+        $map = [ordered]@{}
+        while ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -eq $Indent -and -not (& $isItem $lines[$st.pos])) {
+            $t = $lines[$st.pos].Text
+            $i = $t.IndexOf(':')
+            if ($i -lt 1) { $st.pos++; continue }
+            $key = [string](& $scalar $t.Substring(0, $i))
+            $val = $t.Substring($i + 1)
+            $st.pos++
+            if ($val.Trim() -in '|', '>', '|-', '>-') {
+                $parts = @(); while ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -gt $Indent) { $parts += $lines[$st.pos].Text; $st.pos++ }
+                $map[$key] = ($parts -join $(if ($val.Trim().StartsWith('|')) { "`n" } else { ' ' })); continue
+            }
+            if ($val.Trim()) { $map[$key] = (& $scalar $val); continue }
+            $next = if ($st.pos -lt $lines.Count) { $lines[$st.pos] } else { $null }
+            if ($next -and ($next.Indent -gt $Indent -or ($next.Indent -eq $Indent -and (& $isItem $next)))) { $map[$key] = (& $parse $next.Indent) }
+            else { $map[$key] = $null }
+        }
+        return $map
+    }
+    if (-not $lines.Count) { return [ordered]@{} }
+    return (& $parse $lines[0].Indent)
+}
+
+function Global:Get-WingetManifestUrlPath {
+    <#
+      Pure: where an ID's installer manifest is in winget's community repository (microsoft/winget-pkgs):
+      manifests/<first letter>/<ID's parts as folders>/<version>/<ID>.installer.yaml - and, for the older
+      one-file manifests, <ID>.yaml in the same folder. $null for an ID or version that couldn't be one.
+    #>
+    param([string]$WingetId, [string]$Version)
+    if ($WingetId -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$' -or $WingetId -notmatch '\.' -or -not (Test-ReleaseVersionText $Version)) { return $null }
+    $folder = 'manifests/' + $WingetId.Substring(0, 1).ToLowerInvariant() + '/' + ($WingetId -split '\.' -join '/') + '/' + $Version
+    return [ordered]@{ installer = "$folder/$WingetId.installer.yaml"; singleton = "$folder/$WingetId.yaml" }
+}
+
+function Global:Select-WingetManifestInstaller {
+    <#
+      Pure: the installer of a winget manifest (ConvertFrom-SimpleYaml) a device gets - for -Architecture (x64:
+      x64, then neutral, then x86), installed for the device (machine scope, or none said) rather than for one
+      user, with the manifest's top-level values (type, scope, switches, success codes, dependencies...) under the
+      installer's own. $null when there is none for the architecture.
+    #>
+    param($Manifest, [string]$Architecture = 'x64')
+    if (-not $Manifest) { return $null }
+    $inherit = 'InstallerType', 'NestedInstallerType', 'NestedInstallerFiles', 'Scope', 'InstallerSwitches', 'InstallerSuccessCodes', 'Dependencies', 'ElevationRequirement', 'ProductCode', 'InstallerLocale', 'UpgradeBehavior', 'Platform', 'MinimumOSVersion'
+    $all = foreach ($i in @($Manifest['Installers'])) {
+        if (-not ($i -is [System.Collections.IDictionary])) { continue }
+        $m = [ordered]@{}
+        foreach ($k in $inherit) { if ($null -ne $Manifest[$k]) { $m[$k] = $Manifest[$k] } }
+        foreach ($k in $i.Keys) {
+            # Switches merge (an installer may only add Custom): the installer's own win where both have one.
+            if ($k -eq 'InstallerSwitches' -and $m['InstallerSwitches'] -is [System.Collections.IDictionary] -and $i[$k] -is [System.Collections.IDictionary]) { $s = [ordered]@{}; foreach ($x in $m[$k].Keys) { $s[$x] = $m[$k][$x] }; foreach ($x in $i[$k].Keys) { $s[$x] = $i[$k][$x] }; $m[$k] = $s }
+            else { $m[$k] = $i[$k] }
+        }
+        $m
+    }
+    $order = if ($Architecture -eq 'x86') { @('x86', 'neutral') } elseif ($Architecture -eq 'arm64') { @('arm64', 'x64', 'neutral', 'x86') } else { @('x64', 'neutral', 'x86') }
+    foreach ($arch in $order) {
+        $cands = @($all | Where-Object { ([string]$_['Architecture']).ToLowerInvariant() -eq $arch })
+        if (-not $cands.Count) { continue }
+        # For the device first, then no scope said; one only for a user comes last (Get-WingetPackageDelivery refuses it).
+        $pick = @($cands | Where-Object { [string]$_['Scope'] -eq 'machine' }) + @($cands | Where-Object { -not [string]$_['Scope'] }) + @($cands | Where-Object { [string]$_['Scope'] -eq 'user' })
+        # English or no locale first - the others are the same version in another language.
+        $loc = @($pick | Where-Object { -not [string]$_['InstallerLocale'] -or [string]$_['InstallerLocale'] -like 'en*' })
+        return $(if ($loc.Count) { $loc[0] } else { $pick[0] })
+    }
+    return $null
+}
+
+function Global:Get-WingetPackageDelivery {
+    <#
+      Pure: whether an installer (Select-WingetManifestInstaller) can go into a package - and how it is run there.
+      @{ ok; reason; type; file; program; arguments; sha256; url; successCodes }. Types: msi and wix (msiexec /i
+      /qn), inno, nullsoft, burn (their known silent switches) and exe with the manifest's own Silent switch.
+      Not: zip, portable, msix/appx, an installer only for one user, one that needs other packages or Windows
+      features first, one that may not run elevated, a link that isn't https or a SHA256 that isn't one.
+    #>
+    param($Installer, [string]$WingetId, [string]$Version)
+    $no = { param([string]$r) return [ordered]@{ ok = $false; reason = $r } }
+    if (-not $Installer) { return (& $no "winget's manifest has no installer for this architecture.") }
+    $type = ([string]$Installer['InstallerType']).ToLowerInvariant()
+    if ($type -eq 'zip') { return (& $no "The installer is a .zip ($(([string]$Installer['NestedInstallerType']))) - winget unpacks it on the device; that isn't packed here. It stays with winget.") }
+    if ($type -in 'portable', 'msix', 'appx', 'pwa') { return (& $no "The installer is a $type package - it stays with winget.") }
+    if ($type -notin 'msi', 'wix', 'inno', 'nullsoft', 'burn', 'exe') { return (& $no "The manifest doesn't say what kind of installer it is$(if ($type) { " ('$type')" }) - it stays with winget.") }
+    if ([string]$Installer['Scope'] -eq 'user') { return (& $no 'winget only has an installer for one user, not for the device.') }
+    if ([string]$Installer['ElevationRequirement'] -eq 'elevationProhibited') { return (& $no 'The installer may not run as administrator - Intune installs as SYSTEM.') }
+    $dep = $Installer['Dependencies']
+    if ($dep -is [System.Collections.IDictionary]) {
+        $pk = @(@($dep['PackageDependencies']) | ForEach-Object { if ($_ -is [System.Collections.IDictionary]) { [string]$_['PackageIdentifier'] } else { [string]$_ } } | Where-Object { $_ })
+        if ($pk.Count) { return (& $no "It needs $($pk -join ', ') installed first - winget does that on the device, a package doesn't. It stays with winget.") }
+        if (@($dep['WindowsFeatures']).Count -or @($dep['WindowsLibraries']).Count -or @($dep['ExternalDependencies']).Count) { return (& $no 'It needs Windows features or other software first - it stays with winget.') }
+    }
+    $url = [string]$Installer['InstallerUrl']
+    if ($url -notmatch '^https://[^\s"''<>]+$') { return (& $no "The manifest's installer link isn't an https address.") }
+    $sha = ([string]$Installer['InstallerSha256']).ToUpperInvariant()
+    if ($sha -notmatch '^[0-9A-F]{64}$') { return (& $no "The manifest has no SHA256 for the installer, so a download couldn't be checked.") }
+    $sw = $Installer['InstallerSwitches']; $silent = ''; $custom = ''
+    if ($sw -is [System.Collections.IDictionary]) { $silent = [string]$sw['Silent']; $custom = [string]$sw['Custom'] }
+    $msi = $type -in 'msi', 'wix'
+    $default = @{ inno = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP-'; nullsoft = '/S'; burn = '/quiet /norestart' }[$type]
+    if ($type -eq 'exe' -and -not $silent) { return (& $no "The installer is an .exe whose manifest gives no switch for a silent install - it stays with winget.") }
+    # The file's name: the link's last part when it is a plain file name with the right ending, else installer.msi/.exe.
+    $ext = if ($msi) { '.msi' } else { '.exe' }
+    $leaf = [Uri]::UnescapeDataString(([Uri]$url).AbsolutePath.Split('/')[-1])
+    $file = if ($leaf -match '^[A-Za-z0-9._-]{1,100}$' -and $leaf.ToLowerInvariant().EndsWith($ext)) { $leaf } else { "installer$ext" }
+    # An .msi: msiexec's own quiet switches and the manifest's Custom properties only - a Silent switch given for the
+    # manifest's .exe installers (/S) is inherited here too, and msiexec refuses what it doesn't know.
+    $switches = if ($msi) { (@('/qn', '/norestart', $custom) | Where-Object { $_ }) -join ' ' }
+        else { (@($(if ($silent) { $silent } else { $default }), $custom) | Where-Object { $_ }) -join ' ' }
+    # Switches go to the installer as its arguments: one line, no characters that would break the script's quoting.
+    if ($switches -match "[`r`n``]" -or $switches.Length -gt 600) { return (& $no "The manifest's switches can't be passed on safely - it stays with winget.") }
+    $codes = @(@($Installer['InstallerSuccessCodes']) | Where-Object { "$_" -match '^-?\d{1,10}$' } | ForEach-Object { [long]"$_" } | Where-Object { $_ -ne 0 })
+    return [ordered]@{ ok = $true; reason = ''; type = $type; file = $file; program = $(if ($msi) { 'msiexec' } else { 'installer' }); arguments = $switches; sha256 = $sha; url = $url
+        successCodes = @($codes); productCode = [string]$Installer['ProductCode']; wingetId = $WingetId; version = $Version }
+}
+
+function Global:Get-WingetPackageInstallCommand {
+    # Pure: the install command of a Winget app sent as a package - always the same; what it installs is in its script.
+    return '%SystemRoot%\sysnative\WindowsPowerShell\v1.0\powershell.exe -ExecutionPolicy Bypass -NoProfile -File Install-WingetPackage.ps1'
+}
+
+function Global:Get-WingetPackageScript {
+    <#
+      Pure: Install-WingetPackage.ps1 - the script in the package that installs -Delivery (Get-WingetPackageDelivery):
+      it checks the installer against the SHA256 it was packed with, runs it silently (an .msi through msiexec), takes
+      the manifest's other success codes as 0 and passes every other exit code on (3010 and 1641 are Intune's restart
+      codes). Logs to IntuneAppCatalog-<ID>.log in the Intune agent's log folder.
+    #>
+    param($Delivery)
+    $q = { param($t) "'" + ([string]$t).Replace("'", "''").Replace([string][char]0x2018, "''").Replace([string][char]0x2019, "''") + "'" }
+    $logName = 'IntuneAppCatalog-' + (([string]$Delivery.wingetId) -replace '[^A-Za-z0-9._-]', '') + '.log'
+    $sc = @(@($Delivery.successCodes) | Where-Object { "$_" -match '^-?\d{1,10}$' } | ForEach-Object { [string][long]"$_" })
+    $codes = '@(' + ($sc -join ', ') + ')'
+    $run = if ($Delivery.program -eq 'msiexec') { "`$exe = Join-Path `$env:SystemRoot 'System32\msiexec.exe'; `$argLine = '/i `"' + `$file + '`" ' + $(& $q $Delivery.arguments)" }
+        else { "`$exe = `$file; `$argLine = $(& $q $Delivery.arguments)" }
+    return @"
+# Intune App Catalog: $(([string]$Delivery.wingetId) -replace '[^A-Za-z0-9._+-]', '') $(([string]$Delivery.version) -replace '[^A-Za-z0-9._+-]', '') - the installer winget's manifest names, packed with
+# this script after its SHA256 was checked against the manifest. Installs it silently; no winget on the device.
+`$ErrorActionPreference = 'Stop'
+`$log = Join-Path `$env:ProgramData 'Microsoft\IntuneManagementExtension\Logs\$logName'
+function Write-PackageLog([string]`$Text) { try { Add-Content -LiteralPath `$log -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), `$Text) -Encoding UTF8 } catch { `$null = `$_ } }
+`$file = Join-Path `$PSScriptRoot $(& $q $Delivery.file)
+if (-not (Test-Path -LiteralPath `$file)) { Write-PackageLog 'Failed: the installer is not in the package.'; exit 2 }
+if ((Get-FileHash -LiteralPath `$file -Algorithm SHA256).Hash -ne $(& $q $Delivery.sha256)) { Write-PackageLog 'Failed: the installer is not the one that was packed (SHA256) - not run.'; exit 1 }
+$run
+Write-PackageLog "Installing: `$exe `$argLine"
+try { `$p = Start-Process -FilePath `$exe -ArgumentList `$argLine -Wait -PassThru -WindowStyle Hidden } catch { Write-PackageLog "Failed to start the installer: `$(`$_.Exception.Message)"; exit 1 }
+`$code = [int]`$p.ExitCode
+if ($codes -contains `$code) { Write-PackageLog "Exit code `$code is one of the installer's success codes - reported as 0."; `$code = 0 }
+Write-PackageLog "Finished with exit code `$code."
+exit `$code
+"@
 }

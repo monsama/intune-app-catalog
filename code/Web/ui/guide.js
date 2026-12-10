@@ -314,6 +314,11 @@ async function fillPanel(a, into) {
       // On the app's page (2.57.0): where it installs from and how it updates are in its Settings part right below.
       into ? '' : fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
       into ? '' : fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
+      // 2.58.0: how a Winget app with managed updates reaches the devices - winget there, or its installer in the package.
+      a.managed && a.wingetId && !isStoreId(a.wingetId) ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Delivery' }),
+        el('span', {}, a.delivery === 'package' ? 'As a package - its installer in it' : 'winget on the device',
+          a.hasAppId && a.delivery !== a.deliverySent ? el('span', { class: 'muted', text: ` (Intune: ${a.deliverySent === 'package' ? 'as a package' : 'winget'} until it is sent)` }) : '',
+          ' ', el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'winget on the device, or the installer winget names downloaded here, checked against its SHA256 and put into its Intune package', onclick: () => changeDelivery(a) }))) : '',
       // Whether its installer is packaged, and when (2.38.53) - only for an app that installs from its own package.
       fact('Package', !a.wingetId && !a.office && !a.msHint ? (a.packageMissing ? 'not built yet' : a.packageBuilt ? `built ${fmtWhen(a.packageBuilt)}${a.packageStale ? ' - files changed since, build it again' : a.packageToSend ? ' - newer than the one in Intune, send it' : a.packageReplace ? ' - newer than the one in Intune: More > Replace package' : ''}` : '') : ''),
       // What the device shows for a Required install (2.38.109).
@@ -358,7 +363,7 @@ function panelSections(p, s, into) {
   const tl = p.querySelector(':scope > .timeline'); if (tl) card.append(tl);
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
-  const where = { Version: 0, Updates: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2, 'Standard groups': 2 };
+  const where = { Version: 0, Updates: 0, Delivery: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2, 'Standard groups': 2 };
   const secs = ['Version', 'In Intune', 'Assignments'].map(t => el('section', { class: 'psec' }, el('h3', { text: t })));
   const rest = [];
   for (const kv of [...facts.children]) {
@@ -1487,3 +1492,23 @@ $('btnApMore').addEventListener('click', e => { e.stopPropagation(); selected.cl
 // The bar between the apps list and the side panel (2.55.1): the panel's width, as the lists on Groups and Devices.
 // The list keeps at least 560 px.
 makeSplitter({ bar: $('appSplitter'), side: () => $('appPanel'), edge: 'right', prop: '--pside', key: 'ica.appPanelWidth', min: 300, room: 574 });
+
+
+// ---------------------------------------------------------------- delivery: winget on the device, or as a package (2.58.0)
+// Checked first (the server reads winget's manifest): one that can't go into a package says why and stays with winget.
+async function changeDelivery(a) {
+  if (a.delivery === 'package') {
+    if (!(await ask(`Deliver ${a.name} with winget on the device again?\n\nThe devices run winget, which downloads the installer from the vendor - as before. ${a.hasAppId ? 'Send to Intune (or the next release) puts it in Intune that way; devices that have it keep it.' : ''}`, { ok: 'Back to winget' }))) return;
+    const r = await api('/api/app-delivery', { name: a.name, delivery: 'winget' });
+    toast(r.ok ? `${a.name}: winget on the device. ${r.note}` : r.error, !r.ok); if (r.ok) loadApps();
+    return;
+  }
+  toast(`Reading winget's manifest for ${a.name}...`);
+  const c = await api('/api/delivery-check', { name: a.name });
+  if (!c.ok) { toast(c.error, true); return; }
+  if (!c.can) { await ask(`${a.name} stays with winget on the device.\n\n${c.reason}`, { ok: 'OK' }); return; }
+  const kind = { msi: 'an .msi', wix: 'an .msi', inno: 'an Inno Setup installer', nullsoft: 'a Nullsoft installer', burn: 'a WiX bundle', exe: 'an .exe' }[c.type] || 'an installer';
+  if (!(await ask(`Deliver ${a.name} as a package?\n\nIts installer for ${c.version} - ${c.file}, ${kind} - is downloaded here from the address winget's manifest gives, checked against the manifest's SHA256 and put into its Intune package. The devices install it from there, silently (${c.arguments}) - no winget, no download from the vendor.\n\nIt goes through the pilot like every release. ${a.hasAppId ? 'Send to Intune puts this version in Intune that way (the same version - devices that have it keep it), or the next release does.' : 'It goes to Intune that way when it is sent.'}\n\nBack to winget: here, any time.`, { ok: 'As a package' }))) return;
+  const r = await api('/api/app-delivery', { name: a.name, delivery: 'package' });
+  toast(r.ok ? `${a.name}: as a package. ${r.note}` : r.error, !r.ok); if (r.ok) loadApps();
+}

@@ -33,6 +33,7 @@ try { Add-Type -AssemblyName System.Security -ErrorAction Stop } catch { }
 . (Join-Path $PSScriptRoot 'WebLibrary.ps1')
 . (Join-Path $PSScriptRoot 'WebTenant.ps1')
 . (Join-Path $PSScriptRoot 'WebReleases.ps1')
+. (Join-Path $PSScriptRoot 'WebDelivery.ps1')
 . (Join-Path $PSScriptRoot 'WebAutomation.ps1')
 . (Join-Path $PSScriptRoot 'WebAdd.ps1')
 . (Join-Path $PSScriptRoot 'WebConvenience.ps1')

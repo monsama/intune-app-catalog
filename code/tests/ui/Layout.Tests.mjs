@@ -461,6 +461,53 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.58.0: how a Winget app reaches the devices - its Delivery row, checked against winget's manifest before it changes;
+  // the hint for an app many devices are past; syncing its ring's devices from the More menu.
+  {
+    const label = 'delivery', sets = [], syncs = [];
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/delivery-check': b => b.name === 'Google Chrome' ? { ok: true, can: true, reason: '', version: '131.0.6778.86', type: 'wix', file: 'googlechromestandaloneenterprise64.msi', arguments: '/qn /norestart', delivery: 'winget', sent: 'winget' }
+        : { ok: true, can: false, reason: 'It needs Microsoft.VCRedist.2015+.x64 installed first - it stays with winget.' },
+      '/api/app-delivery': b => { sets.push(b); return { ok: true, delivery: b.delivery, note: 'Send to Intune puts it in Intune that way.' }; },
+      '/api/sync-devices': b => { syncs.push(b); return { ok: true, synced: 4, failed: 0 }; } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(600);
+      const rowOf = async n => { await page.evaluate(n => { selected.clear(); selected.add(n); updatePanel(); }, n); await page.waitForTimeout(500);
+        return page.evaluate(() => { const k = [...document.querySelectorAll('#appPanel .kv .k')].find(x => x.textContent === 'Delivery'); return k ? k.parentElement.textContent : null; }); };
+      const chrome = await rowOf('Google Chrome'), store = await rowOf('Company Portal');
+      check(/winget on the device/.test(chrome || '') && /Change/.test(chrome || '') && store === null, `${label}: a Winget app with managed updates has a Delivery row; a Store app doesn't`, JSON.stringify({ chrome, store }));
+      await rowOf('Google Chrome');
+      await page.click('#appPanel button.linkbtn:has-text("Change...")');
+      await page.waitForSelector('#dlgAsk[open]');
+      const askText = await page.textContent('#dlgAsk');
+      check(/googlechromestandaloneenterprise64\.msi/.test(askText) && /SHA256/.test(askText) && /pilot/.test(askText) && /Back to winget/.test(askText), `${label}: before it changes, what goes into the package and how is said`, askText.slice(0, 200));
+      await page.click('#askOk'); await page.waitForTimeout(300);
+      check(sets.length === 1 && sets[0].name === 'Google Chrome' && sets[0].delivery === 'package', `${label}: confirmed, the app is set to be sent as a package`, JSON.stringify(sets));
+      // One that can't be: says why, changes nothing.
+      await rowOf('Microsoft Visual C++ 2015-2022 Redistributable (x64) Extended Edition');
+      await page.click('#appPanel button.linkbtn:has-text("Change...")');
+      await page.waitForSelector('#dlgAsk[open]');
+      const noText = await page.textContent('#dlgAsk');
+      await page.click('#askOk'); await page.waitForTimeout(200);
+      check(/stays with winget/.test(noText) && /VCRedist/.test(noText) && sets.length === 1, `${label}: one that can't go into a package says why, and nothing changes`, noText.slice(0, 160));
+      // The More menu: its ring's devices synced - for an app with a version in pilot only.
+      await rowOf('Mozilla Firefox');
+      await page.click('#btnMore'); await page.waitForTimeout(150);
+      const syncShown = await page.isVisible('#appMenu [data-act="syncring"]');
+      await page.click('#appMenu [data-act="syncring"]'); await page.waitForTimeout(300);
+      await rowOf('Google Chrome');
+      await page.click('#btnMore'); await page.waitForTimeout(150);
+      const syncHidden = !(await page.isVisible('#appMenu [data-act="syncring"]'));
+      await page.keyboard.press('Escape');
+      check(syncShown && syncHidden && syncs.length === 1 && syncs[0].name === 'Mozilla Firefox', `${label}: Sync its ring's devices - in the More menu of an app with a version in pilot, and only there`, JSON.stringify({ syncShown, syncHidden, syncs }));
+      // Updates: many devices past the pinned version - "updates itself?"; one sent as a package says so.
+      await page.evaluate(() => showView('updates')); await page.waitForTimeout(1200);
+      const notes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#updBody tr')].map(tr => [tr.querySelector('td').textContent.trim(), [...tr.querySelectorAll('.why span')].map(p => p.textContent + '|' + p.title).join(' ; ')])));
+      const ch = Object.entries(notes).find(([k]) => k.startsWith('Google Chrome')), zip = Object.entries(notes).find(([k]) => k.startsWith('7-Zip')), ff = Object.entries(notes).find(([k]) => k.startsWith('Mozilla Firefox'));
+      check(ch && /updates itself\?/.test(ch[1]) && /25 devices/.test(ch[1]) && zip && /as a package/.test(zip[1]) && ff && !/updates itself/.test(ff[1]), `${label}: Updates says when many devices are past the pinned version, and which apps go as a package`, JSON.stringify({ ch, zip, ff }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);
