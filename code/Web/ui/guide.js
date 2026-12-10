@@ -726,6 +726,10 @@ function renderWhere() {
   // 2.38.73: and a sixth - when and in which order (requirements, dependencies, supersedence), out of Install & detection.
   const names = ['App', 'Updates', 'Assignments', 'Details', 'Install', 'Detection', 'Requirements'];
   const pageOf = new Map();
+  // 2.59.0: a Winget app's install, detection and requirements on one tab - all made for winget, shown as short lines with
+  // Change; an own package keeps them apart (its commands and rule are what it is about).
+  let merged = false;
+  const pageIs = c => { const p = pageOf.get(c); return merged && p >= 5 ? 4 : p; };
   // Install & detection holds all of how it installs: the commands, the detection rule, the requirements, then the
   // dependencies and supersedence (moved under the requirements - one column, in the order they are looked at).
   const depStart = [...dLeft.children].find(c => c.tagName === 'H3' && /Dependencies/.test(c.textContent));
@@ -774,7 +778,7 @@ function renderWhere() {
   window.edRevealFor = msg => {
     const m = String(msg || ''), hit = [[/supersed|depend/i, 'dep'], [/detection|product code|registry|file detection/i, 'det'],
       [/install time|architecture|return code|disk|memory|processor|cpu|operating system|minimum os|restart/i, 'req']].find(([re]) => re.test(m));
-    if (hit) { unfold(hit[1]); setPage(hit[1] === 'det' ? 5 : 6); }
+    if (hit) { unfold(hit[1]); setPage(merged ? 4 : hit[1] === 'det' ? 5 : 6); }
   };
   // A Microsoft Store app (2.38.3): no commands and no detection of its own - the Store does both; the fields went
   // on showing (empty, or a rule made for winget) while "Ready to send?" said it needs none.
@@ -789,7 +793,10 @@ function renderWhere() {
       // By Intune's own app type only (2.38.23): an app named like Office but packaged by hand (an Office Deployment Tool
       // package without its detection yet) needs this tab to get its commands and detection.
       const special = st || !!(!$('aWinget').value.trim() && row && row.msHint && row.hasAppId);
-      bar.children[4].hidden = special; bar.children[5].hidden = special; bar.children[6].hidden = special;
+      merged = !special && !!$('aWinget').value.trim();
+      bar.children[4].hidden = special; bar.children[5].hidden = special || merged; bar.children[6].hidden = special || merged;
+      bar.children[4].textContent = merged ? 'Install & detection' : 'Install';
+      if (merged && cur >= 5) setPage(4); else if (merged && cur === 4) setPage(4);
       // Microsoft 365 and Store apps: Microsoft or the Store updates them - no Updates part either (2.38.67).
       bar.children[1].hidden = st;
       $('dlgApp').classList.toggle('is-special', special);
@@ -829,7 +836,7 @@ function renderWhere() {
     setPage(i);
     const sel = 'input:not([type=checkbox]):not([hidden]), select, textarea:not([hidden]), .chipinput';
     // The first field that shows on the page (2.38.67: a hidden row's - Install with on an own app - took it, focus stayed on the tab).
-    const field = [...pageOf].filter(([c, p]) => p === i && !c.matches('.ready, h3') && !c.hidden).flatMap(([c]) => [...c.querySelectorAll(sel)]).find(x => x.offsetParent);
+    const field = [...pageOf].filter(([c]) => pageIs(c) === i && !c.matches('.ready, h3') && !c.hidden).flatMap(([c]) => [...c.querySelectorAll(sel)]).find(x => x.offsetParent);
     // Only while the tab still has the focus - a field clicked right after keeps it (typing went to the wrong field).
     const tab = document.activeElement;
     if (field) setTimeout(() => { if (document.activeElement === tab || document.activeElement === document.body) field.focus({ preventScroll: true }); }, 30);
@@ -842,23 +849,24 @@ function renderWhere() {
   const mark = i => { [...bar.children].forEach((b, k) => b.setAttribute('aria-current', k === i ? 'true' : 'false')); requestAnimationFrame(tabInView); };
   function setPage(i) {
     cur = i;
-    for (const [c, p] of pageOf) c.classList.toggle('offpage', p !== i);
+    for (const [c] of pageOf) c.classList.toggle('offpage', pageIs(c) !== i);
     for (const s of [left, right, dLeft, dRight]) {
       // A Store app's command parts are hidden: a section holding only them is empty, so it goes too (2.38.3).
-      const shownHere = c => pageOf.get(c) === i && !($('dlgApp').classList.contains('is-store') && (c.id === 'instRaw' || c.id === 'instBlocks'));
+      const shownHere = c => pageIs(c) === i && !($('dlgApp').classList.contains('is-store') && (c.id === 'instRaw' || c.id === 'instBlocks'));
       s.classList.toggle('offpage', ![...s.children].some(shownHere));
       [...s.children].forEach(c => c.classList.remove('pgfirst'));
-      const first = [...s.children].find(c => pageOf.get(c) === i); if (first) first.classList.add('pgfirst');
+      const first = [...s.children].find(c => pageIs(c) === i); if (first) first.classList.add('pgfirst');
     }
-    dsec.classList.toggle('offpage', i < 5);
+    dsec.classList.toggle('offpage', i < (merged ? 4 : 5));
     form.dataset.pg = String(i);
-    if (i >= 5) dsec.open = true;
+    form.dataset.merged = merged ? '1' : '';
+    if (i >= (merged ? 4 : 5)) dsec.open = true;
     // Its own part (2.38.73): the requirements and dependencies show as fields at once - no line with Change to open first.
     if (i === 6) { unfold('req'); unfold('dep'); }
     mark(i); dlg.scrollTop = 0; const eb = form.querySelector(':scope > .edbody'); if (eb) eb.scrollTop = 0;
   }
   // The page a field is on, brought up - for "go to the field" links and a required field left empty.
-  window.edPageFor = elm => { let n = elm; while (n && !pageOf.has(n)) n = n.parentElement; if (n && pageOf.get(n) !== cur) setPage(pageOf.get(n)); const f = elm && elm.closest('[data-fold]'); if (f) unfold(f.dataset.fold); };
+  window.edPageFor = elm => { let n = elm; while (n && !pageOf.has(n)) n = n.parentElement; if (n && pageIs(n) !== cur) setPage(pageIs(n)); const f = elm && elm.closest('[data-fold]'); if (f) unfold(f.dataset.fold); };
   form.addEventListener('invalid', e => { edPageFor(e.target); const d = e.target.closest('details.rawcmds'); if (d) d.open = true; }, true);
   form.insertBefore(bar, form.querySelector('.formgrid'));
   // 2.38.75: only the parts scroll, between the tabs and the buttons - not the whole window: the scrollbar sits inside

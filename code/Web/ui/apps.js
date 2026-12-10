@@ -602,7 +602,7 @@ async function loadPkgFiles() {
   pkgFiles = r.ok ? r : null; showPkgInfo();
 }
 function pkgFilesView() {
-  const r = pkgFiles; if (!r || !r.files.length) return '';
+  const r = pkgFiles; if (!r || !(r.files || []).length) return '';
   const setup = (editorInstaller && editorInstaller.found ? editorInstaller.file : '') || r.setupFile || '';
   // 2.38.74: when each file last changed - and what changed after the package was built (it isn't in Intune's package
   // until Build package), and names only capitals tell apart (Windows sees one file).
@@ -892,6 +892,10 @@ async function openEditor(name) {
   appVerPick.reset(); editorSrc = name ? 'own' : 'winget';   // a new app starts on Winget (most are)
   srcStash = {};
   editingName = name || ''; editingVersion = '';
+  // 2.59.0: an app in Intune - what is changed here usually goes there too: Save and send is the main button (Save still
+  // saves only, and Ctrl+S too); a new app or one not sent yet keeps Save.
+  { const inIntune = !!(name && (apps.find(a => a.name === name) || {}).hasAppId);
+    $('btnSaveSendApp').classList.toggle('primary', inIntune); $('btnSaveApp').classList.toggle('primary', !inIntune); }
   if (name) {
     const r = await api('/api/app-get', { name });
     if (!r.ok) { toast(r.error, true); return; }

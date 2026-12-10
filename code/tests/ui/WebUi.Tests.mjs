@@ -760,12 +760,13 @@ try {
         const chipAdded = (await page.inputValue('#gAvailable')).split('\n').includes('SG-ZZ-Chip');
         await page.click('#gAvailableBox .chip.tag .x');
         check(chipAdded && !(await page.inputValue('#gAvailable')).includes('SG-ZZ-Chip'), `${label}: a group is added as a chip and removed with its x`, await page.inputValue('#gAvailable'));
-        // 2.38.73: Requirements on a part of its own - the fields show at once (no folded line with Change there).
-        await page.click('.edtab[data-i="6"]');
-        check(await page.evaluate(() => document.querySelectorAll('.edtab').length === 7 && !!document.getElementById('xTime').offsetParent && !!document.getElementById('xCodesRows').offsetParent && !document.querySelector('[data-sum="req"]').offsetParent), `${label}: the Requirements part shows its fields at once`);
-        await page.click('.edtab[data-i="5"]');
-        check(await page.evaluate(() => !document.getElementById('xType').offsetParent && /Made for winget/.test(document.querySelector('[data-sum="det"]').textContent) && !document.getElementById('xTime').offsetParent), `${label}: a winget app's detection shows as one line; the requirements are not on Detection (2.38.76: Install, Detection, Requirements)`);
-        await page.click('.edtab[data-i="6"]');
+        // 2.59.0: a Winget app has its install, detection and requirements on one tab (Install & detection) - the rule made
+        // for winget and the requirements as lines with Change; Change brings the requirements' fields.
+        await page.click('.edtab[data-i="4"]');
+        check(await page.evaluate(() => document.querySelector('.edtab[data-i="5"]').hidden && document.querySelector('.edtab[data-i="6"]').hidden && document.querySelector('.edtab[data-i="4"]').textContent === 'Install & detection'
+          && !document.getElementById('xType').offsetParent && /Made for winget/.test(document.querySelector('[data-sum="det"]').textContent) && !!document.querySelector('[data-sum="req"]').offsetParent && !document.getElementById('xTime').offsetParent), `${label}: a Winget app's install, detection (made for winget) and requirements (a line) on one tab`);
+        await page.click('[data-sum="req"] button');
+        check(await page.evaluate(() => !!document.getElementById('xTime').offsetParent && !!document.getElementById('xCodesRows').offsetParent), `${label}: Change brings the requirements' fields`);
         await page.click('#xCodesRows > button');
         await page.fill('#xCodesRows .coderow:last-of-type input', '1707');
         check((await page.inputValue('#xCodes')).split('\n').includes('1707 = success'), `${label}: a return code is added as a row`, await page.inputValue('#xCodes'));

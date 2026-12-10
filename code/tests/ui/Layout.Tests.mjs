@@ -508,6 +508,30 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.59.0: the editor - a Winget app's install, detection and requirements on one tab; an own package keeps three. An
+  // app in Intune has Save and send as its main button, a new one Save.
+  {
+    const label = 'editor tabs';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      const tabsOf = async n => { await page.evaluate(n => openEditor(n), n); await page.waitForSelector('#dlgApp[open]'); await page.waitForTimeout(600);
+        const t = await page.evaluate(() => ({ tabs: [...document.querySelectorAll('.edtab')].filter(b => !b.hidden).map(b => b.textContent), main: document.querySelector('#dlgApp .actions .btn.primary') && document.querySelector('#dlgApp .actions .btn.primary').textContent.trim() }));
+        return t; };
+      const ff = await tabsOf('Mozilla Firefox');
+      await page.click('.edtab[data-i="4"]'); await page.waitForTimeout(300);
+      const onOne = await page.evaluate(() => ['instBlocks', 'deploySec'].map(id => !!document.getElementById(id).offsetParent).concat([...document.querySelectorAll('#deploySec h3')].filter(h => h.offsetParent).map(h => h.textContent.trim().split(/\s/)[0])));
+      await page.evaluate(() => $('dlgApp').close()); await page.waitForTimeout(200);
+      const own = await tabsOf('Fabrikam Timesheet');
+      await page.evaluate(() => $('dlgApp').close()); await page.waitForTimeout(200);
+      const fresh = await tabsOf('');
+      await page.evaluate(() => $('dlgApp').close());
+      check(ff.tabs.join('|') === 'App|Updates|Assignments|Details|Install & detection' && own.tabs.length === 7 && own.tabs.includes('Detection'), `${label}: a Winget app has one Install & detection tab, an own package Install, Detection and Requirements`, JSON.stringify({ ff: ff.tabs, own: own.tabs }));
+      check(onOne[0] && onOne[1] && onOne.includes('Detection') && onOne.includes('Requirements'), `${label}: on that tab, the commands, the detection rule and the requirements`, JSON.stringify(onOne));
+      check(ff.main === 'Save and send' && fresh.main === 'Save', `${label}: Save and send is the main button for an app in Intune, Save for a new one`, JSON.stringify({ ff: ff.main, fresh: fresh.main }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);
