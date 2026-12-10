@@ -2719,3 +2719,11 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 @media (max-width: 1600px) { #updGrid td:not(.name) .why { max-width: 22ch; } }
 .aloptrow { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
 .aloptrow select { max-width: 100%; }
+/* 2.51.2: an app's settings on its page - label, value, the pencil that opens the editor there. */
+.apfacts { display: grid; gap: 2px; }
+.apfact { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--bd2); }
+.apfact .v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.apfact .v.mono { font-size: 12px; }
+.apfact .btn.iconbtn.next { width: var(--btn-s); height: var(--btn-s); padding: 0; display: inline-grid; place-items: center; min-width: 0; }
+@media (max-width: 700px) { .apfact { grid-template-columns: minmax(0, 1fr) auto; } .apfact .k { grid-column: 1 / -1; } }
+#dlgApp .edpagelink { display: inline-block; margin: -6px 0 10px; font-size: 13px; }

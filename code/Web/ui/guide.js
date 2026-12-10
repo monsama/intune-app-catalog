@@ -1017,7 +1017,7 @@ function apHead(a) {
 }
 // One page (2.49.1): the overview, the devices, the versions and the test one under the other - the bar above jumps
 // to a part instead of hiding the others.
-const apParts = [['overview', ''], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
+const apParts = [['overview', ''], ['settings', 'Settings'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
 async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
@@ -1113,6 +1113,29 @@ async function apRenderPart(a, seq, body, tab) {
     await apInventory(a, inv, seq);
     return;
   }
+  if (tab === 'settings') {
+    // How it installs and who gets it (2.51.2) - the editor's main settings at a glance; each pencil opens the editor there.
+    const g = await api('/api/app-get', { name: a.name });
+    if (seq !== apSeq) return;
+    if (!g.ok) { body.replaceChildren(el('p', { class: 'formerror', text: g.error })); return; }
+    const x = g.app, m = x.metadata || {}, d = x.deploy || {};
+    const det = d.detection || {}, detText = { Script: 'Script', Msi: `MSI product code ${det.productCode || ''}`, File: `File ${[det.path, det.name].filter(Boolean).join('\\')}`, Registry: `Registry ${det.keyPath || ''}${det.valueName ? ' > ' + det.valueName : ''}` }[det.type] || 'None yet';
+        const rows = [
+      ['Installs from', x.wingetId ? `winget ${x.wingetId}` : x.office ? 'Microsoft 365 Apps' : 'Its own package', 'src'],
+      ['Version and updates', [m.appVersion || (x.wingetId ? 'newest' : '-'), a.managed ? 'managed updates' : 'updates not managed'].join(' - '), 'updates'],
+      ['Install command', m.installCommand || (x.wingetId ? 'winget install - made when it is sent' : '-'), 'install', !!m.installCommand],
+      ['Uninstall command', m.uninstallCommand || (x.wingetId ? 'winget uninstall - made when it is sent' : '-'), 'install', !!m.uninstallCommand],
+      ['Install for', d.installContext || 'System', 'context'],
+      ['Detection rule', detText, 'detection'],
+      ['Return codes', (d.returnCodes || []).map(r => `${r.returnCode} ${r.type}`).join(', ') || 'Intune\'s defaults', 'returncodes'],
+      ['Requirements', [(d.architecture || []).join(', '), d.minOSKey || ''].filter(Boolean).join(' - ') || 'none', 'requirements'],
+      ['Dependencies', (d.dependencies || []).join(', ') || 'none', 'dependencies'],
+    ];
+    body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono]) => el('div', { class: 'apfact' },
+      el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: v }),
+      stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) })))));
+    return;
+  }
   if (tab === 'activity') {
     // Who changed what, and what was sent to Intune and when (2.49.1) - the app's own history, newest first.
     const r = await api('/api/app-history', { name: a.name });
@@ -1194,6 +1217,19 @@ $('apBody').addEventListener('scroll', () => {
     if (cur !== apTab) { apTab = cur; apMark(cur); if (history.state && history.state.view === 'app') history.replaceState({ ...history.state, tab: cur }, ''); }
   }, 80);
 }, { passive: true });
+// The editor opened at one of its settings (2.51.2) - from the app page's Settings.
+const editTargets = { src: '#appForm .srcpick', updates: '#aUpdHead', install: '#mInstallCommand', context: '#xContext', detection: '#deploySec h3', returncodes: '#deploySec textarea[id*="Return"], #deploySec textarea', requirements: '#deploySec h3:last-of-type', dependencies: '#xDeps', assign: '#aAssignHead' };
+async function editAt(name, at) {
+  await openEditor(name);
+  // After the editor's own first focus (its name field) - else that took the focus back.
+  await new Promise(r => setTimeout(r, 200));
+  const t = document.querySelector(editTargets[at] || '#aName'); if (!t) return;
+  const sec = t.closest('details'); if (sec) sec.open = true;
+  // Not shown for this kind of app (a winget app's commands are blocks): its part of the editor instead.
+  const at2 = t.offsetParent ? t : (t.closest('section') || t.closest('details') || t);
+  at2.scrollIntoView({ block: t.offsetParent ? 'center' : 'start' });
+  if (t.offsetParent && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) t.focus({ preventScroll: true });
+}
 function apJump(tab) {
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
   apMark(tab); apQuietUntil = Date.now() + 900;

@@ -777,6 +777,12 @@ async function closeEditorAsking() {
 }
 $('dlgApp').addEventListener('cancel', e => { e.preventDefault(); if (!$('dlgAsk').open) closeEditorAsking(); });
 $('btnAppCancel').addEventListener('click', closeEditorAsking);
+// From the editor to the app's page (2.51.2) - asked first when something here isn't saved.
+$('btnEdAppPage').addEventListener('click', async () => {
+  const n = editingName; if (!n) return;
+  if (editorState() !== editorSnapshot && !(await ask(`Discard your changes to ${n}?\n\nNothing you changed in this dialog is saved.`, { ok: 'Discard', danger: true }))) return;
+  $('dlgApp').close(); openAppPage(n, 'overview');
+});
 
 // ---------------------------------------------------------------- the app's icon (editor)
 let editorIcon = null, iconChange = 'keep';
@@ -887,6 +893,7 @@ async function openEditor(name) {
     fillEditor(r.app);
     $('knownGroups').textContent = r.knownGroups.length ? 'Groups used in this catalog: ' + r.knownGroups.join(', ') : '';
     $('appTitle').textContent = 'Edit ' + name;
+    $('btnEdAppPage').hidden = false;
   } else {
     editorInstaller = null; editorWingetOffers = ''; fillOffice(null);
     editorApps = apps.map(a => a.name); editorMinOs = (prefs && prefs.minOsChoices) || [];
@@ -896,6 +903,7 @@ async function openEditor(name) {
     fillEditor({ ...(dp ? { requiredFor: dp.required, availableFor: dp.available, excludeFor: dp.exclude } : {}), hasMetadata: false, managedUpdates: !!(prefs && prefs.defaults && prefs.defaults.wingetInstallMethod === 'Managed'), deploy: prefs && prefs.defaults ? { ...prefs.defaults, detection: { type: '' }, dependencies: prefs.defaults.defaultDependencyAppNames || [] } : null });
     $('knownGroups').textContent = '';
     $('appTitle').textContent = 'Add an app';
+    $('btnEdAppPage').hidden = true;
   }
   $('btnRemoveApp').hidden = !name;
   $('btnAppHistory').hidden = !name;

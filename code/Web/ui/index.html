@@ -370,6 +370,7 @@
     </div>
     <nav class="aptabs" aria-label="On this page">
       <button type="button" class="aptab" id="aptab-overview" data-tab="overview" aria-current="location">Overview</button>
+      <button type="button" class="aptab" id="aptab-settings" data-tab="settings">Settings</button>
       <button type="button" class="aptab" id="aptab-devices" data-tab="devices">Devices</button>
       <button type="button" class="aptab" id="aptab-versions" data-tab="versions">Versions</button>
       <button type="button" class="aptab" id="aptab-activity" data-tab="activity">Activity</button>
@@ -1030,6 +1031,7 @@
 <dialog id="dlgApp" class="wide">
   <form autocomplete="off" id="appForm" method="dialog">
     <h2 id="appTitle">Edit app</h2>
+    <button type="button" class="linkbtn edpagelink" id="btnEdAppPage" hidden title="Its devices, versions, activity and test - the app's page">App page →</button>
     <div class="formgrid">
       <section>
         <h3>General</h3>
@@ -1082,7 +1084,7 @@
           <label title="How the app is named in Intune's inventory of apps on devices (Apps > Monitor > Discovered apps), when that isn't the catalog's name - the Updates page counts older versions on devices by it">Name on devices <span class="muted">(empty: the catalog's name)</span><input id="arDetected" maxlength="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. 7-Zip"></label>
         </fieldset>
         <label id="aWatchRow" title="Optional, for an app with a custom installer: a winget package with the same app (its Winget ID). It is only watched - the Apps list shows when it has a newer version, and More > Get new installer downloads it (checked against winget's SHA256). Devices still install this app's custom package.">Winget package to watch <span class="muted">(optional - only for new versions)</span><input id="aWatch" maxlength="128" placeholder="e.g. Vendor.App" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-        <h3 class="withtool">Assignments <button type="button" class="help" data-help="assignments" aria-label="What do Required, Available, Uninstall and Excluded mean?">?</button> <button type="button" class="btn small" id="btnStdGroups" title="Make this app's own groups - install, uninstall, available - by the name in Settings, and add them here">Standard groups...</button> <select id="aProfile" class="small" aria-label="Apply an assignment profile"><option value="">Apply a profile...</option></select></h3>
+        <h3 class="withtool" id="aAssignHead">Assignments <button type="button" class="help" data-help="assignments" aria-label="What do Required, Available, Uninstall and Excluded mean?">?</button> <button type="button" class="btn small" id="btnStdGroups" title="Make this app's own groups - install, uninstall, available - by the name in Settings, and add them here">Standard groups...</button> <select id="aProfile" class="small" aria-label="Apply an assignment profile"><option value="">Apply a profile...</option></select></h3>
         <div class="groups4">
           <label title="Installed automatically on these groups' devices.">Required<textarea autocomplete="off" id="gRequired" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
           <label title="Offered in the Company Portal for these groups to install themselves.">Available<textarea autocomplete="off" id="gAvailable" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
