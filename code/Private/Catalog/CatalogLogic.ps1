@@ -1390,9 +1390,11 @@ function Global:Get-WingetCommandLines {
         elseif ($Before251 -or $PathFallback) { "`$w = `$null; for (`$i = 0; `$i -lt 30 -and -not `$w; `$i++) { `$w = Get-Item `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ErrorAction SilentlyContinue | Sort-Object { `$_.VersionInfo.FileVersionRaw } | Select-Object -Last 1 -ExpandProperty FullName; $($pathPart)if (-not `$w) { Start-Sleep 10 } }; if (-not `$w) { exit 9009 }" }
         # 2.51.0: found isn't enough - right after Autopilot winget.exe was there but didn't start (0xC000007B: every
         # winget app failed within a second while the others installed). Now winget has to answer -v before it is
-        # used, and it is waited for up to 10 minutes, then 9009 (Retry). Short aliases (gi, sort, select, sleep):
+        # used. Waited for 2 minutes only, then 9009 (Retry): Intune installs apps one after the other - a long wait here
+        # held every app behind it (and the Enrollment Status Page); on Retry it goes on with the others and tries this
+        # one again about 5 minutes later, three times. Short aliases (gi, sort, select, sleep):
         # Intune takes 1024 characters, and the longest ID, version and options must still fit.
-        else { "`$w = `$null; for (`$i = 0; `$i -lt 60 -and -not `$w; `$i++) { `$w = gi `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ea 0 | sort { `$_.VersionInfo.FileVersionRaw } | select -l 1 -exp FullName; $($pathPart)if (`$w) { & `$w -v *> `$null; if (`$LASTEXITCODE) { `$w = `$null } }; if (-not `$w) { sleep 10 } }; if (-not `$w) { exit 9009 }" }
+        else { "`$w = `$null; for (`$i = 0; `$i -lt 12 -and -not `$w; `$i++) { `$w = gi `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ea 0 | sort { `$_.VersionInfo.FileVersionRaw } | select -l 1 -exp FullName; $($pathPart)if (`$w) { & `$w -v *> `$null; if (`$LASTEXITCODE) { `$w = `$null } }; if (-not `$w) { sleep 10 } }; if (-not `$w) { exit 9009 }" }
         return @{
             Install   = "$ps -Command `"$find; & `$w install --id '$WingetId' -e$pin --source winget$scope --silent --accept-package-agreements --accept-source-agreements$opts; exit `$LASTEXITCODE`""
             Uninstall = "$ps -Command `"$find; & `$w uninstall --id '$WingetId' -e --source winget$scope --silent --accept-source-agreements; exit `$LASTEXITCODE`""
@@ -3527,7 +3529,7 @@ function Global:Get-InstallBlocks {
             $machine = $Install -match ' --scope machine'
             $blocks = @(
                 (New-CommandBlock -Id 'ps' -Kind 'lock' -Label 'PowerShell' -Text '64-bit Windows PowerShell, no profile' -Help "Intune's agent is 32-bit: sysnative reaches the 64-bit PowerShell.")
-                (New-CommandBlock -Id 'find' -Kind 'lock' -Label 'Find winget' -Text 'the newest App Installer - waits up to 5 minutes on a new device, else exit 9009 (Intune retries)')
+                (New-CommandBlock -Id 'find' -Kind 'lock' -Label 'Find winget' -Text 'the newest App Installer, once it starts - waits 2 minutes on a new device, else exit 9009 (Intune retries later)')
                 (New-CommandBlock -Id 'cmd' -Kind 'link' -Label 'Install' -Text "winget install --id $WingetId -e --source winget --silent" -Link 'aWinget' -Help "The Winget ID - changed here or on Basics, the commands follow. -e (exactly this ID), --source winget and --silent are always there - an install with nobody at the device needs them. More switches go in Extra winget options; Edit as text makes it an own command.")
                 (New-CommandBlock -Id 'version' -Kind 'link' -Label 'Version' -Text $(if ($pinned) { "$pinned - pinned (managed updates)" } else { 'the newest winget has' }) -Link 'aMethod' -Help 'The newest winget has, or pinned to the App version (managed updates) - changed here or with Install with on Basics.')
                 (New-CommandBlock -Id 'scope' -Kind 'link' -Label 'For' -Text $(if ($machine) { 'the device (--scope machine)' } else { 'the signed-in user' }) -Link 'xContext' -Help 'Who it installs for - the same as Install for in the requirements; changed here or there, the commands follow.')
