@@ -60,6 +60,9 @@ try {
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
+            // Room to spare (2.50.0): CI's fonts run up to ~40px wider - the table's narrowest still leaves 6 % of its box.
+            const room = await page.evaluate(() => { const t = $('updGrid'), box = t.closest('.tablewrap').clientWidth; t.style.width = 'min-content'; const n = t.getBoundingClientRect().width; t.style.width = ''; return { box, n: Math.round(n) }; });
+            check(room.n <= room.box * 0.94, `${label}: the Updates table has room to spare for wider fonts`, JSON.stringify(room));
             const hs = await page.evaluate(() => [...document.querySelectorAll('#updBody tr')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
             // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.

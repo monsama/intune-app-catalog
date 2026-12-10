@@ -2716,3 +2716,7 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 #updTrend { margin-top: 16px; }
 /* Below 1600px the main step is an icon again (filled) - the name is in its tooltip. */
 @media (max-width: 1600px) { #updGrid td.act .btn.iconbtn.next.primary { width: var(--btn-s); padding: 0; display: inline-grid; place-items: center; } #updGrid td.act .btn.iconbtn.next.primary .iblabel { display: none; } }
+/* The line under an app's name no wider than its name may be - the columns keep room on every font. */
+#updGrid td.name .why { max-width: min(32ch, 13vw); }
+@media (max-width: 1600px) { #updGrid td.name .why, #updGrid td.name .linkbtn { max-width: 10vw; } }
+@media (max-width: 1600px) { #updGrid td:not(.name) .why { max-width: 22ch; } }
