@@ -556,3 +556,6 @@ function homeAct(x) {
   // Anything else (2.52.0: it did nothing, without a word): the app's page, where every step for it is.
   else { console.warn('Home action without a handler:', x.do); openAppPage(x.app, 'overview'); }
 }
+
+// The bar between the device list and the device (2.55.1): as on Groups.
+makeSplitter({ bar: $('devSplitter'), side: () => document.querySelector('#viewDevices .panel.side'), prop: '--dside', key: 'ica.deviceListWidth', min: 220, room: 532 });
