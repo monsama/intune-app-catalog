@@ -23,7 +23,7 @@ function openAdd(src, file) {
   if (dp) { mergeLines('adRequired', dp.required); mergeLines('adAvailable', dp.available); addExclude = [...dp.exclude]; }
   $('adRequired').dispatchEvent(new Event('input')); $('adAvailable').dispatchEvent(new Event('input'));
   document.querySelector('#dlgAdd .addgroups').classList.add('folded'); addGroupsSummary();
-  alItems = []; alPicked.clear(); $('alRows').replaceChildren(); $('alNote').textContent = ''; $('alAll').checked = false; $('alSearch').value = ''; $('alSearchRow').hidden = true;
+  alItems = []; alPicked.clear(); $('alRows').replaceChildren(); $('alNote').textContent = ''; $('alAll').checked = false; $('alSearch').value = ''; $('alSearchRow').hidden = true; $('btnAlCommon').hidden = true;
   const favs = (prefs && prefs.favoriteGroups) || [];
   $('adFavs').replaceChildren(...(favs.length ? [el('span', { class: 'muted', text: 'Favourites:' }), ...favs.map(g => el('button', { type: 'button', class: 'chip', text: g, title: `Add ${g} to Required for (Shift: Available for)`, onclick: e => addGroup(e.shiftKey ? 'adAvailable' : 'adRequired', g) }))] : []));
   if (!$('dlgAdd').open) $('dlgAdd').showModal();
@@ -448,7 +448,9 @@ async function doAdd(send) {
       const failedText = notAdded.length ? ` Not added (${batchErr}): ${notAdded.join(', ')}.` : '';
       toast(`${nWord(added.length, 'app')} added${skipped.length ? ' - skipped: ' + skipped.join('; ') : ''}.${lacking}${failedText}`, !added.length || !!notAdded.length, [
         ...(noDetails.length && typeof fillDetails === 'function' ? [{ label: 'Fill in details', run: () => fillDetails(noDetails) }] : []),
-        ...(added.length && !send && canSendNow() ? [{ label: added.length === 1 ? 'Send to Intune' : `Send ${added.length}`, run: () => openDeploy(added) }] : [])]);
+        // Added without a group (2.54.0): Send would put it in Intune for nobody - Prepare deployment gives it its standard groups first.
+        ...(added.length && !send && canSendNow() ? (() => { const bare = added.filter(n => { const a = apps.find(x => x.name === n); return a && !ownGets(a).length; });
+          return bare.length && !$('adStd').checked ? [{ label: 'Prepare deployment...', run: () => makeReady(added) }] : [{ label: added.length === 1 ? 'Send to Intune' : `Send ${added.length}`, run: () => openDeploy(added) }]; })() : [])]);
     }
     else if (addSrc === 'installer') {
       const body = { uploadId: aiUpload.id, name: $('aiName').value.trim(), publisher: $('aiPublisher').value.trim(), version: $('aiVersion').value.trim(),
@@ -505,11 +507,16 @@ async function showAddSummary(names) {
   const fieldFor = reason => /detection rule/i.test(reason) ? 'xType' : /App version|fixed version/i.test(reason) ? 'mAppVersion' : /install command/i.test(reason) ? 'mInstallCommand' : '';
   const who = n => { const a = apps.find(x => x.name === n); if (!a) return ''; const g = a.groups || []; return a.required + a.available ? `${g.slice(0, 3).join(', ')}${g.length > 3 ? ` and ${g.length - 3} more` : ''}` : '-'; };
   const ready = r.apps.filter(a => a.ready).map(a => a.name);
+  // Everything ready, nothing to check, every app with a group (2.54.0): straight to Send to Intune - this summary only
+  // said so, and the send's own window shows each app and its progress.
+  if (ready.length === r.apps.length && !r.apps.some(a => (a.warnings || []).length) && r.apps.every(a => who(a.name) && who(a.name) !== '-')) { openDeploy(ready, { autostart: true }); return; }
   const buildable = reason => /package \(\.intunewin\)|isn't built/i.test(reason) && !/shared Winget/i.test(reason);
   $('adDoneRows').replaceChildren(...r.apps.map(a => el('tr', {},
     el('td', { text: a.name }), el('td', { class: who(a.name) === '-' ? 'muted' : '', text: who(a.name), title: who(a.name) === '-' ? 'No assignments yet - nobody gets it' : '' }),
     el('td', {}, a.ready && (a.warnings || []).length ? el('span', { class: 'addfix' }, el('span', { class: 'pill fixw warn', text: 'Ready - check' }), ...a.warnings.map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })),
         el('button', { type: 'button', class: 'btn small', text: 'Fix...', title: 'Open it in the editor', onclick: async () => { $('dlgAddDone').close(); await openEditor(a.name); } }))
+      // Ready but no group gets it (2.54.0): Send would put it in Intune for nobody - its standard groups first.
+      : a.ready && who(a.name) === '-' ? el('span', { class: 'addfix' }, el('span', { class: 'pill fixw warn', text: 'No assignments' }), el('button', { type: 'button', class: 'btn small', text: 'Prepare deployment...', title: 'Its standard groups (install, uninstall), then Send to Intune - you confirm first', onclick: () => { $('dlgAddDone').close(); makeReady([a.name]); } }))
       : a.ready ? el('span', { class: 'pill fixw ok', text: a.replacesLob ? 'Ready - as Win32' : 'Ready' })
       : el('span', { class: 'addfix' }, el('span', { class: 'why', text: buildable(a.reason) ? a.reason.replace(/ - build it with More > Package\.?$/, '.') : a.reason }),
         buildable(a.reason) ? el('button', { type: 'button', class: 'btn small', text: 'Build', onclick: async e => { e.currentTarget.disabled = true; await buildAdded(a.name, true); showAddSummary(names); } })
@@ -545,6 +552,7 @@ async function readList(body) {
   const r = await api('/api/package-list', body);
   if (!r.ok) { $('alNote').textContent = r.error; return; }
   alItems = r.items; $('alSearch').value = '';
+  $('btnAlCommon').hidden = !r.starter;
   // Windows language and region (2.51.0): its choice, first the one this browser's language matches.
   alLangPresets = r.languagePresets || [];
   if (!alLang && alLangPresets.length) { const nl = (navigator.language || '').toLowerCase(); const hit = alLangPresets.find(p => p.id.toLowerCase() === nl) || alLangPresets.find(p => p.id.slice(0, 2).toLowerCase() === nl.slice(0, 2)); alLang = (hit || alLangPresets.find(p => p.id === 'en-US') || alLangPresets[0]).id; }
@@ -585,6 +593,8 @@ function renderList() {
 // Pick all: what the search shows (2.38.33) - picks outside it stay.
 $('alAll').addEventListener('change', () => { for (const x of alItems.filter(x => !x.inCatalog && alMatch(x))) { if ($('alAll').checked) alPicked.add(x.id); else alPicked.delete(x.id); } renderList(); updateAddButton(); });
 $('alSearch').addEventListener('input', renderList);
+// The common ones in one click (2.54.0) - still nothing ticked by itself; this ticks those marked common.
+$('btnAlCommon').addEventListener('click', () => { for (const x of alItems) if (x.recommended && !x.inCatalog) alPicked.add(x.id); renderList(); updateAddButton(); });
 $('btnAlFile').addEventListener('click', () => $('alFile').click());
 $('btnAlStarter').addEventListener('click', () => readList({ starter: true }));
 $('alFile').addEventListener('change', async () => { const f = $('alFile').files[0]; if (!f) return; if (f.size > 5 * 1048576) { $('alNote').textContent = 'That file is too large.'; return; } readList({ json: await f.text() }); $('alFile').value = ''; });

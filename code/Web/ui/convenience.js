@@ -243,6 +243,8 @@ function showHomeBusy(go, on) {
   if (li) { li.classList.toggle('busy', on); li.setAttribute('aria-busy', String(on)); }
   $('homeBusy').hidden = !homeRunning.size;
 }
+// The apps a Home item names that are still in the catalog (2.54.0) - one removed since isn't acted on.
+function itemNames(i) { return ((i && i.names) || []).filter(n => apps.some(a => a.name === n)); }
 async function runHomeAction(go, fn) {
   if (homeRunning.has(go)) return;
   homeRunning.add(go); showHomeBusy(go, true);
@@ -318,7 +320,10 @@ function renderHome() {
     ...(s && s.onCurrentPercent !== null && s.onCurrentPercent !== undefined ? [stat(s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent < 90 ? 'warn' : 'ok')] : r.connected !== false && state && state.configured ? [stat('–', 'devices on the current version', 'skel')] : []));
   const where = { 'settings:connection': ['Settings', () => showSettings('connection')], 'settings:permissions': ['Check permissions', checkPermissionsNow], 'settings:defaults': ['Settings', () => showSettings('defaults')], 'settings:updates': ['Settings', () => showSettings('updates')], 'settings:automation': ['Settings', () => showSettings('automation')], 'settings:packaging': ['Settings', () => showSettings('packaging')],
     'apps:notdeployed': ['Show them', () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); }], 'apps:all': ['Apps', () => showView('apps')],
-    updates: ['Updates', () => showView('updates')], checks: ['Checks', () => showView('checks')],
+    updates: ['Updates', () => showView('updates')],
+    // Straight to the fix (2.54.0): the apps the item names, not a list to find them in.
+    'updates:available': ['Show them', () => { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); }],
+    'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
     'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
   $('homeList').replaceChildren(...(items.length ? items.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
@@ -326,7 +331,7 @@ function renderHome() {
     return el('li', { class: 'att ' + i.level + (busy ? ' busy' : ''), 'data-row': i.go || '', 'aria-busy': String(busy) }, el('span', { class: 'pill fixw ' + p[0], text: p[1] }), el('div', { class: 'body' }, el('b', { text: i.title }), el('span', { class: 'muted', text: i.text })),
       // The action for each app right here (2.47.0) - its page or the page of all of them stays one click further.
       (i.acts || []).length ? el('div', { class: 'attacts' }, ...i.acts.map(x => el('button', { type: 'button', class: 'btn small' + (['promote', 'release', 'advance'].includes(x.do) ? ' primary' : ''), text: x.label, title: homeActTitle(x), onclick: () => homeAct(x) }))) : '',
-      w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, w[1]) }, busy ? homeWorking() : w[0]) : '',
+      w ? el('button', { class: 'btn small' + (busy ? ' working' : ''), 'data-go': i.go, 'data-label': w[0], disabled: busy, title: busy ? 'Still running' : null, onclick: () => runHomeAction(i.go, () => w[1](i)) }, busy ? homeWorking() : w[0]) : '',
       homeAck.has(homeAckKey(i)) ? el('button', { type: 'button', class: 'btn small ghost ackbtn', text: 'Bring back', title: 'Show it among the others again', onclick: () => { homeAck.delete(homeAckKey(i)); homeAckSave(); renderHome(); } })
         : el('button', { type: 'button', class: 'btn small ghost iconbtn ackbtn', 'aria-label': `Put aside: ${i.title}`, title: 'Seen - put it aside in this browser. It comes back when it changes (a new failure, another version).', text: '✕', onclick: () => { homeAck.add(homeAckKey(i)); homeAckSave(); renderHome(); } })); })
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : asideAll.length ? 'Seen' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : asideAll.length ? 'Nothing new' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : asideAll.length ? 'Everything left is put aside - it shows again when it changes.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
@@ -370,6 +375,10 @@ function palCommands() {
     ...apps.map(a => ({ label: a.name, hint: a.hasAppId ? 'App' : 'App - not in Intune yet', run: () => openAppPage(a.name) })),
     ...apps.map(a => ({ label: `Edit ${a.name}`, hint: 'Editor', run: () => { showView('apps'); selected.clear(); selected.add(a.name); lastClicked = a.name; renderApps(); updateViewButtons(); openEditor(a.name); } })),
     ...apps.filter(a => a.managed && a.hasAppId).map(a => ({ label: `Release ${a.name}`, hint: 'Managed updates', run: () => openRelease(a.name) })),
+    // 2.54.0: the steps that come up most, by name - not the app's page first.
+    ...apps.filter(a => a.hasAppId && a.unsent).map(a => ({ label: `Send changes: ${a.name}`, hint: 'Action', run: () => sendChangesNow([a.name]) })),
+    ...apps.filter(a => a.managed && a.pilotVersion).map(a => ({ label: `Promote ${a.name} ${a.pilotVersion}`, hint: 'Managed updates', run: () => promoteRelease(a.name) })),
+    ...apps.filter(a => instCounts && instCounts[a.name] && instCounts[a.name].failed).map(a => ({ label: `Failed installs: ${a.name}`, hint: `${instCounts[a.name].failed} failed`, run: () => openStatus(a.name) })),
     ...apps.map(a => ({ label: `Send ${a.name}`, hint: 'Action', run: () => openDeploy([a.name]) }))];
 }
 function palScore(label, q) {
@@ -440,7 +449,7 @@ $('btnMxSave').addEventListener('click', async () => {
   if (!r.ok) { toast(r.error, true); return; }
   toast(`${nWord(changes.length, 'change')} saved to ${nWord(r.apps.length, 'app')} in the catalog.`, false, [
     { label: 'Send assignments', run: () => { const names = r.apps.filter(n => (apps.find(a => a.name === n) || {}).hasAppId); if (names.length) { showView('apps'); selected.clear(); names.forEach(n => selected.add(n)); renderApps(); $('btnPush').click(); } else toast('None of them is in Intune yet - Send them to Intune.'); } },
-    { label: 'Undo', run: () => undoLast() }]);
+    undoAction()]);
   await loadApps(); await openMatrix();
 });
 $('dlgMatrix').addEventListener('cancel', async e => { if (mxChanges.size) { e.preventDefault(); if (await ask(`Discard ${nWord(mxChanges.size, 'change')} in the grid?`, { ok: 'Discard', danger: true })) { mxChanges.clear(); $('dlgMatrix').close(); } } });
@@ -459,7 +468,7 @@ async function managedForAll() {
   const pilotsText = await pilotGroupsText();
   if (!(await ask(`Turn managed updates on for ${nWord(names.length, 'Winget app')}?\n\n${names.slice(0, 12).join(', ')}${names.length > 12 ? ', ...' : ''}\n\nEach installs a fixed version from then on, and new versions go to ${pilotsText} first. Their install commands follow the App version - apps without one take winget's current version next (Home asks).`, { ok: 'Turn on', danger: false }))) return;
   const r = await api('/api/managed-updates', { names, on: true });
-  toast(r.ok ? `Managed updates on for ${nWord(r.changed.length, 'app')}${r.skipped.length ? ' - skipped: ' + r.skipped.join('; ') : ''}.` : r.error, !r.ok, r.ok ? [{ label: 'Undo', run: () => undoLast() }] : []);
+  toast(r.ok ? `Managed updates on for ${nWord(r.changed.length, 'app')}${r.skipped.length ? ' - skipped: ' + r.skipped.join('; ') : ''}.` : r.error, !r.ok, r.ok ? [undoAction()] : []);
   await loadApps(); loadHome();
 }
 // Microsoft's WinGet PowerShell module: exact winget answers whatever Windows' language. Installed for this user only.
@@ -496,7 +505,7 @@ async function wingetCommandsUpdate() {
   const r = await api('/api/winget-commands-update', {});
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps();
-  toast(`Updated the commands of ${nWord(r.changed.length, 'app')}.`, false, [r.deployed.length ? { label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) } : null, { label: 'Undo', run: () => undoLast() }].filter(Boolean));
+  toast(`Updated the commands of ${nWord(r.changed.length, 'app')}.`, false, [r.deployed.length ? { label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) } : null, undoAction()].filter(Boolean));
   loadHome();
 }
 async function wauSwitch() {
@@ -521,8 +530,8 @@ async function wauSwitch() {
   if (!r.changed.length) { toast(msg + ids, (r.byHand || []).length + (r.mismatch || []).length > 0); loadHome(); return; }
   if (r.deployed.length) {
     const done = await runEach(r.deployed, name => ({ name, metadataOnly: true }), { path: '/api/deploy-start', startText: 'Sending settings for ' });
-    toast(`${msg}${ids}${dropped} Pushed to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [{ label: 'Undo', run: () => undoLast() }]);
-  } else toast(msg + ids + dropped, (r.mismatch || []).length > 0, [{ label: 'Undo', run: () => undoLast() }]);
+    toast(`${msg}${ids}${dropped} Pushed to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [undoAction()]);
+  } else toast(msg + ids + dropped, (r.mismatch || []).length > 0, [undoAction()]);
   loadHome();
 }
 
@@ -531,7 +540,7 @@ async function portalStore() {
   const r = await api('/api/portal-store', {});
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps();
-  toast(r.changed.length ? `${r.changed.join(', ')} is a Store app now - Send to Intune creates it.` : 'Nothing to change.', false, r.changed.length ? [{ label: 'Send to Intune', run: () => openDeploy(r.changed) }, { label: 'Undo', run: () => undoLast() }] : []);
+  toast(r.changed.length ? `${r.changed.join(', ')} is a Store app now - Send to Intune creates it.` : 'Nothing to change.', false, r.changed.length ? [{ label: 'Send to Intune', run: () => openDeploy(r.changed) }, undoAction()] : []);
   loadHome();
 }
 

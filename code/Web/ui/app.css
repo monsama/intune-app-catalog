@@ -2749,3 +2749,4 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .sendsum .ssgroups .chip.static { margin: 0; font-size: 12px; }
 .sendsum .sscmd { display: grid; gap: 3px; }
 .sendsum .sscmd code { display: block; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12px; line-height: 1.5; padding: 6px 9px; background: var(--field); border: 1px solid var(--bd2); border-radius: var(--r-s); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.errsum .errfix { margin-left: 8px; vertical-align: middle; }

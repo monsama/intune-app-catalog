@@ -934,6 +934,8 @@ $('aFilter').addEventListener('focus', async () => {
 $('btnAddApp').addEventListener('click', () => openAdd());
 $('btnEditApp').addEventListener('click', () => { if (selected.size === 1) openEditor([...selected][0]); });
 $('appForm').addEventListener('submit', e => { e.preventDefault(); saveAppForm(); });
+// Save and send (2.54.0): the form's own checks first, as Save.
+$('btnSaveSendApp').addEventListener('click', () => { if ($('appForm').reportValidity()) saveAppForm({ send: true }); });
 // The editor's save (2.38.131: also from Standard groups) - the saved name, or '' when it wasn't saved. quiet: no "Intune still has..." toast.
 // The save just made, undone: the newest kept copy is the app as it was before it.
 async function undoAppSave(name) {
@@ -994,11 +996,15 @@ async function saveAppForm(opts = {}) {
   const row = apps.find(x => x.name === r.name);
   // Undo (2.39.0): an app that was there before (not renamed) - the copy kept before this save is put back.
   const undo = savedFrom && savedFrom === r.name ? [{ label: 'Undo', run: () => undoAppSave(r.name) }] : [];
-  if (row && row.hasAppId && row.unsent && !opts.quiet) {
+  // Save and send (2.54.0): what it has waiting goes to Intune at once - settings and groups alike.
+  if (row && row.hasAppId && row.unsent && opts.send) { sendChangesNow([r.name]); toast(`${r.name} saved - sending its ${row.unsent.split(',').join(' and ')} to Intune.`, false, undo); }
+  else if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
+    // Both kinds waiting: both sent (2.54.0: only the settings were offered, and the groups stayed unsent).
     toast(`${r.name} saved in the catalog - Intune still has the old ${s.join(' and ')}.`, false,
-      [s.includes('settings') ? { label: 'Send settings now', run: () => sendSettingsNow([r.name]) } : { label: 'Send assignments now', run: () => sendGroupsNow([r.name]) }, ...undo]);
+      [{ label: s.length > 1 ? 'Send changes now' : s.includes('settings') ? 'Send settings now' : 'Send assignments now', run: () => sendChangesNow([r.name]) }, ...undo]);
   }
+  else if (opts.send && row && !row.hasAppId) toast(`${r.name} saved - it isn't in Intune yet: Send to Intune creates it.`, false, [{ label: 'Send to Intune', run: () => openDeploy([r.name]) }, ...undo]);
   else if (!opts.quiet && undo.length) toast(`${r.name} saved.`, false, undo);
   return r.name;
 }
@@ -1136,11 +1142,14 @@ async function loadUndo() {
   $('recentDot').hidden = !undoInfo;
   $('btnRecent').title = undoInfo ? `Recent changes - "${undoInfo.label}" (${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}) can be undone` : 'Recent changes - every change to the catalog, with Undo';
 }
-async function undoLast() {
+// The Undo of a change's own message (2.54.0): it remembers which change that was - undone without a question then,
+// and asked first when another bulk change came after it (Undo takes back the last one).
+function undoAction() { const mine = loadUndo().then(() => undoInfo ? undoInfo.label + '|' + undoInfo.time : ''); return { label: 'Undo', run: async () => undoLast(await mine) }; }
+async function undoLast(direct) {
   await loadUndo();
   if (!undoInfo) { toast('There is no bulk change to undo.', true); return; }
   const u = undoInfo, list = u.apps.slice(0, 15).join('\n') + (u.apps.length > 15 ? `\n... and ${u.apps.length - 15} more` : '');
-  if (!(await ask(`Undo "${u.label}" (${u.time})?\n\nThese ${nWord(u.count, 'app file')} get back what they had before:\n${list}\n\nA file changed since (an editor save, a deploy's App ID) is left alone. Intune isn't touched - if you already sent them, send them again afterwards.`, { ok: 'Undo', danger: false }))) return;
+  if (!(direct && direct === u.label + '|' + u.time) && !(await ask(`Undo "${u.label}" (${u.time})?\n\nThese ${nWord(u.count, 'app file')} get back what they had before:\n${list}\n\nA file changed since (an editor save, a deploy's App ID) is left alone. Intune isn't touched - if you already sent them, send them again afterwards.`, { ok: 'Undo', danger: false }))) return;
   const r = await api('/api/undo-last');
   if (!r.ok) { toast(r.error, true); return; }
   toast(`Undid "${r.label}": ${nWord(r.restored.length, 'app')} restored.${r.skipped.length ? ' Left alone: ' + r.skipped.join(', ') + '.' : ''}`, r.skipped.length > 0);
@@ -1326,9 +1335,9 @@ $('btnTenantShow').addEventListener('click', () => { $('filter').value = 'notint
 $('btnTenantClear') && $('btnTenantClear').addEventListener('click', async () => {
   const names = apps.filter(a => tenantState(a) === 'missing').map(a => a.name);
   if (!names.length) return;
-  if (!(await ask(`Clear the App ID of ${names.length} app${names.length === 1 ? '' : 's'}?\n\nOnly the catalog changes - their settings, groups and packages stay, and they read "ready to deploy". Send to Intune then creates them in this tenant. Each file is kept as a copy first (Earlier versions...).`, { ok: 'Clear App IDs', danger: false }))) return;
+  // Only the catalog changes, and Undo takes it back (2.54.0): done at once - Undo is in its message, not a question first.
   const r = await api('/api/clear-appids', { names });
-  toast(r.ok ? `Cleared ${nWord(r.cleared.length, 'App ID')}.` : r.error, !r.ok);
+  toast(r.ok ? `Cleared ${nWord(r.cleared.length, 'App ID')} in the catalog - Send to Intune creates them in this tenant.` : r.error, !r.ok, r.ok ? [undoAction()] : []);
   if ($('filter').value === 'notintenant') $('filter').value = 'all';
   await loadApps();
 });
@@ -1352,7 +1361,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; appReloadAsked = true; loadApps(); loadState(); }
   // Ctrl+S in the app editor saves it (the form's own submit, with its checks).
   // Only when the editor is the dialog on top - not under a question, the history or the code editor.
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('dlgApp').open && wcStack.filter(d => d.open && !d.classList.contains('minimized')).pop() === $('dlgApp')) { e.preventDefault(); $('appForm').requestSubmit(); return; }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('dlgApp').open && wcStack.filter(d => d.open && !d.classList.contains('minimized')).pop() === $('dlgApp')) { e.preventDefault(); if (e.shiftKey) $('btnSaveSendApp').click(); else $('appForm').requestSubmit(); return; }
   listKeys(e);
 });
 // The Apps list by keyboard - only while nothing else has the keys: no
@@ -1385,6 +1394,8 @@ function listKeys(e) {
     e.preventDefault(); selected.clear(); for (const n of visible) selected.add(n);
     syncSel(); updateActions();
   }
+  // Ctrl+Enter (2.54.0): the row's next step - the same as its step button, without the mouse.
+  else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && selected.size === 1) { e.preventDefault(); const a = apps.find(x => x.name === [...selected][0]), s = a && stageOf(a); if (s && s.next) s.next.run(); else toast(`${a ? a.name : 'This app'}: no next step right now.`); }
   else if (e.key === 'Enter' && selected.size === 1) { e.preventDefault(); openEditor([...selected][0]); }
   else if (e.key === 'Delete' && selected.size === 1) { e.preventDefault(); menuAction('remove'); }
 }
@@ -1765,10 +1776,11 @@ $('btnBatchGo').addEventListener('click', async () => {
   batchReset();
   loadApps();
   const msg = `Changed ${nWord(r.changed.length, 'app')} in the catalog.` + (r.kept.length ? ` Install commands edited by hand were kept on ${r.kept.join(', ')}.` : '');
-  if (!$('bPush').checked || !r.deployed.length) { toast(msg); $('dlgBatch').close(); return; }
-  $('btnBatchGo').disabled = true; $('batchLog').hidden = false;
-  const done = await runEach(r.deployed, name => ({ name, metadataOnly: true }), { path: '/api/deploy-start', log: 'batchLog', startText: 'Sending settings for ' });
-  toast(`${msg} Settings sent for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length);
+  // The dialog closes (2.54.0: it stayed open with only Cancel while it sent) - the sends go on in their own cards; Undo.
+  $('dlgBatch').close();
+  const push = $('bPush').checked && r.deployed.length;
+  toast(msg + (push ? ` Sending the settings of ${nWord(r.deployed.length, 'app')} to Intune.` : ''), false, [undoAction()]);
+  if (push) sendSettingsNow(r.deployed);
 });
 
 let gbMode = 'add', gbNames = [];
@@ -1806,7 +1818,7 @@ $('btnGbGo').addEventListener('click', async () => {
   if (!r.ok) { $('gbErr').textContent = r.error; $('gbErr').hidden = false; return; }
   loadApps();
   $('dlgGroupsBatch').close();
-  toast(`${nWord(r.changed.length, 'app')} changed in the catalog.`);
+  toast(`${nWord(r.changed.length, 'app')} changed in the catalog.`, false, [undoAction()]);
   if ($('gbPush').checked && r.deployed.length) openPushGroups(r.deployed);
 });
 
@@ -2011,19 +2023,20 @@ async function menuAction(act) {
     case 'managed': {
       const on = menu.querySelector('[data-act=managed]').dataset.on === '1', ws = sel().map(a => a.name);
       const pilotsText = on ? await pilotGroupsText() : '';
-      if (!(await ask(`Managed updates ${on ? 'on' : 'off'} for ${ws.length} app${ws.length === 1 ? '' : 's'}?\n\n${on ? `Each installs exactly its App version, and new versions go to ${pilotsText} first (More > Release new version).` + ' Winget apps: the install command and detection rule follow the App version (set one with More > Pin winget\'s newest version before the first send). Custom packages: their detection rule must compare a version - a release updates it. Send settings sends the change to apps already in Intune.' : 'Their commands stay pinned to the current version until you change the install method (the editor\'s Install with).'} Undo takes it back.`, { ok: on ? 'Turn on' : 'Turn off', danger: false }))) return;
+      // Only the catalog changes, and Undo takes it back (2.54.0): done at once - Undo is in its message, not a question first.
       const r = await api('/api/managed-updates', { names: ws, on });
-      toast(r.ok ? `Managed updates ${on ? 'on' : 'off'} for ${nWord(r.changed.length, 'app')}.${r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') : ''}` : r.error, !r.ok); loadApps();
+      toast(r.ok ? `Managed updates ${on ? 'on' : 'off'} for ${nWord(r.changed.length, 'app')}${on ? ` - new versions go to ${pilotsText} first` : ''}.${r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') : ''}` : r.error, !r.ok, r.ok ? [undoAction()] : []); loadApps();
       break;
     }
     case 'takeversion': {
       const take = sel().filter(a => a.wingetId && a.newerOnWinget);
-      if (!(await ask(`Pin winget's newest version for ${take.length} app${take.length === 1 ? '' : 's'}?\n\n${take.map(a => `${a.name}: ${a.version || '(none)'} → ${a.wingetVersion}`).join('\n')}\n\nManaged apps then install exactly this version (their command and detection follow it) - send the ones in Intune again. Apps on the winget command only show it as their version. Undo takes it back.`, { ok: 'Take version', danger: false }))) return;
+      // Only the catalog changes, and Undo takes it back (2.54.0): done at once - Undo is in its message, not a question first.
       const r = await api('/api/winget-take-version', { names: take.map(a => a.name) });
       if (!r.ok) { toast(r.error, true); return; }
-      toast(`App version updated on ${nWord(r.changed.length, 'app')}.${r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') : ''}`);
+      // The send offered in the message (2.54.0), not a second question.
+      toast(`App version updated on ${nWord(r.changed.length, 'app')}: ${take.map(a => `${a.name} ${a.wingetVersion}`).join(', ')}.${r.skipped.length ? ' Skipped: ' + r.skipped.join(', ') : ''}`, false,
+        [r.deployed.length ? { label: `Send settings (${r.deployed.length})`, run: () => sendSettingsNow(r.deployed) } : null, undoAction()].filter(Boolean));
       await loadApps();
-      if (r.deployed.length && await ask(`Send the settings of the ${nWord(r.deployed.length, 'app')} in Intune now?\n\n${r.deployed.join('\n')}`, { ok: 'Send settings', danger: false })) pushSettings(r.deployed);
       break;
     }
     case 'copyid': {
@@ -2033,8 +2046,8 @@ async function menuAction(act) {
     }
     case 'clearid': {
       const ids = sel().filter(a => a.hasAppId).map(a => a.name);
-      if (!(await ask(`Clear ${ids.length === 1 ? `${ids[0]}'s App ID` : `the App IDs of ${ids.length} apps`} in the catalog?\n\nOnly the catalog changes - Intune isn't touched. Settings, groups and packages stay, and the app can be deployed again (here or in another tenant). Undo takes it back.`, { ok: 'Clear App IDs', danger: false }))) return;
-      const r = await api('/api/clear-appids', { names: ids }); toast(r.ok ? `Cleared ${nWord(r.cleared.length, 'App ID')}.` : r.error, !r.ok); loadApps();
+      // Only the catalog changes, and Undo takes it back (2.54.0): done at once - Undo is in its message, not a question first.
+      const r = await api('/api/clear-appids', { names: ids }); toast(r.ok ? `Cleared ${nWord(r.cleared.length, 'App ID')} in the catalog - Intune isn't touched.` : r.error, !r.ok, r.ok ? [undoAction()] : []); loadApps();
       break;
     }
     case 'delete': {
@@ -2235,7 +2248,8 @@ async function openRetired() {
 
 // ---------------------------------------------------------------- install status
 // The install status (2.40.1): the app's page, Devices tab - one place for "which devices have it" (it was a dialog too).
-function openStatus(name) { openAppPage(name, 'devices'); }
+// From See why (2.54.0): its devices, the failed ones first shown - not every device to look through.
+function openStatus(name) { apStartFailed = true; openAppPage(name, 'devices'); }
 // What the report says, in a sentence: reported, waiting for their first report (and on the version before), notes.
 function statusSummaryText(r) {
   const waitN = r.waiting || 0, reported = (r.rows || []).length - waitN;
@@ -2448,7 +2462,7 @@ async function fillDetails(names) {
   // What winget's entries don't have - Home stops asking for it; it can still be typed in the editor.
   const lack = (r.lacking || []).length ? ` winget has no ${r.lacking.slice(0, 4).map(l => `${l.fields.join(', ')} for ${l.name}`).join('; ')}${r.lacking.length > 4 ? '; ...' : ''} - type ${r.lacking.length === 1 && r.lacking[0].fields.length === 1 ? 'it' : 'them'} in the editor if you want them.` : '';
   toast(msg + failed + lack + (sent.length ? ` ${sent.length} of them are in Intune - send their settings.` : ''), !!r.failed.length && !n,
-    [n ? { label: 'Undo', run: () => undoLast() } : null, sent.length ? { label: 'Send settings', run: () => sendSettingsNow(sent) } : null]);
+    [n ? undoAction() : null, sent.length ? { label: 'Send settings', run: () => sendSettingsNow(sent) } : null]);
 }
 
 // The editor's Fill from winget: the empty Intune details filled from winget - into the form, saved with Save.

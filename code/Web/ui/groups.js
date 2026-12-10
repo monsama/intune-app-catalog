@@ -929,7 +929,9 @@ function devStatesShow(r, part) {
     if (!s) { if (td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.ok ? 'Intune had nothing for it' : r.error })); continue; }
     const cls = stateClass(s.state);
     td.replaceChildren(el('span', { class: 'pill fixw ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
-      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
+      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '',
+      // Failed here (2.54.0): the app's failed devices and why, one click - whether it is this device only.
+      cls === 'err' && apps.some(a => a.name === td.dataset.app) ? el('button', { type: 'button', class: 'linkbtn', text: 'Failed devices', title: `Open ${td.dataset.app}'s page at its failed devices`, onclick: () => openStatus(td.dataset.app) }) : '');
   }
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
@@ -1000,10 +1002,8 @@ $('btnDevTest').addEventListener('click', async () => {
 // The By device dialog for this device (2.40.1): its older versions put in their update groups - one place to start from.
 $('btnDevOlder').addEventListener('click', async () => {
   if (!devCur) return;
-  const id = devCur.id;
-  await openDevice();
-  const p = $('dvPick');
-  if ([...p.options].some(o => o.value === id)) { p.value = id; p.dispatchEvent(new Event('change')); }
+  // This device at once (2.54.0) - not the list of every device read first, then it picked again.
+  openDevice({ id: devCur.id, name: devCur.name });
 });
 
 // ---------------------------------------------------------------- pick one from a list (2.40.2)

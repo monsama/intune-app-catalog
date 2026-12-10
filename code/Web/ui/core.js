@@ -370,6 +370,14 @@ function bellMarkRead() {
   try { localStorage.setItem('bellSeen', JSON.stringify([...bellSeen].slice(-300))); } catch (e) { }
   bellBadge();
 }
+// A notification about a catalog app (2.54.0) opens that app's page - its devices when something failed, its activity
+// else - not a text to go and search the app with. The longest app name in the text, so "Foo Pro" isn't taken as "Foo".
+function bellText(x, close) {
+  const t = String(x.text || ''), list = (typeof apps !== 'undefined' && apps) || [];
+  const hit = list.filter(a => a.name && t.includes(a.name)).sort((p, q) => q.name.length - p.name.length)[0];
+  if (!hit || typeof openAppPage !== 'function') return el('span', { class: 'bt', text: t });
+  return el('button', { type: 'button', class: 'linkbtn bt', text: t, title: `Open ${hit.name}'s page`, onclick: () => { close(); openAppPage(hit.name, x.kind === 'err' ? 'devices' : 'activity'); } });
+}
 {
   // Its own panel (not .menu: that styles every button in it as a menu row), right after the bell in the tab order.
   const menu = el('div', { class: 'bellmenu', id: 'bellMenu', role: 'dialog', 'aria-label': 'Notifications', tabindex: '-1', hidden: true });
@@ -381,7 +389,7 @@ function bellMarkRead() {
         el('button', { type: 'button', class: 'btn small', text: 'Mark all read', title: 'Take the count off the bell - the list stays', disabled: !fresh.size || null, onclick: () => { bellMarkRead(); render(); } }),
         el('button', { type: 'button', class: 'btn small', text: 'Clear', disabled: !bellItems.length || null, title: 'Remove these from the list for good (in this browser) - new ones still come in; the log keeps them', onclick: () => { bellMarkRead(); for (const x of bellItems) bellCleared.add(x.key); try { localStorage.setItem('bellCleared', JSON.stringify([...bellCleared].slice(-300))); } catch (e) { } bellItems = []; bellBadge(); render(); } })),
       ...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
-          el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), el('span', { class: 'bt', text: x.text }), el('span', { class: 'muted small', text: x.time })))
+          el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, close), el('span', { class: 'muted small', text: x.time })))
         : [el('p', { class: 'muted', text: (bellCleared.size ? 'Nothing new' : 'Nothing yet') + ' - what fails, and releases, promotions and withdrawals, show here.' })]));
   };
   $('btnBell').addEventListener('click', e => {

@@ -1143,6 +1143,17 @@ try {
     $att = Invoke-Api '/api/attention'
     Check ($att.ok -and @($att.items | Where-Object { $_.title -eq 'Not connected' }).Count -eq 1 -and $att.apps -ge 1) 'home: says it is not connected, counts the apps' ($att | ConvertTo-Json -Compress -Depth 3)
     Check (@($att.setup).Count -eq 5 -and -not $att.setup[0].done -and $att.setup[0].title -eq 'Connect to Intune' -and $att.setup[2].done -and -not @($att.setup | Where-Object { $_.title -match 'shared Winget package' }).Count) 'home: getting started - connecting not done, apps added' ($att.setup | ConvertTo-Json -Compress -Depth 3)
+    # 2.54.0: Home's buttons act on the apps an item names - each such item carries them, all of them in the catalog.
+    $npName = 'ZZ NoPkg ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
+    Set-Content -LiteralPath (Join-Path $catDir ($npName.Replace(' ', '-') + '.json')) -Encoding UTF8 -Value (@{ appName = $npName; wingetId = ''; appId = ''; metadata = @{ description = 'n'; appVersion = '1.0'; installContext = 'System' } } | ConvertTo-Json -Depth 4)
+    $attN = Invoke-Api '/api/attention'
+    $catNames = @((Invoke-Api '/api/catalog').apps | ForEach-Object { $_.name })
+    $named = @($attN.items | Where-Object { $_.go -in 'do:makeready', 'do:buildpkgs', 'do:openapp' })
+    $mr = @($attN.items | Where-Object { $_.go -eq 'do:makeready' })[0]; $bp = @($attN.items | Where-Object { $_.go -eq 'do:buildpkgs' })[0]
+    Check ($named.Count -ge 2 -and -not @($named | Where-Object { -not @($_.names).Count -or @($_.names | Where-Object { $catNames -notcontains $_ }).Count }).Count -and
+        $mr -and @($mr.names) -contains $npName -and $mr.title -like "$(@($mr.names).Count) app*" -and $bp -and @($bp.names) -contains $npName -and
+        -not @($attN.items | Where-Object { $_.go -eq 'apps:notdeployed' }).Count) 'home: Prepare deployment and Build them carry the apps they act on (every one, in the catalog) - not a list to pick from' ($named | ConvertTo-Json -Compress -Depth 3)
+    [void](Invoke-Api '/api/app-remove' @{ name = $npName })
     $attL = Invoke-Api '/api/attention' @{ part = 'local' }
     $attI = Invoke-Api '/api/attention' @{ part = 'intune' }
     Check ($attL.ok -and @($attL.items).Count -eq @($att.items).Count -and @($attL.setup).Count -eq 5 -and $attI.ok -and @($attI.items).Count -eq 0 -and $null -eq $attI.setup) 'home: the local part has every item without Intune, the Intune part only its own (none when not connected)' (@($attL, $attI) | ConvertTo-Json -Compress -Depth 3)
