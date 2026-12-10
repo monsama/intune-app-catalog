@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.53.1
+
+- **Send to Intune > What Intune gets, laid out**: the app's facts, its install and uninstall commands as code (monospace, on a background of their own, wrapped), and its groups as chips by role - Required, Available, Uninstall - and its dependencies; the card's content lines up with its header, and the version isn't said twice.
+
 ## 2.53.0
 
 - **One main step for a release, on every page**: an app in pilot whose installs failed (or a release on hold) has See why as its main step - on the Apps list, its page and Updates alike, from one rule; else the next ring while there is one, else Promote. Before, Apps said Next ring/Promote where Updates said See why. A layout test checks it.

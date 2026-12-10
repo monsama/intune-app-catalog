@@ -2738,3 +2738,14 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 body:has(#appPanel:not([hidden])) #grid .instbtn .ovbar.mini { display: none; }
 body:has(#appPanel:not([hidden])) #grid .vcell { max-width: 9em; overflow: hidden; }
 body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
+/* 2.53.1: What Intune gets - facts, commands as code, groups as chips; one padding with the card's header. */
+.hovercard.sendsumcard { width: min(600px, calc(100vw - 32px)); }
+.hovercard.sendsumcard .sendsum { margin: 0; padding: 2px 14px 10px; display: grid; gap: 12px; font-size: 13px; }
+.sendsum .sspart { display: grid; gap: 6px; }
+.sendsum .sspart h4 { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+.sendsum .ssfact, .sendsum .ssgroups { display: grid; grid-template-columns: 7.5em minmax(0, 1fr); gap: 10px; align-items: baseline; }
+.sendsum .k { color: var(--muted); }
+.sendsum .ssgroups .v { display: flex; flex-wrap: wrap; gap: 4px; }
+.sendsum .ssgroups .chip.static { margin: 0; font-size: 12px; }
+.sendsum .sscmd { display: grid; gap: 3px; }
+.sendsum .sscmd code { display: block; font-family: var(--mono, ui-monospace, Consolas, monospace); font-size: 12px; line-height: 1.5; padding: 6px 9px; background: var(--field); border: 1px solid var(--bd2); border-radius: var(--r-s); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
