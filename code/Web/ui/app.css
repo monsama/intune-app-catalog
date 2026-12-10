@@ -2663,3 +2663,19 @@ input[list] { background-image: linear-gradient(45deg, transparent 50%, var(--mu
 #updGrid td.name .linkbtn { max-width: min(32ch, 13vw); }
 #updGrid td.act .btn:not(.moreacts) { max-width: 13em; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1600px) { #updGrid td.name .linkbtn { max-width: 12vw; } #updGrid td.act .btn:not(.moreacts) { max-width: 10.5em; min-width: 0; } }
+/* 2.49.1: next steps as icon buttons - one line per row, the same size everywhere. */
+#gridBody td.nextcol .stage { flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
+#gridBody td.nextcol .btn.iconbtn { width: 30px; min-width: 0; height: 28px; padding: 0; display: inline-grid; place-items: center; }
+#gridBody td.nextcol .btn.iconbtn svg { display: block; }
+#updGrid td.act .btn.iconbtn { width: 30px; min-width: 0; max-width: none; height: 28px; padding: 0; display: inline-grid; place-items: center; }
+#updGrid td.act .fixes { gap: 6px; }
+#updGrid td.act .fixes > .btn:only-child { margin-right: 0; }
+/* 2.49.1: an app's page is one page - its parts one under the other, the bar above jumps to them and stays in view. */
+.aptabs { position: sticky; top: 0; z-index: 3; background: var(--bg); }
+.apsec { scroll-margin-top: 56px; }
+.apsec + .apsec { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--bd2); }
+.apsec > .apsech { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
+.apsec .empty { padding: 16px 0; text-align: left; }
+.apsec .empty h2 { font-size: 14px; margin: 0 0 4px; }
+.apsec .tablewrap { max-height: 420px; overflow: auto; }
+.apsec h3 { margin-top: 18px; }
