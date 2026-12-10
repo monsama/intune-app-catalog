@@ -1471,3 +1471,7 @@ $('btnApEdit').addEventListener('click', () => openEditor(apName));
 $('btnApTest').addEventListener('click', () => testOnDevice(apName));
 $('btnApReady').addEventListener('click', () => makeReady([apName]));
 $('btnApMore').addEventListener('click', e => { e.stopPropagation(); selected.clear(); selected.add(apName); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.right, r.bottom + 4, true); });
+
+// The bar between the apps list and the side panel (2.55.1): the panel's width, as the lists on Groups and Devices.
+// The list keeps at least 560 px.
+makeSplitter({ bar: $('appSplitter'), side: () => $('appPanel'), edge: 'right', prop: '--pside', key: 'ica.appPanelWidth', min: 300, room: 574 });
