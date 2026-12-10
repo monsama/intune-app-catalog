@@ -1060,7 +1060,7 @@ try {
     # 2.54.5: Install.ps1 and the detection script at different $SettingsVersion - every device would fail: not sent.
     $vmName = 'ZZ VerMis ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
     Set-Content -LiteralPath (Join-Path $catDir ($vmName.Replace(' ', '-') + '.json')) -Encoding UTF8 -Value (@{ appName = $vmName; wingetId = ''; appId = ''; metadata = @{ description = 'v'; appVersion = '1'; installContext = 'System'; installCommand = 'powershell.exe -File Install.ps1'; uninstallCommand = 'powershell.exe -File Uninstall.ps1'; detectionRule = @{ Type = 'Script'; Script_Content = "`$SettingsVersion = '2'`nexit 1" } } } | ConvertTo-Json -Depth 5)
-    $vmDir = Join-Path (Invoke-Api '/api/packaging').packagesFolder (Get-SafeFileNameForApp -Name $vmName)
+    $vmDir = Join-Path (Invoke-Api '/api/packaging').packagesFolder $vmName.Replace(' ', '-')
     [void](New-Item -ItemType Directory -Path $vmDir -Force); Set-Content -LiteralPath (Join-Path $vmDir 'Install.ps1') -Value "`$SettingsVersion = '1'`nexit 0"
     $vmSend = Invoke-Api '/api/deploy-start' @{ name = $vmName }
     $vmSet = Invoke-Api '/api/deploy-start' @{ name = $vmName; metadataOnly = $true }
