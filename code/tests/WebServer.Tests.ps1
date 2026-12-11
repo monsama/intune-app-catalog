@@ -1307,7 +1307,10 @@ try {
     $lnOff = 0; $lnUntil = (Get-Date).AddSeconds(120)
     while ($lnJob -and $lnJob.ok -and (Get-Date) -lt $lnUntil) { $pp = Invoke-Api '/api/job-poll' @{ job = $lnJob.job; offset = $lnOff }; if (-not $pp.ok -or $pp.done) { break }; $lnOff = $pp.offset; Start-Sleep -Milliseconds 500 }
     $lnMcpr = if ($lnFiles -and $lnFiles.folder) { Join-Path $lnFiles.folder 'MCPR' } else { '' }
-    Check (-not $mcBad.ok -and -not $mcBad2.ok -and $mcSet.ok -and $mcPkg.mcafeeSource -eq $mcSrc -and $mcPkg.mcafeeState -eq 'found' -and $lnName -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'mccleanup.exe')) -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'WPS/wps.ini')) -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'ica-source.txt'))) 'McAfee removal tool source (2.62.0): a folder set in Settings goes into the Lenovo clean-up''s package as MCPR\ when it is built; a relative path or http is refused' (@($mcBad.error, $mcBad2.error, $mcPkg.mcafeeState, $lnName, $lnMcpr) -join ' | ')
+    # On Windows the signature is checked: this test's mccleanup.exe isn't McAfee's, so it must stay out; elsewhere it goes in.
+    $mcIn = (Test-Path -LiteralPath (Join-Path $lnMcpr 'mccleanup.exe')) -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'WPS/wps.ini')) -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'ica-source.txt'))
+    $mcOk = if ($env:OS -eq 'Windows_NT') { -not (Test-Path -LiteralPath (Join-Path $lnMcpr 'mccleanup.exe')) } else { $mcIn }
+    Check (-not $mcBad.ok -and -not $mcBad2.ok -and $mcSet.ok -and $mcPkg.mcafeeSource -eq $mcSrc -and $mcPkg.mcafeeState -eq 'found' -and $lnName -and $mcOk) 'McAfee removal tool source (2.62.0): a folder set in Settings goes into the Lenovo clean-up''s package as MCPR\ when it is built (on Windows only when signed by McAfee); a relative path or http is refused' (@($mcBad.error, $mcBad2.error, $mcPkg.mcafeeState, $lnName, $lnMcpr) -join ' | ')
     [void](Invoke-Api '/api/prefs-save' @{ mcafeeSource = '' })
     if ($lnName) { [void](Invoke-Api '/api/app-remove' @{ name = $lnName }) }
     Remove-Item -LiteralPath $mcSrc -Recurse -Force -ErrorAction SilentlyContinue
