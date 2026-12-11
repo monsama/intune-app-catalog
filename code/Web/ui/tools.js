@@ -598,21 +598,21 @@ async function addAndSendSuggested(name, btn) {
 // 2.64.0: every winget app that devices list under another name than the catalog's - the name winget's manifest gives.
 async function openInventoryNames() {
   if (!$('dlgInvNames').open) $('dlgInvNames').showModal();
-  $('inRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Reading winget\'s manifests and Intune\'s inventory - a few seconds per app...' })));
-  $('btnInUse').disabled = true;
+  $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Reading winget\'s manifests and Intune\'s inventory - a few seconds per app...' })));
+  $('btnNdUse').disabled = true;
   const r = await api('/api/inventory-names');
-  if (!r.ok) { $('inRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: r.error }))); return; }
-  $('inNote').textContent = r.found.length ? `${nWord(r.found.length, 'app')} of ${r.checked} winget apps ${r.found.length === 1 ? 'is' : 'are'} on devices under another name. Taking it lets the Updates page find their versions; send them afterwards - their detection looks for that name too.` : `All ${r.checked} winget apps are found under their own names (or winget's manifest names no other).`;
-  $('inRows').replaceChildren(...(r.found.length ? r.found.map(f => el('tr', {},
+  if (!r.ok) { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: r.error }))); return; }
+  $('ndNote').textContent = r.found.length ? `${nWord(r.found.length, 'app')} of ${r.checked} winget apps ${r.found.length === 1 ? 'is' : 'are'} on devices under another name. Taking it lets the Updates page find their versions; send them afterwards - their detection looks for that name too.` : `All ${r.checked} winget apps are found under their own names (or winget's manifest names no other).`;
+  $('ndRows').replaceChildren(...(r.found.length ? r.found.map(f => el('tr', {},
     el('td', {}, el('input', { type: 'checkbox', checked: true, 'data-app': f.app, 'data-name': f.name, 'aria-label': `Use "${f.name}" for ${f.app}` })),
     el('td', { class: 'name', text: f.app }), el('td', { text: f.name }), el('td', { class: 'num', text: String(f.devices) })))
     : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing to change.' }))]));
-  $('btnInUse').disabled = !r.found.length;
+  $('btnNdUse').disabled = !r.found.length;
 }
-$('btnInUse').addEventListener('click', async () => {
-  const picks = [...$('inRows').querySelectorAll('input:checked')].map(c => ({ app: c.dataset.app, name: c.dataset.name }));
+$('btnNdUse').addEventListener('click', async () => {
+  const picks = [...$('ndRows').querySelectorAll('input:checked')].map(c => ({ app: c.dataset.app, name: c.dataset.name }));
   if (!picks.length) return;
-  $('btnInUse').disabled = true;
+  $('btnNdUse').disabled = true;
   const bad = [];
   for (const p of picks) { const q = await api('/api/app-quick', { name: p.app, field: 'detectedName', value: p.name }); if (!q.ok) bad.push(`${p.app}: ${q.error}`); }
   $('dlgInvNames').close(); await loadApps();
