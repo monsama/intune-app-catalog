@@ -1096,13 +1096,30 @@ async function runSendQueue() {
   if (failed.size) toast(`Not sent: ${[...new Set(failed.values())].join(', ')} - its window has the log.`, true);
   loadApps();
 }
-function sendSettingsNow(names) { queueSend('settings', names); }
+// 2.64.2: settings only would leave Intune's package behind - an own package whose files changed (Update scripts, an edited
+// Install.ps1) and its new detection sent without them: the old installer writes the old version, the new detection looks
+// for the new one, and every install fails as "not detected" (0x87D1041C). Such an app goes with its package: built and
+// sent (Build and send), or - managed updates - its package replaced (same version) along with the settings.
+const needsPackage = a => !!(a && a.hasAppId && !a.wingetId && !a.office && (a.packageStale || a.packageToSend || a.packageReplace));
+function sendSettingsNow(names) {
+  const withPkg = names.filter(n => needsPackage(apps.find(a => a.name === n)));
+  const plain = names.filter(n => !withPkg.includes(n));
+  for (const n of withPkg) {
+    const a = apps.find(x => x.name === n);
+    if (a.managed) { queueSend('package', [n]); queueSend('settings', [n]); }
+    else buildAndSendFlow(n);
+  }
+  if (withPkg.length) toast(`${withPkg.join(', ')}: ${withPkg.length === 1 ? 'its' : 'their'} package changed too - sent with ${withPkg.length === 1 ? 'it' : 'them'}, so the installer and its detection match.`);
+  if (plain.length) queueSend('settings', plain);
+}
 function sendGroupsNow(names) { queueSend('groups', names); }
 // Everything an app has waiting (2.54.0): its settings and its groups, as its "Changes to send" says - one click.
 // Both waiting (2.55.0): one card with the two steps - not two cards side by side.
 function sendChangesNow(names) {
   const s = new Set(), g = new Set();
   for (const n of names) { const a = apps.find(x => x.name === n); const u = (a && a.unsent ? a.unsent.split(',') : ['settings']); if (u.includes('settings')) s.add(n); if (u.includes('groups')) g.add(n); }
+  // A changed package goes along (2.64.2): those apps through sendSettingsNow, which sends their package too.
+  if ([...s].some(n => needsPackage(apps.find(a => a.name === n)))) { sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]); return; }
   if (s.size && g.size) { runFlow(`Send changes: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, [flowSendStep('settings', [...s]), flowSendStep('groups', [...g])], { done: () => loadApps() }); return; }
   if (s.size) sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]);
 }

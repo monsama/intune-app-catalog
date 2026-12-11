@@ -759,7 +759,9 @@ async function makeReady(names) {
     if (!choice) return;
   }
   else if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
-  const sets = unsent.filter(a => a.unsent.includes('settings')).map(a => a.name);
+  // A changed package goes with its settings (2.64.2) - Send to Intune builds and uploads it; settings alone left it behind.
+  for (const a of unsent) if (needsPackage(a) && !a.managed && !toSend.includes(a.name)) toSend.push(a.name);
+  const sets = unsent.filter(a => a.unsent.includes('settings') && !(needsPackage(a) && !a.managed)).map(a => a.name);
   const grps = [...new Set([...unsent.filter(a => a.unsent.includes('groups')), ...noGroups.filter(a => a.hasAppId)].map(a => a.name))];
   const steps = [];
   if (choice) steps.push({ label: 'Standard groups', run: async ctx => {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.64.2
+
+### Fixed
+- **Settings never go to Intune without the package they belong to.** When a custom package's files had changed (Update scripts, an edited Install.ps1), "Send settings", "Send changes" and Prepare deployment sent only the new detection, not the package. Intune's old installer then wrote the old version and the new detection looked for the new one, so every install failed with "not detected" (0x87D1041C). This happened with Windows desktop defaults: the package wrote 1 and the detection looked for 3. Such an app is now built and sent with its package. With managed updates, its package is replaced (same version) along with the settings.
+
 ## 2.64.1
 
 ### Fixed
