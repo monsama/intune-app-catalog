@@ -1565,23 +1565,8 @@ function readDeploy() {
 }
 
 // ---------------------------------------------------------------- deploy
-let deployPlan = [], deployResults = {}, deployStop = false, deployRunning = false, deployNote = '';
+let deployPlan = [], deployNote = '';
 const sendingNow = new Set();
-function setDeployStatus(name, cls, text, detail) {
-  const row = [...$('deployRows').children].find(r => r.dataset.name === name);
-  // The package's warnings stay under its status while it is sent (2.38.0) - they went with the first status change.
-  const plan = (deployPlan || []).find(a => a.name === name), warns = plan && plan.ready ? (plan.warnings || []) : [];
-  if (row) row.lastChild.replaceChildren(el('span', { class: 'pill fixw ' + cls, text, title: detail ? `${text}: ${detail}` : text }), detail ? el('span', { class: 'why', text: detail }) : '',
-    ...warns.map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })));
-}
-// "3 of 10 - 2 done, 1 failed" and the bar, from deployResults.
-function deployProgress() {
-  const ready = deployPlan.filter(a => a.ready), res = ready.map(a => deployResults[a.name]).filter(Boolean);
-  const n = k => res.filter(x => x === k).length;
-  $('deployProgress').hidden = false;
-  $('deployBar').style.width = (ready.length ? Math.round(100 * res.length / ready.length) : 0) + '%';
-  $('deployProgressText').textContent = `${res.length} of ${ready.length}` + [[n('ok'), 'done'], [n('failed'), 'failed'], [n('skipped'), 'skipped'], [n('stopped'), 'not started']].filter(x => x[0]).map(x => ` - ${x[0]} ${x[1]}`).join('');
-}
 $('btnDeploy').addEventListener('click', () => openDeploy([...selected]));
 function sendSummary(s, name) {
   // What Intune gets (2.48.3): a link that opens it in a card on hover or click - the row stays one line.
@@ -1604,9 +1589,6 @@ function sendSummary(s, name) {
 async function openDeploy(names, opts = {}) {
   // Whether it opened (2.40.1): Test on a device says it was sent only when it was.
   if (wcResume('dlgDeploy')) return false;
-  // A send still running, its window hidden (2.38.61): back to it - a second plan took over its rows, and add-and-send
-  // started a second queue beside it.
-  if (deployRunning) { if (!$('dlgDeploy').open) $('dlgDeploy').showModal(); toast('A send is still running - wait for it to finish.', true); return false; }
   // A send of the same app waiting or running in the corner card (sweep 2.64.0): not a second one beside it.
   const busy = names.filter(n => sendingNow.has(n));
   if (busy.length) { toast(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} being sent already - see the card at the bottom right.`, true); return false; }
@@ -1615,7 +1597,7 @@ async function openDeploy(names, opts = {}) {
   $('btnDeployClose').textContent = 'Cancel';
   const r = await api('/api/deploy-plan', { names });
   if (!r.ok) { toast(r.error, true); return false; }
-  deployPlan = r.apps; deployResults = {};
+  deployPlan = r.apps;
   $('deployRows').replaceChildren(...deployPlan.map(a => el('tr', { 'data-name': a.name },
     el('td', { text: a.name }), el('td', {}, el('span', { text: a.replacesLob ? 'Create as Win32' : a.update ? 'Send settings' : 'Create' }), a.replacesLob ? el('span', { class: 'why', text: a.note }) : '',
       // 2.38.76: its package is built first - none yet, or older than its files.
@@ -1629,7 +1611,6 @@ async function openDeploy(names, opts = {}) {
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));
   if (r.circular && r.circular.length) toast('These depend on each other in a circle: ' + r.circular.join(', '), true);
   $('deployLog').textContent = r.note ? r.note + '\n' : ''; deployNote = r.note || '';
-  $('deployProgress').hidden = true; $('btnDeployStop').hidden = true; $('btnDeployRetry').hidden = true;
   const n = deployPlan.filter(a => a.ready).length;
   $('btnDeployGo').textContent = n === 1 ? 'Send 1 app' : `Send ${n} apps`; $('btnDeployGo').title = 'Create or update the ready apps in Intune, in this order';
   $('btnDeployGo').disabled = n === 0; $('btnDeployClose').hidden = false; $('dpGroups').disabled = false;
@@ -1639,32 +1620,6 @@ async function openDeploy(names, opts = {}) {
   // The send is what's here to do - not the folded log, which a dialog's first stop would otherwise be.
   (n ? $('btnDeployGo') : $('btnDeployClose')).focus();
   return true;
-}
-// One app: deploy, then push its groups when the step asks for it. Resolves with whether the deploy worked.
-async function deployOne(name) {
-  // A custom package not built yet, or older than its files (2.38.76): built first, in the same log - then sent.
-  const p = deployPlan.find(a => a.name === name);
-  if (p && p.build) {
-    // Short enough for the label (2.38.124) - the why under it.
-    if (jobRunning) setDeployStatus(name, 'info', 'Waiting its turn', 'Another action is running - its package is built when that ends.'); else setDeployStatus(name, 'info', 'Building package...');
-    const built = await new Promise(res => runJob({ names: [name] }, ok => res(ok), { path: '/api/package-start', log: 'deployLog', startText: `Building ${name}'s package...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Building package...') }).then(started => { if (!started) res(false); }));
-    if (!built) return { ok: false, error: 'Building its package failed - the log says why.' };
-    p.build = false;
-    setDeployStatus(name, 'info', 'Running...');
-  }
-  return new Promise(resolve => {
-    runJob({ name, sendGroups: $('dpGroups').checked }, async (ok, result, after) => {
-      if (!ok) { resolve({ ok: false, error: (result && result.error) || 'see the log' }); return; }
-      if (after && after.pushGroups) {
-        setDeployStatus(name, 'info', 'Sending groups...');
-        const started = await runJob({ names: [name], mode: 'AfterDeploy' }, ok2 => resolve({ ok: true, groups: ok2 }),
-          { path: '/api/push-start', log: 'deployLog', startText: `Sending ${name}'s groups...`, wait: true });
-        if (!started) resolve({ ok: true, groups: false });
-        return;
-      }
-      resolve({ ok: true, groups: null });
-    }, { path: '/api/deploy-start', log: 'deployLog', startText: `Deploying ${name}...`, wait: true, onStart: () => setDeployStatus(name, 'info', 'Running...') }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
-  });
 }
 // Send to Intune as a step of a flow (2.55.0): the plan, then each ready app in its order - its package built first when
 // needed, its groups after (as the Send dialog's "and their groups"); an app whose dependency failed is skipped.
@@ -1697,45 +1652,6 @@ async function flowSendToIntune(ctx, names, sent = new Set()) {
     done.push(a.name); sent.add(a.name);
   }
   return bad.length ? { ok: false, error: bad.join(' · ') } : { ok: true, text: done.length === 1 ? `${done[0]} sent` : `${nWord(done.length, 'app')} sent` };
-}
-// Runs the queue in plan order. An app whose dependency failed (or was skipped) is skipped, saying which.
-async function runDeployQueue(names) {
-  deployRunning = true; deployStop = false;
-  // While it runs (2.38.48): Hide - the send goes on in the background, the finish says so; Show brings it back.
-  $('btnDeployClose').textContent = 'Hide'; $('btnDeployClose').title = 'Close this window - sending goes on; "Stop after this app" ends it';
-  $('btnDeployGo').disabled = true; $('btnDeployRetry').hidden = true; $('btnDeployStop').hidden = false; $('btnDeployStop').disabled = false;
-  for (const name of names) delete deployResults[name];
-  for (const name of names) setDeployStatus(name, 'muted', 'Waiting');
-  deployProgress();
-  const plan = Object.fromEntries(deployPlan.map(a => [a.name, a]));
-  const notOk = n => ['failed', 'skipped', 'stopped'].includes(deployResults[n]) || (plan[n] && !plan[n].ready);
-  for (const name of names) {
-    if (deployStop) { deployResults[name] = 'stopped'; setDeployStatus(name, 'muted', 'Not started', 'Stopped before this app.'); continue; }
-    const blocker = ((plan[name] && plan[name].deps) || []).find(notOk);
-    if (blocker) { deployResults[name] = 'skipped'; setDeployStatus(name, 'warn', 'Skipped', `Needs ${blocker}, which wasn't deployed.`); deployProgress(); continue; }
-    if (jobRunning) setDeployStatus(name, 'info', 'Waiting its turn', 'Another action is running - this one starts when that ends.'); else setDeployStatus(name, 'info', 'Running...');
-    const r = await deployOne(name);
-    deployResults[name] = r.ok ? 'ok' : 'failed';
-    if (!r.ok) setDeployStatus(name, 'err', 'Failed', r.error);
-    else setDeployStatus(name, r.groups === false ? 'warn' : 'ok', r.groups === true ? 'Done, assignments sent' : r.groups === false ? 'Done, assignments failed' : 'Done', r.groups === false ? 'Send assignments again from the toolbar.' : '');
-    deployProgress();
-  }
-  deployRunning = false; $('btnDeployClose').textContent = 'Close'; $('btnDeployClose').title = '';
-  $('btnDeployStop').hidden = true;
-  const ready = deployPlan.filter(a => a.ready).map(a => a.name);
-  const retry = ready.filter(n => ['failed', 'skipped', 'stopped'].includes(deployResults[n]));
-  $('btnDeployRetry').hidden = !retry.length;
-  $('btnDeployRetry').textContent = retry.length ? `Retry ${retry.length}` : 'Retry failed';
-  // Done closes the dialog (2.38.8 - it was a switched-off label: it looked like a button and did nothing). Set after
-  // the job runner gives its buttons back, so it isn't switched off again.
-  const done = () => { const b = $('btnDeployGo'); keepWidth(b); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; b.title = 'Close - the results stay in the list and in Recent changes'; };
-  done(); setTimeout(done, 0);
-  // One way out (Done), and the send's own option isn't offered again once it's over (Retry keeps it as it was).
-  $('btnDeployClose').hidden = true; $('dpGroups').disabled = !retry.length;
-  $('btnDeployGo').focus();
-  const okN = ready.filter(n => deployResults[n] === 'ok').length;
-  toast(`Send to Intune finished: ${okN} of ${ready.length} done${retry.length ? `, ${retry.length} to retry` : ''}.`, okN < ready.length);
-  loadApps();
 }
 // 2.64.0: the send runs as the card in the bottom right corner, as every other running action (Send settings, Build and
 // send, releases) - the dialog is the plan to look at, then it closes and the page stays free. A step per app in the
@@ -1781,19 +1697,12 @@ function sendPlanAsFlow(names, groups) {
   runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '', stoppable: true });
 }
 $('btnDeployGo').addEventListener('click', () => {
-  if (deployRunning) return;
   if ($('btnDeployGo').textContent === 'Done') { $('dlgDeploy').close(); return; }
   const names = deployPlan.filter(a => a.ready).map(a => a.name), groups = $('dpGroups').checked;
   if (!names.length) return;
   $('dlgDeploy').close();
   sendPlanAsFlow(names, groups);
 });
-$('btnDeployRetry').addEventListener('click', () => !deployRunning && runDeployQueue(deployPlan.filter(a => a.ready && ['failed', 'skipped', 'stopped'].includes(deployResults[a.name])).map(a => a.name)));
-$('btnDeployStop').addEventListener('click', () => { deployStop = true; $('btnDeployStop').disabled = true; toast('Stopping after the app that is running.'); });
-// Closed while it runs (Hide, Escape): the send goes on - said, with a way back to the window.
-function deployHidden() { toast('Sending goes on in the background - you get a note when it is done.', false, [{ label: 'Show', run: () => { if (!$('dlgDeploy').open) $('dlgDeploy').showModal(); } }]); }
-$('dlgDeploy').addEventListener('cancel', () => { if (deployRunning) deployHidden(); });
-$('btnDeployClose').addEventListener('click', () => { if (deployRunning) deployHidden(); }, true);
 
 // ---------------------------------------------------------------- send groups
 let pushNames = [];

@@ -1213,12 +1213,9 @@
 <dialog id="dlgDeploy" class="wide">
   <h2>Send to Intune</h2>
   <p class="sub">New apps are created; apps that already have an App ID get their settings updated. In dependency order, one after another. The App ID is saved to the catalog as each one finishes.</p>
-  <div class="progress" id="deployProgress" aria-live="polite" hidden><div class="bar"><span id="deployBar"></span></div><span id="deployProgressText"></span></div>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th>Action</th><th>Status</th></tr></thead><tbody id="deployRows"></tbody></table></div>
   <pre class="log reserve" id="deployLog" tabindex="0" role="log" aria-label="Log"></pre>
   <div class="actions end">
-    <button class="btn" id="btnDeployStop" hidden title="Finish the app that is running, then stop - the rest stay as they are">Stop after this app</button>
-    <button class="btn" id="btnDeployRetry" hidden title="Run the apps that failed again, and those skipped because of them">Retry failed</button>
     <label class="chk inline" title="After each app: its groups (Required, Available, Uninstall, Excluded) to Intune as well"><input type="checkbox" id="dpGroups" checked>Send their groups too</label>
     <span class="spacer"></span>
     <button class="btn" data-close id="btnDeployClose">Cancel</button><button class="btn primary" id="btnDeployGo" title="Create or update the ready apps in Intune, in this order">Send</button>

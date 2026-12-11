@@ -1560,6 +1560,7 @@ let apFresh = false, appReloadAsked = false, apStartFailed = false;
 // Install errors that mean the detection rule doesn't match (2.54.0) - by code, not by words in the explanation.
 const detectionErrors = new Set(['0x87D1041C']);
 // 2.64.0: each kind of failure with the fix that fits it, one click away - grouped by error in "Why installs fail".
+const hashErrors = new Set(['0x8A150011', '0x80070011']);   // winget: the vendor's file changed, its manifest not yet
 const versionGoneErrors = new Set(['0x8A150017', '0x80070017', '0x8A150014']);   // winget has no manifest / package for the pinned version
 const passingErrors = new Set(['0x87D30065', '0x87D30067', '0x80070652', '0x87D1B001', '0x80070BC2', '0x80072EE2', '0x80072EFD', '0x87D300C9', '0x8A15000F', '0x8A150008']);   // a download cut off, another install, a restart pending - tried again at check-in
 function errFixes(a, e) {
@@ -1569,7 +1570,14 @@ function errFixes(a, e) {
   if (versionGoneErrors.has(hex)) out.push(a.managed
     ? b('Release newest...', "winget no longer has the pinned version - release winget's newest on the fast track (pilot for a few hours, then everyone)", () => openRelease(a.name, { fast: true }))
     : b('Change version...', 'winget no longer has this version - set another one (or "newest - not pinned") and send its settings', () => editAt(a.name, 'updates')));
-  if (passingErrors.has(hex) || versionGoneErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
+  // 2.65.3: not detected after installing a package of its own - often Intune's package older than its detection rule (new
+  // scripts or a new detection sent without the package): built and put under the app, the same version.
+  if (detectionErrors.has(hex) && !a.wingetId && !a.office && a.hasAppId) out.push(b('Build and replace package', `Intune's package may be older than ${a.name}'s detection rule (its detection sent without the package) - build it from its folder and put it under the app in Intune, then the devices install it again`, () => runFlow(`Build and replace package: ${a.name}`, [
+    { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [a.name] }, `Building ${a.name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
+    flowSendStep('package', [a.name])], { done: () => loadApps() })));
+  // 2.65.3: winget's "installer hash mismatch" - passes once winget's manifest catches up; Chrome has a download app.
+  if (hashErrors.has(hex) && a.wingetId === 'Google.Chrome') out.push(b("Use Google's Chrome...", "Google replaces Chrome's MSI at the same address before winget's manifest follows - Google Chrome from the recommended apps is downloaded from Google itself", () => { openAdd('list'); const s = $('btnAlStarter'); if (s) s.click(); }));
+  if (passingErrors.has(hex) || versionGoneErrors.has(hex) || hashErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
     const btn = ev.currentTarget; btn.disabled = true;
     try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - the install is tried again then; the list shows it in a few minutes.` : r.error, !r.ok); }
     finally { btn.disabled = false; }

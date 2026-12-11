@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.65.3
+
+### Improved
+- **"Not detected" on an app's own package has its fix.** In "Why installs fail", 0x87D1041C on a custom package or script app now offers "Build and replace package". Intune's package is often older than the detection rule, when the detection went without the package (as with Windows desktop defaults). The button builds the package from its folder and puts it under the app in Intune, and the devices install it again.
+- **winget's "installer hash mismatch" explained, with what to do.** For 0x8A150011 (0x80070011 as Intune reports it), the explanation now says it passes by itself once winget's manifest catches up, usually within hours to a day, and "Sync the devices" retries then. If it keeps happening, deploy the app from its vendor instead. For winget's Chrome, "Use Google's Chrome..." opens the recommended apps.
+
+### Security
+- **Downloads checked for a public address connect only to the address checked** (PowerShell 7, the server version). Before, the name was checked, then resolved again for the connection, so a name answering with an internal address the second time (DNS rebinding) got past the check. Windows PowerShell 5.1, or a proxy in between, keeps the check as before.
+
+### Removed
+- **The Send to Intune dialog's own queue**, unused since the send runs as the card at the bottom right (2.64.0): its Stop and Retry buttons and its progress bar.
+
 ## 2.65.2
 
 ### Improved
