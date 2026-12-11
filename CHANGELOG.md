@@ -13,6 +13,7 @@
 
 ### Improved
 - **The app menu always shows all three ways to take an app away:** Retire, Delete from Intune, and Delete from Intune and catalog. When one doesn't apply to the selection, it is greyed with its reason instead of tucked away under "More actions".
+- **A finished card's "Done" closes it.** Where "Done" and × stood side by side, "Done" is now the one button. A failed card keeps "Failed" and ×, with Try again.
 
 ## 2.64.4
 
