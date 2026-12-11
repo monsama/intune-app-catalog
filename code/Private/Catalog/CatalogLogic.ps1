@@ -2816,6 +2816,10 @@ function Global:Get-StarterAppSet {
         [ordered]@{ id = 'Bitwarden.Bitwarden'; name = 'Bitwarden'; category = 'Passwords'; recommended = $false; why = 'Where the company password manager is Bitwarden.' },
         [ordered]@{ id = 'AgileBits.1Password'; name = '1Password'; category = 'Passwords'; recommended = $false; why = 'Where the company password manager is 1Password.' },
         [ordered]@{ id = 'VideoLAN.VLC'; name = 'VLC media player'; category = 'Media and design'; recommended = $true; why = 'Plays nearly every audio and video format without extra codecs.' },
+        # 2.63.2: iPhone photos (HEIC) - Windows needs the HEVC codec for them, which is no longer free to deploy; ImageGlass
+        # opens them with its own, and HEIF Image Extensions is Windows' part for devices that have HEVC.
+        [ordered]@{ id = 'DuongDieuPhap.ImageGlass'; name = 'ImageGlass'; category = 'Media and design'; recommended = $true; why = 'A fast image viewer that opens iPhone photos (HEIC/HEIF) and AVIF with its own decoder - no Windows codec needed. Open source, free at work too.' },
+        [ordered]@{ id = '9PMMSR1CGPWG'; name = 'HEIF Image Extensions'; category = 'Media and design'; recommended = $true; why = 'Windows'' own HEIF/HEIC support (Microsoft Store, free): iPhone photos in Photos and the Explorer preview on devices that have the HEVC codec - ImageGlass opens them on every device.' },
         [ordered]@{ id = 'Greenshot.Greenshot'; name = 'Greenshot'; category = 'Media and design'; recommended = $false; why = 'Screenshots with arrows and blur - for support tickets and documentation.' },
         [ordered]@{ id = 'IrfanSkiljan.IrfanView'; name = 'IrfanView'; category = 'Media and design'; recommended = $false; why = 'A fast image viewer that opens almost any format.' },
         [ordered]@{ id = 'dotPDN.PaintDotNet'; name = 'Paint.NET'; category = 'Media and design'; recommended = $false; why = 'Simple image editing beyond Paint.' },
