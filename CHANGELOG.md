@@ -9,8 +9,10 @@
 - **McAfee removal with an MCPR folder in the packages folder.** McAfee's removal tool from 10.5 on runs only from its own window. An MCPR folder with an older mccleanup.exe (10.4) runs unattended:
   - The tool nearest the top of the folder is used. An MCPR folder also holds OldCert\mccleanup.exe, a 10.5 build that doesn't run unattended.
   - It now also removes WPS, the McAfee suite PCs come with today, and its firewall host. WMIRemover is no longer asked for: no MCPR has it, and it made every run report "incomplete".
-  - McAfee's scheduled tasks are removed first.
+  - McAfee's scheduled tasks are removed first, and McAfee's own mc-sec-unprotector.exe from the MCPR folder turns the suite's self-protection off (only when it is signed by McAfee).
   - It runs up to three times, stopping at the first that says done. Its "2" after a real run means a restart finishes it, so the app asks Intune for one (3010) instead of failing.
+- **Uploading to a starter set script app adds files beside its scripts.** This covers an MCPR folder for the clean-up and a wallpaper. Upload an installer or .zip never replaces Install.ps1, and nothing of the app is taken from the upload: its setup file, commands and version stay as they are.
+- **The editor's Requirements and Dependencies fold back.** After Change, Collapse beside the heading folds them back to their one line. An app opened again starts folded, as before.
 - The Windows set-up apps share one script part (Setup\Common.ps1): log, registry values, the default profile and the profiles already on the PC.
 
 ## 2.59.2

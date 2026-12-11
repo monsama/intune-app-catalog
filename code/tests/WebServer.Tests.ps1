@@ -1282,6 +1282,13 @@ try {
     Check ($suHome -and @($suHome.names) -contains $clName -and $suHome.level -eq 'warn' -and $suHome.text -like "*Changed here since added: *$clName*" -and $suHomeAfter -eq 0) 'starter script apps (2.54.3): Home names an app with newer scripts (a warning when changed here) - and no longer once updated' ($suHome | ConvertTo-Json -Compress)
     $suOther = Invoke-Api '/api/starter-update' @{ name = 'No such app' }
     Check (-not $suOther.ok) 'starter script apps: Update scripts refuses an app that is not one of them' ($suOther | ConvertTo-Json -Compress)
+    # 2.60.0: a file uploaded to a starter script app (an MCPR folder for the clean-up) goes beside its scripts - never
+    # replacing them, nothing of the app taken from it.
+    $clBefore = (Invoke-Api '/api/app-get' @{ name = $clName }).app
+    $clUp = Invoke-Api '/api/app-installer' @{ name = $clName; uploadId = (& $sendUp 'zz-mccleanup.exe'); mode = 'replace' }
+    $clAfter = (Invoke-Api '/api/app-get' @{ name = $clName }).app
+    $clInstall2 = if ($clFiles -and $clFiles.folder) { Get-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Raw } else { '' }
+    Check ($clUp.ok -and $clUp.starter -and (Test-Path -LiteralPath (Join-Path $clFiles.folder 'zz-mccleanup.exe')) -and $clInstall2 -match '\$DetectOnly' -and [string]$clAfter.setupFile -eq [string]$clBefore.setupFile -and $clAfter.metadata.installCommand -eq $clBefore.metadata.installCommand -and [string]$clAfter.metadata.appVersion -eq [string]$clBefore.metadata.appVersion) 'starter script apps (2.60.0): an upload goes beside the scripts - Install.ps1, the commands and the version stay, even asked to replace' ($clUp | ConvertTo-Json -Compress)
     # Not left for the next test file (WebGraph reads the same catalog, and its groups).
     if ($clName) { [void](Invoke-Api '/api/app-remove' @{ name = $clName }) }
     # 2.51.0: Windows language and region - added with a choice; the choice in all three scripts; another choice writes

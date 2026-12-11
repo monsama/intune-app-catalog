@@ -859,6 +859,10 @@ function Global:Set-WebAppInstaller {
     # app's version and detection stay until then. Not while a version is in pilot (that release uses the folder).
     $have = @(Get-PackageFolderFiles $folder)
     $mode = [string]$Data.mode
+    # A starter set script app (2.60.0: an MCPR folder for the clean-up, a wallpaper): the upload goes beside its scripts
+    # - never replacing them, and nothing of the app is taken from it (its setup file, commands, version stay).
+    $starter = [bool](Get-WebStarterDefinition $a)
+    if ($starter) { $mode = 'add' }
     $release = [bool]($a.managedUpdates -and $a.appId)
     if ($release -and (Get-WebAppRelease $a)) { return @{ ok = $false; error = "A version of $($a.appName) is in pilot - promote or withdraw it before putting a new installer in its folder." } }
     if ($have.Count) {
@@ -867,6 +871,10 @@ function Global:Set-WebAppInstaller {
     try { $written = @(Copy-WebUploadInto $u $folder -Replace:($mode -eq 'replace')) } catch { return @{ ok = $false; error = $_.Exception.Message } }
     $p = $u.Proposal; $info = $u.Info
     $setup = if ($u.Kind -eq 'file') { [string]$u.FileName } else { [string]$u.Setup }
+    if ($starter) {
+        Write-Log "[OK] $($a.appName): $(Format-Count ($written.Count) 'file') added to its packages folder ($($u.FileName)) - Build package, then send it."
+        return @{ ok = $true; fileName = $u.FileName; files = $written.Count; setup = ''; filled = @(); release = $false; kind = [string]$(if ($info) { $info.Kind }); folder = $folder; starter = $true }
+    }
     if ($p.NeedsUninstallScript -and -not (Test-Path -LiteralPath (Join-Path $folder 'Uninstall.ps1'))) {
         $label = if ($info.ProductName) { $info.ProductName } else { $a.appName }
         if (Test-WebPathThroughLink (Join-Path $folder 'Uninstall.ps1')) { throw 'Uninstall.ps1 in the package folder is a link - not written.' }; [System.IO.File]::WriteAllText((Join-Path $folder 'Uninstall.ps1'), (New-InstalledAppUninstallScript -DisplayName $label -ExeKind $info.ExeKind), (New-Object System.Text.UTF8Encoding($true)))

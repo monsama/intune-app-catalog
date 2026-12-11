@@ -1621,6 +1621,9 @@ body.loginpage { display: grid; place-items: center; min-height: 100vh; padding:
 #deploySec .foldsum .fstext { flex: 1; min-width: 0; }
 #deploySec .formgrid:not(.f-det) [data-sum="det"], #deploySec .formgrid:not(.f-req) [data-sum="req"], #deploySec .formgrid:not(.f-dep) [data-sum="dep"] { display: none; }
 #deploySec .formgrid.f-det [data-fold="det"], #deploySec .formgrid.f-req [data-fold="req"], #deploySec .formgrid.f-dep [data-fold="dep"] { display: none !important; }
+/* Collapse (2.60.0): beside the heading while its part is open. */
+#deploySec .foldhide { margin-left: 10px; font-weight: 400; font-size: var(--fs-sm); }
+#deploySec .formgrid.f-req .foldhide[data-g="req"], #deploySec .formgrid.f-dep .foldhide[data-g="dep"] { display: none; }
 
 /* 2.31.0: the list's view options in one icon menu, with the mouse and keys */
 .menu.looks .mkeys { max-width: 300px; margin: 4px 8px 6px; font-size: 12px; line-height: 1.5; color: var(--muted); white-space: normal; }

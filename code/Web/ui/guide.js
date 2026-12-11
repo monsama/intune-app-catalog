@@ -739,6 +739,9 @@ function renderWhere() {
   const foldHead = (sec, test, g) => {
     let on = false;
     for (const c of [...sec.children]) {
+      // Folded back by the heading's Collapse (2.60.0) - Change opened it, nothing to look up stays in the way.
+      if (c.tagName === 'H3' && test(c) && g !== 'det') c.append(' ', el('button', { type: 'button', class: 'linkbtn foldhide', 'data-g': g, text: 'Collapse', 'aria-label': `Collapse ${c.firstChild.textContent.trim().toLowerCase()}`,
+        onclick: () => { foldSummaries(); grid.classList.add('f-' + g); const b = grid.querySelector(`[data-sum="${g}"] button`); if (b) b.focus(); } }));
       if (c.tagName === 'H3' && test(c)) { on = true; c.after(el('div', { class: 'foldsum', 'data-sum': g }, el('span', { class: 'fstext' }),
         el('button', { type: 'button', class: 'btn small', text: g === 'det' ? 'Set a rule of its own' : 'Change', 'aria-label': g === 'det' ? 'Set a detection rule of its own' : `Change ${c.firstChild.textContent.trim().toLowerCase()}`, onclick: () => unfold(g, true) }))); continue; }
       if (c.tagName === 'H3' && on && g !== 'dep') break;

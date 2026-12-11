@@ -350,6 +350,22 @@ function Get-McAfeePackagedTool {
     return @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object { ($_.FullName -split '[\\/]').Count }, FullName) | Select-Object -First 1
 }
 
+function Disable-McAfeeSelfProtection($Tool) {
+    # McAfee's own unprotector from the MCPR folder (WPS\drivers\...\mc-sec-unprotector.exe), before the removal tool
+    # (2.60.0): the suite's self-protection otherwise keeps its drivers and services from being removed. Only when it is
+    # validly signed by McAfee; a minute at most.
+    $u = @(Get-ChildItem -LiteralPath $Tool.DirectoryName -Filter 'mc-sec-unprotector.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending) | Select-Object -First 1
+    if (-not $u) { return }
+    if (-not (Test-McAfeeSigned $u.FullName)) { Write-CleanupLog "  not run: $($u.Name) isn't signed by McAfee"; return }
+    Write-CleanupLog "  McAfee's self-protection turned off: $($u.FullName)"
+    try {
+        $p = Start-Process -FilePath $u.FullName -WorkingDirectory $u.DirectoryName -WindowStyle Hidden -PassThru -ErrorAction Stop
+        if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-CleanupLog '  stopped after a minute' }
+        else { Write-CleanupLog "  exit code $($p.ExitCode)" }
+    }
+    catch { Write-CleanupLog "  could not start it: $($_.Exception.Message)" }
+}
+
 function Remove-McAfeeTasks {
     # McAfee's scheduled tasks first (2.60.0): the removal tool can't delete them itself (Task Scheduler holds them), and
     # one starts the suite's updater again while it is being removed.
@@ -428,6 +444,7 @@ if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -lik
     if (-not $tool) { $tool = Get-McAfeeRemovalTool }
     if ($tool) {
         Remove-McAfeeTasks
+        Disable-McAfeeSelfProtection $tool
         # Up to three runs (2.60.0): files that were still open come off in the next one; it stops at the first that
         # says done (0). Its 2 after a real run is "restart to finish"; at once (a build that won't run unattended) it isn't.
         for ($pass = 1; $pass -le 3; $pass++) {
