@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.63.2
+
+### Added
+- **Recommended apps for iPhone photos (HEIC).** Windows needs the HEVC codec for them, and that is no longer free to deploy.
+  - **ImageGlass** (winget) opens HEIC/HEIF and AVIF with its own decoder on every device. It is open source and free at work too.
+  - **HEIF Image Extensions** (Microsoft Store, free) is Windows' own part, for Photos and the Explorer preview on devices that have HEVC.
+
 ## 2.63.1
 
 ### Fixed

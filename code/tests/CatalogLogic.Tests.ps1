@@ -3706,7 +3706,7 @@ $starter = @(Get-StarterAppSet)
 $sIds = @($starter | ForEach-Object { $_.id })
 Assert-True ($starter.Count -ge 20 -and @($sIds | Select-Object -Unique).Count -eq $sIds.Count -and -not @($starter | Where-Object { $_.id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$' -or -not $_.name -or -not $_.category -or -not $_.why }).Count) "Starter set: unique, valid Winget IDs, each with a name, category and why"
 Assert-True ($sIds[0] -eq (Get-OfficeStarterId) -and $sIds[1] -eq '9WZDNCRFJ3PZ' -and $starter[0].category -eq 'Microsoft' -and $starter[1].recommended) "Starter set (2.38.21): Microsoft 365 Apps and Company Portal first"
-Assert-True (@($starter | Where-Object recommended).Count -eq 19 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
+Assert-True (@($starter | Where-Object recommended).Count -eq 21 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
 # 2.38.58: the clean-up apps - Lenovo, HP and preinstalled Office, their scripts in EmbeddedScripts\Cleanup.
 $cleanDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Cleanup'
 $cleanSet = @(Get-CleanupAppSet)
