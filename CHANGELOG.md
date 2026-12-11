@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.65.1
+
+### Improved
+- **The Lenovo clean-up removes Lenovo Qira**, Lenovo's AI assistant ("Lenovo Qira 1.4"). Its uninstaller is given 5 minutes; if it hangs, Qira is removed by hand, as Lenovo AI Now is. Smart Meeting's Store app (Lenovo Smart Communication), which stayed after its components were removed, goes too. So does Adobe Express (and Photoshop Express), which Lenovo PCs come with as a Store app.
+- **No new software offered by Lenovo.** The Lenovo clean-up blocks Lenovo's app promotion and messaging plug-ins (Lenovo's own policy switch for its ImController) and turns off the scheduled tasks that show Lenovo Now and Vantage's messages. Lenovo's "fix your PC" notification after setup is turned off too. Lenovo Vantage stays, with the plug-ins for drivers, battery and keys. Driver and BIOS updates must work, so System Update's plug-in is never left blocked: a block set elsewhere (a debloat script, an old template) is taken off. A PC cleaned before gets these settings once, because the detection checks them too.
+
 ## 2.65.0
 
 ### New
