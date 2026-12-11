@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.63.1
+
+### Fixed
+- **Sending an existing Store app failed every time** with Intune's 400 "The property 'InstallExperience' cannot be patched". How a Store app installs (system or user) is set when it is made, and it is no longer sent again on updates.
+- **A new standard group could count as missing** right after Standard groups made it, as in Prepare deployment: "Missing in Entra ID" 8 seconds later. Entra ID can take up to a minute to find a new group by its name. The send now asks again for up to a minute before it calls the group missing.
+
 ## 2.63.0
 
 ### Added
