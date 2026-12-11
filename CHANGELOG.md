@@ -9,6 +9,10 @@
   1. Add Remove McAfee and put MCPR in its folder.
   2. Assign it like the Lenovo clean-up and send it.
   3. Then use Update scripts for the Lenovo clean-up.
+- **Google Chrome, fetched from Google, is the recommended Chrome.** Google's enterprise MSI is downloaded from dl.google.com when Chrome installs and used only when signed by Google LLC. Through winget, every install failed with "installer hash mismatch" (0x8A150011) for a day or so after each new Chrome, until winget's manifest caught up. Chrome updates itself afterwards; set its policies in Intune. Winget's Chrome stays in the list, not recommended.
+
+### Improved
+- **The app menu always shows all three ways to take an app away:** Retire, Delete from Intune, and Delete from Intune and catalog. When one doesn't apply to the selection, it is greyed with its reason instead of tucked away under "More actions".
 
 ## 2.64.4
 

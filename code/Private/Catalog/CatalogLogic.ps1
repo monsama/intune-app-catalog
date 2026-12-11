@@ -2713,6 +2713,10 @@ function Global:Get-DownloadAppSet {
         [ordered]@{ id = 'IntuneAppCatalog.Download.TeamViewerQS'; name = 'TeamViewer QuickSupport'; files = @('TeamViewerQS.ps1', 'Common.ps1'); kind = 'download'; publisher = 'TeamViewer'; watch = 'TeamViewer.TeamViewer.QuickSupport'
             why = 'On users'' PCs: the user starts it and gives support the ID - nothing runs in the background. Downloaded from TeamViewer when it installs, put in Program Files with a Start menu and desktop shortcut.'
             notes = 'Downloads TeamViewerQS_x64.exe from download.teamviewer.com when it installs (the PC must reach it) and uses it only when it is signed by TeamViewer: put in C:\Program Files\TeamViewer QuickSupport, with shortcuts in the Start menu and on the desktop. It is the version of the day it was installed - Uninstall and install it again (or a new release of this app) for a newer one. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-TeamViewerQS.log.' }
+        # 2.65.0: Chrome from Google - its winget manifest lags behind Google's MSI (0x8A150011 until it caught up).
+        [ordered]@{ id = 'IntuneAppCatalog.Download.Chrome'; name = 'Google Chrome'; files = @('Chrome.ps1', 'Common.ps1'); kind = 'download'; publisher = 'Google'; category = 'Browsers'
+            why = 'Chrome''s enterprise MSI for all users, downloaded from Google when it installs - not through winget, whose manifest lags behind each new Chrome (installs failed with "installer hash mismatch" meanwhile). Chrome updates itself afterwards; manage it by policy.'
+            notes = 'Downloads googlechromestandaloneenterprise64.msi from dl.google.com when it installs (the PC must reach it) and installs it only when it is signed by Google LLC, for all users. Chrome updates itself afterwards - set its updates and settings by policy (Intune settings catalog, Google Chrome). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-GoogleChrome.log.' }
     )
 }
 
@@ -2812,7 +2816,7 @@ function Global:Get-DownloadStarterItem {
     # Pure (2.38.66): one app fetched from its vendor as a starter set entry.
     param([int]$Index)
     $c = @(Get-DownloadAppSet)[$Index]
-    return [ordered]@{ id = $c.id; name = $c.name; category = 'Remote access'; recommended = $true; why = $c.why }
+    return [ordered]@{ id = $c.id; name = $c.name; category = $(if ($c.category) { [string]$c.category } else { 'Remote access' }); recommended = $true; why = $c.why }
 }
 
 function Global:Get-CleanupStarterItem {
@@ -2840,7 +2844,9 @@ function Global:Get-StarterAppSet {
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
         (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2),
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox'; name = 'Mozilla Firefox'; category = 'Browsers'; recommended = $true; why = 'A second browser beside Edge - many sites and admins expect one.' },
-        [ordered]@{ id = 'Google.Chrome'; name = 'Google Chrome'; category = 'Browsers'; recommended = $true; why = 'Chrome''s enterprise MSI - installs for all users, managed by policy.' },
+        # 2.65.0: the recommended Chrome is the one fetched from Google (below); winget's stays for who wants it.
+        (Get-DownloadStarterItem 2),
+        [ordered]@{ id = 'Google.Chrome'; name = 'Google Chrome'; category = 'Browsers'; recommended = $false; why = 'Chrome''s enterprise MSI through winget - fails for a day or so after each new Chrome ("installer hash mismatch") until winget''s manifest catches up; the recommended Google Chrome is fetched from Google instead.' },
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox.ESR'; name = 'Mozilla Firefox ESR'; category = 'Browsers'; recommended = $false; why = 'Instead of Firefox: a release a year, security fixes only - fewer changes for users.' },
         [ordered]@{ id = '7zip.7zip'; name = '7-Zip'; category = 'Files and documents'; recommended = $true; why = 'Opens .7z, .rar, .tar and more - Windows itself only does .zip well.' },
         [ordered]@{ id = 'Adobe.Acrobat.Reader.64-bit'; name = 'Adobe Acrobat Reader'; category = 'Files and documents'; recommended = $true; why = 'Forms and signatures in PDFs that the browser viewers handle badly.' },

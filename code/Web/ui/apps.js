@@ -1982,6 +1982,7 @@ $('btnGbGo').addEventListener('click', async () => {
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }
 // The menu's own icons (2.61.0): the ones the list's next steps use, by action.
+const menuAlways = ['retire', 'delete', 'deleteall'];
 const menuIconKeys = { details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
   pushgroups: 'sendgroups', package: 'build', replacepkg: 'replace', managed: 'managed', takeversion: 'pin', watchfetch: 'installer', release: 'release', promote: 'promote',
   withdraw: 'withdraw', syncring: 'refresh', rollback: 'rollback', cleanup: 'trash', addgroups: 'assign', stdgroups: 'stdgroups', removestd: 'stdminus', removegroups: 'userminus',
@@ -2043,13 +2044,16 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
       // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
       ...(!$('viewApp').hidden ? { details: true, testdevice: true, batchedit: true, replacegroup: true, edit: true, makeready: true, status: true } : {}),
     };
+    // 2.65.0: the three ways to take an app away are always there - Retire, Delete from Intune, Delete from Intune and
+    // catalog - greyed with their reason when they don't apply, never tucked away.
+    for (const k of menuAlways) never[k] = false;
     for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = !!never[b.dataset.act];
   } else for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = false;
   // Less used, or not possible now: behind More actions - which then lists everything, the greyed ones with their reason.
   let tucked = 0;
   for (const b of menu.querySelectorAll('button[data-act]')) {
     if (b.dataset.act === 'moreacts' || b.dataset.act === 'catalog') continue;
-    if (!all && !b.hidden && (b.hasAttribute('data-more') || b.disabled)) { b.hidden = true; tucked++; }
+    if (!all && !b.hidden && !menuAlways.includes(b.dataset.act) && (b.hasAttribute('data-more') || b.disabled)) { b.hidden = true; tucked++; }
   }
   const moreBtn = menu.querySelector('[data-act=moreacts]');
   moreBtn.hidden = all || !tucked;

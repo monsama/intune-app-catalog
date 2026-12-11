@@ -3728,10 +3728,14 @@ Assert-True (@($starter | Where-Object recommended).Count -eq 24 -and (@('Mozill
 $cleanDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Cleanup'
 $cleanSet = @(Get-CleanupAppSet)
 Assert-True ($cleanSet.Count -eq 5 -and @($cleanSet | Where-Object { $sIds -contains $_.id }).Count -eq 5 -and -not @($cleanSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $cleanDir $_)) }).Count -and @($starter | Where-Object { $_.category -eq 'Clean-up' }).Count -eq 5) "Clean-up apps (2.38.58, Windows extras 2.38.77, McAfee 2.65.0): five in the starter set, their script files there"
+# 2.65.0: Google Chrome fetched from Google is the recommended Chrome - winget's stays, not recommended.
+$chDl = @($starter | Where-Object { $_.id -eq 'IntuneAppCatalog.Download.Chrome' })[0]; $chWg = @($starter | Where-Object { $_.id -eq 'Google.Chrome' })[0]
+$chSig = & { Set-Variable -Name DownloadLoadOnly -Value $true; . (Join-Path (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download') 'Chrome.ps1'); $Target = Get-DownloadTarget; . (Join-Path (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download') 'Common.ps1'); @((Test-DownloadSigner 'CN=Google LLC, O=Google LLC, L=Mountain View, S=California, C=US'), (Test-DownloadSigner 'CN=Evil, O=Evil Corp'), $Target.Url) }
+Assert-True ($chDl.recommended -and $chDl.category -eq 'Browsers' -and -not $chWg.recommended -and $chSig[0] -and -not $chSig[1] -and $chSig[2] -like 'https://dl.google.com/*') 'Starter set (2.65.0): Google Chrome from Google is recommended (Browsers), signed by Google LLC only; winget''s Chrome is not' (($chDl | ConvertTo-Json -Compress) + " $($chSig -join ',')")
 # 2.38.66: TeamViewer and QuickSupport fetched from TeamViewer - script apps instead of winget's (its manifests broke).
 $dlDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download'
 $dlSet = @(Get-DownloadAppSet)
-Assert-True ($dlSet.Count -eq 2 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 2 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 10) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
+Assert-True ($dlSet.Count -eq 3 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 3 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 11) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
 # 2.38.77: Windows extras - Teams for work, the Store and its parts stay; the free Teams and both Outlooks for Windows go.
 $winX = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Windows.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike 'MicrosoftTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.KeepPackages), (Test-CleanupLike 'Microsoft.OutlookForWindows' $Targets.Packages),
@@ -3797,7 +3801,9 @@ Assert-True ((Test-MicrosoftSignature (& $msSig 'CN=Microsoft Corporation, O=Mic
 foreach ($d in $dlSet) {
     $txt = (@($d.files) | ForEach-Object { Get-Content -LiteralPath (Join-Path $dlDir $_) -Raw }) -join "`n"
     $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = 'Install'`n" + $txt, [ref]$null, [ref]$pe)
-    Assert-True (-not $pe.Count -and $txt -match 'https://download\.teamviewer\.com/') "$($d.name): its script parses and downloads from TeamViewer"
+    # Each from its own vendor (2.65.0: Google Chrome from Google).
+    $from = if ([string]$d.publisher -eq 'Google') { 'https://dl\.google\.com/' } else { 'https://download\.teamviewer\.com/' }
+    Assert-True (-not $pe.Count -and $txt -match $from) "$($d.name): its script parses and downloads from its vendor"
 }
 # What the HP and Lenovo lists take and leave (the scripts' own matching, with Windows' list of programs made up here).
 $cleanTest = {
