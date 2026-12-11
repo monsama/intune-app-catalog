@@ -248,7 +248,9 @@ function Global:Get-WebAttention {
     # 2.65.0: McAfee's suite moved out of the Lenovo clean-up into Remove McAfee - said before Update scripts takes it off Lenovo's.
     $starterOf = { param($x) $d = Get-WebStarterDefinition $x; if ($d) { [string]$d.id } else { '' } }
     $lenovoApp = @($apps | Where-Object { (& $starterOf $_) -eq 'IntuneAppCatalog.Cleanup.Lenovo' }) | Select-Object -First 1
-    if ($lenovoApp -and -not @($apps | Where-Object { (& $starterOf $_) -eq 'IntuneAppCatalog.Cleanup.McAfee' }).Count) {
+    # Only while its scripts still take McAfee's suite (sweep 2.65.3): once updated, or with Remove McAfee there, it goes.
+    $lenovoOld = $lenovoApp -and $(try { $st = Get-WebStarterScriptState $lenovoApp; $st -and -not $st.current } catch { $false })
+    if ($lenovoOld -and -not @($apps | Where-Object { (& $starterOf $_) -eq 'IntuneAppCatalog.Cleanup.McAfee' }).Count) {
         & $add 'warn' 'McAfee has its own clean-up app now' "Remove McAfee removes McAfee's suite on any PC; $($lenovoApp.appName) no longer does once its scripts are updated (WebAdvisor stays in it). Add Remove McAfee (Add apps > From a list > Recommended apps), put McAfee's removal tool (MCPR) in its folder, assign it like $($lenovoApp.appName) and send it - then Update scripts for $($lenovoApp.appName), and the MCPR files in its folder can go." 'add' @($lenovoApp.appName)
     }
     # Starter set script apps with newer scripts in this version (2.54.3) - mostly fixes (a clean-up that missed something):

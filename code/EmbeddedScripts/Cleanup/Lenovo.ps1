@@ -30,6 +30,8 @@ function Get-CleanupTargets {
         # 2.65.1: no new software offered - Lenovo's app promotion and messaging plug-ins blocked by policy (Lenovo's own
         # switch for its ImController), and the tasks that show Lenovo Now and Vantage's messages turned off.
         # Vantage, System Update and the drivers' plug-ins keep working.
+        # Applied once per version of these settings - raise it when they change (2.65.3).
+        SettingsVersion = '1'
         Policies = @(
             @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\LenovoAppPromotionPlugin'; Name = 'Imc-Block'; Value = 1 }
             @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\GenericMessagingPlugin'; Name = 'Imc-Block'; Value = 1 }

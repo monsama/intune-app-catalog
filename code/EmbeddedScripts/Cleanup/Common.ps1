@@ -448,6 +448,22 @@ function Get-CleanupTasksOn {
             $full = [string]$_; $i = $full.LastIndexOf('\')
             Get-ScheduledTask -TaskPath $full.Substring(0, $i + 1) -TaskName $full.Substring($i + 1) -ErrorAction SilentlyContinue } | Where-Object { $_ -and [string]$_.State -ne 'Disabled' })
 }
+# Applied once per settings version (sweep 2.65.3): Vantage re-enables its tasks when its add-ins update, and an admin's
+# own policy may block a plug-in on purpose - checked each time, the detection failed again and Intune reinstalled for
+# ever. A marker says they were applied for $Targets.SettingsVersion; a new version applies them once more.
+function Get-CleanupSettingsKey { "HKLM:\SOFTWARE\IntuneAppCatalog\Cleanup\$($Targets.Name)" }
+function Test-CleanupSettingsApplied {
+    if (-not (@($Targets.Policies) + @($Targets.DisableTasks) | Where-Object { $_ }).Count) { return $true }
+    return [string](Get-ItemProperty -LiteralPath (Get-CleanupSettingsKey) -Name SettingsVersion -ErrorAction SilentlyContinue).SettingsVersion -eq [string]$Targets.SettingsVersion
+}
+function Set-CleanupSettingsApplied {
+    try {
+        $k = Get-CleanupSettingsKey
+        if (-not (Test-Path -LiteralPath $k)) { [void](New-Item -Path $k -Force -ErrorAction Stop) }
+        [void](New-ItemProperty -LiteralPath $k -Name SettingsVersion -Value ([string]$Targets.SettingsVersion) -PropertyType String -Force -ErrorAction Stop)
+    }
+    catch { Write-CleanupLog "Settings marker not written: $($_.Exception.Message)" }
+}
 function Disable-CleanupTasks {
     foreach ($t in @(Get-CleanupTasksOn)) {
         try { [void](Disable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction Stop); Write-CleanupLog "Scheduled task turned off: $($t.TaskPath)$($t.TaskName)" }
@@ -460,7 +476,7 @@ if ($CleanupLoadOnly) { return }
 
 # ---------------------------------------------------------------- detection: found = nothing of the list left
 if ($DetectOnly) {
-    if (-not @(Get-CleanupPrograms).Count -and -not @(Get-CleanupPackages).Count -and -not @(Get-CleanupPoliciesMissing).Count -and -not @(Get-CleanupTasksOn).Count) { Write-Output 'Nothing of the list is installed.'; exit 0 }
+    if (-not @(Get-CleanupPrograms).Count -and -not @(Get-CleanupPackages).Count -and (Test-CleanupSettingsApplied)) { Write-Output 'Nothing of the list is installed.'; exit 0 }
     exit 1
 }
 
@@ -524,8 +540,11 @@ for ($wait = 0; $left.Count -and $wait -lt 12; $wait++) {
     Start-Sleep -Seconds 15
     $left = @(@(Get-CleanupPrograms | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
 }
+# Said, not failed (sweep 2.65.3): a policy or task that couldn't be set (security software, a policy re-applied) is
+# logged - the marker is written all the same, so the app isn't installed again and again over it.
 $stillOn = @(@(Get-CleanupPoliciesMissing | ForEach-Object { "policy $($_.Path)\$($_.Name)" }) + @(Get-CleanupTasksOn | ForEach-Object { "task $($_.TaskPath)$($_.TaskName)" }))
-if ($stillOn.Count) { Write-CleanupLog "Not set: $($stillOn -join ', ')"; if (-not $left.Count) { exit 1 } }
+if ($stillOn.Count) { Write-CleanupLog "Not set (left as it is): $($stillOn -join ', ')" }
+Set-CleanupSettingsApplied
 if ($left.Count) {
     Write-CleanupLog "Still installed: $($left -join ', ')$(if ($restart) { ' - a restart may finish it' })"
     # A restart may finish it (McAfee, some MSI): Intune restarts and the detection decides; else it failed and Intune tries again later.

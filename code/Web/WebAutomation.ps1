@@ -661,6 +661,8 @@ function Global:Get-WebPublicHttpHandler {
     param([Uri]$Uri)
     if ($PSVersionTable.PSEdition -ne 'Core') { return $null }
     try { $px = [System.Net.Http.HttpClient]::DefaultProxy; if ($px -and -not $px.IsBypassed($Uri) -and $px.GetProxy($Uri) -and $px.GetProxy($Uri) -ne $Uri) { return $null } } catch { return $null }
+    # Not compiled again after a failure (sweep 2.65.3: PowerShell 7.0's .NET has no ConnectCallback).
+    if ($Global:App.PublicHttpUnavailable) { return $null }
     if (-not ('IcaPublicHttp' -as [type])) {
         $src = @'
 using System;
@@ -695,7 +697,7 @@ public static class IcaPublicHttp {
     }
 }
 '@
-        try { Add-Type -TypeDefinition $src -ErrorAction Stop } catch { return $null }
+        try { Add-Type -TypeDefinition $src -ErrorAction Stop } catch { $Global:App.PublicHttpUnavailable = $true; return $null }
     }
     return [IcaPublicHttp]::Create()
 }

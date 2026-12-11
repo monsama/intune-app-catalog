@@ -563,10 +563,12 @@ function runCardSet(cls, text) {
   const live = cls === 'sending' || cls === 'waiting';
   // Done (2.65.0): the word itself closes the card - one button where "Done" and × stood side by side.
   const done = cls === 'sent';
-  $('runState').hidden = done;
+  // Still read out (sweep 2.65.3): hidden from sight only, the button's name says Done too.
+  $('runState').classList.toggle('sr', done);
   $('btnRunHide').textContent = live ? 'Hide' : done ? (text || 'Done') : '×'; $('btnRunHide').classList.toggle('stext', live || done);
   $('btnRunHide').classList.toggle('sdone', done);
   $('btnRunHide').title = live ? 'Hide (keeps running) - Working... at the top shows it again' : 'Close';
+  $('btnRunHide').setAttribute('aria-label', live ? 'Hide' : done ? `${text || 'Done'} - close` : 'Close');
   $('btnRunHide').setAttribute('aria-label', live ? 'Hide (keeps running)' : 'Close');
   clearTimeout(runCardTimer);
   // Done: folded after a moment, gone a while later - not while the pointer or focus is on it (as a send's card).
@@ -1572,7 +1574,7 @@ function errFixes(a, e) {
     : b('Change version...', 'winget no longer has this version - set another one (or "newest - not pinned") and send its settings', () => editAt(a.name, 'updates')));
   // 2.65.3: not detected after installing a package of its own - often Intune's package older than its detection rule (new
   // scripts or a new detection sent without the package): built and put under the app, the same version.
-  if (detectionErrors.has(hex) && !a.wingetId && !a.office && a.hasAppId) out.push(b('Build and replace package', `Intune's package may be older than ${a.name}'s detection rule (its detection sent without the package) - build it from its folder and put it under the app in Intune, then the devices install it again`, () => runFlow(`Build and replace package: ${a.name}`, [
+  if (detectionErrors.has(hex) && !a.wingetId && !a.office && !a.msHint && a.hasAppId) out.push(b('Build and replace package', `Intune's package may be older than ${a.name}'s detection rule (its detection sent without the package) - build it from its folder and put it under the app in Intune, then the devices install it again`, () => runFlow(`Build and replace package: ${a.name}`, [
     { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [a.name] }, `Building ${a.name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
     flowSendStep('package', [a.name])], { done: () => loadApps() })));
   // 2.65.3: winget's "installer hash mismatch" - passes once winget's manifest catches up; Chrome has a download app.

@@ -12,6 +12,17 @@
 ### Removed
 - **The Send to Intune dialog's own queue**, unused since the send runs as the card at the bottom right (2.64.0): its Stop and Retry buttons and its progress bar.
 
+### Fixed (sweep)
+- **Lenovo's offer blocks are applied once per settings version, not checked each time.** Vantage turns its message tasks back on when its add-ins update, and an admin's own policy may block a plug-in on purpose. Checked each time, the detection failed again and Intune reinstalled the clean-up over and over. A marker now records that the settings were applied, and a setting that can't be set is logged instead of failing the install.
+- **The Lenovo clean-up's description lists everything it removes:**
+  - Qira, Smart Communication and Adobe Photoshop Express / Adobe Express.
+  - The ImController blocks and the tasks it turns off.
+- **"Build and replace package" isn't offered for Microsoft's own app types**, which have no package of their own.
+- **The finished card's "Done" is still read out by screen readers**, and its button is named for what it shows.
+- **The Home note about moving McAfee goes once the Lenovo clean-up's scripts are updated.**
+- **Google Chrome reports its own version.** Of its two entries in Windows' list, it reads Chrome's own, not the MSI's encoded one. It uninstalls as the MSI it was installed as.
+- **The address-checked downloads don't try to compile their helper again** after it failed once.
+
 ## 2.65.2
 
 ### Improved
