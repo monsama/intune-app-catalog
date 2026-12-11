@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.65.2
+
+### Improved
+- **Windows desktop defaults no longer mentions the wallpaper in Add apps.** Windows desktop wallpaper is its own app since 2.60.0 and is listed right beside it. Its notes still say so.
+- **Option buttons have their dot in the centre.** The dot is now drawn by the circle itself; before, it sat off centre at most zoom levels. In the many places where an option sits in a label (the upload's "Where its files go", among others), a checked one also gets its accent-coloured ring and dot again, where another style had kept it grey.
+
 ## 2.65.1
 
 ### Improved
