@@ -79,6 +79,8 @@ function goSignIn(why) {
     const h = await (await fetch('/api/hello', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
     if (!h || !h.server) return;
     SERVER = true; document.documentElement.classList.add('servermode');
+    // The status bar may have said "This PC" already - the state can come back before this answer.
+    { const vm = document.getElementById('verMode'); if (vm && vm.textContent) vm.textContent = ' · Server'; }
     if (!TOKEN) { goSignIn(''); return; }
     // Sign out: top right, next to coffee and theme.
     const b = document.createElement('button');
@@ -619,6 +621,7 @@ async function loadState() {
   if (!r.ok) { toast(r.error || 'Could not read the app state.', true); return; }
   state = r;
   $('ver').textContent = 'v' + r.version;
+  $('verMode').textContent = SERVER ? ' · Server' : ' · This PC';
   document.title = 'Intune App Catalog ' + r.version;
   if (r.testMode) setBadge('warn', 'TEST MODE', 'Graph answers come from a test file, not from a tenant. Started with INTUNE_CATALOG_TEST_GRAPH set - restart the app without it.');
   else if (!r.configured) setBadge('none', 'Not connected - set up', 'Nothing is read from or sent to Intune until the connection is set up - click for the setup guide.');

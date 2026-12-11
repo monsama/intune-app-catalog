@@ -1,0 +1,79 @@
+# ---------------------------------------------------------------- Intune App Catalog: Windows set-up apps, shared part (2.60.0)
+# What the set-up app above says ($SetupName, $SettingsVersion, $MarkerKey, $LogName; Invoke-SetupMachine,
+# Set-SetupUserDefaults, Remove-SetupMachine) is applied here: to the PC, to the default profile (everyone who signs in
+# for the first time) and to the profiles already on the PC (after they sign in again). Install.ps1, Uninstall.ps1 and
+# the detection script are the same text: $Action says which part runs. Found = this version was applied.
+
+$LogFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { [System.IO.Path]::GetTempPath() }) "Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-$LogName.log"
+
+function Write-SetupLog([string]$Text) {
+    if ($Action -eq 'Detect') { return }
+    try { Add-Content -LiteralPath $LogFile -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8 } catch { $null = $_ }
+}
+
+function Set-SetupValue([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord') {
+    # One registry value - said in the log when Windows refuses it (it protects a few, e.g. the Widgets button in a
+    # signed-in profile), and the rest goes on.
+    try {
+        if (-not (Test-Path -LiteralPath $Path)) { [void](New-Item -Path $Path -Force -ErrorAction Stop) }
+        [void](New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop)
+        return $true
+    }
+    catch { Write-SetupLog "  not set: $Path\$Name ($($_.Exception.Message))"; return $false }
+}
+
+function Invoke-SetupOnHive([string]$File, [string]$Label, $Context) {
+    # A profile that isn't signed in: its registry file loaded for a moment, set, and unloaded again.
+    # Not a link (2.38.85): the profile's own file only.
+    $fi = Get-Item -LiteralPath $File -Force -ErrorAction SilentlyContinue
+    if (-not $fi -or ($fi.Attributes -band [IO.FileAttributes]::ReparsePoint)) { Write-SetupLog "  $Label - its registry file isn't a plain file, left as it is"; return }
+    $mount = 'IAC_' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+    & reg.exe load "HKU\$mount" $File 2>&1 | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-SetupLog "  $Label - its profile couldn't be loaded (in use?), left as it is"; return }
+    try { Set-SetupUserDefaults "Registry::HKEY_USERS\$mount" $Context; Write-SetupLog "  $Label - set" }
+    finally {
+        [gc]::Collect(); [gc]::WaitForPendingFinalizers()
+        $unloaded = $false
+        for ($i = 0; $i -lt 5; $i++) { & reg.exe unload "HKU\$mount" 2>&1 | Out-Null; if ($LASTEXITCODE -eq 0) { $unloaded = $true; break }; Start-Sleep -Seconds 1 }
+        # Said (2.38.85): a profile left loaded can sign its user in with a temporary profile until the next restart.
+        if (-not $unloaded) { Write-SetupLog "  $Label - its registry file couldn't be closed again (HKU\$mount) - a restart closes it" }
+    }
+}
+
+# ---------------------------------------------------------------- detection: found = this version applied
+if ($Action -eq 'Detect') {
+    $v = [string](Get-ItemProperty -LiteralPath $MarkerKey -Name Version -ErrorAction SilentlyContinue).Version
+    if ($v -eq $SettingsVersion) { Write-Output "$SetupName $v applied."; exit 0 }
+    exit 1
+}
+
+# ---------------------------------------------------------------- uninstall: what was set for the whole PC goes
+if ($Action -eq 'Uninstall') {
+    Write-SetupLog "---- ${SetupName}: removed"
+    Remove-SetupMachine
+    Remove-Item -LiteralPath $MarkerKey -Recurse -Force -ErrorAction SilentlyContinue
+    # What each user has stays as it is now - they may have changed it since.
+    exit 0
+}
+
+# ---------------------------------------------------------------- install
+Write-SetupLog "---- $SetupName $SettingsVersion"
+# The PC's part first; what it gives back goes to each profile (Windows desktop wallpaper: the picture's path).
+$context = Invoke-SetupMachine
+
+# The default profile - everyone who signs in for the first time.
+$defaultHive = Join-Path $env:SystemDrive 'Users\Default\NTUSER.DAT'
+if (Test-Path -LiteralPath $defaultHive) { Invoke-SetupOnHive $defaultHive 'default profile (new users)' $context }
+
+# The profiles already on the PC - local, domain and Entra ID accounts; a signed-in one directly.
+foreach ($p in @(Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-' })) {
+    $sid = $p.PSChildName
+    $dir = [string](Get-ItemProperty -LiteralPath $p.PSPath -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath
+    if (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid") { Set-SetupUserDefaults "Registry::HKEY_USERS\$sid" $context; Write-SetupLog "  $dir - set (signed in: after signing in again)" }
+    elseif ($dir -and (Test-Path -LiteralPath (Join-Path $dir 'NTUSER.DAT'))) { Invoke-SetupOnHive (Join-Path $dir 'NTUSER.DAT') $dir $context }
+}
+
+[void](Set-SetupValue $MarkerKey 'Version' $SettingsVersion 'String')
+[void](Set-SetupValue $MarkerKey 'Applied' (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 'String')
+Write-SetupLog 'Done.'
+exit 0

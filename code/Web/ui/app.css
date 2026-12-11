@@ -42,7 +42,6 @@ h2 { font-size: var(--h-title); margin: 0 0 4px; font-weight: 600; }
 /* ---- top bar ---- */
 .topbar { display: flex; align-items: center; gap: 24px; padding: 0 16px; height: 52px; background: var(--surface); border-bottom: 1px solid var(--bd); flex: none; }
 .brand { margin: 0; display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: var(--fs-lg); white-space: nowrap; }
-.brand .ver { color: var(--muted); font-weight: 400; font-size: 12px; }
 .tabs { display: flex; gap: 4px; height: 100%; }
 .tab { border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; padding: 0 14px; cursor: pointer; border-bottom: 2px solid transparent; white-space: nowrap; }
 .tab:hover { color: var(--fg); }
@@ -88,6 +87,8 @@ label > input { display: block; width: 100%; margin-top: 4px; font-family: var(-
 
 /* ---- layout ---- */
 main { flex: 1; min-height: 0; display: flex; }
+/* The status bar (2.60.0): the version and where it runs, bottom right. */
+.statusbar { flex: none; display: flex; justify-content: flex-end; align-items: center; gap: 16px; height: 22px; padding: 0 16px; font-size: var(--fs-xs); color: var(--muted); background: var(--surface); border-top: 1px solid var(--bd2); white-space: nowrap; overflow: hidden; }
 .view { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px; gap: 12px; overflow: auto; }
 
 /* ---- apps ---- */
@@ -889,7 +890,6 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
   .topbar { position: fixed; z-index: 20; left: 0; top: 0; bottom: 0; width: var(--side); height: auto; flex-direction: column; align-items: stretch; flex-wrap: nowrap; gap: 4px; padding: 14px 12px; border-bottom: 0; border-right: 1px solid var(--bd2); overflow-y: auto; }
   .brand { padding: 4px 8px 14px; font-size: var(--fs-lg); }
   .brand { flex-wrap: wrap; row-gap: 0; }
-  .brand .ver { flex-basis: 100%; padding-left: 32px; margin-top: -2px; }
   .tabs { order: 0; flex-direction: column; height: auto; width: auto; gap: 2px; overflow: visible; }
   .tab { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border: 0; border-radius: var(--r-m); text-align: left; color: var(--muted); }
   .tab:hover { background: var(--hover); color: var(--fg); }
@@ -904,7 +904,7 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
 @media (min-width: 641px) and (max-width: 1099px) {
   :root { --side: 68px; }
   .topbar { padding: 12px 8px; align-items: center; }
-  .brand span, .brand .ver { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .brand span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .brand { padding: 4px 0 12px; justify-content: center; }
   .tabs { width: 100%; }
   .tab { justify-content: center; padding: 10px 0; position: relative; }
@@ -1621,6 +1621,9 @@ body.loginpage { display: grid; place-items: center; min-height: 100vh; padding:
 #deploySec .foldsum .fstext { flex: 1; min-width: 0; }
 #deploySec .formgrid:not(.f-det) [data-sum="det"], #deploySec .formgrid:not(.f-req) [data-sum="req"], #deploySec .formgrid:not(.f-dep) [data-sum="dep"] { display: none; }
 #deploySec .formgrid.f-det [data-fold="det"], #deploySec .formgrid.f-req [data-fold="req"], #deploySec .formgrid.f-dep [data-fold="dep"] { display: none !important; }
+/* Collapse (2.60.0): beside the heading while its part is open. */
+#deploySec .foldhide { margin-left: 10px; font-weight: 400; font-size: var(--fs-sm); }
+#deploySec .formgrid.f-req .foldhide[data-g="req"], #deploySec .formgrid.f-dep .foldhide[data-g="dep"] { display: none; }
 
 /* 2.31.0: the list's view options in one icon menu, with the mouse and keys */
 .menu.looks .mkeys { max-width: 300px; margin: 4px 8px 6px; font-size: 12px; line-height: 1.5; color: var(--muted); white-space: normal; }

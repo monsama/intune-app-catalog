@@ -521,6 +521,14 @@ try {
       const ff = await tabsOf('Mozilla Firefox');
       await page.click('.edtab[data-i="4"]'); await page.waitForTimeout(300);
       const onOne = await page.evaluate(() => ['instBlocks', 'deploySec'].map(id => !!document.getElementById(id).offsetParent).concat([...document.querySelectorAll('#deploySec h3')].filter(h => h.offsetParent).map(h => h.textContent.trim().split(/\s/)[0])));
+      // 2.60.0: Requirements opened by Change fold back by Collapse beside the heading.
+      const coll = await page.evaluate(async () => {
+        const wait = () => new Promise(r => setTimeout(r, 150)), shown = s => { const e = document.querySelector(s); return !!(e && e.offsetParent); };
+        document.querySelector('#deploySec [data-sum="req"] button').click(); await wait();
+        const open = shown('#xTime') && shown('#deploySec .foldhide[data-g="req"]') && !shown('#deploySec [data-sum="req"]');
+        document.querySelector('#deploySec .foldhide[data-g="req"]').click(); await wait();
+        return { open, closed: !shown('#xTime') && shown('#deploySec [data-sum="req"]') && !shown('#deploySec .foldhide[data-g="req"]') };
+      });
       await page.evaluate(() => $('dlgApp').close()); await page.waitForTimeout(200);
       const own = await tabsOf('Fabrikam Timesheet');
       await page.evaluate(() => $('dlgApp').close()); await page.waitForTimeout(200);
@@ -528,6 +536,7 @@ try {
       await page.evaluate(() => $('dlgApp').close());
       check(ff.tabs.join('|') === 'App|Updates|Assignments|Details|Install & detection' && own.tabs.length === 7 && own.tabs.includes('Detection'), `${label}: a Winget app has one Install & detection tab, an own package Install, Detection and Requirements`, JSON.stringify({ ff: ff.tabs, own: own.tabs }));
       check(onOne[0] && onOne[1] && onOne.includes('Detection') && onOne.includes('Requirements'), `${label}: on that tab, the commands, the detection rule and the requirements`, JSON.stringify(onOne));
+      check(coll.open && coll.closed, `${label}: Requirements open with Change and fold back with Collapse`, JSON.stringify(coll));
       check(ff.main === 'Save and send' && fresh.main === 'Save', `${label}: Save and send is the main button for an app in Intune, Save for a new one`, JSON.stringify({ ff: ff.main, fresh: fresh.main }));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }

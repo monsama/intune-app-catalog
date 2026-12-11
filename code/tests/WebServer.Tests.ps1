@@ -1245,7 +1245,7 @@ try {
     $ss = Invoke-Api '/api/store-search' @{ q = 'x' }
     Check (-not $ss.ok -and $ss.error -like '*at least 2*') 'store search: too short a query is refused' ($ss | ConvertTo-Json -Compress)
     $st = Invoke-Api '/api/package-list' @{ starter = $true }
-    Check ($st.ok -and $st.starter -and @($st.items).Count -ge 20 -and @($st.items | Where-Object { $_.recommended }).Count -eq 18 -and @($st.items | Where-Object { $_.id -eq 'Mozilla.Firefox' -and $_.name -and $_.category -and $_.why }).Count -eq 1) 'recommended apps: the starter set, each with its name, category and why' ($st | ConvertTo-Json -Compress -Depth 3)
+    Check ($st.ok -and $st.starter -and @($st.items).Count -ge 20 -and @($st.items | Where-Object { $_.recommended }).Count -eq 19 -and @($st.items | Where-Object { $_.id -eq 'Mozilla.Firefox' -and $_.name -and $_.category -and $_.why }).Count -eq 1) 'recommended apps: the starter set, each with its name, category and why' ($st | ConvertTo-Json -Compress -Depth 3)
     Check ((Invoke-Api '/api/installed-apps').ok) 'detection from this PC: the installed apps can be listed (empty off Windows)'
     # 2.38.21: Microsoft 365 Apps from the starter set - Intune's own Office app with its settings, ready to send without a package.
     $o365 = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'Microsoft.365Apps.Intune'; name = 'Microsoft 365 Apps' }); required = @('SG-ZZ-Office') }
@@ -1282,6 +1282,13 @@ try {
     Check ($suHome -and @($suHome.names) -contains $clName -and $suHome.level -eq 'warn' -and $suHome.text -like "*Changed here since added: *$clName*" -and $suHomeAfter -eq 0) 'starter script apps (2.54.3): Home names an app with newer scripts (a warning when changed here) - and no longer once updated' ($suHome | ConvertTo-Json -Compress)
     $suOther = Invoke-Api '/api/starter-update' @{ name = 'No such app' }
     Check (-not $suOther.ok) 'starter script apps: Update scripts refuses an app that is not one of them' ($suOther | ConvertTo-Json -Compress)
+    # 2.60.0: a file uploaded to a starter script app (an MCPR folder for the clean-up) goes beside its scripts - never
+    # replacing them, nothing of the app taken from it.
+    $clBefore = (Invoke-Api '/api/app-get' @{ name = $clName }).app
+    $clUp = Invoke-Api '/api/app-installer' @{ name = $clName; uploadId = (& $sendUp 'zz-mccleanup.exe'); mode = 'replace' }
+    $clAfter = (Invoke-Api '/api/app-get' @{ name = $clName }).app
+    $clInstall2 = if ($clFiles -and $clFiles.folder) { Get-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Raw } else { '' }
+    Check ($clUp.ok -and $clUp.starter -and (Test-Path -LiteralPath (Join-Path $clFiles.folder 'zz-mccleanup.exe')) -and $clInstall2 -match '\$DetectOnly' -and [string]$clAfter.setupFile -eq [string]$clBefore.setupFile -and $clAfter.metadata.installCommand -eq $clBefore.metadata.installCommand -and [string]$clAfter.metadata.appVersion -eq [string]$clBefore.metadata.appVersion) 'starter script apps (2.60.0): an upload goes beside the scripts - Install.ps1, the commands and the version stay, even asked to replace' ($clUp | ConvertTo-Json -Compress)
     # Not left for the next test file (WebGraph reads the same catalog, and its groups).
     if ($clName) { [void](Invoke-Api '/api/app-remove' @{ name = $clName }) }
     # 2.51.0: Windows language and region - added with a choice; the choice in all three scripts; another choice writes
@@ -1298,6 +1305,18 @@ try {
     $lgRow2 = & $row $lgName
     Check (-not $lgBad.ok -and $lgSet.ok -and (& $lgRead) -match "\`$Locale = 'de-CH'" -and (& $lgRead) -match "\`$GeoId = 223" -and $lgRow2.languagePreset -eq 'de-CH' -and -not $lgRow2.starterUpdate -and -not (Invoke-Api '/api/starter-language' @{ name = 'No such app'; preset = 'de-CH' }).ok) 'Windows language and region: another choice writes its scripts again; only a choice of the list, only for that app' (@($lgBad, $lgSet) | ConvertTo-Json -Compress)
     if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
+    # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.
+    $ddAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults' }) }
+    $ddName = @($ddAdd.added)[0]
+    $ddFiles = if ($ddName) { Invoke-Api '/api/package-files' @{ name = $ddName } }
+    if ($ddFiles -and $ddFiles.folder) { [IO.File]::WriteAllBytes((Join-Path $ddFiles.folder 'wallpaper.jpg'), [byte[]](255, 216, 255, 224)) }
+    $wpAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.Wallpaper' }) }
+    $wpName = @($wpAdd.added)[0]
+    $wpFiles = if ($wpName) { Invoke-Api '/api/package-files' @{ name = $wpName } }
+    $wpInstall = if ($wpFiles -and $wpFiles.folder) { Get-Content -LiteralPath (Join-Path $wpFiles.folder 'Install.ps1') -Raw } else { '' }
+    $ddInstall = if ($ddFiles -and $ddFiles.folder) { Get-Content -LiteralPath (Join-Path $ddFiles.folder 'Install.ps1') -Raw } else { '' }
+    Check ($ddName -eq 'Windows desktop defaults' -and $wpName -eq 'Windows desktop wallpaper' -and (Test-Path -LiteralPath (Join-Path $wpFiles.folder 'wallpaper.jpg')) -and $wpInstall -match 'LockScreenImagePath' -and $wpInstall -match 'Invoke-SetupOnHive' -and $ddInstall -notmatch 'LockScreenImagePath' -and $ddInstall -match 'TaskbarAl') 'Windows desktop wallpaper (2.60.0): its own app with the shared part; the wallpaper in desktop defaults'' folder is copied to it' (@($ddName, $wpName, $wpAdd.error) -join ' | ')
+    foreach ($n in @($ddName, $wpName)) { if ($n) { [void](Invoke-Api '/api/app-remove' @{ name = $n }) } }
     # 2.51.1: Update them (Home) reaches its own route - it said "No Winget ID" (the editor's winget-commands answered).
     $wcu = Invoke-Api '/api/winget-commands-update' @{ preview = $true }
     Check ($wcu.ok -and $null -ne $wcu.apps) 'winget commands brought up to date: the preview answers with the apps' ($wcu | ConvertTo-Json -Compress -Depth 3)

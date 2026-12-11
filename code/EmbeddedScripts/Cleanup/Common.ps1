@@ -309,7 +309,9 @@ function Invoke-McAfeeRemovalTool($Tool) {
       wrote while it ran, in this log. Before, only its exit code was there ("2", ended in the same second) and nothing
       said why. Run in its own folder; 30 minutes at most. Returns its exit code.
     #>
-    $arguments = '-p StopServices,MFSY,PEF,MXD,CSP,Sustainability,MOCP,MFP,APPSTATS,Auth,EMproxy,FWdiver,HW,MAS,MAT,MBK,MCPR,McProxy,McSvcHost,VUL,MHN,MNA,MOBK,MPFP,MPFPCU,MPS,SHRED,MPSCU,MQC,MQCCU,MSAD,MSHR,MSK,MSKCU,MWL,NMC,RedirSvc,VS,REMEDIATION,MSC,YAP,TRUEKEY,LAM,PCB,Symlink,SafeConnect,MGS,WMIRemover,RESIDUE -v -s'
+    # 2.60.0: WPS (the suite PCs come with now, "McAfee" 16.x) and its firewall host asked for too; not WMIRemover - no
+    # MCPR has its folder, and that one failure alone made every run report "incomplete".
+    $arguments = '-p StopServices,MFSY,PEF,MXD,CSP,Sustainability,MOCP,mc-fw-host,MFP,APPSTATS,Auth,EMproxy,FWdiver,HW,MAS,MAT,MBK,MCPR,McProxy,McSvcHost,VUL,MHN,MNA,MOBK,MPFP,MPFPCU,MPS,SHRED,MPSCU,MQC,MQCCU,MSAD,MSHR,MSK,MSKCU,MWL,NMC,RedirSvc,VS,REMEDIATION,WPS,MSC,YAP,TRUEKEY,LAM,PCB,Symlink,SafeConnect,MGS,RESIDUE -v -s'
     $folder = $Tool.DirectoryName
     $version = try { [string](Get-Item -LiteralPath $Tool.FullName -ErrorAction Stop).VersionInfo.FileVersion } catch { '' }
     $files = @(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue).Count
@@ -338,8 +340,39 @@ function Invoke-McAfeeRemovalTool($Tool) {
     foreach ($l in $logs) { Write-CleanupLog "  its log $($l.FullName):"; foreach ($x in @(Get-Content -LiteralPath $l.FullName -Tail 20 -ErrorAction SilentlyContinue)) { Write-CleanupLog "    $x" } }
     if (-not $logs.Count) { Write-CleanupLog '  it wrote no log file' }
     # Ended at once without removing anything: newer builds run only started from their own window (McClnUI.exe).
-    if ($code -ne 0 -and $seconds -le 5) { Write-CleanupLog "  it ended at once: newer builds of McAfee's tool may run only from their own window, not unattended. An older MCPR's files (mccleanup.exe and the rest) in this app's packages folder are used instead of the download - then Build package." }
-    return $code
+    if ($code -ne 0 -and $seconds -le 5) { Write-CleanupLog "  it ended at once: McAfee's tool from 10.5 on runs only started from its own window (McClnUI.exe), not unattended. An MCPR folder with an older mccleanup.exe (10.4) in this app's packages folder is used instead of the download - then Build package." }
+    return [pscustomobject]@{ Code = $code; Seconds = $seconds }
+}
+
+function Get-McAfeePackagedTool {
+    # mccleanup.exe in the packages folder (an MCPR folder put there): the one nearest the top - an MCPR folder may hold
+    # another one further down (OldCert\mccleanup.exe, a 10.5 build that doesn't run unattended).
+    return @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object { ($_.FullName -split '[\\/]').Count }, FullName) | Select-Object -First 1
+}
+
+function Disable-McAfeeSelfProtection($Tool) {
+    # McAfee's own unprotector from the MCPR folder (WPS\drivers\...\mc-sec-unprotector.exe), before the removal tool
+    # (2.60.0): the suite's self-protection otherwise keeps its drivers and services from being removed. Only when it is
+    # validly signed by McAfee; a minute at most.
+    $u = @(Get-ChildItem -LiteralPath $Tool.DirectoryName -Filter 'mc-sec-unprotector.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object FullName -Descending) | Select-Object -First 1
+    if (-not $u) { return }
+    if (-not (Test-McAfeeSigned $u.FullName)) { Write-CleanupLog "  not run: $($u.Name) isn't signed by McAfee"; return }
+    Write-CleanupLog "  McAfee's self-protection turned off: $($u.FullName)"
+    try {
+        $p = Start-Process -FilePath $u.FullName -WorkingDirectory $u.DirectoryName -WindowStyle Hidden -PassThru -ErrorAction Stop
+        if (-not $p.WaitForExit(60000)) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; Write-CleanupLog '  stopped after a minute' }
+        else { Write-CleanupLog "  exit code $($p.ExitCode)" }
+    }
+    catch { Write-CleanupLog "  could not start it: $($_.Exception.Message)" }
+}
+
+function Remove-McAfeeTasks {
+    # McAfee's scheduled tasks first (2.60.0): the removal tool can't delete them itself (Task Scheduler holds them), and
+    # one starts the suite's updater again while it is being removed.
+    foreach ($t in @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskPath -like '\McAfee*' -or $_.TaskName -like 'McAfee*' })) {
+        try { Unregister-ScheduledTask -TaskName $t.TaskName -TaskPath $t.TaskPath -Confirm:$false -ErrorAction Stop; Write-CleanupLog "  scheduled task removed: $($t.TaskPath)$($t.TaskName)" }
+        catch { Write-CleanupLog "  scheduled task not removed: $($t.TaskPath)$($t.TaskName) ($($_.Exception.Message))" }
+    }
 }
 
 function Get-McAfeeRemovalTool {
@@ -406,14 +439,24 @@ $restart = $false
 # tool (MCPR, its command-line mccleanup.exe) does it when its files are put next to this script (the app's packages
 # folder, then Build package) - first, so the suite is gone before the list below (2.38.63).
 if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' }).Count) {
-    $tool = @(Get-ChildItem -LiteralPath $PSScriptRoot -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue) | Select-Object -First 1
+    $tool = Get-McAfeePackagedTool
     # Not in the packages folder: fetched from McAfee (2.38.63) - see Get-McAfeeRemovalTool.
     if (-not $tool) { $tool = Get-McAfeeRemovalTool }
     if ($tool) {
-        $code = Invoke-McAfeeRemovalTool $tool
-        Write-CleanupLog "  McAfee removal tool: exit code $code$(if ($code -notin 0, 1641, 3010) { ' - it didn''t remove the suite' })"
-        # A restart finishes what it removed - not what it failed to remove: "a restart may finish it" only when it worked.
-        if ($code -in 0, 1641, 3010) { $restart = $true }
+        Remove-McAfeeTasks
+        Disable-McAfeeSelfProtection $tool
+        # Up to three runs (2.60.0): files that were still open come off in the next one; it stops at the first that
+        # says done (0). Its 2 after a real run is "restart to finish"; at once (a build that won't run unattended) it isn't.
+        for ($pass = 1; $pass -le 3; $pass++) {
+            if ($pass -gt 1) { Write-CleanupLog "  run $pass of 3"; Start-Sleep -Seconds 5 }
+            $run = Invoke-McAfeeRemovalTool $tool
+            $code = $run.Code
+            $worked = $code -in 0, 1641, 3010 -or ($code -eq 2 -and $run.Seconds -gt 5)
+            Write-CleanupLog "  McAfee removal tool: exit code $code$(if ($code -eq 2 -and $worked) { ' - a restart finishes it' } elseif (-not $worked) { ' - it didn''t remove the suite' })"
+            # A restart finishes what it removed - not what it failed to remove: "a restart may finish it" only when it worked.
+            if ($worked) { $restart = $true }
+            if ($code -eq 0 -or ($run.Seconds -le 5 -and $code -ne 0)) { break }
+        }
     }
     else { Write-CleanupLog 'McAfee''s suite needs McAfee''s removal tool and it couldn''t be fetched: put MCPR''s files (mccleanup.exe and the rest) in this app''s packages folder, then Build package and send it again.' }
 }

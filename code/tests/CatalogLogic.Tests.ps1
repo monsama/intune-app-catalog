@@ -3705,7 +3705,7 @@ $starter = @(Get-StarterAppSet)
 $sIds = @($starter | ForEach-Object { $_.id })
 Assert-True ($starter.Count -ge 20 -and @($sIds | Select-Object -Unique).Count -eq $sIds.Count -and -not @($starter | Where-Object { $_.id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$' -or -not $_.name -or -not $_.category -or -not $_.why }).Count) "Starter set: unique, valid Winget IDs, each with a name, category and why"
 Assert-True ($sIds[0] -eq (Get-OfficeStarterId) -and $sIds[1] -eq '9WZDNCRFJ3PZ' -and $starter[0].category -eq 'Microsoft' -and $starter[1].recommended) "Starter set (2.38.21): Microsoft 365 Apps and Company Portal first"
-Assert-True (@($starter | Where-Object recommended).Count -eq 18 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
+Assert-True (@($starter | Where-Object recommended).Count -eq 19 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
 # 2.38.58: the clean-up apps - Lenovo, HP and preinstalled Office, their scripts in EmbeddedScripts\Cleanup.
 $cleanDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Cleanup'
 $cleanSet = @(Get-CleanupAppSet)
@@ -3713,7 +3713,7 @@ Assert-True ($cleanSet.Count -eq 4 -and @($cleanSet | Where-Object { $sIds -cont
 # 2.38.66: TeamViewer and QuickSupport fetched from TeamViewer - script apps instead of winget's (its manifests broke).
 $dlDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download'
 $dlSet = @(Get-DownloadAppSet)
-Assert-True ($dlSet.Count -eq 2 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 2 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 8) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
+Assert-True ($dlSet.Count -eq 2 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 2 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 9) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
 # 2.38.77: Windows extras - Teams for work, the Store and its parts stay; the free Teams and both Outlooks for Windows go.
 $winX = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Windows.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike 'MicrosoftTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.KeepPackages), (Test-CleanupLike 'Microsoft.OutlookForWindows' $Targets.Packages),
@@ -3724,10 +3724,16 @@ Assert-True ($winX[0] -and -not $winX[1] -and $winX[2] -and $winX[3] -and $winX[
 $setDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Setup'
 $setSet = @(Get-SetupAppSet)
 $setTxt = (@($setSet[0].files) | ForEach-Object { Get-Content -LiteralPath (Join-Path $setDir $_) -Raw }) -join "`n"
-$setErr = $null; foreach ($act in 'Install', 'Detect', 'Uninstall') { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + $setTxt, [ref]$null, [ref]$pe); if ($pe.Count) { $setErr = "$act : $($pe[0].Message)" } }
-Assert-True ($setSet.Count -eq 2 -and $setSet[0].kind -eq 'setup' -and $sIds -contains $setSet[0].id -and -not $setErr -and @($starter | Where-Object { $_.category -eq 'Windows set-up' }).Count -eq 2) "Windows desktop defaults (2.38.77): in the starter set, its script parses for Install, Detect and Uninstall" $setErr
+$wpDef = @($setSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Setup.Wallpaper' })[0]
+$wpTxt = (@($wpDef.files) | ForEach-Object { Get-Content -LiteralPath (Join-Path $setDir $_) -Raw }) -join "`n"
+$setErr = $null; foreach ($act in 'Install', 'Detect', 'Uninstall') { foreach ($tx in $setTxt, $wpTxt) { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + $tx, [ref]$null, [ref]$pe); if ($pe.Count) { $setErr = "$act : $($pe[0].Message)" } } }
+Assert-True ($setSet.Count -eq 3 -and $setSet[0].kind -eq 'setup' -and $sIds -contains $setSet[0].id -and $sIds -contains $wpDef.id -and -not $setErr -and @($starter | Where-Object { $_.category -eq 'Windows set-up' }).Count -eq 3) "Windows desktop defaults (2.38.77) and desktop wallpaper (2.60.0): in the starter set, their scripts parse for Install, Detect and Uninstall" $setErr
+# 2.60.0: the wallpaper is its own app - desktop defaults no longer touches the background or the lock screen picture.
+$setMain = Get-Content -LiteralPath (Join-Path $setDir 'DesktopDefaults.ps1') -Raw
+$wpNeed = @("'^wallpaper", "'0 0 0'", 'LockScreenImagePath', 'WallpaperStyle', 'WindowsWallpaper')
+Assert-True (-not @($wpNeed | Where-Object { -not $wpTxt.Contains($_) }).Count -and $setMain -notmatch 'WallpaperStyle|LockScreenImage|Control Panel|Get-SetupWallpaper' -and $wpTxt -notmatch 'TaskbarAl|AppsUseLightTheme') "Windows desktop wallpaper (2.60.0): the picture (or solid black) and the lock screen picture are its own - desktop defaults sets neither"
 # 2.51.0: Windows language and region - its choices, the script with each, and what it does in which order.
-$lang = $setSet[1]
+$lang = @($setSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Setup.Language' })[0]
 $presets = @(Get-LanguagePresets)
 $lpTxt = Get-Content -LiteralPath (Join-Path $setDir 'Language.ps1') -Raw
 $lpErr = $null; foreach ($p in $presets) { foreach ($act in 'Install', 'Detect', 'Uninstall') { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + (Get-LanguageScriptHead $p.id) + $lpTxt, [ref]$null, [ref]$pe); if ($pe.Count) { $lpErr = "$($p.id) $act : $($pe[0].Message)" } } }
@@ -3738,7 +3744,7 @@ $lh = Get-LanguageScriptHead "x'; calc; '"
 Assert-True ($lh -eq (Get-LanguageScriptHead @($presets)[0].id) -and $lh -notlike '*calc*' -and (Get-LanguageScriptHead 'fr-CH') -like "*`$Locale = 'fr-CH'*") "Get-LanguageScriptHead: only a choice of the list goes into the script - anything else is the first choice"
 $iCulture = $lpTxt.IndexOf('Set-Culture'); $iList = $lpTxt.IndexOf('Set-WinUserLanguageList -LanguageList'); $iCopy = $lpTxt.IndexOf('Copy-UserInternationalSettingsToSystem -WelcomeScreen')
 Assert-True ($iCulture -gt 0 -and $iList -gt $iCulture -and $iCopy -gt $iList -and $lpTxt -match 'exit 3010' -and $lpTxt -match 'exit 1618' -and $lpTxt -match 'Install-Language -Language \$DisplayLanguage -CopyToSettings' -and $lpTxt -match 'InputMethodTips\.Add\(\$Keyboard\)') "Windows language and region: SYSTEM's formats and keyboard are set before they are copied to the welcome screen and new users; a restart asked for (3010); Windows Update not reachable is a retry (1618)"
-$need = @('TaskbarAl', 'SearchboxTaskbarMode', 'ShowTaskViewButton', 'TaskbarDa', 'AppsUseLightTheme', 'SystemUsesLightTheme', '{20D04FE0-3AEA-1069-A2D8-08002B30309D}', '{645FF040-5081-101B-9F08-00AA002F954E}', 'RotatingLockScreenEnabled', 'SubscribedContent-338387Enabled', 'CreateDesktopShortcutDefault', 'PinListPlacement="Replace"', 'Microsoft.Windows.Explorer', 'MSEdge', "'0 0 0'", 'NTUSER.DAT')
+$need = @('TaskbarAl', 'SearchboxTaskbarMode', 'ShowTaskViewButton', 'TaskbarDa', 'AppsUseLightTheme', 'SystemUsesLightTheme', '{20D04FE0-3AEA-1069-A2D8-08002B30309D}', '{645FF040-5081-101B-9F08-00AA002F954E}', 'RotatingLockScreenEnabled', 'SubscribedContent-338387Enabled', 'CreateDesktopShortcutDefault', 'PinListPlacement="Replace"', 'Microsoft.Windows.Explorer', 'MSEdge', 'NTUSER.DAT')
 $missing = @($need | Where-Object { -not $setTxt.Contains($_) })
 Assert-True (-not $missing.Count -and $setTxt -notmatch 'Policies\\Microsoft\\Dsh') "Windows desktop defaults: every setting asked for is there; Widgets as a default (no policy)" ($missing -join ', ')
 $dlTest = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -Name Action -Value 'Detect'; . (Join-Path $dlDir 'TeamViewer.ps1'); . (Join-Path $dlDir 'Common.ps1')

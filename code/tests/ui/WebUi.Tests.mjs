@@ -70,6 +70,9 @@ try {
       await page.addInitScript(t => { try { localStorage.setItem('theme', t); localStorage.setItem('view', 'apps'); } catch (e) { } }, theme);
       await page.goto(url);
       await page.waitForFunction(() => document.getElementById('ver').textContent.startsWith('v'));
+      // 2.60.0: the version at the bottom right, with where it runs - not in the top bar.
+      const sb = await page.evaluate(() => { const r = document.getElementById('ver').getBoundingClientRect(); return { right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight, mode: document.getElementById('verMode').textContent, inTop: !!document.querySelector('.topbar #ver') }; });
+      check(sb.right > sb.w * 0.7 && sb.bottom > sb.h - 30 && / · (This PC|Server)$/.test(sb.mode) && !sb.inTop, `${label}: the version is at the bottom right, with where it runs`, JSON.stringify(sb));
 
       const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}-${theme}-${size.width}.png`), fullPage: false }); };
       const noOverflow = async view => {
@@ -219,7 +222,7 @@ try {
       await page.click('#atab-list'); await page.click('#btnAlStarter');
       await page.waitForFunction(() => document.querySelectorAll('#alRows tr').length > 20, null, { timeout: 10000 }).catch(() => {});
       const rec = await page.evaluate(() => ({ pinned: [...document.querySelectorAll('#alRows tr.grouprow > *')].some(c => getComputedStyle(c).position === 'sticky'), heads: document.querySelectorAll('#alRows tr.grouprow').length, ticked: document.querySelectorAll('#alRows input:checked').length, common: [...document.querySelectorAll('#alRows .pill')].filter(p => p.textContent === 'common').length, tv: /TeamViewer Host[\s\S]*TeamViewer QuickSupport/.test(document.getElementById('alRows').textContent), firefox: /Mozilla Firefox/.test(document.getElementById('alRows').textContent), ms: /^Microsoft 365 Apps[\s\S]*Company Portal/.test(document.querySelector('#alRows tr:not(.grouprow) td:nth-child(2)')?.textContent + ' ' + document.querySelectorAll('#alRows tr:not(.grouprow) td:nth-child(2)')[1]?.textContent), cleanup: [...document.querySelectorAll('#alRows td .mono')].filter(m => m.textContent === 'script app').length, button: document.getElementById('btnAddGo').textContent }));
-      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 18 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 8 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the eighteen usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
+      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 19 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 9 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the nineteen usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
       await noOverflow('Add apps (recommended)'); await unnamed('Add apps (recommended)'); await a11y('Add apps (recommended)');
       await page.evaluate(() => { const w = document.getElementById('alGrid').closest('.tablewrap'); w.scrollTop = 400; }); await shot('add-recommended');
       // 2.38.33: the list has a search - every word must match name, ID, category or what it is for; Select all ticks only what shows.
