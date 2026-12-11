@@ -1291,29 +1291,6 @@ try {
     Check ($clUp.ok -and $clUp.starter -and (Test-Path -LiteralPath (Join-Path $clFiles.folder 'zz-mccleanup.exe')) -and $clInstall2 -match '\$DetectOnly' -and [string]$clAfter.setupFile -eq [string]$clBefore.setupFile -and $clAfter.metadata.installCommand -eq $clBefore.metadata.installCommand -and [string]$clAfter.metadata.appVersion -eq [string]$clBefore.metadata.appVersion) 'starter script apps (2.60.0): an upload goes beside the scripts - Install.ps1, the commands and the version stay, even asked to replace' ($clUp | ConvertTo-Json -Compress)
     # Not left for the next test file (WebGraph reads the same catalog, and its groups).
     if ($clName) { [void](Invoke-Api '/api/app-remove' @{ name = $clName }) }
-    # 2.62.0: McAfee's removal tool from Settings' source - a folder with mccleanup.exe - goes into the Lenovo clean-up's
-    # package as MCPR\ when it is built; a source that isn't a full path or an https .zip is refused.
-    $mcSrc = Join-Path ([System.IO.Path]::GetTempPath()) ('zz-mcpr-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
-    [void](New-Item -ItemType Directory -Path (Join-Path $mcSrc 'MCPR/WPS') -Force)
-    [IO.File]::WriteAllBytes((Join-Path $mcSrc 'MCPR/mccleanup.exe'), [byte[]](77, 90, 1, 2)); Set-Content -LiteralPath (Join-Path $mcSrc 'MCPR/WPS/wps.ini') -Value '[x]'
-    $mcBad = Invoke-Api '/api/prefs-save' @{ mcafeeSource = 'relative\MCPR' }
-    $mcBad2 = Invoke-Api '/api/prefs-save' @{ mcafeeSource = 'http://example.com/mcpr.zip' }
-    $mcSet = Invoke-Api '/api/prefs-save' @{ mcafeeSource = $mcSrc }
-    $mcPkg = Invoke-Api '/api/packaging'
-    $ln = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Cleanup.Lenovo' }) }
-    $lnName = @($ln.added)[0]
-    $lnFiles = if ($lnName) { Invoke-Api '/api/package-files' @{ name = $lnName } }
-    $lnJob = if ($lnName) { Invoke-Api '/api/package-start' @{ names = @($lnName) } }
-    $lnOff = 0; $lnUntil = (Get-Date).AddSeconds(120)
-    while ($lnJob -and $lnJob.ok -and (Get-Date) -lt $lnUntil) { $pp = Invoke-Api '/api/job-poll' @{ job = $lnJob.job; offset = $lnOff }; if (-not $pp.ok -or $pp.done) { break }; $lnOff = $pp.offset; Start-Sleep -Milliseconds 500 }
-    $lnMcpr = if ($lnFiles -and $lnFiles.folder) { Join-Path $lnFiles.folder 'MCPR' } else { '' }
-    # On Windows the signature is checked: this test's mccleanup.exe isn't McAfee's, so it must stay out; elsewhere it goes in.
-    $mcIn = (Test-Path -LiteralPath (Join-Path $lnMcpr 'mccleanup.exe')) -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'WPS/wps.ini')) -and (Test-Path -LiteralPath (Join-Path $lnMcpr 'ica-source.txt'))
-    $mcOk = if ($env:OS -eq 'Windows_NT') { -not (Test-Path -LiteralPath (Join-Path $lnMcpr 'mccleanup.exe')) } else { $mcIn }
-    Check (-not $mcBad.ok -and -not $mcBad2.ok -and $mcSet.ok -and $mcPkg.mcafeeSource -eq $mcSrc -and $mcPkg.mcafeeState -eq 'found' -and $lnName -and $mcOk) 'McAfee removal tool source (2.62.0): a folder set in Settings goes into the Lenovo clean-up''s package as MCPR\ when it is built (on Windows only when signed by McAfee); a relative path or http is refused' (@($mcBad.error, $mcBad2.error, $mcPkg.mcafeeState, $lnName, $lnMcpr) -join ' | ')
-    [void](Invoke-Api '/api/prefs-save' @{ mcafeeSource = '' })
-    if ($lnName) { [void](Invoke-Api '/api/app-remove' @{ name = $lnName }) }
-    Remove-Item -LiteralPath $mcSrc -Recurse -Force -ErrorAction SilentlyContinue
     # 2.51.0: Windows language and region - added with a choice; the choice in all three scripts; another choice writes
     # them again; only a choice of the list is taken; its scripts count as this version's (no "Update scripts").
     $lg = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.Language' }); languagePreset = 'fr-CH' }

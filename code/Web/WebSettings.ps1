@@ -274,8 +274,7 @@ function Global:Get-WebPackaging {
         sharedPath = [string]$r.SharedPath; sharedFound = [bool]$r.SharedFound
         sharedBuilt = $(if ($r.SharedFound) { try { ([DateTimeOffset](Get-Item -LiteralPath $r.SharedPath).LastWriteTime).ToString('o') } catch { '' } } else { '' })
         packagesFolder = (Get-AppFolder -Kind Packages); orphans = @(Get-WebOrphanPackageFolders | ForEach-Object { [ordered]@{ name = $_.Name; size = [long]$_.Size } })
-        packager = $(if ([string]$Global:App.Packager -in 'builtin', 'tool') { [string]$Global:App.Packager } else { 'auto' }); packagerInUse = (Get-PackagerChoice)
-        mcafeeSource = [string]$Global:App.McAfeeToolSource; mcafeeState = (Get-WebMcAfeeToolState) }
+        packager = $(if ([string]$Global:App.Packager -in 'builtin', 'tool') { [string]$Global:App.Packager } else { 'auto' }); packagerInUse = (Get-PackagerChoice) }
 }
 
 function Global:Test-WebCaseSensitiveFolder {
@@ -463,12 +462,6 @@ function Global:Save-WebPrefs {
     if ($null -ne $Data.packager) {
         if ([string]$Data.packager -notin 'auto', 'builtin', 'tool') { return @{ ok = $false; error = 'Unknown packager.' } }
         $Global:App.Packager = [string]$Data.packager
-    }
-    if ($null -ne $Data.mcafeeSource) {
-        $src = ([string]$Data.mcafeeSource).Trim().Trim('"')
-        $why = Test-McAfeeToolSourceText $src
-        if ($why) { return @{ ok = $false; error = $why } }
-        $Global:App.McAfeeToolSource = $src
     }
     if ($Data.folders) {
         foreach ($p in $Data.folders.PSObject.Properties) { Set-AppFolder -Kind $p.Name -Path ([string]$p.Value) }

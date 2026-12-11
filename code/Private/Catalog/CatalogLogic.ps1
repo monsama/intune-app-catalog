@@ -4341,24 +4341,6 @@ function Global:ConvertFrom-SimpleYaml {
     return $doc
 }
 
-function Global:Test-McAfeeToolSourceText {
-    <#
-      Pure (2.62.0): why -Source can't be where McAfee's removal tool comes from, or '' (fine; '' itself is "none").
-      A folder or a .zip on this PC or a share (C:\..., \\server\share\...), or an https address of a .zip.
-    #>
-    param([string]$Source)
-    $s = ([string]$Source).Trim()
-    if (-not $s) { return '' }
-    if ($s -match '[\r\n\x00]' -or $s.Length -gt 400) { return 'One path or address, on one line.' }
-    if ($s -match '^(?i)https?://') {
-        if ($s -notmatch '^(?i)https://[^\s"''<>]+$') { return 'An address needs https:// - and no spaces or quotes.' }
-        if ($s -notmatch '(?i)\.zip([?#].*)?$') { return 'An address must lead to a .zip of the MCPR folder.' }
-        return ''
-    }
-    if ($s -match '^[A-Za-z]:[\\/]' -or $s -match '^\\\\[^\\]+\\[^\\]+' -or $s.StartsWith('/')) { return '' }
-    return 'A full path (C:\... or \\server\share\...) or an https:// address of a .zip.'
-}
-
 function Global:Get-WingetManifestUrlPath {
     <#
       Pure: where an ID's installer manifest is in winget's community repository (microsoft/winget-pkgs):

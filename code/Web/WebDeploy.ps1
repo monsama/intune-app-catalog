@@ -466,76 +466,6 @@ function Global:Start-WebPushGroups {
     return $started
 }
 
-function Global:Test-WebNeedsMcAfeeTool {
-    # 2.62.0: a clean-up app whose script removes McAfee's suite with McAfee's removal tool (its list says McAfeeTool = $true).
-    param([string]$Folder)
-    $p = Join-Path $Folder 'Install.ps1'
-    if (-not (Test-Path -LiteralPath $p -PathType Leaf)) { return $false }
-    return ([System.IO.File]::ReadAllText($p) -match '(?m)^\s*McAfeeTool\s*=\s*\$true')
-}
-
-function Global:Get-WebMcAfeeToolState {
-    # What Settings shows (2.62.0): the source set, and whether it can be reached now.
-    $src = [string]$Global:App.McAfeeToolSource
-    if (-not $src) { return '' }
-    if ($src -match '^(?i)https://') { return 'an address - fetched when a clean-up package is built' }
-    if (Test-Path -LiteralPath $src) { return 'found' }
-    return 'not found from here'
-}
-
-function Global:Sync-WebMcAfeeTool {
-    <#
-      McAfee's removal tool into a clean-up app's packages folder (2.62.0), from Settings' source - a folder, a .zip or
-      an https .zip - as MCPR\. Taken again only when the source changed (MCPR\ica-source.txt). The folder must hold
-      mccleanup.exe; on Windows it must be validly signed by McAfee (the device checks it again before running it).
-      Its own copy, put there by hand (no ica-source.txt), stays. @{ ok; changed; error }.
-    #>
-    param([string]$Folder)
-    $src = ([string]$Global:App.McAfeeToolSource).Trim()
-    if (-not $src) { return @{ ok = $true; changed = $false } }
-    $target = Join-Path $Folder 'MCPR'
-    $marker = Join-Path $target 'ica-source.txt'
-    # A copy put there by hand (an upload) without our note: left alone.
-    $own = @(Get-ChildItem -LiteralPath $Folder -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue)
-    if ($own.Count -and -not (Test-Path -LiteralPath $marker)) { return @{ ok = $true; changed = $false } }
-    $isUrl = $src -match '^(?i)https://'
-    $stamp = if ($isUrl) { $src } else {
-        $i = Get-Item -LiteralPath $src -ErrorAction SilentlyContinue
-        if (-not $i) { return @{ ok = $false; error = "McAfee's removal tool: $src isn't there (Settings > Packaging)." } }
-        if ($i.PSIsContainer) { $fs = @(Get-ChildItem -LiteralPath $src -Recurse -File -ErrorAction SilentlyContinue); "$src|$($fs.Count)|$(@($fs | ForEach-Object { $_.LastWriteTimeUtc.Ticks } | Sort-Object -Descending)[0])" }
-        else { "$src|$($i.Length)|$($i.LastWriteTimeUtc.Ticks)" }
-    }
-    if ((Test-Path -LiteralPath $marker) -and ([System.IO.File]::ReadAllText($marker)).Trim() -eq $stamp) { return @{ ok = $true; changed = $false } }
-    $work = Join-Path ([System.IO.Path]::GetTempPath()) ('ica-mcpr-' + [guid]::NewGuid().ToString('N'))
-    try {
-        [void](New-Item -ItemType Directory -Path $work -Force)
-        $tree = Join-Path $work 'tree'
-        if ($isUrl -or $src -match '(?i)\.zip$') {
-            $zip = Join-Path $work 'mcpr.zip'
-            if ($isUrl) { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; Invoke-WebRequest -Uri $src -OutFile $zip -UseBasicParsing -TimeoutSec 300 -ErrorAction Stop }
-            else { Copy-Item -LiteralPath $src -Destination $zip -Force -ErrorAction Stop }
-            [void](Expand-ZipSafely -ZipPath $zip -Destination $tree -MaxBytes 500MB -MaxFiles 5000)
-        }
-        else { Copy-Item -LiteralPath $src -Destination $tree -Recurse -Force -ErrorAction Stop }
-        # The MCPR folder is where its mccleanup.exe is - the one nearest the top (OldCert\ holds a newer build).
-        $tool = @(Get-ChildItem -LiteralPath $tree -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object { ($_.FullName -split '[\\/]').Count }, FullName) | Select-Object -First 1
-        if (-not $tool) { return @{ ok = $false; error = "McAfee's removal tool: $src has no mccleanup.exe." } }
-        if (-not ($IsLinux -or $IsMacOS)) {
-            $sig = Get-AuthenticodeSignature -LiteralPath $tool.FullName
-            $orgs = @(Get-CertificateOrganization ([string]$sig.SignerCertificate.Subject))
-            if ($sig.Status -ne 'Valid' -or -not ($orgs | Where-Object { $_ -like 'McAfee*' })) { return @{ ok = $false; error = "McAfee's removal tool: mccleanup.exe in $src isn't validly signed by McAfee ($($sig.Status))." } }
-        }
-        if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force -ErrorAction Stop }
-        Copy-Item -LiteralPath $tool.DirectoryName -Destination $target -Recurse -Force -ErrorAction Stop
-        [System.IO.File]::WriteAllText($marker, $stamp)
-        $ver = try { [string]$tool.VersionInfo.FileVersion } catch { '' }
-        Write-Log "[OK] McAfee's removal tool$(if ($ver) { " $ver" }) put into $(Split-Path -Leaf $Folder)\MCPR from $src."
-        return @{ ok = $true; changed = $true }
-    }
-    catch { return @{ ok = $false; error = "McAfee's removal tool couldn't be taken from ${src}: $($_.Exception.Message)" } }
-    finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
-}
-
 function Global:Start-WebPackage {
     <#
       Builds .intunewin packages (Package.ps1) for apps with their own
@@ -551,12 +481,6 @@ function Global:Start-WebPackage {
     $params = @{ InputFolder = (Get-AppFolder -Kind Packages -Create); Force = $true; ToolPath = (Get-PackagingToolPath) }
     if ((Get-PackagerChoice) -eq 'builtin') { $params.BuiltIn = $true }
     $folders = @($own | ForEach-Object { Get-SafeFileNameForApp -Name $_.appName })
-    # 2.62.0: McAfee's removal tool from Settings' source into the clean-up apps that need it - a failure is said, and the
-    # package is built all the same (the device then fetches McAfee's own, as before).
-    foreach ($f in $folders) {
-        $dir = Join-Path $params.InputFolder $f
-        if ($Global:App.McAfeeToolSource -and (Test-WebNeedsMcAfeeTool $dir)) { $m = Sync-WebMcAfeeTool $dir; if (-not $m.ok) { Write-Log "[WARN] $($m.error)" } }
-    }
     # The setup file chosen for an app (one in a subfolder too): Package takes it instead of guessing.
     $chosen = [ordered]@{}
     foreach ($o in $own) { if ($o.setupFile) { $chosen[(Get-SafeFileNameForApp -Name $o.appName)] = [string]$o.setupFile } }
