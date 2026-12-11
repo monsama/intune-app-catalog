@@ -91,7 +91,7 @@ function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes 
         if (-not $proc.WaitForExit($Minutes * 60000)) { try { $proc.Kill() } catch { $null = $_ }; Write-CleanupLog "  stopped after $Minutes minutes"; return 1460 }
         return [int]$proc.ExitCode
     }
-    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return 1 }
+    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return [pscustomobject]@{ Code = 1; Seconds = 0 } }
 }
 
 function Remove-CleanupProgram($Entry) {
@@ -438,7 +438,9 @@ $restart = $false
 # McAfee's own suite has no quiet uninstaller - its own one only asks why (a survey nobody answers). McAfee's removal
 # tool (MCPR, its command-line mccleanup.exe) does it when its files are put next to this script (the app's packages
 # folder, then Build package) - first, so the suite is gone before the list below (2.38.63).
-if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' }).Count) {
+# McAfee's suite - not WebAdvisor (its own uninstaller removes it below; McAfee's tool isn't asked to, sweep 2.64.4).
+function Test-McAfeeSuiteName([string]$Name) { $Name -like 'McAfee*' -and $Name -notlike '*WebAdvisor*' }
+if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { Test-McAfeeSuiteName $_.Name }).Count) {
     $tool = Get-McAfeePackagedTool
     # Its own copy only when it is McAfee's (2.62.0) - one that isn't is left, and McAfee's is fetched as below.
     if ($tool -and -not (Test-McAfeeSigned $tool.FullName)) { Write-CleanupLog "  not used: $($tool.FullName) isn't validly signed by McAfee"; $tool = $null }
@@ -460,7 +462,7 @@ if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -lik
             if ($code -eq 0 -or ($run.Seconds -le 5 -and $code -ne 0)) { break }
             # The suite gone from the list of programs (2.64.1): no second or third run - its tool can say "incomplete" (3)
             # for leftovers while McAfee is uninstalled; each run took nearly 7 minutes more. A restart clears what is left.
-            if (-not @(Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' }).Count) {
+            if (-not @(Get-CleanupPrograms | Where-Object { Test-McAfeeSuiteName $_.Name }).Count) {
                 Write-CleanupLog "  McAfee's suite is no longer installed$(if ($code -ne 0) { " - its tool still reported leftovers (exit code $code); a restart clears them" })"
                 if ($code -ne 0) { $restart = $true }
                 break

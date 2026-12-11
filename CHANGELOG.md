@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.64.4
+
+### Improved
+- **"Pick the common ones" is gone from Add apps > From a list.** The recommended apps are listed with their category and why; you tick the ones you want.
+
+### Fixed (bug and security check)
+- **McAfee's clean-up no longer runs three times for WebAdvisor alone.** Its tool only runs for McAfee's suite and stops once the suite is gone. WebAdvisor, which some PCs list as "McAfee WebAdvisor", is removed by its own uninstaller. A tool that couldn't start is logged with its exit code.
+- **A package goes to Intune before the settings that belong to it, also with managed updates.** Save and send, Send settings and Prepare deployment build the package when needed, replace it under the app, and only then send the new detection. If the replace fails, the settings aren't sent.
+- **Clean-up of old releases says when the catalog couldn't be written.** Before, the releases deleted from Intune stayed listed, and every later night failed on them.
+- **The "being changed" marker of an app can't be lost between two steps or two processes.** Before, another step could change the same app at the same time.
+- **The nightly run:**
+  - An automatic withdrawal whose last step failed counts as failed. Before, it was reported as done, and the version could be released again.
+  - The weekly summary is sent again on the next night when sending failed.
+  - An empty run-lock file no longer stops every run.
+- **Inventory of apps on devices:** it is kept per tenant, expired entries are removed, and Reload reads every list of that name afresh. Per-PC counts count "not applicable" per PC too.
+- **Apps list:** an older read of the catalog can't overwrite a newer one. "Changes to send" stayed after a send.
+- **Waiting its turn:**
+  - Delete from Intune also waits for a flow or builds.
+  - A flow waits for the send cards.
+  - Try again in Send to Intune keeps an app from being sent twice.
+- **Platform scripts:** saving is off while a script loads. "Save to Intune" during the load put the text "Loading..." in Intune, and a late answer could fill another script.
+- **Remove standard groups:** a late answer from an earlier opening is ignored, and a group that couldn't be read is left alone instead of "Still reading" for good.
+- **Security:**
+  - Signed in with Microsoft on the server version, the connection certificate's private key is no longer exported, since anyone in the sign-in group could take the app's permissions along. The server's admin password allows it, or ICA_ALLOW_PFX_EXPORT=1 for the container.
+  - "Add to catalog" from Intune runs the same checks as every other save, and accepts only a real Winget ID from the install command.
+  - Installer downloads are fetched from public addresses only.
+  - The Teams webhook must be a public address and isn't followed through a redirect.
+
 ## 2.64.3
 
 ### Improved

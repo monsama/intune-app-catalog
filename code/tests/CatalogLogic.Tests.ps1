@@ -2004,6 +2004,7 @@ $lpChanged = Clear-ManagedAppPin $lpApp
 $lpPlain = Get-WingetCommandLines -WingetId 'Google.Chrome' -Method 'Winget' -InstallContext 'System'
 $lpMgd = [pscustomobject]@{ appName = 'x'; wingetId = 'Google.Chrome'; managedUpdates = $true; metadata = [pscustomobject]@{ installCommand = $lpC.Install; uninstallCommand = $lpC.Uninstall } }
 Assert-True ($lpWas -and $lpChanged -and $lpApp.metadata.installCommand -eq $lpPlain.Install -and $lpApp.metadata.installCommand -notmatch '--version' -and $lpApp.metadata.detectionRule.Script_Content -notmatch '\$Wanted' -and -not (Test-LeftoverManagedPin $lpApp) -and -not (Test-LeftoverManagedPin $lpMgd) -and -not (Clear-ManagedAppPin $lpApp)) 'Test-LeftoverManagedPin / Clear-ManagedAppPin (2.64.1): managed updates off with the pinned command left - plain winget command and detection back; a managed app is left alone'
+Assert-True ((Get-FirstWingetIdToken 'Foo%COMSPEC%') -eq '' -and (Get-FirstWingetIdToken 'x$(y)') -eq '' -and (Get-FirstWingetIdToken 'Adobe.Acrobat.Reader.64-bit --scope machine') -eq 'Adobe.Acrobat.Reader.64-bit') 'Get-FirstWingetIdToken (sweep 2.64.4): only what winget accepts as an ID'
 $sg3 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Acrobat' -WingetId '')
 Assert-True ($sg3.Count -eq 1 -and $sg3[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg3[0].devices -eq 32) 'Get-InventoryNameSuggestions: one name once, its devices added up' ($sg3 | ConvertTo-Json -Compress)
 # Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.

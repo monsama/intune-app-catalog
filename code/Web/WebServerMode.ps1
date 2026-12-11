@@ -318,6 +318,12 @@ function Global:Export-WebPfx {
     # signing) - this is no general export tool. The server's store has only those made or imported here.
     $saved = ([string]$Global:App.GraphCertificateThumbprint) -replace '\s', ''
     if (-not (Test-WebServerMode) -and $thumb -ne $saved) { return @{ ok = $false; error = 'Only the connection''s certificate can be exported here - save the connection with this certificate first (Settings > Connection).' } }
+    # Signed in with Microsoft (sweep 2.64.4): every member of the sign-in group has a full session - one could take the
+    # app's key, and its Graph permissions, along when they leave. Only the server's own admin (its password) exports,
+    # unless the server allows it for everyone (ICA_ALLOW_PFX_EXPORT=1 in its environment).
+    if ((Test-WebServerMode) -and $Global:App.Server -and $Global:App.Server.Session -and [string]$Global:App.Server.Session.Method -eq 'entra' -and [string]$env:ICA_ALLOW_PFX_EXPORT -ne '1') {
+        return @{ ok = $false; error = 'Signed in with Microsoft, the certificate''s private key isn''t exported - anyone in the sign-in group could take the app''s permissions along. Sign in with the server''s admin password for it (or set ICA_ALLOW_PFX_EXPORT=1 for the container).' }
+    }
     $cert = Find-AppStoreCertificate $thumb
     if (-not $cert) { return @{ ok = $false; error = 'No certificate with that thumbprint here.' } }
     if (-not $cert.HasPrivateKey) { return @{ ok = $false; error = 'This certificate has no private key here - there is nothing to export but its .cer.' } }

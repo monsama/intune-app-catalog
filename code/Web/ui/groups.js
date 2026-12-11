@@ -761,6 +761,8 @@ async function makeReady(names) {
   else if (!(await ask(`Prepare ${names.length === 1 ? names[0] : nWord(names.length, 'app')} for deployment?\n\n${lines_.join('\n')}`, { ok: 'Prepare deployment', danger: false }))) return;
   // A changed package goes with its settings (2.64.2) - Send to Intune builds and uploads it; settings alone left it behind.
   for (const a of unsent) if (needsPackage(a) && !a.managed && !toSend.includes(a.name)) toSend.push(a.name);
+  // Managed updates (sweep 2.64.4): their package replaced first - the settings step follows it in this flow.
+  const replace = unsent.filter(a => needsPackage(a) && a.managed).map(a => a.name);
   const sets = unsent.filter(a => a.unsent.includes('settings') && !(needsPackage(a) && !a.managed)).map(a => a.name);
   const grps = [...new Set([...unsent.filter(a => a.unsent.includes('groups')), ...noGroups.filter(a => a.hasAppId)].map(a => a.name))];
   const steps = [];
@@ -770,6 +772,9 @@ async function makeReady(names) {
     for (const a of noGroups) if (!r.got.includes(a.name)) { const i = toSend.indexOf(a.name); if (i >= 0) toSend.splice(i, 1); const j = grps.indexOf(a.name); if (j >= 0) grps.splice(j, 1); }
     return r.failed.length ? { ok: false, error: `Not made or not added: ${r.failed.join(', ')} - the log says why.` } : { ok: true, text: `${nWord(r.made, 'group')} made, added to ${nWord(r.got.length, 'app')}` };
   } });
+  const rebuild = replace.filter(n => (apps.find(a => a.name === n) || {}).packageStale);
+  if (rebuild.length) steps.push({ label: 'Build packages', run: async ctx => { const r = await ctx.job('/api/package-start', { names: rebuild }, `Building ${rebuild.join(', ')}...`); return r.ok ? { ok: true, text: rebuild.join(', ') } : { ok: false, error: (r.result && r.result.error) || "Not every package built - the log says why." }; } });
+  if (replace.length) steps.push(flowSendStep('package', replace));
   if (sets.length) steps.push(flowSendStep('settings', sets));
   if (grps.length) steps.push(flowSendStep('groups', grps));
   const sentTo = new Set();
@@ -779,6 +784,7 @@ async function makeReady(names) {
 // Remove standard groups (2.55.0): an app's own standard groups (by Settings' pattern, exactly) taken off it - its other
 // groups stay. Optionally the assignments sent and the groups deleted in Entra ID - only a group no other catalog app
 // names, after Intune no longer uses it (removed from the apps, then sent, then deleted: no assignment left to a deleted group).
+let rsOpenSeq = 0;
 async function openRemoveStdGroups(names) {
   const list = names.map(n => apps.find(a => a.name === n)).filter(a => a && (a.stdAssigned || []).length);
   if (!list.length) { toast(names.length === 1 ? `${names[0]} has none of its standard groups.` : 'None of them has its standard groups.'); return; }
@@ -820,6 +826,7 @@ async function openRemoveStdGroups(names) {
     for (const g of [...new Set(picked.map(x => x.name))]) {
       const users = usersOf(g, picked), gi = info.get(lc(g)), mine = picked.filter(x => lc(x.name) === lc(g));
       if (users.length) kept.push(`${g} (${users.join(', ')} still ${users.length === 1 ? 'names' : 'name'} it)`);
+      else if (gi && gi.failed) kept.push(`${g} (couldn't be read from Entra ID - left as it is)`);
       else if (gi && gi.found === false) kept.push(`${g} (not in Entra ID - nothing to delete)`);
       else if (gi && !mine.some(x => String(gi.description || '') === `${x.app} - ${roleWord[x.field]}`)) kept.push(`${g} (not made by this app here - its description is "${gi.description || ''}")`);
       else del.push(g);
@@ -835,8 +842,12 @@ async function openRemoveStdGroups(names) {
   }
   rsNote();
   // Its members, so deleting one with members is a decision made seeing them (connected only).
+  // This opening's answers only (sweep 2.64.4: a late answer from an earlier opening ran its own rows against this one's
+  // ticks), and a group that couldn't be read counts as kept - "Still reading" never ended for it.
+  const rsMine = ++rsOpenSeq;
   if (canGraph()) for (const g of [...new Set(rows.map(x => x.name))]) api('/api/group-get', { name: g }).then(r => {
-    if (r.ok) info.set(lc(g), { found: r.found !== false, description: r.description || '', members: (r.members || []).length });
+    if (rsMine !== rsOpenSeq) return;
+    info.set(lc(g), r.ok ? { found: r.found !== false, description: r.description || '', members: (r.members || []).length } : { failed: true, found: true, description: '', members: 0 });
     for (const td of d.querySelectorAll(`td.rsent[data-g="${CSS.escape(g)}"]`)) td.replaceChildren(!r.ok ? el('span', { class: 'muted', text: 'Not read', title: r.error || '' })
       : r.found === false ? el('span', { class: 'muted', text: 'Not there' }) : el('span', { class: 'pill ' + ((r.members || []).length ? 'warn' : 'muted'), text: (r.members || []).length ? nWord(r.members.length, 'member') : 'No members' }));
     rsNote();

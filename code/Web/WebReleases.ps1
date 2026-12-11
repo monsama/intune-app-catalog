@@ -728,7 +728,7 @@ function Global:Remove-WebOldReleases {
         if ($res.ok) { $removed.Add([string]$o.version) } else { $failed.Add("$($o.version): $($res.error)") }
     }
     if ($removed.Count) {
-        Invoke-WithCatalogLock {
+        $lockRes = @(Invoke-WithCatalogLock {
             $fresh = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $a.appName } | Select-Object -First 1
             if ($fresh) {
                 $gone = @($old | Where-Object { $removed -contains [string]$_.version } | ForEach-Object { [string]$_.appId })
@@ -739,7 +739,11 @@ function Global:Remove-WebOldReleases {
                 Remove-WebSupersedesIds -App $fresh -Ids $gone
                 Write-WebAppFile -App $fresh
             }
-        } | Out-Null
+            $true
+        }.GetNewClosure()) | Select-Object -Last 1
+        # Deleted in Intune, but the catalog couldn't be written (sweep 2.64.4: busy - said, not logged as done; every later
+        # night tried the deleted ones again and failed with 404).
+        if ($lockRes -ne $true) { $failed.Add("the catalog couldn't be updated ($(if ($lockRes -and $lockRes.error) { $lockRes.error } else { 'busy' })) - $($removed -join ', ') are gone from Intune but still listed; the next clean-up takes them off") }
         $Global:App.IntuneAppsCache = $null
     }
     Write-Log "[$(if ($failed.Count) { 'WARN' } else { 'OK' })] $($a.appName): deleted superseded release(s) $($removed -join ', ') from Intune$(if ($failed.Count) { "; not deleted: $($failed -join '; ')" })$(if ($keptVersions.Count) { "; kept $($keptVersions -join ', ') for rollback" })."
@@ -927,10 +931,12 @@ function Global:Enter-WebAppBusy {
         $file = Get-WebBusyFile $Name
         $dir = Split-Path -Parent $file
         if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
+        $seen = if (Test-Path -LiteralPath $file) { [string](Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue) } else { $null }
         $holder = Get-WebBusyHolder $file
         if ($holder) { return "$Name is being changed right now by $(Format-WebBusyHolder $holder) - try again once that's done." }
-        # Free (no marker, or one left behind): taken in one step - whoever creates the file first has it.
-        Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue
+        # Free (no marker, or one left behind): taken in one step - whoever creates the file first has it. Only the marker
+        # just found stale goes (sweep 2.64.4: another process's new one, made meanwhile, was deleted too).
+        if ($null -ne $seen -and [string](Get-Content -LiteralPath $file -Raw -ErrorAction SilentlyContinue) -eq $seen) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
         $me = Get-Process -Id $PID
         $rec = [ordered]@{ pid = $PID; procStart = $me.StartTime.ToUniversalTime().Ticks; started = (Get-Date).ToUniversalTime().Ticks; what = $What; user = [string]$env:USERNAME; machine = [string]$env:COMPUTERNAME }
         $bytes = (New-Object System.Text.UTF8Encoding($false)).GetBytes((ConvertTo-Json -InputObject $rec -Compress))
@@ -961,23 +967,27 @@ function Global:Exit-WebAppBusy {
     param([string]$Name)
     $key = Get-SafeFileNameForApp -Name $Name
     $held = $Global:App.BusyHeld
-    if ($held) {
-        [System.Threading.Monitor]::Enter($held.SyncRoot)
-        try {
-            $n = [int]$held[$key] - 1
-            if ($n -gt 0) { $held[$key] = $n; return }
-            $held.Remove($key)
-        }
-        finally { [System.Threading.Monitor]::Exit($held.SyncRoot) }
-    }
     $file = Get-WebBusyFile $Name
-    try {
-        if (Test-Path -LiteralPath $file) {
-            $b = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
-            if ([int]$b.pid -eq $PID -and (-not $b.machine -or [string]$b.machine -eq [string]$env:COMPUTERNAME)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+    $drop = {
+        try {
+            if (Test-Path -LiteralPath $file) {
+                $b = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json
+                if ([int]$b.pid -eq $PID -and (-not $b.machine -or [string]$b.machine -eq [string]$env:COMPUTERNAME)) { Remove-Item -LiteralPath $file -Force -ErrorAction SilentlyContinue }
+            }
         }
+        catch { }
     }
-    catch { }
+    if (-not $held) { & $drop; return }
+    # The marker goes inside the same lock (sweep 2.64.4): released first, another request of this window could take the
+    # app and write its marker - which this then deleted, leaving that step without one.
+    [System.Threading.Monitor]::Enter($held.SyncRoot)
+    try {
+        $n = [int]$held[$key] - 1
+        if ($n -gt 0) { $held[$key] = $n; return }
+        $held.Remove($key)
+        & $drop
+    }
+    finally { [System.Threading.Monitor]::Exit($held.SyncRoot) }
 }
 
 function Global:Get-WebBusyApps {

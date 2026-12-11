@@ -219,7 +219,8 @@ function Global:Invoke-ManagedUpdateRun {
                         $why = Get-WebHoldReason $pilot
                         if ($PlanOnly) { & $say $a.appName 'hold' "$($pilot.version) would be withdrawn: $($st.reason)$(if ($why) { " Why: $why" })"; continue }
                         $w1 = Wait-WebStepJob (Start-WebReleaseFlow @{ name = $a.appName; flow = 'withdraw' })
-                        if (-not ($w1.after -and $w1.after.flowDone)) { & $say $a.appName 'failed' "Withdrawing $($pilot.version) failed: $($w1.error)"; $failed++; continue }
+                        # Its catalog step too (sweep 2.64.4): a withdrawal whose completion failed was reported as done.
+                        if (-not ($w1.after -and $w1.after.flowDone -and $w1.after.ok -ne $false)) { & $say $a.appName 'failed' "Withdrawing $($pilot.version) failed: $(if ($w1.after -and $w1.after.error) { $w1.after.error } else { $w1.error })"; $failed++; continue }
                         $w2 = $w1.after
                         & $say $a.appName 'withdrawn' "$($pilot.version) withdrawn automatically - at least $($policy.AutoWithdrawPercent) % of devices failed ($($st.reason))$(if ($why) { " Why: $why" })$(if (-not $w2.deleted) { " It couldn't be deleted from Intune: $($w2.error)" })"
                         continue
@@ -396,7 +397,8 @@ function Global:Invoke-ManagedUpdateRun {
             try {
                 $wd = Send-WebWeeklyDigest
                 # Its own mark (sweep 2.64.0): "Create this week's summary" by hand writes the HTML too, and mustn't stop this one.
-                Set-Content -LiteralPath (Join-Path $reportDir "weekly-$($wd.week).sent") -Value (Get-Date).ToString('o')
+                # Not when sending failed (sweep 2.64.4) - the next run tries again.
+                if (-not $wd.error) { Set-Content -LiteralPath (Join-Path $reportDir "weekly-$($wd.week).sent") -Value (Get-Date).ToString('o') }
                 & $say 'Weekly summary' $(if ($wd.error) { 'failed' } else { 'report' }) "Week $($wd.week): $(Format-Count ($wd.count) 'item') to look at$(if (@($wd.sent).Count) { " - sent ($(@($wd.sent) -join ', '))" })$(if ($wd.error) { " - sending failed: $($wd.error)" })."
                 if ($wd.error) { $failed++ }
             }
@@ -724,7 +726,8 @@ function Global:Save-WebInstallerDownload {
         if (-not $old) { return @{ ok = $false; changed = $false; text = 'Put a signed installer from this vendor in the app''s folder first - downloads must be signed by the same publisher.' } }
         $oldSig = Get-AuthenticodeSignature -LiteralPath $old.FullName
         if ($oldSig.Status -ne 'Valid') { return @{ ok = $false; changed = $false; text = "The installer in the app's folder ($($old.Name)) isn't validly signed, so a download can't be checked against it - not downloaded." } }
-        Invoke-WebHttpsGet -Uri $url -MaxBytes 8GB -OutFile $tmp -TimeoutSec 900
+        # Public addresses only (sweep 2.64.4): the address can come from an import, and the nightly run fetches it unasked.
+        Invoke-WebHttpsGet -Uri $url -MaxBytes 8GB -OutFile $tmp -TimeoutSec 900 -PublicOnly
         if (-not (Test-InstallerFileHeader -Bytes (Read-FileHead $tmp) -Extension $ext)) { return @{ ok = $false; changed = $false; text = "The download isn't an $ext installer (its first bytes say otherwise) - not used." } }
         $sig = Get-AuthenticodeSignature -LiteralPath $tmp
         if ($sig.Status -ne 'Valid') { return @{ ok = $false; changed = $false; text = "The downloaded installer isn't validly signed ($($sig.Status)) - not used." } }
@@ -791,7 +794,7 @@ function Global:Save-WebWatchedInstaller {
     $target = if ($old) { $old } else { Join-Path $folder ([System.IO.Path]::GetFileName(([Uri]$w.url).AbsolutePath)) }
     $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("intunecat-dl-" + [guid]::NewGuid().ToString('N') + $ext)
     try {
-        Invoke-WebHttpsGet -Uri $w.url -MaxBytes 8GB -OutFile $tmp -TimeoutSec 900
+        Invoke-WebHttpsGet -Uri $w.url -MaxBytes 8GB -OutFile $tmp -TimeoutSec 900 -PublicOnly
         $hash = (Get-FileHash -LiteralPath $tmp -Algorithm SHA256).Hash.ToUpperInvariant()
         if (-not (Test-InstallerFileHeader -Bytes (Read-FileHead $tmp) -Extension $ext)) { return @{ ok = $false; error = "The download isn't an $ext installer (its first bytes say otherwise) - not used." } }
         if ($hash -ne $w.sha256) { return @{ ok = $false; error = "The download's SHA256 isn't the one winget gives ($hash, expected $($w.sha256)) - not used." } }
@@ -909,7 +912,9 @@ function Global:Send-ManagedUpdateAlert {
             if ($Global:App.TestGraph) { if (-not $Global:App.TestAlerts) { $Global:App.TestAlerts = New-Object System.Collections.Generic.List[string] }; $Global:App.TestAlerts.Add($json) }
             else {
                 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-                [void](Invoke-RestMethod -Uri $al.WebhookUrl -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop)
+                # A public address only, and no redirect (sweep 2.64.4) - the webhook is posted to by the server, unattended.
+                if (-not (Test-WebPublicHost ([Uri]$al.WebhookUrl).DnsSafeHost)) { throw "$(([Uri]$al.WebhookUrl).Host) isn't a public address - not posted to." }
+                [void](Invoke-RestMethod -MaximumRedirection 0 -Uri $al.WebhookUrl -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop)
             }
             $sent.Add('Teams')
         }
@@ -1219,7 +1224,11 @@ function Global:Test-WebRunLockHeld {
     if (-not (Test-Path -LiteralPath $File)) { return $false }
     $t = ([string](Get-Content -LiteralPath $File -Raw -ErrorAction SilentlyContinue)).Trim()
     $parts = $t -split '\|', 2
-    $p = Get-Process -Id ([int]($parts[0] -replace '\D', '')) -ErrorAction SilentlyContinue
+    # An empty or garbled file (sweep 2.64.4): PID 0 is Windows' Idle process, whose start time can't be read - every run
+    # was refused as "another is going" until the file was deleted by hand.
+    $pidNo = 0; [void][int]::TryParse(($parts[0] -replace '\D', ''), [ref]$pidNo)
+    if ($pidNo -le 4) { return $false }
+    $p = Get-Process -Id $pidNo -ErrorAction SilentlyContinue
     if (-not $p) { return $false }
     if ($parts.Count -lt 2) { return $true }
     try { return ($p.StartTime.ToUniversalTime().ToString('o') -eq $parts[1]) } catch { return $true }
