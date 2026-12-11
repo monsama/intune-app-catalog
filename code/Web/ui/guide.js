@@ -561,7 +561,11 @@ function runCardSet(cls, text) {
   $('runLogBox').open = cls === 'failed';
   // While it runs "Hide" (it keeps running), × once it is over - a send card's × never means "hide" (2.55.0).
   const live = cls === 'sending' || cls === 'waiting';
-  $('btnRunHide').textContent = live ? 'Hide' : '×'; $('btnRunHide').classList.toggle('stext', live);
+  // Done (2.65.0): the word itself closes the card - one button where "Done" and × stood side by side.
+  const done = cls === 'sent';
+  $('runState').hidden = done;
+  $('btnRunHide').textContent = live ? 'Hide' : done ? (text || 'Done') : '×'; $('btnRunHide').classList.toggle('stext', live || done);
+  $('btnRunHide').classList.toggle('sdone', done);
   $('btnRunHide').title = live ? 'Hide (keeps running) - Working... at the top shows it again' : 'Close';
   $('btnRunHide').setAttribute('aria-label', live ? 'Hide (keeps running)' : 'Close');
   clearTimeout(runCardTimer);

@@ -2679,14 +2679,18 @@ function Global:Get-CleanupAppSet {
     #>
     return @(
         [ordered]@{ id = 'IntuneAppCatalog.Cleanup.Lenovo'; name = 'Remove preinstalled vendor apps - Lenovo'; files = @('Lenovo.ps1', 'Common.ps1')
-            why = 'For Lenovo PCs: removes McAfee (WebAdvisor, and the suite with McAfee''s removal tool MCPR - fetched from McAfee, or put in its folder), Lenovo Now, Lenovo AI Now, Lenovo Smart Meeting Components and Motorola Smart Connect - unattended. Lenovo Vantage and System Update stay.'
-            notes = 'Removes McAfee, Lenovo Now, Lenovo AI Now, Lenovo Smart Meeting Components and Motorola Smart Connect (the list is at the top of Install.ps1 and of the detection script - keep them the same). McAfee''s suite needs McAfee''s removal tool (MCPR): the script fetches it from McAfee (download.mcafee.com must be reachable from the PC) - or put MCPR''s files (mccleanup.exe) in the packages folder and Build package. Test on one PC first; the log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-Lenovo.log.' },
+            why = 'For Lenovo PCs: removes Lenovo Now, Lenovo AI Now, Lenovo Smart Meeting Components, Motorola Smart Connect and McAfee WebAdvisor - unattended. Lenovo Vantage and System Update stay. McAfee''s suite: Remove McAfee.'
+            notes = 'Removes Lenovo Now, Lenovo AI Now, Lenovo Smart Meeting Components, Motorola Smart Connect and McAfee WebAdvisor (the list is at the top of Install.ps1 and of the detection script - keep them the same). McAfee''s suite is Remove McAfee''s (2.65.0). Test on one PC first; the log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-Lenovo.log.' }
         [ordered]@{ id = 'IntuneAppCatalog.Cleanup.HP'; name = 'Remove preinstalled vendor apps - HP'; files = @('HP.ps1', 'Common.ps1')
             why = 'For HP PCs: removes HP Wolf Security (Sure Click, Sure Sense) and HP''s add-ons (myHP, Connection Optimizer, Notifications, ...) and McAfee WebAdvisor - unattended. HP Support Assistant and what keys, audio, docks and the BIOS need stay.'
             notes = 'Removes HP Wolf Security, HP''s add-ons and McAfee WebAdvisor; HP Support Assistant stays (the list is at the top of Install.ps1 and of the detection script - keep them the same). Test on one PC first; the log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-HP.log.' },
         [ordered]@{ id = 'IntuneAppCatalog.Cleanup.Office'; name = 'Remove preinstalled Office'; files = @('Office.ps1')
             why = 'Removes the consumer Microsoft 365 trial PCs come with (Family/Personal, in every language) - Microsoft 365 Apps for enterprise, Visio, Project and bought Office stay.'
             notes = 'Removes the Microsoft 365 Family/Personal trial a PC came with (and the free OneNote), in every language, with Office''s own uninstall commands (nothing downloaded). Microsoft 365 Apps for enterprise or business, Visio, Project and volume-licensed Office stay. If it runs while Microsoft 365 Apps installs, one of them fails and Intune tries again later. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-Office.log.' },
+        # 2.65.0: McAfee on its own - every vendor's PCs come with it (Lenovo, HP, Dell, Acer), and its removal tool is large.
+        [ordered]@{ id = 'IntuneAppCatalog.Cleanup.McAfee'; name = 'Remove McAfee'; files = @('McAfee.ps1', 'Common.ps1')
+            why = 'Removes McAfee from any PC - the suite (with McAfee''s removal tool MCPR), its Store app and WebAdvisor - unattended. A restart may finish it.'
+            notes = 'Removes McAfee''s suite, its Store app and WebAdvisor (the list is at the top of Install.ps1 and of the detection script - keep them the same). The suite needs McAfee''s removal tool: the script fetches it from McAfee (download.mcafee.com must be reachable) - newer builds won''t run unattended, so put the files of an MCPR that does (mccleanup.exe 10.4 and the rest) in its packages folder: editor > Upload another..., Into a folder of its own, then Build package. It stops once McAfee is gone; a restart clears what is left. Test on one PC first; the log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-McAfee.log.' }
         # 2.38.77: Windows' own extras - for every PC, whatever its vendor.
         [ordered]@{ id = 'IntuneAppCatalog.Cleanup.Windows'; name = 'Remove Windows extras'; files = @('Windows.ps1', 'Common.ps1')
             why = 'Removes the Store apps Windows comes with that a work PC doesn''t need: Xbox and the Game Bar, Solitaire, Clipchamp, News, Weather, Tips, Get Help, Feedback Hub, To Do, Teams (free), Mail and Calendar, the new Outlook (Outlook comes with Microsoft 365), Maps, Movies & TV, Paint 3D, and the promoted apps (Spotify, Disney+, TikTok, ...). The Store, Calculator, Photos, Notepad, Paint, Snipping Tool, Terminal, Camera and Teams for work stay.'
@@ -2709,6 +2713,10 @@ function Global:Get-DownloadAppSet {
         [ordered]@{ id = 'IntuneAppCatalog.Download.TeamViewerQS'; name = 'TeamViewer QuickSupport'; files = @('TeamViewerQS.ps1', 'Common.ps1'); kind = 'download'; publisher = 'TeamViewer'; watch = 'TeamViewer.TeamViewer.QuickSupport'
             why = 'On users'' PCs: the user starts it and gives support the ID - nothing runs in the background. Downloaded from TeamViewer when it installs, put in Program Files with a Start menu and desktop shortcut.'
             notes = 'Downloads TeamViewerQS_x64.exe from download.teamviewer.com when it installs (the PC must reach it) and uses it only when it is signed by TeamViewer: put in C:\Program Files\TeamViewer QuickSupport, with shortcuts in the Start menu and on the desktop. It is the version of the day it was installed - Uninstall and install it again (or a new release of this app) for a newer one. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-TeamViewerQS.log.' }
+        # 2.65.0: Chrome from Google - its winget manifest lags behind Google's MSI (0x8A150011 until it caught up).
+        [ordered]@{ id = 'IntuneAppCatalog.Download.Chrome'; name = 'Google Chrome'; files = @('Chrome.ps1', 'Common.ps1'); kind = 'download'; publisher = 'Google'; category = 'Browsers'
+            why = 'Chrome''s enterprise MSI for all users, downloaded from Google when it installs - not through winget, whose manifest lags behind each new Chrome (installs failed with "installer hash mismatch" meanwhile). Chrome updates itself afterwards; manage it by policy.'
+            notes = 'Downloads googlechromestandaloneenterprise64.msi from dl.google.com when it installs (the PC must reach it) and installs it only when it is signed by Google LLC, for all users. Chrome updates itself afterwards - set its updates and settings by policy (Intune settings catalog, Google Chrome). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-GoogleChrome.log.' }
     )
 }
 
@@ -2808,7 +2816,7 @@ function Global:Get-DownloadStarterItem {
     # Pure (2.38.66): one app fetched from its vendor as a starter set entry.
     param([int]$Index)
     $c = @(Get-DownloadAppSet)[$Index]
-    return [ordered]@{ id = $c.id; name = $c.name; category = 'Remote access'; recommended = $true; why = $c.why }
+    return [ordered]@{ id = $c.id; name = $c.name; category = $(if ($c.category) { [string]$c.category } else { 'Remote access' }); recommended = $true; why = $c.why }
 }
 
 function Global:Get-CleanupStarterItem {
@@ -2832,11 +2840,13 @@ function Global:Get-StarterAppSet {
         [ordered]@{ id = (Get-OfficeStarterId); name = 'Microsoft 365 Apps'; category = 'Microsoft'; recommended = $true; why = 'Word, Excel, Outlook, PowerPoint, OneNote, Teams, OneDrive and Access - Intune''s own Office app: Monthly Enterprise Channel, 64-bit, the language of Windows, older Office removed (each changeable in the editor).' },
         [ordered]@{ id = '9WZDNCRFJ3PZ'; name = 'Company Portal'; category = 'Microsoft'; recommended = $true; why = 'Where users install the apps they are offered (Available) - the Microsoft Store app, kept up to date by the Store.' },
         # 2.38.58: script apps that take what PCs come with off them - see Get-CleanupAppSet.
-        (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3),
+        (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3), (Get-CleanupStarterItem 4),
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
         (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2),
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox'; name = 'Mozilla Firefox'; category = 'Browsers'; recommended = $true; why = 'A second browser beside Edge - many sites and admins expect one.' },
-        [ordered]@{ id = 'Google.Chrome'; name = 'Google Chrome'; category = 'Browsers'; recommended = $true; why = 'Chrome''s enterprise MSI - installs for all users, managed by policy.' },
+        # 2.65.0: the recommended Chrome is the one fetched from Google (below); winget's stays for who wants it.
+        (Get-DownloadStarterItem 2),
+        [ordered]@{ id = 'Google.Chrome'; name = 'Google Chrome'; category = 'Browsers'; recommended = $false; why = 'Chrome''s enterprise MSI through winget - fails for a day or so after each new Chrome ("installer hash mismatch") until winget''s manifest catches up; the recommended Google Chrome is fetched from Google instead.' },
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox.ESR'; name = 'Mozilla Firefox ESR'; category = 'Browsers'; recommended = $false; why = 'Instead of Firefox: a release a year, security fixes only - fewer changes for users.' },
         [ordered]@{ id = '7zip.7zip'; name = '7-Zip'; category = 'Files and documents'; recommended = $true; why = 'Opens .7z, .rar, .tar and more - Windows itself only does .zip well.' },
         [ordered]@{ id = 'Adobe.Acrobat.Reader.64-bit'; name = 'Adobe Acrobat Reader'; category = 'Files and documents'; recommended = $true; why = 'Forms and signatures in PDFs that the browser viewers handle badly.' },

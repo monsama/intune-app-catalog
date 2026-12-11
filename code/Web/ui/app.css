@@ -2910,3 +2910,6 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 /* 2.64.2: the standard groups button on every row - faint until the row is pointed at or the button has the focus. */
 #grid .stage .next.quiet { opacity: .45; }
 #grid tr:hover .stage .next.quiet, #grid .stage .next.quiet:focus-visible { opacity: 1; }
+
+/* 2.65.0: a finished card's "Done" is its close button - in the state's green. */
+.sendcard .sdone { color: var(--ok); font-weight: 600; }

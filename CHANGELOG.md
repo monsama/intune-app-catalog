@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.65.0
+
+### New
+- **Remove McAfee, a clean-up app of its own.** It removes McAfee's suite (with McAfee's removal tool MCPR), its Store app and WebAdvisor from any PC, whatever its vendor: Lenovo, HP, Dell, Acer. It is the same removal as before, including turning off McAfee's self-protection, removing its scheduled tasks and stopping once McAfee is gone. MCPR's files go only into this app's folder.
+- **The Lenovo clean-up no longer takes McAfee's suite**, once its scripts are updated. It removes Lenovo's apps and WebAdvisor, and its package shrinks from about 14 MB to a few KB once the MCPR files leave its folder. HP's clean-up keeps WebAdvisor, as before.
+- **Home says how to move:**
+  1. Add Remove McAfee and put MCPR in its folder.
+  2. Assign it like the Lenovo clean-up and send it.
+  3. Then use Update scripts for the Lenovo clean-up.
+- **Google Chrome, fetched from Google, is the recommended Chrome.** Google's enterprise MSI is downloaded from dl.google.com when Chrome installs and used only when signed by Google LLC. Through winget, every install failed with "installer hash mismatch" (0x8A150011) for a day or so after each new Chrome, until winget's manifest caught up. Chrome updates itself afterwards; set its policies in Intune. Winget's Chrome stays in the list, not recommended.
+
+### Improved
+- **The app menu always shows all three ways to take an app away:** Retire, Delete from Intune, and Delete from Intune and catalog. When one doesn't apply to the selection, it is greyed with its reason instead of tucked away under "More actions".
+- **A finished card's "Done" closes it.** Where "Done" and × stood side by side, "Done" is now the one button. A failed card keeps "Failed" and ×, with Try again.
+
 ## 2.64.4
 
 ### Improved

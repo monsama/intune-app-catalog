@@ -7,7 +7,7 @@ function Get-CleanupTargets {
         Name     = 'HP'
         Programs = @(
             # McAfee WebAdvisor, which some HP PCs come with too (2.38.80) - its own uninstaller, quietly. Not McAfee's
-            # suite: that one needs McAfee's removal tool, and the Lenovo app has it.
+            # suite: that one needs McAfee's removal tool - "Remove McAfee" (2.65.0).
             # Older versions are "McAfee WebAdvisor", newer ones "WebAdvisor by McAfee" (2.38.80: that one was missed).
             # Its uninstaller takes /s - with /S it shows a survey and waits for ever as SYSTEM (2.38.91).
             @{ Name = '*WebAdvisor*'; Publisher = '*McAfee*'; Switches = '/s'; Minutes = 5 }
