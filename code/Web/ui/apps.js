@@ -1560,7 +1560,7 @@ function readDeploy() {
 }
 
 // ---------------------------------------------------------------- deploy
-let deployPlan = [], deployResults = {}, deployStop = false, deployRunning = false;
+let deployPlan = [], deployResults = {}, deployStop = false, deployRunning = false, deployNote = '';
 function setDeployStatus(name, cls, text, detail) {
   const row = [...$('deployRows').children].find(r => r.dataset.name === name);
   // The package's warnings stay under its status while it is sent (2.38.0) - they went with the first status change.
@@ -1617,7 +1617,7 @@ async function openDeploy(names, opts = {}) {
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));
   if (r.circular && r.circular.length) toast('These depend on each other in a circle: ' + r.circular.join(', '), true);
-  $('deployLog').textContent = r.note ? r.note + '\n' : '';
+  $('deployLog').textContent = r.note ? r.note + '\n' : ''; deployNote = r.note || '';
   $('deployProgress').hidden = true; $('btnDeployStop').hidden = true; $('btnDeployRetry').hidden = true;
   const n = deployPlan.filter(a => a.ready).length;
   $('btnDeployGo').textContent = n === 1 ? 'Send 1 app' : `Send ${n} apps`; $('btnDeployGo').title = 'Create or update the ready apps in Intune, in this order';
@@ -1743,11 +1743,17 @@ function sendPlanAsFlow(names, groups) {
       if (!b.ok) { failed.add(name); return { ok: false, error: 'Its package didn\'t build - the log says why.' }; }
       p.build = false;
     }
-    ctx.note('Sending...');
-    const d = await ctx.job('/api/deploy-start', { name, sendGroups: groups }, `Deploying ${name}...`);
-    if (!d.ok) { failed.add(name); return { ok: false, error: d.result.error || 'see the log' }; }
+    for (const w of p.warnings || []) logAppend($(ctx.log), `⚠ ${name}: ${w}\n`);
+    // Sent already, its groups failed (sweep 2.64.0): Try again sends only the groups - not the app a second time.
+    let pushGroups = p.sentPushGroups;
+    if (!p.sent) {
+      ctx.note('Sending...');
+      const d = await ctx.job('/api/deploy-start', { name, sendGroups: groups }, `Deploying ${name}...`);
+      if (!d.ok) { failed.add(name); return { ok: false, error: d.result.error || 'see the log' }; }
+      p.sent = true; pushGroups = p.sentPushGroups = !!(d.after && d.after.pushGroups);
+    }
     failed.delete(name);
-    if (d.after && d.after.pushGroups) {
+    if (pushGroups) {
       ctx.note('Sending its groups...');
       const g = await ctx.job('/api/push-start', { names: [name], mode: 'AfterDeploy' }, `Sending ${name}'s groups...`);
       if (!g.ok) return { ok: false, error: 'Sent - its assignments failed: Try again sends them.' };
@@ -1755,7 +1761,10 @@ function sendPlanAsFlow(names, groups) {
     }
     return { ok: true, text: p.update ? 'Settings sent' : 'Created' };
   } }));
-  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => loadApps() });
+  // Not ready ones (sweep 2.64.0: Add and send's autostart never showed the dialog that lists them): said, with why.
+  const notReady = deployPlan.filter(a => !a.ready);
+  if (notReady.length) toast(`Not sent - not ready: ${notReady.map(a => `${a.name} (${a.reason})`).join('; ')}`, true);
+  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => loadApps(), text: deployNote || '' });
 }
 $('btnDeployGo').addEventListener('click', () => {
   if (deployRunning) return;

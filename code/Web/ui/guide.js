@@ -1083,8 +1083,10 @@ function pendingSends() {
   for (const a of apps) {
     if (!a.hasAppId || a.busy || tenantState(a) === 'missing') continue;
     const k = stageOf(a).key;
-    if (k === 'unsent') { const u = (a.unsent || 'settings').split(','); if (u.includes('settings')) out.settings.push(a.name); if (u.includes('groups')) out.groups.push(a.name); }
-    else if (k === 'pkgsend' && a.packageReplace) out.replace.push(a.name);
+    const unsent = () => { const u = (a.unsent || '').split(',').filter(Boolean); if (u.includes('settings')) out.settings.push(a.name); if (u.includes('groups')) out.groups.push(a.name); };
+    if (k === 'unsent') { if (!a.unsent) out.settings.push(a.name); else unsent(); }
+    // A package to replace (managed) and changed settings or groups too: both (sweep 2.64.0).
+    else if (k === 'pkgsend' && a.packageReplace) { out.replace.push(a.name); unsent(); }
     else if (k === 'pkgsend' || (k === 'rebuild' && !a.managed)) out.deploy.push(a.name);
   }
   out.names = [...new Set([...out.settings, ...out.groups, ...out.deploy, ...out.replace])];
@@ -1495,7 +1497,7 @@ function errFixes(a, e) {
   if (versionGoneErrors.has(hex)) out.push(a.managed
     ? b('Release newest...', "winget no longer has the pinned version - release winget's newest on the fast track (pilot for a few hours, then everyone)", () => openRelease(a.name, { fast: true }))
     : b('Change version...', 'winget no longer has this version - set another one (or "newest - not pinned") and send its settings', () => editAt(a.name, 'updates')));
-  if (passingErrors.has(hex) || versionGoneErrors.has(hex)) out.push(b(`Sync these ${e.count === 1 ? 'device' : e.count + ' devices'}`, 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
+  if (passingErrors.has(hex) || versionGoneErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
     const btn = ev.currentTarget; btn.disabled = true;
     try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - the install is tried again then; the list shows it in a few minutes.` : r.error, !r.ok); }
     finally { btn.disabled = false; }

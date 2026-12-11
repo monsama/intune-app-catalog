@@ -354,7 +354,7 @@ function Global:Invoke-ManagedUpdateRun {
                         $ss = $null; try { $ss = Get-WebStarterScriptState $a } catch { }
                         $wv = if ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
                         if ($ss -and -not $ss.current -and $wv) {
-                            if ($ss.edited -eq $true) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts were changed here, so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." }
+                            if ($ss.edited -ne $false) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts $(if ($ss.edited) { 'were changed here' } else { 'may have been changed here (added before that was kept)' }), so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." }
                             elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Automation > Keep download apps' minimum version current)." }
                             elseif (-not $window.Open) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts are updated and sent in the release window: $($window.Reason)." }
                             else {
@@ -392,9 +392,11 @@ function Global:Invoke-ManagedUpdateRun {
             }
         }
         # 2.64.0: the weekly summary - on the first nightly run of a week (its file says it was written).
-        if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.WeeklyDigest -and -not (Test-Path -LiteralPath (Join-Path $reportDir "weekly-$(Get-IsoWeekText (Get-Date)).html"))) {
+        if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.WeeklyDigest -and -not (Test-Path -LiteralPath (Join-Path $reportDir "weekly-$(Get-IsoWeekText (Get-Date)).sent"))) {
             try {
                 $wd = Send-WebWeeklyDigest
+                # Its own mark (sweep 2.64.0): "Create this week's summary" by hand writes the HTML too, and mustn't stop this one.
+                Set-Content -LiteralPath (Join-Path $reportDir "weekly-$($wd.week).sent") -Value (Get-Date).ToString('o')
                 & $say 'Weekly summary' $(if ($wd.error) { 'failed' } else { 'report' }) "Week $($wd.week): $(Format-Count ($wd.count) 'item') to look at$(if (@($wd.sent).Count) { " - sent ($(@($wd.sent) -join ', '))" })$(if ($wd.error) { " - sending failed: $($wd.error)" })."
                 if ($wd.error) { $failed++ }
             }

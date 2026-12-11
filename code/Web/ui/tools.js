@@ -581,8 +581,9 @@ async function addAndSendSuggested(name, btn) {
     const twin = apps.find(a => a.wingetId && a.wingetId.toLowerCase() === pick.id.toLowerCase());
     if (twin) { toast(`${pick.id} is in the catalog already, as ${twin.name}.`, true); return; }
     const managed = !!(prefs && prefs.defaults && prefs.defaults.wingetInstallMethod === 'Managed');
-    if (!(await ask(`Add ${pick.name} and send it to Intune?\n\nwinget package: ${pick.id}${pick.version ? ` (newest ${pick.version})` : ''}${pick.publisher ? `, by ${pick.publisher}` : ''}\n${managed ? 'Managed updates: its version is pinned and new ones go through the pilot.' : "It installs winget's newest version."} It gets the default groups (Settings); with none, Prepare deployment gives it its standard groups first.\n\nNot the right package? Cancel and use Add... to choose.`, { ok: 'Add and send', danger: false }))) return;
-    const add = await api('/api/add-winget', { items: [{ id: pick.id, name: pick.name, version: pick.version, publisher: pick.publisher || '' }], managed, requiredFor: [], availableFor: [], excludeFor: [] });
+    if (!(await ask(`Add ${pick.name} and send it to Intune?\n\nwinget package: ${pick.id}${pick.version ? ` (newest ${pick.version})` : ''}${pick.publisher ? `, by ${pick.publisher}` : ''}\n${managed ? 'Managed updates: its version is pinned and new ones go through the pilot.' : "It installs winget's newest version."} ${defaultProfile() ? `It gets the groups of the default profile (${defaultProfile().name}).` : 'No default profile is set: Prepare deployment gives it its standard groups first.'}\n\nNot the right package? Cancel and use Add... to choose.`, { ok: 'Add and send', danger: false }))) return;
+    const dp = defaultProfile();
+    const add = await api('/api/add-winget', { items: [{ id: pick.id, name: pick.name, version: pick.version, publisher: pick.publisher || '' }], managed, requiredFor: dp ? dp.required : [], availableFor: dp ? dp.available : [], excludeFor: dp ? dp.exclude : [] });
     if (!add.ok) { toast(add.error, true); return; }
     const added = add.added || [];
     if (!added.length) { toast(`Not added: ${(add.skipped || []).join('; ') || 'see Activity'}.`, true); return; }

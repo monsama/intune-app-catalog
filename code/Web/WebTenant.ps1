@@ -366,8 +366,8 @@ function Global:Find-WebInventoryNames {
             $own = @((Get-WebInventoryEntries -Graph $Graph -Name $w.App -MaxPages 1).Entries)
             if (@((Get-InventoryVersionSummary -Entries $own -Name $w.App -Reference '').Rows).Count) { continue }
             foreach ($n in $w.Names) {
-                $rows = @((Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $n -MaxPages 2).Entries) -Name $n -Reference '').Rows)
-                if ($rows.Count) { $out.Add([ordered]@{ app = $w.App; name = $n; devices = [int](($rows | Measure-Object -Property devices -Sum).Sum) }); break }
+                $sm = Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $n -MaxPages 2).Entries) -Name $n -Reference ''
+                if (@($sm.Rows).Count) { $out.Add([ordered]@{ app = $w.App; name = $n; devices = [int]$sm.Devices }); break }
             }
         }
         $out.ToArray()
