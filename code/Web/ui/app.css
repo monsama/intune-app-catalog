@@ -2751,7 +2751,9 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 #viewUpdates .tablewrap { flex: none; }
 /* 2.53.0: with the side panel open the list keeps its next steps in view - App ID and Assignments go (the panel has
    both), as Source and Sent to Intune already do. */
-body:has(#appPanel:not([hidden])) #grid tr > :nth-child(6), body:has(#appPanel:not([hidden])) #grid tr > :nth-child(4) { display: none; }
+body:has(#appPanel:not([hidden])) #grid tr > :nth-child(6) { display: none; }
+/* 2.64.2: Assignments stays with the panel open when the window has room for it (it went at every width before). */
+@media (max-width: 1700px) { body:has(#appPanel:not([hidden])) #grid tr > :nth-child(4) { display: none; } }
 body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw; }
 body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 10.5em; max-width: 10.5em; overflow: hidden; text-overflow: ellipsis; }
 body:has(#appPanel:not([hidden])) #grid .instbtn .ovbar.mini { display: none; }

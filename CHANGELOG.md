@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.64.3
+
+### Improved
+- **Assignments stays in the Apps list with the side panel open**, on a window wider than 1700 pixels. Before, the column went at every width, even where there was plenty of room.
+
 ## 2.64.2
 
 ### Fixed
