@@ -628,8 +628,10 @@ function flowSendStep(kind, names) {
 // failed (one app of a batch). ctx.job(path, body, startText) runs one server step into the card's log.
 async function runFlow(title, steps, opts = {}) {
   // The card is one action's at a time (2.55.0): a flow waits for another flow, a step running and the builds - said once.
-  if (runFlowNow || jobRunning || buildLoopRunning) toast(`${title} waits for the action running now, then starts by itself.`);
-  while (runFlowNow || jobRunning || buildLoopRunning) await new Promise(r => setTimeout(r, 500));
+  // And for the send cards (sweep 2.64.4): one started between their steps showed "Sending..." while it waited behind the flow.
+  const busy = () => runFlowNow || jobRunning || buildLoopRunning || sendLoopRunning;
+  if (busy()) toast(`${title} waits for the action running now, then starts by itself.`);
+  while (busy()) await new Promise(r => setTimeout(r, 500));
   const flow = runFlowNow = { title, steps: steps.map(x => ({ ...x, state: 'waiting', text: '' })) };
   const render = () => {
     $('runSteps').hidden = false;
@@ -679,7 +681,7 @@ async function runFlow(title, steps, opts = {}) {
     $('btnRunRetry').onclick = async () => {
       if (runFlowNow) return;
       if (jobRunning || buildLoopRunning) { toast(`${title}: Try again waits for the action running now, then starts by itself.`); $('btnRunRetry').hidden = true; }
-      while (runFlowNow || jobRunning || buildLoopRunning) await new Promise(r => setTimeout(r, 500));
+      while (runFlowNow || jobRunning || buildLoopRunning || sendLoopRunning) await new Promise(r => setTimeout(r, 500));
       go(true);
     };
     // Hidden meanwhile: said how it went, with the way back to it.
@@ -1109,14 +1111,22 @@ async function runSendQueue() {
 // for the new one, and every install fails as "not detected" (0x87D1041C). Such an app goes with its package: built and
 // sent (Build and send), or - managed updates - its package replaced (same version) along with the settings.
 const needsPackage = a => !!(a && a.hasAppId && !a.wingetId && !a.office && (a.packageStale || a.packageToSend || a.packageReplace));
+// One app with its package (sweep 2.64.4): without managed updates, built and sent (Send to Intune uploads it); with them -
+// a send never uploads there - built when stale, the package replaced, and only then its settings and groups, in one card
+// whose steps stop at the first that fails: the new detection never goes without the installer it belongs to.
+function sendWithPackage(name) {
+  const a = apps.find(x => x.name === name); if (!a) return;
+  if (!a.managed) { buildAndSendFlow(name); return; }
+  const steps = [];
+  if (a.packageStale) steps.push({ label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } });
+  steps.push(flowSendStep('package', [name]), flowSendStep('settings', [name]));
+  if ((a.unsent || '').split(',').includes('groups')) steps.push(flowSendStep('groups', [name]));
+  runFlow(`Send with its package: ${name}`, steps, { done: () => loadApps() });
+}
 function sendSettingsNow(names) {
   const withPkg = names.filter(n => needsPackage(apps.find(a => a.name === n)));
   const plain = names.filter(n => !withPkg.includes(n));
-  for (const n of withPkg) {
-    const a = apps.find(x => x.name === n);
-    if (a.managed) { queueSend('package', [n]); queueSend('settings', [n]); }
-    else buildAndSendFlow(n);
-  }
+  for (const n of withPkg) sendWithPackage(n);
   if (withPkg.length) toast(`${withPkg.join(', ')}: ${withPkg.length === 1 ? 'its' : 'their'} package changed too - sent with ${withPkg.length === 1 ? 'it' : 'them'}, so the installer and its detection match.`);
   if (plain.length) queueSend('settings', plain);
 }

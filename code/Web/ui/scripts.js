@@ -92,12 +92,21 @@ async function openScript(row) {
   fillScript({ runAsAccount: 'system' });
   $('dlgScript').showModal();
   if (row) {
+    // Saving is off until the script is in (sweep 2.64.4: "Save to Intune" while loading put "Loading..." in Intune), and
+    // a late answer for another script that was opened before never fills this one.
+    const seq = ++scriptSeq, saves = ['btnScriptIntune', 'btnScriptLocal'];
+    for (const id of saves) $(id).disabled = true;
     $('sContent').value = 'Loading...';
-    const r = await api('/api/script-get', row.id ? { id: row.id } : { name: row.displayName });
-    if (!r.ok) { $('sContent').value = ''; $('scriptErr').textContent = 'Could not load the script: ' + r.error; $('scriptErr').hidden = false; return; }
-    fillScript(r.script);
+    try {
+      const r = await api('/api/script-get', row.id ? { id: row.id } : { name: row.displayName });
+      if (seq !== scriptSeq || !$('dlgScript').open) return;
+      if (!r.ok) { $('sContent').value = ''; $('scriptErr').textContent = 'Could not load the script: ' + r.error; $('scriptErr').hidden = false; return; }
+      fillScript(r.script);
+    } finally { if (seq === scriptSeq) for (const id of saves) $(id).disabled = false; }
   }
+  else scriptSeq++;
 }
+let scriptSeq = 0;
 $('sLoad').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   if (f.size > 200000) { toast('That file is larger than the 200 KB Intune accepts.', true); return; }

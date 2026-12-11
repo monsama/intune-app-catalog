@@ -1059,7 +1059,7 @@ async function saveAppForm(opts = {}) {
   const undo = savedFrom && savedFrom === r.name ? [{ label: 'Undo', run: () => undoAppSave(r.name) }] : [];
   // Save and send (2.54.0): what it has waiting goes to Intune at once - settings and groups alike.
   // 2.62.3: files in its packages folder changed since its package was built - Save and send builds it and sends it all.
-  if (row && row.hasAppId && opts.send && !row.wingetId && (row.packageStale || row.packageToSend)) { buildAndSendFlow(r.name); toast(`${r.name} saved - building its package and sending it to Intune.`, false, undo); }
+  if (row && row.hasAppId && opts.send && typeof needsPackage === 'function' && needsPackage(row)) { sendWithPackage(r.name); toast(`${r.name} saved - building its package and sending it to Intune.`, false, undo); }
   else if (row && row.hasAppId && row.unsent && opts.send) { sendChangesNow([r.name]); toast(`${r.name} saved - sending its ${row.unsent.split(',').join(' and ')} to Intune.`, false, undo); }
   else if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
@@ -1145,9 +1145,14 @@ $('btnRemoveApp').addEventListener('click', async () => {
   $('dlgApp').close(); selected.delete(editingName); await loadApps();
 });
 
+// The newest read wins (sweep 2.64.4): reads run side by side on the server, and an older answer arriving last put back
+// what was already sent ("Changes to send" after the send, Send all waiting listing apps sent already).
+let appsSeq = 0;
 async function loadApps() {
   if (pilotGroupsKnown === null) refreshPilotGroups();
+  const seq = ++appsSeq;
   const r = await api('/api/catalog');
+  if (seq !== appsSeq) return;
   if (!r.ok) { toast(r.error || 'Could not read the catalog.', true); return; }
   apps = r.apps || [];
   updateViewButtons();   // Save view... only when there's a search or filter to keep
@@ -1740,6 +1745,8 @@ function sendPlanAsFlow(names, groups) {
   const plan = Object.fromEntries(deployPlan.map(a => [a.name, { ...a }]));
   const failed = new Set();
   const steps = names.map(name => ({ label: name, keepGoing: true, run: async ctx => {
+    // Being sent again on Try again too (sweep 2.64.4: the first run's end had taken it off, and a second send got through).
+    sendingNow.add(name);
     const p = plan[name] || {};
     const blocker = (p.deps || []).find(d => failed.has(d) || (plan[d] && !plan[d].ready));
     if (blocker) { failed.add(name); return { ok: false, error: `Skipped - it needs ${blocker}, which wasn't sent.` }; }
@@ -2283,7 +2290,8 @@ async function menuAction(act) {
         runDialog('Delete from Intune and catalog', inIntune.join(', '));
         // The older versions first: Intune won't delete an app another one supersedes. Not while another action runs
         // (sweep 2.49.0): a release or send on the same app could still be changing its versions.
-        while (jobRunning) await new Promise(r => setTimeout(r, 1000));
+        // Nor between a flow's steps or while builds are queued (sweep 2.64.4).
+        while (jobRunning || runFlowNow || buildLoopRunning) await new Promise(r => setTimeout(r, 1000));
         const oldFailed = new Set();
         for (const a of old) {
           logAppend($('runLog'), `Deleting ${a.name}'s older versions...\n`);

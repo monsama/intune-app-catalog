@@ -134,10 +134,10 @@ function Global:Get-WebInstallOverview {
                 try {
                     $rep = Get-AppInstallStatusRows -AppId $id -Invoke $Graph
                     if ($rep.Truncated) { continue }
-                    $c = @{ installed = 0; failed = 0; pending = 0; notInstalled = 0 }
+                    $c = @{ installed = 0; failed = 0; pending = 0; notInstalled = 0; notApplicable = 0 }
                     foreach ($x in @(Merge-InstallStatusDeviceRows @($rep.Rows))) {
                         $st = [string]$x.State
-                        if ($st -match 'fail|error') { $c.failed++ } elseif ($st -match 'pend|wait|progress') { $c.pending++ } elseif ($st -match '^installed') { $c.installed++ } elseif ($st -notmatch 'not applicable') { $c.notInstalled++ }
+                        if ($st -match 'fail|error') { $c.failed++ } elseif ($st -match 'pend|wait|progress') { $c.pending++ } elseif ($st -match '^installed') { $c.installed++ } elseif ($st -match 'not applicable') { $c.notApplicable++ } else { $c.notInstalled++ }
                     }
                     $out[$id] = $c
                 }
@@ -146,7 +146,7 @@ function Global:Get-WebInstallOverview {
             $out
         }.GetNewClosure()
         if ($per.ok -and $per.value) {
-            foreach ($r in $rows) { $c = $per.value[[string]$r.appId]; if ($c) { $r.installed = $c.installed; $r.failed = $c.failed; $r.pending = $c.pending; $r.notInstalled = $c.notInstalled; $r.perPc = $true } }
+            foreach ($r in $rows) { $c = $per.value[[string]$r.appId]; if ($c) { $r.installed = $c.installed; $r.failed = $c.failed; $r.pending = $c.pending; $r.notInstalled = $c.notInstalled; $r.notApplicable = $c.notApplicable; $r.perPc = $true } }
         }
     }
     $result = @{ ok = $true; rows = @($rows); note = [string]$read.value.Note; at = (Get-Date).ToString('HH:mm') }
@@ -357,7 +357,9 @@ function Global:Get-WebInventoryEntries {
     # Kept for 5 minutes (2.64.1): the app page, its Versions, Names on devices and the suggestions ask for the same names
     # again and again - Intune throttles its inventory quickly (429 "Too many retries"). Reload on the page asks afresh.
     if (-not $Global:App.InventoryCache) { $Global:App.InventoryCache = [hashtable]::Synchronized(@{}) }
-    $ck = "$($Name.ToLowerInvariant())|$MaxPages"
+    # The tenant in the key, and a fresh read forgets every page count of that name (sweep 2.64.4).
+    $ck = "$([string]$Global:App.GraphTenantId)|$($Name.ToLowerInvariant())|$MaxPages"
+    if ($Fresh) { foreach ($k in @($Global:App.InventoryCache.Keys | Where-Object { $_ -like "$([string]$Global:App.GraphTenantId)|$($Name.ToLowerInvariant())|*" })) { $Global:App.InventoryCache.Remove($k) } }
     $hit = $Global:App.InventoryCache[$ck]
     if (-not $Fresh -and -not $Global:App.TestGraph -and $hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 5) { return $hit.Value }
     $found = New-Object System.Collections.Generic.List[object]
@@ -368,6 +370,8 @@ function Global:Get-WebInventoryEntries {
         $uri = [string]$page.'@odata.nextLink'
     }
     $value = @{ Entries = $found.ToArray(); Truncated = [bool]$uri }
+    # Expired ones go as new ones come (sweep 2.64.4: it only grew).
+    foreach ($k in @($Global:App.InventoryCache.Keys)) { $e = $Global:App.InventoryCache[$k]; if ($e -and ((Get-Date) - $e.At).TotalMinutes -ge 5) { $Global:App.InventoryCache.Remove($k) } }
     $Global:App.InventoryCache[$ck] = @{ At = (Get-Date); Value = $value }
     return $value
 }

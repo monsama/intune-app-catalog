@@ -256,6 +256,9 @@ function Global:Get-FirstWingetIdToken {
     if (-not $first) { return "" }
     if ($first -match '[,;]') { return "" }
     if ($first.StartsWith('-')) { return "" }
+    # Only what winget would accept as an ID (sweep 2.64.4): a command another admin set in Intune ("Foo%COMSPEC%") came
+    # into the catalog as a Winget ID that every other path refuses.
+    if ($first -notmatch '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$') { return "" }
     return $first
 }
 

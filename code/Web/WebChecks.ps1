@@ -513,6 +513,9 @@ function Global:Complete-WebAddFromIntune {
         if (-not $r.GroupFetchOk) { $noGroups.Add($name) }
         $file = Join-Path $folder ((Get-SafeFileNameForApp -Name $entry.appName) + '.json')
         if (Test-Path -LiteralPath $file) { $skipped.Add("$name (a file with its name exists)"); continue }
+        # The checks every other save makes (sweep 2.64.4): name, App ID, Winget ID - this path skipped them.
+        $bad = Test-WebAppEdit -Record $entry -OriginalName '' -Others @((Read-WebCatalogRecords).Apps)
+        if ($bad) { $skipped.Add("$name ($bad)"); continue }
         Save-WebAppJson -File $file -App $entry -Text 'Added from Intune'
         $added.Add($name); $existing += $name.ToLowerInvariant()
     }
