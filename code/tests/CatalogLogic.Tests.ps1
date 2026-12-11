@@ -256,6 +256,8 @@ $testableFunctionNames = @(
     "Get-InventoryNameSuggestions",
     "Get-WingetManifestDisplayNames",
     "Get-IsoWeekText",
+    "Test-LeftoverManagedPin",
+    "Clear-ManagedAppPin",
     "Get-InventoryVersionState",
     "Get-InventoryVersionKey",
     "Get-OfficeAppKeys",
@@ -1993,6 +1995,15 @@ Assert-True ($sg1.Count -eq 1 -and $sg1[0].name -eq 'Adobe Acrobat (64-bit)' -an
 $mdn = @(Get-WingetManifestDisplayNames ([pscustomobject]@{ AppsAndFeaturesEntries = @([pscustomobject]@{ DisplayName = 'Adobe Acrobat (64-bit)' }); Installers = @([pscustomobject]@{ AppsAndFeaturesEntries = @([pscustomobject]@{ DisplayName = ' Adobe Acrobat (64-bit) ' }, [pscustomobject]@{ DisplayName = 'Other Name' }) }, [pscustomobject]@{ Architecture = 'x64' }) }))
 Assert-True ($mdn.Count -eq 2 -and $mdn[0] -eq 'Adobe Acrobat (64-bit)' -and $mdn[1] -eq 'Other Name' -and @(Get-WingetManifestDisplayNames $null).Count -eq 0) "Get-WingetManifestDisplayNames (2.63.3): the manifest's and each installer's DisplayName, each once" ($mdn -join '|')
 Assert-True ((Get-IsoWeekText ([datetime]'2026-12-11')) -eq '2026-W50' -and (Get-IsoWeekText ([datetime]'2021-01-03')) -eq '2020-W53' -and (Get-IsoWeekText ([datetime]'2024-12-30')) -eq '2025-W01' -and (Get-IsoWeekText ([datetime]'2026-01-05')) -eq '2026-W02') 'Get-IsoWeekText (2.64.0): the ISO week, its Thursday giving the year'
+# 2.64.1: managed updates off, the pinned command left over - found, and the plain winget command and detection given back.
+$lpC = Get-WingetCommandLines -WingetId 'Google.Chrome' -Method 'Managed' -InstallContext 'System' -Version '158.0.8127.37'
+$lpApp = [pscustomobject]@{ appName = 'Google Chrome'; wingetId = 'Google.Chrome'; managedUpdates = $false; metadata = [pscustomobject]@{ installContext = 'System'; installCommand = $lpC.Install; uninstallCommand = $lpC.Uninstall; appVersion = ''
+    detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (Get-ManagedWingetDetection -WingetId 'Google.Chrome' -Version '158.0.8127.37') } } }
+$lpWas = Test-LeftoverManagedPin $lpApp
+$lpChanged = Clear-ManagedAppPin $lpApp
+$lpPlain = Get-WingetCommandLines -WingetId 'Google.Chrome' -Method 'Winget' -InstallContext 'System'
+$lpMgd = [pscustomobject]@{ appName = 'x'; wingetId = 'Google.Chrome'; managedUpdates = $true; metadata = [pscustomobject]@{ installCommand = $lpC.Install; uninstallCommand = $lpC.Uninstall } }
+Assert-True ($lpWas -and $lpChanged -and $lpApp.metadata.installCommand -eq $lpPlain.Install -and $lpApp.metadata.installCommand -notmatch '--version' -and $lpApp.metadata.detectionRule.Script_Content -notmatch '\$Wanted' -and -not (Test-LeftoverManagedPin $lpApp) -and -not (Test-LeftoverManagedPin $lpMgd) -and -not (Clear-ManagedAppPin $lpApp)) 'Test-LeftoverManagedPin / Clear-ManagedAppPin (2.64.1): managed updates off with the pinned command left - plain winget command and detection back; a managed app is left alone'
 $sg3 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Acrobat' -WingetId '')
 Assert-True ($sg3.Count -eq 1 -and $sg3[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg3[0].devices -eq 32) 'Get-InventoryNameSuggestions: one name once, its devices added up' ($sg3 | ConvertTo-Json -Compress)
 # Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.

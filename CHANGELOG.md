@@ -2,6 +2,9 @@
 
 ## 2.64.1
 
+### Fixed
+- **Managed updates off no longer leaves the version pinned.** Turning managed updates off kept the pinned install command (`--version '158.0.8127.37'`) and its detection. The app showed "newest - not pinned", but Intune went on installing that one version, and once winget dropped it, every install failed with 0x8A150017. Turning managed updates off (and setting or clearing the version) now restores the plain winget command and detection. Home lists apps still in that state, and "Fix them..." repairs them and sends their settings.
+
 ### Improved
 - **One action at a time, also between a flow's steps.** An action started while a flow runs waits for it to finish, and says so. This covers Promote, Withdraw, Roll back, Delete from Intune, Test on a device, builds and sends; flows include Send to Intune, Release all and Prepare deployment. Before, such an action could start in the pause between two steps, write into the flow's log and take over its card's title.
 - **The name on devices, said plainly.** On an app's page (Versions), "Use this name" is now "Always look for this name", and "Change..." is now "Enter another name...". The text says that only the name looked for on devices changes: the app keeps its own name in the catalog and in Intune. Afterwards a toast offers Send settings, so the detection looks for that name too.

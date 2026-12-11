@@ -1612,6 +1612,33 @@ function Global:Test-ReleaseVersionText {
     return [bool]($Version -match '^[0-9A-Za-z][0-9A-Za-z.\-+_]{0,63}$')
 }
 
+function Global:Test-LeftoverManagedPin {
+    # Pure (2.64.1): a winget app without managed updates whose install command is still the managed (pinned) form -
+    # left over from managed updates turned off. It keeps installing that one version, though the catalog says "newest".
+    param($App)
+    if ($App.managedUpdates -or -not [string]$App.wingetId -or (Test-StoreProductId ([string]$App.wingetId)) -or -not $App.metadata) { return $false }
+    return (Get-AppWingetInstallMethod -WingetId ([string]$App.wingetId) -InstallCommand ([string]$App.metadata.installCommand) -UninstallCommand ([string]$App.metadata.uninstallCommand)) -eq 'Managed'
+}
+
+function Global:Clear-ManagedAppPin {
+    <#
+      Pure apart from changing -App (2.64.1): such an app (Test-LeftoverManagedPin) gets the plain winget commands back - its
+      install context and extra options kept - and, when its detection is the managed one (the version it pinned or newer),
+      the plain winget detection. Returns whether anything changed.
+    #>
+    param($App)
+    if (-not (Test-LeftoverManagedPin $App)) { return $false }
+    $m = $App.metadata
+    $c = Get-WingetCommandLines -WingetId ([string]$App.wingetId) -Method 'Winget' -InstallContext ([string]$m.installContext) -Options (Get-WingetCommandOptions ([string]$m.installCommand))
+    $m.installCommand = $c.Install; $m.uninstallCommand = $c.Uninstall
+    $det = if ($m.detectionRule -and [string]$m.detectionRule.Type -eq 'Script') { [string]$m.detectionRule.Script_Content } else { '' }
+    if ($det -match "(?m)^\`$AppToDetect = '" -and $det -match "(?m)^\`$Wanted = '") {
+        $t = Get-CreateAppTemplates -WingetId ([string]$App.wingetId) -Uncommon $false -Method 'Winget'
+        if ($t.Detection) { $m.detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = [string]$t.Detection } }
+    }
+    return $true
+}
+
 function Global:Get-ManagedWingetDetection {
     <#
       Pure: the detection script of a managed release - installed when

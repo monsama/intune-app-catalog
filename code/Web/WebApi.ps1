@@ -1044,6 +1044,7 @@ function Global:Invoke-WebApi {
         '/api/unattended-status' { return (Get-WebUnattendedStatus) }
         '/api/unattended-script' { return (New-WebUnattendedScript) }
         '/api/inventory-names'  { return (Find-WebInventoryNames) }
+        '/api/unpin-fix'        { return (Repair-WebLeftoverPins) }
         '/api/weekly-digest'    { return (Send-WebWeeklyDigest) }
         '/api/monthly-report'   { return (Send-WebMonthlyReport -Month $(if ([string]$Data.month -match '^\d{4}-(0[1-9]|1[0-2])$') { [string]$Data.month } else { '' })) }
         '/api/updates-trend'    { return (Get-WebUpdatesTrend) }
