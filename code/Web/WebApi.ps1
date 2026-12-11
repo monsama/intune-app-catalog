@@ -734,6 +734,7 @@ function Global:Get-WebJobPoll {
             if ($after.finished) {
                 Remove-WebJobRecord -Id $id
                 if ($job.BusyApp) { Exit-WebAppBusy $job.BusyApp }
+                Complete-WebSyncAfterFlow $after.after
                 if ($null -ne $after.after) { $response.after = $after.after }
                 if (-not $Global:App.WebJobsDone) { $Global:App.WebJobsDone = [hashtable]::Synchronized(@{}) }
                 foreach ($k in @($Global:App.WebJobsDone.Keys)) { if (((Get-Date) - $Global:App.WebJobsDone[$k].At).TotalMinutes -gt 10) { $Global:App.WebJobsDone.Remove($k) } }

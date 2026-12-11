@@ -2038,6 +2038,8 @@ menu.addEventListener('click', e => {
   closeMenu();
   menuAction(b.dataset.act);
 });
+// Syncs going on, by app: a second click waits for the first (2.59.2).
+const syncBusy = new Set();
 // One More-menu action on the selected apps (also the Delete key: 'remove').
 async function menuAction(act) {
   const names = [...selected], one = oneSelected(), sel = () => names.map(n => apps.find(a => a.name === n)).filter(Boolean);
@@ -2046,9 +2048,10 @@ async function menuAction(act) {
     case 'catalog': setTimeout(() => openCatalogMenu(true), 0); return;
     // 2.58.0: the devices of its release ring asked to check in with Intune now.
     case 'syncring': {
-      if (!one) return;
+      if (!one || syncBusy.has(one.name)) return;
+      syncBusy.add(one.name);
       toast(`Asking the devices of ${one.name}'s release ring to check in with Intune...`);
-      const r = await api('/api/sync-devices', { name: one.name });
+      const r = await api('/api/sync-devices', { name: one.name }).finally(() => syncBusy.delete(one.name));
       toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - their state shows in a few minutes.` : r.error, !r.ok);
       return;
     }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.59.2
+
+Bug check of the package delivery (2.58.0) and the pages changed since 2.57.1.
+
+### Fixed
+- **A package was built with the 32-bit installer.** The catalog keeps an app's architectures as one text ("x64,arm64"), which was read as none of them, so most apps got the x86 installer, or were refused when the manifest had only x64. Each part counts now.
+- **Install script quoting.** The script in a package now doubles every quote character PowerShell ends a string on, so a manifest's switches can never break out of their string.
+- **Restart codes are passed on.** A manifest's 3010/1641 (and 1707) were turned into 0, so Intune never asked for the restart. Only the other success codes become 0 now.
+- **Manifests are read completely or not at all.** A value wrapped onto the next lines is now one value, and a list item with an anchor (`- &o0`) is read. A shape the reader doesn't know refuses the manifest (it stays with winget) instead of quietly dropping what came after, such as the dependencies. Checked against all 16,748 installer manifests of the sample.
+- The device's installer in another language is chosen before an English one that is only for one user.
+- A built package is built again when its script would differ: switches or success codes changed for the same version, or a fixed script.
+- One build of an app at a time: a second click no longer clears the first build's folder.
+- **Syncing a ring's devices** asks only that ring's devices, not every ring before it, which used up the 200 places. It also runs after the catalog is free again, so other pages no longer wait for it.
+- Importing from the library over an existing app keeps this catalog's note of how Intune has it delivered. From another tenant it starts empty.
+- The Delivery row says "until the next release" while a version is in pilot. Send doesn't switch it then.
+- Change... (delivery) and syncing a ring's devices can't run twice from a double click.
+- The setup guide unfolds again when the connection check fails.
+
 ## 2.59.1
 
 ### Fixed
