@@ -360,6 +360,20 @@ function Global:Get-WebAppInventory {
     # Nothing under its name (2.49.0): names that look like it, to pick with one click - looked up by the first word of
     # its name and of its winget package's (two pages each at most), as Intune lists them.
     $suggest = @()
+    # 2.63.3: nothing under its name - the name winget's manifest says Windows lists it under ("Adobe Acrobat Reader
+    # (64-bit)" installs as "Adobe Acrobat (64-bit)"), read straight away when devices have it; kept by "Use this name".
+    $manifestName = ''
+    if (-not @($sum.Rows).Count -and -not [string]$a.detectedName -and $wk -and $kind -ne 'store') {
+        $mv = if ($ref) { $ref } elseif ($catalogVersion) { $catalogVersion } elseif ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()] } else { '' }
+        $mf = if ($mv) { try { Get-WebWingetManifest -WingetId $wk -Version $mv } catch { $null } }
+        foreach ($dn in @(if ($mf -and $mf.ok) { Get-WingetManifestDisplayNames $mf.manifest })) {
+            if ($dn -eq $name) { continue }
+            $r2 = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $dn }.GetNewClosure()
+            if (-not $r2.ok) { continue }
+            $s2 = Get-InventoryVersionSummary -Entries @($r2.value.Entries) -Name $dn -Reference $ref
+            if (@($s2.Rows).Count) { $manifestName = $dn; $name = $dn; $sum = $s2; $read = $r2; break }
+        }
+    }
     if (-not @($sum.Rows).Count -and -not $office) {
         $starts = @(@(([string]$a.appName -split '[^A-Za-z0-9+#]+' | Where-Object { $_.Length -ge 3 } | Select-Object -First 1), $(if ($wk -match '\.') { ($wk -split '\.')[0] }), $(if ($wk -match '\.') { ($wk -split '\.')[1] })) | Where-Object { $_ -and $_.Length -ge 3 } | Select-Object -Unique)
         if ($starts.Count) {
@@ -367,7 +381,7 @@ function Global:Get-WebAppInventory {
             if ($more.ok) { $suggest = @(Get-InventoryNameSuggestions -Entries @($more.value) -AppName ([string]$a.appName) -WingetId $wk | Where-Object { $_.name -ne $name }) }
         }
     }
-    return @{ ok = $true; suggestions = @($suggest); app = [string]$a.appName; name = $name; kind = $kind; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
+    return @{ ok = $true; suggestions = @($suggest); app = [string]$a.appName; name = $name; manifestName = $manifestName; kind = $kind; nameIsOwn = [bool][string]$a.detectedName; reference = $ref; referenceWhat = $refWhat; installerWaiting = $waiting
         rows = @($sum.Rows | ForEach-Object { [ordered]@{ version = $_.version; devices = $_.devices; state = $_.state; names = @($_.names) } }); devices = $sum.Devices
         others = @($sum.Others | Select-Object -First 15); truncated = [bool]$read.value.Truncated }
 }
