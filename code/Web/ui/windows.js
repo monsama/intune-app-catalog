@@ -38,7 +38,10 @@ window.addEventListener('close', e => { if (e.target instanceof HTMLDialogElemen
 const wcShow = HTMLDialogElement.prototype.showModal;
 // Modal dialogs in the order they were opened - the last one is on top (the page order says nothing about that).
 const wcStack = [];
-HTMLDialogElement.prototype.showModal = function () { const was = this.classList.contains('minimized'); this.classList.remove('minimized'); if (!this.open) { wcShow.call(this); const i = wcStack.indexOf(this); if (i >= 0) wcStack.splice(i, 1); wcStack.push(this); } if (was) wcTray(); else wcTrayTop(); };
+HTMLDialogElement.prototype.showModal = function () { const was = this.classList.contains('minimized'); this.classList.remove('minimized'); if (!this.open) { wcShow.call(this); const i = wcStack.indexOf(this); if (i >= 0) wcStack.splice(i, 1); wcStack.push(this); } if (was) wcTray(); else wcTrayTop();
+  // Sweep 2.64.0: the toast, the send cards and the run card go into this dialog now that it is on top - placed before, they
+  // went into the one under it, behind this one's backdrop.
+  if (typeof placeToast === 'function' && !$('toast').hidden) placeToast(); if (typeof placeSendStack === 'function') placeSendStack(); if (typeof placeRunCard === 'function') placeRunCard(); };
 window.addEventListener('close', e => { const i = wcStack.indexOf(e.target); if (i >= 0) wcStack.splice(i, 1); }, true);
 // The chips stay usable while another dialog is open: an open modal dialog makes the rest of the page inert, so the
 // tray goes into the topmost one (and back to the page when none is open).

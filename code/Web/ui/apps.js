@@ -1561,6 +1561,7 @@ function readDeploy() {
 
 // ---------------------------------------------------------------- deploy
 let deployPlan = [], deployResults = {}, deployStop = false, deployRunning = false, deployNote = '';
+const sendingNow = new Set();
 function setDeployStatus(name, cls, text, detail) {
   const row = [...$('deployRows').children].find(r => r.dataset.name === name);
   // The package's warnings stay under its status while it is sent (2.38.0) - they went with the first status change.
@@ -1601,6 +1602,11 @@ async function openDeploy(names, opts = {}) {
   // A send still running, its window hidden (2.38.61): back to it - a second plan took over its rows, and add-and-send
   // started a second queue beside it.
   if (deployRunning) { if (!$('dlgDeploy').open) $('dlgDeploy').showModal(); toast('A send is still running - wait for it to finish.', true); return false; }
+  // A send of the same app waiting or running in the corner card (sweep 2.64.0): not a second one beside it.
+  const busy = names.filter(n => sendingNow.has(n));
+  if (busy.length) { toast(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} being sent already - see the card at the bottom right.`, true); return false; }
+  // "Send their groups too" starts ticked each time (sweep 2.64.0: unticked once, Add and send's sends left groups out).
+  $('dpGroups').checked = true;
   $('btnDeployClose').textContent = 'Cancel';
   const r = await api('/api/deploy-plan', { names });
   if (!r.ok) { toast(r.error, true); return false; }
@@ -1764,7 +1770,8 @@ function sendPlanAsFlow(names, groups) {
   // Not ready ones (sweep 2.64.0: Add and send's autostart never showed the dialog that lists them): said, with why.
   const notReady = deployPlan.filter(a => !a.ready);
   if (notReady.length) toast(`Not sent - not ready: ${notReady.map(a => `${a.name} (${a.reason})`).join('; ')}`, true);
-  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => loadApps(), text: deployNote || '' });
+  for (const n of names) sendingNow.add(n);
+  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '' });
 }
 $('btnDeployGo').addEventListener('click', () => {
   if (deployRunning) return;
@@ -2147,7 +2154,7 @@ function runDialog(title, text) {
   // Its title and text are put up when it really starts (runJob takes them from here: runHead) - with a line in the log
   // between the two, so a Retire that waited doesn't run under the window's "Package" (2.38.96).
   // A flow (2.55.0) holds the card too - a run clicked meanwhile waits its turn, not wiping the flow's log.
-  if (jobRunning || buildLoopRunning || runFlowNow) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
+  if (jobRunning || buildLoopRunning || runFlowNow) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); return; }
   runHead = { title, text: text || '', deferred: false };
   // 2.55.0: the card's title, text and state - Running, its log empty.
   // A card in the corner, not a modal: keep working while it runs (× hides it - Working... at the top brings it back).

@@ -147,7 +147,8 @@ let jobRunning = false;
 // (Deploy's "Done", Apply before a preview) stays off.
 const jobButtonIds = ['btnCheckCerts', 'btnUpload', 'btnAddPerms', 'btnDeployGo', 'btnPushGo', 'btnScriptIntune', 'btnScriptLocal', 'btnGroupSave'];
 function jobButtons(on) {
-  const chip = $('jobChip'); if (chip) chip.hidden = on;
+  // Also between a flow's steps (sweep 2.64.0): the way back to its card while it runs.
+  const chip = $('jobChip'); if (chip) chip.hidden = on && !(typeof runFlowNow !== 'undefined' && runFlowNow);
   for (const id of jobButtonIds) {
     const b = $(id);
     if (!on) { if (b.dataset.jobWas === undefined) b.dataset.jobWas = b.disabled ? '1' : '0'; b.disabled = true; }

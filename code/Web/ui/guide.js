@@ -572,8 +572,20 @@ function runCardOpen(title, text, keepLog) {
   if (!runFlowNow) { $('runSteps').hidden = true; $('runSteps').replaceChildren(); $('btnRunRetry').hidden = true; }
   runCardFail = false; runCardSet('sending', 'Running...');
   const d = $('dlgRun');
-  if (!d.open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) d.showModal(); else d.show(); }
+  if (!d.open) d.show();
+  placeRunCard();
 }
+// The card is never modal (sweep 2.64.0: opened modal over the editor it blocked the whole page; opened plainly under a
+// modal dialog it sat blurred behind its backdrop): it goes into the topmost modal dialog, as the toast and the send
+// cards do, and back to the page when that closes.
+function placeRunCard() {
+  const d = $('dlgRun'); if (!d) return;
+  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(x => x !== d && x.open && x.matches(':modal') && !x.classList.contains('minimized')).pop()
+    || [...document.querySelectorAll('dialog[open]')].filter(x => x !== d && x.matches(':modal') && !x.classList.contains('minimized')).pop();
+  const host = top || document.body;
+  if (d.parentElement !== host) host.append(d);
+}
+window.addEventListener('close', e => { if (e.target !== $('dlgRun')) setTimeout(placeRunCard, 0); }, true);
 // Its steps follow the jobs writing to it (followJob): one failed - Failed; all ended and no other started for a moment
 // (the next app of a batch, the step after) - Done. A flow says so itself, at its end.
 function runCardJob(phase, ok) {
@@ -626,7 +638,9 @@ async function runFlow(title, steps, opts = {}) {
       { path, log: 'runLog', startText, wait: true, waitNote: false, flow: true }).then(started => { if (!started) res({ ok: false, result: { error: 'It could not start - see Activity.' }, after: {} }); })),
   });
   // Try again (retry): the steps that failed or didn't run, the done ones kept.
-  const go = async retry => {
+  // A flow can never stay marked as running (sweep 2.64.0) - an error outside its steps' own try left every later action waiting.
+  const go = async retry => { try { return await goSteps(retry); } finally { flow.running = false; if (runFlowNow === flow) runFlowNow = null; } };
+  const goSteps = async retry => {
     flow.running = true; runFlowNow = flow;
     runCardOpen(title, opts.text || '', retry);
     $('btnRunRetry').hidden = true;
@@ -647,9 +661,18 @@ async function runFlow(title, steps, opts = {}) {
     const failed = flow.steps.filter(x => x.state === 'failed');
     runCardSet(failed.length ? 'failed' : 'sent', failed.length ? 'Failed' : 'Done');
     $('btnRunRetry').hidden = !failed.length;
-    $('btnRunRetry').onclick = () => { if (!runFlowNow) go(true); };
+    // Try again waits as a first start does (sweep 2.64.0) - for a step running now, a build, another flow.
+    $('btnRunRetry').onclick = async () => {
+      if (runFlowNow) return;
+      if (jobRunning || buildLoopRunning) { toast(`${title}: Try again waits for the action running now, then starts by itself.`); $('btnRunRetry').hidden = true; }
+      while (runFlowNow || jobRunning || buildLoopRunning) await new Promise(r => setTimeout(r, 500));
+      go(true);
+    };
     // Hidden meanwhile: said how it went, with the way back to it.
-    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); } }]);
+    // Failed while hidden (sweep 2.64.0): the card comes back - its log and Try again were only reachable from a toast
+    // that went in 12 seconds.
+    if (failed.length && !$('dlgRun').open) { $('dlgRun').show(); placeRunCard(); }
+    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); } }]);
     runFlowNow = null;
     if (opts.done) { try { await opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
     return failed.length === 0;
@@ -668,8 +691,9 @@ $('jobChip').addEventListener('click', () => {
     log.scrollIntoView({ block: 'nearest' }); return;
   }
   if (!$('dlgRun').open) $('dlgRun').show();
+  placeRunCard();
 });
-$('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); $('dlgRun').close(); } });
+$('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('dlgRun').close(); } });
 
 // ---------------------------------------------------------------- getting started (Home)
 function renderSetup(steps) {
@@ -955,8 +979,8 @@ function sendStack() {
 function placeSendStack() {
   const s = $('sendStack'); if (!s) return;
   // The topmost modal dialog (sweep 2.48.5: the last in the page's order isn't always the one on top) - as placeToast does.
-  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(d => d.open && d.matches(':modal') && !d.classList.contains('minimized')).pop()
-    || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop();
+  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(d => d.open && d.matches(':modal') && !d.classList.contains('minimized') && !d.classList.contains('tray')).pop()
+    || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal') && !d.classList.contains('tray')).pop();
   const host = top || document.body;
   if (s.parentElement !== host) host.append(s);
   // Above the dialog's footer (2.38.71): its buttons along the bottom (Save, Cancel, the ready chip) stay free.
@@ -1039,7 +1063,8 @@ async function runSendQueue() {
   try {
     while (sendQueue.length) {
       // Another action (a deploy, a check) still running: wait for it rather than give up.
-      while (jobRunning) await new Promise(r => setTimeout(r, 1000));
+      // Not between a flow's steps either (sweep 2.64.0) - one action at a time.
+      while (jobRunning || runFlowNow) await new Promise(r => setTimeout(r, 1000));
       const q = sendQueue.shift(); if (!q) break;
       const k = sendKinds[q.kind];
       q.card.set('sending', 'Sending...', false);

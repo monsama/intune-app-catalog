@@ -16,6 +16,14 @@
 
 ### Improved
 - **Send to Intune runs in the corner.** After you confirm, the Send dialog closes and the send runs as the card at the bottom right, like every other running action, with a step per app, its log, and Try again for the ones that didn't go. Add and send starts there straight away.
+- **The cards at the bottom right are steadier.**
+  - The action card is never modal any more. It no longer blocks the page over an open editor, and no longer sits blurred behind a dialog opened after it. Toasts and send cards also follow the topmost dialog.
+  - A failed action whose card was hidden brings the card back, with its log and Try again.
+  - Try again waits for an action that is still running, like a first start does.
+  - Sends wait between a flow's steps.
+  - A second send of an app that is already being sent is refused.
+  - "Send their groups too" starts ticked each time.
+  - A flow can't stay marked as running after an error.
 
 ## 2.63.3
 
