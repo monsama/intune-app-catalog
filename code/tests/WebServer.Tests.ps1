@@ -1245,13 +1245,18 @@ try {
     $ss = Invoke-Api '/api/store-search' @{ q = 'x' }
     Check (-not $ss.ok -and $ss.error -like '*at least 2*') 'store search: too short a query is refused' ($ss | ConvertTo-Json -Compress)
     $st = Invoke-Api '/api/package-list' @{ starter = $true }
-    Check ($st.ok -and $st.starter -and @($st.items).Count -ge 20 -and @($st.items | Where-Object { $_.recommended }).Count -eq 21 -and @($st.items | Where-Object { $_.id -eq 'Mozilla.Firefox' -and $_.name -and $_.category -and $_.why }).Count -eq 1) 'recommended apps: the starter set, each with its name, category and why' ($st | ConvertTo-Json -Compress -Depth 3)
+    Check ($st.ok -and $st.starter -and @($st.items).Count -ge 20 -and @($st.items | Where-Object { $_.recommended }).Count -eq 23 -and @($st.items | Where-Object { $_.id -eq 'Mozilla.Firefox' -and $_.name -and $_.category -and $_.why }).Count -eq 1) 'recommended apps: the starter set, each with its name, category and why' ($st | ConvertTo-Json -Compress -Depth 3)
     Check ((Invoke-Api '/api/installed-apps').ok) 'detection from this PC: the installed apps can be listed (empty off Windows)'
     # 2.38.21: Microsoft 365 Apps from the starter set - Intune's own Office app with its settings, ready to send without a package.
     $o365 = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'Microsoft.365Apps.Intune'; name = 'Microsoft 365 Apps' }); required = @('SG-ZZ-Office') }
     $o365Name = @($o365.added)[0]
     $o365App = if ($o365Name) { (Invoke-Api '/api/app-get' @{ name = $o365Name }).app }
     Check ($o365.ok -and $o365Name -and $o365App.office.channel -eq 'monthlyEnterprise' -and -not $o365App.wingetId -and @($o365App.office.excluded) -contains 'lync') 'Microsoft 365 Apps: added from the starter set with the default settings' (@($o365, $o365App) | ConvertTo-Json -Compress -Depth 4)
+    # 2.64.3: IrfanView's plug-ins picked alone - IrfanView comes along first, and is the plug-ins' dependency.
+    $ip = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IrfanSkiljan.IrfanView.PlugIns'; name = 'IrfanView PlugIns' }) }
+    $ipApp = (Invoke-Api '/api/app-get' @{ name = 'IrfanView PlugIns' }).app
+    Check ($ip.ok -and @($ip.added).Count -eq 2 -and @($ip.added)[0] -eq 'IrfanView' -and @($ipApp.deploy.dependencies) -contains 'IrfanView') 'starter set: an app that needs another (IrfanView PlugIns) brings it along and depends on it' ($ip | ConvertTo-Json -Compress)
+    foreach ($n in @($ip.added)) { [void](Invoke-Api '/api/app-remove' @{ name = $n }) }
     # 2.38.58: a clean-up app from the starter set - a script app: Install.ps1 removes, the same script detects; groups as chosen.
     $cl = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Cleanup.HP' }); requiredFor = @('SG-ZZ-Clean') }
     $clName = @($cl.added)[0]

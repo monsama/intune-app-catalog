@@ -75,7 +75,19 @@ function Global:Add-WebWingetApps {
     $skipped = New-Object System.Collections.Generic.List[string]
     # Added without winget's details (winget show didn't answer, twice): said in the result - Fill in details does it later.
     $noDetails = New-Object System.Collections.Generic.List[string]
+    # 2.64.3: a starter set app that needs another (IrfanView's plug-ins need IrfanView): the other comes first - added too
+    # when it isn't in the catalog or picked - and becomes the app's dependency, so Intune installs it first.
+    $needsOf = @{}; foreach ($s in @(Get-StarterAppSet)) { if ($s.needs) { $needsOf[([string]$s.id).ToLowerInvariant()] = [string]$s.needs } }
+    $picked = New-Object System.Collections.Generic.List[object]
     foreach ($item in @($Data.items | Select-Object -First 50)) {
+        $need = $needsOf[([string]$item.id).Trim().ToLowerInvariant()]
+        if ($need -and -not @($picked | Where-Object { [string]$_.id -eq $need }).Count -and -not @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.wingetId -eq $need }).Count) {
+            $s = @(Get-StarterAppSet | Where-Object { $_.id -eq $need }) | Select-Object -First 1
+            $picked.Add([pscustomobject]@{ id = $need; name = $(if ($s) { [string]$s.name } else { '' }); version = ''; publisher = '' })
+        }
+        if (-not @($picked | Where-Object { [string]$_.id -eq ([string]$item.id).Trim() }).Count) { $picked.Add($item) }
+    }
+    foreach ($item in $picked) {
         $id = ([string]$item.id).Trim()
         $apps = @((Read-WebCatalogRecords).Apps)
         # Microsoft 365 Apps from the starter set (2.38.21): Intune's own Office app with the usual settings - no Winget ID.
@@ -121,6 +133,13 @@ function Global:Add-WebWingetApps {
         $r = Save-WebApp @{ originalName = ''; version = ''; app = $edit }
         if ($r.ok) {
             $added.Add($r.name)
+            # The app it needs is its dependency (2.64.3) - set once saved (a new app's settings start from the defaults).
+            $need = $needsOf[$id.ToLowerInvariant()]
+            $dep = if ($need) { @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.wingetId -eq $need }) | Select-Object -First 1 }
+            if ($dep) {
+                $dn = [string]$dep.appName
+                [void](Update-WebCatalogApp -Name $r.name -Change { param($x) if ($x.metadata) { $x.metadata | Add-Member -NotePropertyName dependencies -NotePropertyValue @(@(@($x.metadata.dependencies) | Where-Object { $_ }) + $dn | Select-Object -Unique) -Force } }.GetNewClosure())
+            }
             if (-not $det.ok -and -not $isStore) { $noDetails.Add($r.name); Write-Log "[WARN] $($r.name) added without winget's details (publisher, description, links): $($det.error) - Home > Fill them in reads them later." }
         }
         else { $skipped.Add("$id ($($r.error))") }

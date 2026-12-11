@@ -227,7 +227,7 @@ try {
       await page.click('#atab-list'); await page.click('#btnAlStarter');
       await page.waitForFunction(() => document.querySelectorAll('#alRows tr').length > 20, null, { timeout: 10000 }).catch(() => {});
       const rec = await page.evaluate(() => ({ pinned: [...document.querySelectorAll('#alRows tr.grouprow > *')].some(c => getComputedStyle(c).position === 'sticky'), heads: document.querySelectorAll('#alRows tr.grouprow').length, ticked: document.querySelectorAll('#alRows input:checked').length, common: [...document.querySelectorAll('#alRows .pill')].filter(p => p.textContent === 'common').length, tv: /TeamViewer Host[\s\S]*TeamViewer QuickSupport/.test(document.getElementById('alRows').textContent), firefox: /Mozilla Firefox/.test(document.getElementById('alRows').textContent), ms: /^Microsoft 365 Apps[\s\S]*Company Portal/.test(document.querySelector('#alRows tr:not(.grouprow) td:nth-child(2)')?.textContent + ' ' + document.querySelectorAll('#alRows tr:not(.grouprow) td:nth-child(2)')[1]?.textContent), cleanup: [...document.querySelectorAll('#alRows td .mono')].filter(m => m.textContent === 'script app').length, button: document.getElementById('btnAddGo').textContent }));
-      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 21 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 9 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the twenty-one usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
+      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 23 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 9 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the twenty-one usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
       await noOverflow('Add apps (recommended)'); await unnamed('Add apps (recommended)'); await a11y('Add apps (recommended)');
       await page.evaluate(() => { const w = document.getElementById('alGrid').closest('.tablewrap'); w.scrollTop = 400; }); await shot('add-recommended');
       // 2.38.33: the list has a search - every word must match name, ID, category or what it is for; Select all ticks only what shows.
@@ -840,9 +840,9 @@ try {
           release(); await flow; await waiting; api = realApi;
           const states = [...document.querySelectorAll('#runSteps li')].map(l => l.className);
           document.getElementById('dlgRun').close();
-          return { shown, ran, states, jobStartedDuring };
+          return { shown, ran, states, jobStartedDuring, chipHidden: document.getElementById('jobChip').hidden };
         });
-        check(stopRes.shown && stopRes.ran.join() === 'A' && stopRes.states.join() === 'done,notrun,notrun' && stopRes.jobStartedDuring === false, `${label}: Stop after this one ends the flow after the running step; an action started meanwhile waits for the flow`, JSON.stringify(stopRes));
+        check(stopRes.shown && stopRes.ran.join() === 'A' && stopRes.states.join() === 'done,notrun,notrun' && stopRes.jobStartedDuring === false && stopRes.chipHidden, `${label}: Stop after this one ends the flow after the running step; an action started meanwhile waits for the flow; Working... goes once it is over`, JSON.stringify(stopRes));
         // 2.37.0: Updates > Get new installers - every watched app with a newer version on winget, fetched one after another
         // (winget and the download stood in for here), each with its next step.
         await page.evaluate(n => {

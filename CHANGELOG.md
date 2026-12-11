@@ -4,6 +4,10 @@
 
 ### Improved
 - **Assignments stays in the Apps list with the side panel open**, on a window wider than 1700 pixels. Before, the column went at every width, even where there was plenty of room.
+- **IrfanView and its plug-ins are recommended apps.** IrfanView PlugIns (`IrfanSkiljan.IrfanView.PlugIns`) add more formats, iPhone photos (HEIC) among them. Picked alone, they bring IrfanView along, and IrfanView becomes their dependency, so Intune installs it first. A starter set app can now name another app it needs.
+
+### Fixed
+- **"Working..." no longer stays after a flow has ended.** Since 2.64.1 it also shows between a flow's steps. After the last step it stayed (Standard groups, Send to Intune...), although nothing was running any more.
 
 ## 2.64.2
 
