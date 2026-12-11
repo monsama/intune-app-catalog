@@ -143,6 +143,18 @@ const stepIcons = {
   retire: '<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9"/><path d="M10 13h4"/>',
   why: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/><path d="M11 8v3.5M11 14h.01"/>',
   go: '<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>',
+  // 2.61.0: for the More menu.
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
+  device: '<rect x="4" y="5" width="16" height="11" rx="1"/><path d="M2 19h20"/>',
+  trash: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/>',
+  userminus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 11h6"/>',
+  stdminus: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 11h6"/><path d="M16 4.5h6"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.5-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.5 4.5L20 16"/><path d="M20 21v-5h-5"/>',
+  export: '<path d="M12 15V3"/><path d="M7 8l5-5 5 5"/><path d="M5 21h14"/>',
+  download: '<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>',
+  external: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  more: '<circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/>',
 };
 // A step without its own icon key gets one by its label.
 const stepIconFor = [
@@ -257,14 +269,18 @@ async function fillPanel(a, into) {
     (() => { const b = el('button', { type: 'button', class: 'chip addchip', text: '+ Add', 'aria-label': `Add a group to ${k}`, title: `Add a group to ${k}`, onclick: () => inline(b, `Group for ${k}`, '', v => v ? quick({ field, add: v }, `Add a group to ${k}`) : false) }); return b; })())) : '';
   const known = [...new Set(apps.flatMap(x => x.groups || []))].sort();
   const btn = (text, title, run, primary) => el('button', { class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
+  const iconAct = (icon, label, run) => { const b = el('button', { type: 'button', class: 'btn small ghost iconbtn', 'aria-label': label, title: label, onclick: run }); b.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[icon]}</svg>`; return b; };
   const pilot = (app.releases || []).find(x => x.state === 'pilot');
   const msOnly = !!(a.msHint && !a.wingetId), noVersion = msOnly || !!(a.office && !a.wingetId) || !!(a.wingetId && isStoreId(a.wingetId));
+  const groupsHere = !(msOnly && !a.hasAppId), assignFirst = s.next && /^Assignments/.test(s.next.label) && groupsHere;
+  const pnext = assignFirst ? (s.also || null) : s.next, palso = assignFirst ? null : s.also;
   p.replaceChildren(
     into ? '' : el('div', { class: 'phead' }, iconFor(a), el('h2', { text: a.name }),
       el('button', { class: 'btn small', text: 'App page', 'aria-label': `${a.name}: app page`, title: 'Its overview, settings, devices, versions, activity and test', onclick: () => openAppPage(a.name) }),
       el('button', { class: 'btn small ghost iconbtn pclose', text: '×', 'aria-label': 'Close this panel', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
     into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pill ' + s.cls, text: s.label }), el('span', { class: 'muted', text: ' ' + (s.why || '') })),
-    s.next ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(s.next.label, s.next.title, s.next.run, true), s.also ? btn(s.also.label, s.also.title, s.also.run) : '') : '',
+    // 2.61.0: Assignments... isn't offered here when the panel's own Assignments (+ Add) are right below - the other step leads.
+    pnext ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(pnext.label, pnext.title, pnext.run, true), palso ? btn(palso.label, palso.title, palso.run) : '') : '',
     // 2.33.0: it replaced an MSI line-of-business app as Win32 - that one is still in Intune until it is retired.
     a.lobToRetire ? el('div', { class: 'plob' }, el('span', { text: 'The MSI line-of-business app this one replaces is still in Intune. Once this Win32 app has its groups, retire it: devices keep the software - this app finds it by the same MSI product code.' }),
       btn('Retire the MSI app...', 'Delete the old MSI line-of-business app from Intune', () => retireLobApp(a.name))) : '',
@@ -322,14 +338,16 @@ async function fillPanel(a, into) {
       // Whether its installer is packaged, and when (2.38.53) - only for an app that installs from its own package.
       fact('Package', !a.wingetId && !a.office && !a.msHint ? (a.packageMissing ? 'not built yet' : a.packageBuilt ? `built ${fmtWhen(a.packageBuilt)}${a.packageStale ? ' - files changed since, build it again' : a.packageToSend ? ' - newer than the one in Intune, send it' : a.packageReplace ? ' - newer than the one in Intune: More > Replace package' : ''}` : '') : ''),
       // What the device shows for a Required install (2.38.109).
-      fact('Notifications', a.notif ? `${notifWord(a.notif)}${a.notifOwn ? '' : ' (from Settings)'}` : ''),
+      // Only when it has its own (2.61.0) - Settings' choice for every app isn't news on each one.
+      fact('Notifications', a.notif && a.notifOwn ? notifWord(a.notif) : ''),
       // When its package, settings and groups were last sent from here (2.38.106).
       fact('Sent to Intune', a.hasAppId && typeof sentParts === 'function' ? (sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') || 'not recorded yet') : ''),
       // The App ID in full, with Copy and Open in Intune - the app's page in the Intune admin center.
       a.hasAppId && a.appId ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { class: 'pappid' },
         el('span', { text: a.type || 'yes' }), el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' }),
-        el('span', { class: 'idacts' }, btn('Copy ID', 'Copy the App ID', async () => { try { await navigator.clipboard.writeText(a.appId); toast('App ID copied.'); } catch (e) { toast('Could not copy - select the ID and copy it by hand.', true); } }),
-          btn('Open in Intune', "This app's page in the Intune admin center", async () => { const r = await api('/api/open', { target: 'intune-app', name: a.name }); if (!r.ok) toast(r.error, true); }))))
+        // 2.61.0: two small icons beside the ID instead of two buttons under it.
+        el('span', { class: 'idacts' }, iconAct('copy', 'Copy the App ID', async () => { try { await navigator.clipboard.writeText(a.appId); toast('App ID copied.'); } catch (e) { toast('Could not copy - select the ID and copy it by hand.', true); } }),
+          iconAct('external', "Open in Intune - this app's page in the Intune admin center", async () => { const r = await api('/api/open', { target: 'intune-app', name: a.name }); if (!r.ok) toast(r.error, true); }))))
         : fact('In Intune', a.hasAppId ? (a.type || 'yes') : 'not yet'),
       // A Microsoft app that isn't in Intune from here has nothing to send its groups to: no group fields until it is.
       ...(msOnly && !a.hasAppId ? [] : [groups('Required', 'requiredFor', app.requiredFor, true), groups('Available', 'availableFor', app.availableFor, true), groups('Uninstall', 'uninstallFor', app.uninstallFor), groups('Excluded', 'excludeFor', app.excludeFor),
