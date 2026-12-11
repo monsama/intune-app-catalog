@@ -233,7 +233,12 @@ function Global:Invoke-WebGraph {
         }
         # Throttled (2.38.121): said in a sentence - Intune's answer (several JSON blocks) only in the log.
         if ("$msg" -match '\b429\b|TooManyRequests|Too many retries') {
-            Write-Log "[WARN] Intune throttled a request: $(Protect-LogText $msg)"
+            # 2.64.1: one readable line for the notifications - what was asked (Intune's inventory for "Google Chrome") -
+            # and Intune's answer, four times over, only in the activity log.
+            $what = if ("$msg" -match 'detectedApps\?[^ ]*?startswith\(displayName%2c%27([^%]+(?:%[0-9A-Fa-f]{2}[^%]*)*?)%27\)') { "its inventory of apps on devices for `"$([Uri]::UnescapeDataString(($Matches[1] -replace '\+', ' ')))`"" }
+                elseif ("$msg" -match 'Url: https://[^/]+/[^/]+/[^/]+/(deviceManagement/[A-Za-z]+|deviceAppManagement/[A-Za-z]+)') { $Matches[1] } else { 'a read' }
+            Write-Log "[INFO] Intune throttled a request (429), its answer: $(Protect-LogText $msg)"
+            Write-Log "[WARN] Intune is busy (too many requests) - $what wasn't read. It is asked again on the next load; wait a few minutes."
             return @{ ok = $false; throttled = $true; error = 'Intune is busy right now (too many requests) - try again in a few minutes.' }
         }
         return @{ ok = $false; error = (Protect-LogText $friendly) }
