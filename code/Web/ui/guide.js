@@ -748,14 +748,14 @@ function renderWhere() {
   const inCat = apps.length, deployed = apps.filter(a => a.hasAppId && tenantState(a) !== 'missing').length, notDeployed = apps.filter(a => !a.hasAppId).length;
   const io = intuneOnly(), f = $('filter').value;
   const waiting = pendingSends().names.length;
+  // 2.64.0: beside the views, its own box (in the counts' row it pushed the views onto a second line).
+  $('sendAllBox').replaceChildren(waiting ? el('button', { type: 'button', class: 'btn small primary sendall', title: 'Send every app\'s changed settings, assignments and new packages to Intune - one card, a step per kind', onclick: sendAllPending, text: `Send all waiting (${waiting})` }) : '');
   const chip = (n, label, cls, pressed, title, onclick) => el('button', { type: 'button', class: 'wchip ' + (cls || ''), 'aria-pressed': String(!!pressed), title, onclick }, el('b', { text: String(n) }), el('span', { text: label }));
   bar.replaceChildren(
     chip(inCat, 'in the catalog', '', f === 'all' && !showIntuneOnly, 'Every app the catalog manages - click to show them all', () => { $('filter').value = 'all'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
     intuneApps ? chip(deployed, 'of them in Intune', '', f === 'deployed', 'Catalog apps that are in this tenant', () => { $('filter').value = 'deployed'; showIntuneOnly = false; renderApps(); updateViewButtons(); }) : '',
     chip(notDeployed, 'not in Intune yet', notDeployed ? 'info' : '', f === 'notdeployed', 'Not in Intune yet - select them and Send to Intune', () => { $('filter').value = 'notdeployed'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
-    intuneApps ? chip(io.win.length, 'only in Intune', io.win.length ? 'warn' : '', showIntuneOnly, 'Windows apps in Intune that the catalog doesn\'t manage (made in the portal) - add them to the catalog, or delete them in Intune', () => { showIntuneOnly = !showIntuneOnly; if (showIntuneOnly) { selected.clear(); updatePanel(); } renderApps(); updateViewButtons(); }) : '',
-    // 2.64.0: everything waiting to go to Intune, sent with one click (what each app's stage says it needs).
-    waiting ? el('button', { type: 'button', class: 'btn small primary sendall', title: 'Send every app\'s changed settings, assignments and new packages to Intune - one card, a step per kind', onclick: sendAllPending, text: `Send all waiting (${waiting})` }) : '');
+    intuneApps ? chip(io.win.length, 'only in Intune', io.win.length ? 'warn' : '', showIntuneOnly, 'Windows apps in Intune that the catalog doesn\'t manage (made in the portal) - add them to the catalog, or delete them in Intune', () => { showIntuneOnly = !showIntuneOnly; if (showIntuneOnly) { selected.clear(); updatePanel(); } renderApps(); updateViewButtons(); }) : '');
   // 2.56.0: one row above the list - the counts and the views (Needs a look, Changes to send...) beside them (they were
   // two rows that both filter the list); when Intune was read is in the toolbar, after how many apps the list shows.
   const note = $('whereNote');

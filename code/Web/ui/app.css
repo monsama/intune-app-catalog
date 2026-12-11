@@ -2901,5 +2901,5 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 #xScript { field-sizing: content; min-height: 16em; max-height: 65vh; }
 #xCodes { field-sizing: content; min-height: 6em; max-height: 40vh; }
 /* 2.64.0: Send all waiting - at the end of the row above the list. */
-.where .sendall { margin-left: 12px; white-space: nowrap; }
-.where .wchip:has(+ .sendall), .where .wchip:has(+ :empty + .sendall) { border-top-right-radius: var(--r-l); border-bottom-right-radius: var(--r-l); }
+#sendAllBox:empty { display: none; }
+#sendAllBox .sendall { white-space: nowrap; }
