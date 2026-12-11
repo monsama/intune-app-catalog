@@ -2473,6 +2473,9 @@ function Global:Get-InstallErrorInfo {
         '0x80070005' = @('Access denied (Windows error 5) - or the installer ended with exit code 5 (Inno Setup: the installation was aborted).', 'Access: install for the system, not the user, and check that nothing (antivirus, policies) blocks it. Inno Setup: usually a running copy of the app (files in use) or a requirement the setup checks - add /LOG="C:\Windows\Temp\setup.log" to the install command and read its end.')
         # 2.38.64: what came up on a real device. Intune shows a program's exit code made into a Windows error (0x8007xxxx).
         '0x8A150011' = @('winget: the downloaded installer doesn''t match the hash in winget''s manifest.', 'The vendor replaced the file at the same address (TeamViewer, for one). Pick a newer version (the side panel''s Version), or wait until winget''s manifest is updated - or deploy it with a custom installer (TeamViewer: the starter set''s TeamViewer apps download it from TeamViewer).')
+        # 2.62.0: a pinned version winget's repository no longer has (Chrome's older versions go soon after a new one).
+        '0x8A150017' = @('winget has no manifest for what was asked - usually the pinned version isn''t in winget''s repository any more.', 'Pin a version winget has (the side panel''s Version: Pin newest), or leave it on the newest - Google Chrome''s older versions are taken out soon after a new one.')
+        '0x80070017' = @('For a Winget app: winget''s "no manifest found" (0x8A150017) as Intune reports it - the pinned version isn''t in winget''s repository any more. Otherwise Windows error 23 (a data error).', 'Pin a version winget has (the side panel''s Version: Pin newest), or leave it on the newest.')
         '0x80070011' = @('For a Winget app: winget''s "installer hash mismatch" (0x8A150011) as Intune reports it. Otherwise Windows error 17 (another drive).', 'The vendor replaced the installer at the same address: pick a newer version (the side panel''s Version), or wait until winget''s manifest is updated - or deploy it with a custom installer.')
         '0x80070000' = @('For a PowerShell script command (-File): the script wasn''t found - PowerShell ended with 0xFFFD0000.', 'The package in Intune doesn''t have the script the command names: build the package (with the script in its folder) and upload it - Send, or More > Replace package with managed updates.')
         '0x800705B4' = @('The installation timed out.', 'The installer took longer than the maximum install time - often a hidden prompt waiting for an answer. Make it silent, or raise the install time in the app''s deploy settings.')
@@ -4336,6 +4339,24 @@ function Global:ConvertFrom-SimpleYaml {
     # A line left unread means a shape this reader doesn't know - better no answer than one with parts missing.
     if ($st.pos -lt $lines.Count) { throw "Couldn't read line '$($lines[$st.pos].Text)' of the manifest." }
     return $doc
+}
+
+function Global:Test-McAfeeToolSourceText {
+    <#
+      Pure (2.62.0): why -Source can't be where McAfee's removal tool comes from, or '' (fine; '' itself is "none").
+      A folder or a .zip on this PC or a share (C:\..., \\server\share\...), or an https address of a .zip.
+    #>
+    param([string]$Source)
+    $s = ([string]$Source).Trim()
+    if (-not $s) { return '' }
+    if ($s -match '[\r\n\x00]' -or $s.Length -gt 400) { return 'One path or address, on one line.' }
+    if ($s -match '^(?i)https?://') {
+        if ($s -notmatch '^(?i)https://[^\s"''<>]+$') { return 'An address needs https:// - and no spaces or quotes.' }
+        if ($s -notmatch '(?i)\.zip([?#].*)?$') { return 'An address must lead to a .zip of the MCPR folder.' }
+        return ''
+    }
+    if ($s -match '^[A-Za-z]:[\\/]' -or $s -match '^\\\\[^\\]+\\[^\\]+' -or $s.StartsWith('/')) { return '' }
+    return 'A full path (C:\... or \\server\share\...) or an https:// address of a .zip.'
 }
 
 function Global:Get-WingetManifestUrlPath {

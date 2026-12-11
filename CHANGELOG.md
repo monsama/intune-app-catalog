@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.62.0
+
+### Added
+- **McAfee removal tool source (Settings > Packaging).** Set it to a folder, a .zip on a share, or an https .zip of an MCPR folder whose mccleanup.exe runs unattended (10.4).
+  - Every Build package of a clean-up app that removes McAfee ("Remove preinstalled vendor apps - Lenovo") takes it into the package as MCPR\. It is taken again only when the source changed.
+  - On Windows it must be validly signed by McAfee. The device checks the signature again before running it; one that isn't McAfee's is skipped.
+  - A copy uploaded by hand stays as it is.
+  - McAfee's software isn't shipped with this app, so each installation points at its own copy once.
+
+### Fixed
+- Intune's 0x8A150017 (as 0x80070017) is explained: winget has no manifest for the pinned version. Google Chrome's older versions leave winget's repository soon after a new one, so pin the newest.
+
 ## 2.61.0
 
 ### Changed
