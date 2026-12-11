@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.62.3
+
+### Changed
+- **The packages folder's files as folders.**
+  - Each folder is a line with its size and number of files. Open it to see what is in it, and × deletes the whole folder (asked first).
+  - Past 40 files there is a filter by name. The first 100 lines show, then "show all".
+  - Before, the list stopped at 300 files with "... and 200 more" that couldn't be opened.
+- **A .zip or a folder uploaded to a starter set script app keeps a folder of its own.** It goes in under the .zip's top folder, else its name: an MCPR folder stays MCPR\ instead of 500 files beside Install.ps1.
+- **Save and send builds the package first** when files in its packages folder changed since the last build, then sends it all. Before, it sent only the settings and groups.
+
+### Fixed
+- A script app (the clean-up with an MCPR folder) no longer names an .exe among its files as its installer, and doesn't offer a tool's .exe in a folder of it as its setup file.
+
+
 ## 2.62.2
 
 ### Removed

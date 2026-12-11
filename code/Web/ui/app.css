@@ -278,6 +278,13 @@ table.hc mark.add { background: color-mix(in srgb, var(--ok) 30%, transparent); 
 .menu button .mico { vertical-align: -3px; margin-right: 9px; color: var(--muted); flex: none; }
 .menu button.danger .mico { color: inherit; }
 .menu button.moreacts { color: var(--muted); }
+/* 2.62.3: the packages folder's file filter. */
+.pkgfiles .pkgfilter { display: block; width: min(320px, 100%); margin: 6px 0; }
+/* 2.62.3: folders in the packages folder's file list - a line to open, its files indented under it. */
+.pkgfiles .pfdirbtn { display: flex; align-items: center; gap: 6px; min-width: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; padding: 0; }
+.pkgfiles .pfdirbtn .pfleaf { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pkgfiles .pfcaret { flex: none; width: 12px; color: var(--muted); }
+.pkgfiles .pfdirbtn:hover .pfleaf, .pkgfiles .pfdirbtn:focus-visible .pfleaf { text-decoration: underline; }
 label.chk { display: flex; gap: 8px; color: var(--fg); font-size: 13px; margin: 8px 0 0; }
 label.chk > input, .formgrid label.chk > input, .formgrid.tight label.chk > input { display: inline-block; width: auto; margin: 0; flex: none; }
 .checks { display: flex; gap: 16px; }
