@@ -1771,7 +1771,7 @@ function sendPlanAsFlow(names, groups) {
   const notReady = deployPlan.filter(a => !a.ready);
   if (notReady.length) toast(`Not sent - not ready: ${notReady.map(a => `${a.name} (${a.reason})`).join('; ')}`, true);
   for (const n of names) sendingNow.add(n);
-  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '' });
+  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '', stoppable: true });
 }
 $('btnDeployGo').addEventListener('click', () => {
   if (deployRunning) return;

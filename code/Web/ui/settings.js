@@ -165,10 +165,13 @@ async function runJob(body, onDone, opts = {}) {
   const head = opts.log === 'runLog' && !opts.flow && typeof runHead !== 'undefined' && runHead ? runHead : null;
   if (head) runHead = null;
   // Said once (2.38.94), with its name (2.38.96): an action that waits shows it does, instead of seeming to do nothing.
-  if (opts.wait && jobRunning && opts.waitNote !== false) toast(`${head ? head.title : 'This action'} waits for the action running now, then starts by itself. Reloading the page drops it.`);
-  if (opts.onWait && jobRunning) opts.onWait();
-  if (opts.wait) while (jobRunning) await new Promise(r => setTimeout(r, 1000));
-  if (jobRunning) { toast(busy, true); if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false); if (onDone) onDone(false, { error: busy }); return false; }
+  // 2.64.1: and for a flow (Send to Intune, Release all...) between its steps - another action slipped in there, its output
+  // in the flow's log and its title on the flow's card. A flow's own steps say so (opts.flow) and go on.
+  const busyNow = () => jobRunning || (!opts.flow && typeof runFlowNow !== 'undefined' && !!runFlowNow);
+  if (opts.wait && busyNow() && opts.waitNote !== false) toast(`${head ? head.title : 'This action'} waits for the action running now, then starts by itself. Reloading the page drops it.`);
+  if (opts.onWait && busyNow()) opts.onWait();
+  if (opts.wait) while (busyNow()) await new Promise(r => setTimeout(r, 1000));
+  if (busyNow()) { toast(busy, true); if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false); if (onDone) onDone(false, { error: busy }); return false; }
   if (opts.onStart) opts.onStart();
   if (head && head.deferred) {
     $('runTitle').textContent = head.title; $('runText').textContent = head.text;

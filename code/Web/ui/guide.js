@@ -645,9 +645,15 @@ async function runFlow(title, steps, opts = {}) {
     runCardOpen(title, opts.text || '', retry);
     $('btnRunRetry').hidden = true;
     let stopped = false;
+    // Stop after this one (2.64.1, opts.stoppable - Send to Intune's "Stop after this app"): the running step ends, the rest waits.
+    flow.stop = false;
+    const stopBtn = $('btnRunStop');
+    stopBtn.hidden = !(opts.stoppable && flow.steps.filter(x => !(retry && x.state === 'done')).length > 1); stopBtn.disabled = false;
+    stopBtn.onclick = () => { flow.stop = true; stopBtn.disabled = true; toast(`${title}: stopping after the step running now.`); };
     for (let i = 0; i < flow.steps.length; i++) {
       const x = flow.steps[i];
       if (retry && x.state === 'done') continue;
+      if (flow.stop) { x.state = 'notrun'; x.text = 'Not run - stopped. Try again runs it.'; continue; }
       if (stopped) { x.state = 'notrun'; x.text = 'Not run - a step before it failed.'; continue; }
       x.state = 'running'; x.text = ''; render();
       logAppend($('runLog'), `\n---- ${x.label} ----\n`);
@@ -657,8 +663,8 @@ async function runFlow(title, steps, opts = {}) {
       if (!r.ok && !x.keepGoing) stopped = true;
       render();
     }
-    flow.running = false; render();
-    const failed = flow.steps.filter(x => x.state === 'failed');
+    flow.running = false; stopBtn.hidden = true; render();
+    const failed = flow.steps.filter(x => x.state === 'failed' || (flow.stop && x.state === 'notrun'));
     runCardSet(failed.length ? 'failed' : 'sent', failed.length ? 'Failed' : 'Done');
     $('btnRunRetry').hidden = !failed.length;
     // Try again waits as a first start does (sweep 2.64.0) - for a step running now, a build, another flow.

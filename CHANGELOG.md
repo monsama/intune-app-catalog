@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.64.1
+
+### Improved
+- **One action at a time, also between a flow's steps.** An action started while a flow runs waits for it to finish, and says so. This covers Promote, Withdraw, Roll back, Delete from Intune, Test on a device, builds and sends; flows include Send to Intune, Release all and Prepare deployment. Before, such an action could start in the pause between two steps, write into the flow's log and take over its card's title.
+- **Stop after this app.** The Send to Intune card has "Stop after this one": the app being sent finishes, and the apps after it wait. Try again sends them later.
+
 ## 2.64.0
 
 ### New
