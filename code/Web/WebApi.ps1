@@ -57,6 +57,9 @@ function Global:Get-WebCatalog {
         $stdPattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
         if (-not $stdPattern -or -not (Test-StandardGroupNamePattern $stdPattern)) { $stdPattern = '{app}-{role}' }
         $stdRoles = @(@('requiredFor', 'install', 'device'), @('availableFor', 'available', 'user'), @('uninstallFor', 'uninstall', 'device'))
+        # An app's test group (2.59.1: as Get-WebAppTestGroup finds it, the pattern made once here): its name now, or one
+        # of its Required groups with the test group's shape (any app name - renamed since, or the pattern changed).
+        $testRx = '^' + (([regex]::Escape($stdPattern)).Replace('\{app}', '[a-z0-9-]+').Replace('\{role}', 'test').Replace('\{target}', 'device')) + '$'
         $sentStamps = Read-WebSentStamps
         $pkgSources = Read-WebPackageSources
         # Each app's update group (2.38.113) - Who gets it marks it.
@@ -77,12 +80,26 @@ function Global:Get-WebCatalog {
             # The pilot release, found once (a plain loop - a pipeline per field is slow for 500 apps on Windows PowerShell).
             $pr = $null; foreach ($r in @($apps[$i].releases)) { if ($r -and $r.state -eq 'pilot') { $pr = $r; break } }
             # Its own standard groups it has (2.55.0) - by Settings' pattern, exactly: { field; name } for each.
-            $stdHas = New-Object System.Collections.Generic.List[object]; $stdSlug = $null
+            $stdHas = New-Object System.Collections.Generic.List[object]; $stdSlug = $null; $testName = ''
             foreach ($sr in $stdRoles) {
                 $sgs = $apps[$i].($sr[0]); if (-not $sgs) { continue }
                 if ($null -eq $stdSlug) { $stdSlug = ConvertTo-GroupNameSlug ([string]$apps[$i].appName) }
                 $sn = $stdPattern.Replace('{app}', $stdSlug).Replace('{role}', $sr[1]).Replace('{target}', $sr[2])
                 foreach ($sg in @($sgs)) { if ([string]$sg -ieq $sn) { $stdHas.Add([ordered]@{ field = $sr[0]; name = $sn }); break } }
+            }
+            # 2.59.1: what the row lists (its releases, groups, test group) made in plain loops - a pipeline per field and app
+            # took seconds for 500 apps on Windows PowerShell 5.1.
+            $rolledBack = New-Object System.Collections.Generic.List[string]; $relIds = New-Object System.Collections.Generic.List[string]
+            foreach ($r in @($apps[$i].releases)) { if (-not $r) { continue }; if ($r.state -eq 'rolledback') { $rolledBack.Add([string]$r.version) }; if ($r.appId) { $relIds.Add(([string]$r.appId).ToLowerInvariant()) } }
+            $prevVersions = if ($relIds.Count) { @(foreach ($r in @(Get-WebPreviousReleases $apps[$i])) { [string]$r.version }) } else { @() }
+            $allGroups = New-Object System.Collections.Generic.List[string]; $seenG = @{}
+            foreach ($f in 'requiredFor', 'availableFor', 'uninstallFor', 'excludeFor') { foreach ($g in @($apps[$i].$f)) { if ($g) { $gs = [string]$g; if (-not $seenG.ContainsKey($gs)) { $seenG[$gs] = $true; $allGroups.Add($gs) } } } }
+            $reqList = @($apps[$i].requiredFor)
+            if ($reqList.Count) {
+                if ($null -eq $stdSlug) { $stdSlug = ConvertTo-GroupNameSlug ([string]$apps[$i].appName) }
+                $tgNow = $stdPattern.Replace('{app}', $stdSlug).Replace('{role}', 'test').Replace('{target}', 'device')
+                foreach ($g in $reqList) { $gt = ([string]$g).Trim(); if ($gt -ieq $tgNow) { $testName = $tgNow; break } }
+                if (-not $testName) { foreach ($g in $reqList) { $gt = ([string]$g).Trim(); if ($gt -and $gt -match $testRx) { $testName = $gt; break } } }
             }
             $rows.Add([ordered]@{
                 name         = [string]$row.AppName
@@ -109,7 +126,6 @@ function Global:Get-WebCatalog {
                 # Own package without what Deploy needs (it refuses those): the stage says Draft, not Ready.
                 hasDetection = [bool]($apps[$i].wingetId -or ($apps[$i].metadata -and $apps[$i].metadata.detectionRule))
                 hasInstall   = [bool]($apps[$i].wingetId -or ($apps[$i].metadata -and ([string]$apps[$i].metadata.installCommand).Trim()))
-                customConfig = [string]$row.CustomConfig
                 required     = [int]$row.Required
                 available    = [int]$row.Available
                 uninstall    = [int]$row.Uninstall
@@ -120,23 +136,23 @@ function Global:Get-WebCatalog {
                 starterUpdate = [bool]$(if (-not $apps[$i].wingetId) { $ss = Get-WebStarterScriptState $apps[$i]; $ss -and -not $ss.current })
                 starterEdited = $(if (-not $apps[$i].wingetId -and $ss -and -not $ss.current) { $ss.edited } else { $null })
                 # Windows language and region (2.51.0): its choice - the app's page changes it.
-                languagePreset = [string](Get-WebAppLanguagePreset $apps[$i])
+                languagePreset = [string]$(if (-not $apps[$i].wingetId) { Get-WebAppLanguagePreset $apps[$i] })
                 languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })
                 stdAssigned  = @($stdHas.ToArray())
                 managed      = [bool]$apps[$i].managedUpdates
                 # 2.58.0: winget on the device, or its installer in its package - and how Intune has it now.
                 delivery     = $(if ([string]$apps[$i].delivery -eq 'package') { 'package' } else { 'winget' })
                 deliverySent = $(if ([string]$apps[$i].deliverySent -eq 'package') { 'package' } else { 'winget' })
-                updatesItself = [bool](Test-AppUpdatesItself $apps[$i])
+                updatesItself = [bool]$(if ($apps[$i].wingetId) { Test-AppUpdatesItself $apps[$i] })
                 # Company Portal, Microsoft 365 Apps, Store/other Intune types: nothing to package.
                 # 2.38.20: also once it is in Intune (linked) - Company Portal linked without its Store ID showed as "own installer".
                 msHint       = [string]$(if (-not $apps[$i].wingetId) { Get-NonPackageAppHint $apps[$i] })
                 # Microsoft 365 Apps (2.38.21): its settings, and them in one line.
                 office       = $apps[$i].office
                 officeText   = [string]$(if ($apps[$i].office) { Get-OfficeSettingsSummary $apps[$i].office })
-                previousVersions = @(Get-WebPreviousReleases $apps[$i] | ForEach-Object { [string]$_.version })
-                rolledBackVersions = @(@($apps[$i].releases) | Where-Object { $_ -and $_.state -eq 'rolledback' } | ForEach-Object { [string]$_.version })
-                releaseIds   = @(@($apps[$i].releases) | Where-Object { $_ -and $_.appId } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() })
+                previousVersions = @($prevVersions)
+                rolledBackVersions = @($rolledBack.ToArray())
+                releaseIds   = @($relIds.ToArray())
                 retiringSince = [string]$apps[$i].retiringSince
                 lobToRetire  = [string]$apps[$i].lobToRetire
                 setupFile    = [string]$apps[$i].setupFile
@@ -146,7 +162,7 @@ function Global:Get-WebCatalog {
                 pilotFast    = [bool]$(if ($pr) { $pr.fastTrack })
                 hasIcon      = [bool]($apps[$i].icon -and $apps[$i].icon.value)
                 iconTag      = $(if ($apps[$i].icon -and $apps[$i].icon.value) { "$($apps[$i].icon.value.Length):$($apps[$i].icon.value.Substring([Math]::Max(0, $apps[$i].icon.value.Length - 12)))" } else { '' })
-                groups       = @(@($apps[$i].requiredFor) + @($apps[$i].availableFor) + @($apps[$i].uninstallFor) + @($apps[$i].excludeFor) | Where-Object { $_ } | ForEach-Object { [string]$_ } | Select-Object -Unique)
+                groups       = @($allGroups.ToArray())
                 # Per role too (2.38.3): Remove groups offers what the selected apps have in each - it found nothing without them.
                 # As read (already clean strings): no pipeline per row - the list of 500 apps is timed on Windows PowerShell 5.1.
                 requiredFor  = @($apps[$i].requiredFor)
@@ -160,7 +176,7 @@ function Global:Get-WebCatalog {
                 audit        = [string]$row.IntuneAudit
                 hasAppId     = [bool]$row.HasAppId
                 # Its test group while a test runs (2.40.1) - not one of "its groups" for Make ready, the stage and releases.
-                testGroup    = [string]$(if (@($apps[$i].requiredFor).Count) { $tg = Get-WebAppTestGroup $apps[$i]; if ($tg.Running) { $tg.Name } })
+                testGroup    = $testName
                 neededBy     = @($(if ($depOf.ContainsKey(([string]$apps[$i].appName).ToLowerInvariant())) { $depOf[([string]$apps[$i].appName).ToLowerInvariant()].ToArray() }))
                 packageMissing = [bool]$row.PackageMissing
                 packageBuilt = [string]$row.PackageBuilt

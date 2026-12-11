@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.59.1
+
+### Fixed
+- The Apps list loads about twice as fast with a big catalog, most of all on Windows PowerShell 5.1, where 500 apps came close to the 6-second limit. Each app's row no longer works out a Custom Config flag the page never showed, and its previous versions, groups and test group are found with plain loops instead of pipelines.
+
 ## 2.59.0
 
 A quieter app editor.
