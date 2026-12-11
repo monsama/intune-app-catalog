@@ -25,6 +25,9 @@ import { chromium } from 'playwright';
 const repo = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
 const shotsArg = process.argv.indexOf('--shots');
 const shots = shotsArg > 0 ? resolve(process.argv[shotsArg + 1]) : null;
+// --theme light|dark (2.62.2): one theme only - CI runs the two in parallel jobs.
+const themeArg = process.argv.indexOf('--theme');
+const themes = themeArg > 0 ? [process.argv[themeArg + 1]].filter(t => t === 'light' || t === 'dark') : ['light', 'dark'];
 if (shots) mkdirSync(shots, { recursive: true });
 const pwsh = process.platform === 'win32' ? 'pwsh.exe' : 'pwsh';
 let axePath = null;
@@ -52,7 +55,7 @@ const testApp = 'ZZ UI Test';
 
 const browser = await chromium.launch();
 try {
-  for (const theme of ['light', 'dark']) {
+  for (const theme of themes) {
     for (const size of [{ width: 1440, height: 900 }, { width: 820, height: 900 }]) {
       const label = `${theme} ${size.width}px`;
       // 2.61.0: an action of the More menu - behind More actions when it is one of the less used.

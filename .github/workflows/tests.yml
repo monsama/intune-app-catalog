@@ -140,9 +140,14 @@ jobs:
     # requests, no unnamed buttons, nothing wider than the window, no
     # accessibility rule broken (axe-core), the main dialogs used. The
     # screenshots are kept, to look at what changed.
-    name: UI (Chromium)
+    # 2.62.2: three jobs side by side - the app's pages in light, in dark, and the layout checks - each about 3 minutes
+    # instead of about 8 one after the other.
+    name: UI (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [light, dark, layout]
     runs-on: ubuntu-latest
-    # About 4 minutes normally.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,14 +156,15 @@ jobs:
           npm install --no-save --no-audit --no-fund playwright@1.48.2 axe-core@4.10.2
           npx playwright install --with-deps chromium
       - name: WebUi.Tests.mjs
-        run: node code/tests/ui/WebUi.Tests.mjs --shots "$RUNNER_TEMP/ui-shots"
+        if: matrix.part != 'layout'
+        run: node code/tests/ui/WebUi.Tests.mjs --theme ${{ matrix.part }} --shots "$RUNNER_TEMP/ui-shots"
       - name: Layout.Tests.mjs
-        if: always()
+        if: matrix.part == 'layout'
         run: node code/tests/ui/Layout.Tests.mjs --shots "$RUNNER_TEMP/ui-shots/layout"
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ui-screenshots
+          name: ui-screenshots-${{ matrix.part }}
           path: ${{ runner.temp }}/ui-shots
           if-no-files-found: ignore
