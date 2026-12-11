@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.63.3
+
+### Fixed
+- **A starter set script app no longer shows a tool's .exe as a new version to send.** The clean-up with McAfee's MCPR files beside its scripts showed mccertupd.exe's 7.8.0.0 on Updates, with a send button. These apps have no installer of their own.
+
 ## 2.63.2
 
 ### Added
