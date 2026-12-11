@@ -206,9 +206,17 @@ function stepButton(step, extra) {
   b.append(el('span', { class: 'iblabel', text: name, 'aria-hidden': 'true' }));
   return b;
 }
+// 2.64.2: the standard groups on every app's row - add them, or take them off once it has them - quiet until the row is
+// pointed at, so the next step (when there is one) stays what catches the eye.
+function stdGroupsQuick(a) {
+  if (a.msHint || (typeof isWauApp === 'function' && isWauApp(a)) || (a.neededBy || []).length && !ownGets(a).length) return '';
+  return (a.stdAssigned || []).length
+    ? stepButton({ icon: 'stdminus', label: 'Remove standard groups...', title: `Take ${a.name}'s standard groups off it (${a.stdAssigned.map(x => x.name).join(', ')}) - and delete them in Entra ID when nothing else uses them`, run: () => openRemoveStdGroups([a.name]) }, 'quiet')
+    : stepButton({ icon: 'stdgroups', label: 'Standard groups...', title: `Give ${a.name} its own groups - install, uninstall, available - named as in Settings`, run: () => openStdGroups([a.name], false) }, 'quiet');
+}
 function nextStepCell(a) {
   const s = stageOf(a);
-  if (!s.next) return '';
+  if (!s.next) { const q = stdGroupsQuick(a); return q ? el('span', { class: 'stage' }, q) : ''; }
   return el('span', { class: 'stage' }, stepButton(s.next, 'primary'), s.also ? stepButton(s.also, 'also') : '');
 }
 

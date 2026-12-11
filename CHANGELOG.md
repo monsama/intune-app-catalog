@@ -6,6 +6,9 @@
 - **Settings never go to Intune without the package they belong to.** When a custom package's files had changed (Update scripts, an edited Install.ps1), "Send settings", "Send changes" and Prepare deployment sent only the new detection, not the package. Intune's old installer then wrote the old version and the new detection looked for the new one, so every install failed with "not detected" (0x87D1041C). This happened with Windows desktop defaults: the package wrote 1 and the detection looked for 3. Such an app is now built and sent with its package. With managed updates, its package is replaced (same version) along with the settings.
 - **"2 of 4" in the Apps list where two PCs failed.** Intune's summary counts a PC twice: once for the device and once for its signed-in user. Two PCs whose device said installed and whose user said failed showed as "2 of 4 · 2 failed", while the app's page listed two PCs, both failed. For apps with failures (up to 15), the list now counts from their install report, one row per PC, as the app's page does.
 
+### Improved
+- **Standard groups on every app's row.** In the Apps list, an app with no next step to take shows a small button. "Standard groups..." gives the app its own groups (install, uninstall, available). Once it has them, "Remove standard groups..." takes them off. The button stays faint until the row is pointed at, so a real next step stays what catches the eye.
+
 ## 2.64.1
 
 ### Fixed
