@@ -116,6 +116,8 @@ function stageCell(a) {
 // Its next step in a column of its own (2.48.2): the stage is a label, the buttons line up at the right in one size.
 // Next steps as icons in the list (2.49.1): every row one line high; the step's name and what it does on pointing.
 // Static icon shapes only - nothing from the catalog goes into them.
+// 2.62.1: a version in the pick lists, said as what picking it does - it pins it.
+function verOptText(v, newest) { return newest ? `${v} - pin this version (winget's newest now)` : `${v} - pin this version`; }
 const stepIcons = {
   assign: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7"/><path d="M18 14a6 6 0 0 1 3.5 6"/>',
   stdgroups: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M19 8v6M16 11h6"/>',
@@ -306,10 +308,12 @@ async function fillPanel(a, into) {
             const wait = el('option', { value: '', disabled: true, text: 'Asking winget...' }); sel.append(wait);
             const r = await api('/api/winget-versions', { id: a.wingetId });
             wait.remove();
-            if (r.ok) r.versions.slice(0, 40).forEach((v, i) => { if (v !== a.version) opts.push([v, i === 0 ? `${v} · newest` : v]); });
+            if (r.ok) r.versions.slice(0, 40).forEach((v, i) => { if (v !== a.version) opts.push([v, verOptText(v, i === 0)]); });
             else opts.push(['', `winget: ${r.error}`]);
           }
           for (const v of (a.previousVersions || [])) if (v !== a.version && !opts.some(o => o[0] === v)) opts.push([v, `${v} · kept from an earlier release`]);
+          // 2.62.1: back to winget's newest at install time - only for an app without managed updates (they always pin).
+          if (a.version && !a.managed) opts.unshift(['__none', 'newest - not pinned (winget\'s newest when it installs)']);
           sel.append(...opts.map(([v, t]) => el('option', { value: v, text: t, disabled: !v })), el('option', { value: '__other', text: 'Other - type it...' }));
         };
         sel.addEventListener('pointerdown', load); sel.addEventListener('focus', load); sel.addEventListener('keydown', load);
@@ -319,9 +323,12 @@ async function fillPanel(a, into) {
             inp.addEventListener('keydown', async e => { if (e.key === 'Enter') { e.preventDefault(); const t = inp.value.trim(); if (t && t !== a.version) await quick({ field: 'appVersion', value: t }, 'App version'); else { sel.value = ''; inp.replaceWith(sel); } } else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); inp.replaceWith(sel); sel.value = ''; sel.focus(); } });
             inp.addEventListener('blur', () => setTimeout(() => { if (inp.isConnected) { sel.value = ''; inp.replaceWith(sel); } }, 150));
             sel.replaceWith(inp); inp.focus(); inp.select(); return; }
+          if (v === '__none') { sel.disabled = true; if (!(await quick({ field: 'appVersion', value: '' }, 'App version'))) { sel.disabled = false; sel.value = ''; } return; }
           if (v) { sel.disabled = true; if (!(await quick({ field: 'appVersion', value: v }, 'App version'))) { sel.disabled = false; sel.value = ''; } }
         });
-        return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Version' }), el('span', { class: 'pverwrap' }, sel, extra ? el('span', { class: 'muted pverx', text: extra }) : ''));
+        // 2.62.1: what the choice means, in words - pinned stays at that version; newest follows winget.
+        const means = !a.wingetId || isStoreId(a.wingetId) || a.managed ? '' : a.version ? `Pinned: devices install exactly ${a.version} - if winget drops it, installs fail. "newest - not pinned" follows winget.` : 'Not pinned: devices install winget\'s newest when they install.';
+        return el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Version' }), el('span', { class: 'pverwrap' }, sel, extra ? el('span', { class: 'muted pverx', text: extra }) : '', means ? el('span', { class: 'muted pverx', text: means }) : ''));
       })(),
       // 2.39.0: on its devices (the list's Installed), and which apps need it - one place for the app at a glance.
       (() => { const c = typeof instCounts !== 'undefined' && instCounts && instCounts[a.name]; if (!c) return '';
