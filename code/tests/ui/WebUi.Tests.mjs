@@ -70,6 +70,9 @@ try {
       await page.addInitScript(t => { try { localStorage.setItem('theme', t); localStorage.setItem('view', 'apps'); } catch (e) { } }, theme);
       await page.goto(url);
       await page.waitForFunction(() => document.getElementById('ver').textContent.startsWith('v'));
+      // 2.60.0: the version at the bottom right, with where it runs - not in the top bar.
+      const sb = await page.evaluate(() => { const r = document.getElementById('ver').getBoundingClientRect(); return { right: r.right, bottom: r.bottom, w: innerWidth, h: innerHeight, mode: document.getElementById('verMode').textContent, inTop: !!document.querySelector('.topbar #ver') }; });
+      check(sb.right > sb.w * 0.7 && sb.bottom > sb.h - 30 && / · (This PC|Server)$/.test(sb.mode) && !sb.inTop, `${label}: the version is at the bottom right, with where it runs`, JSON.stringify(sb));
 
       const shot = async name => { if (shots) await page.screenshot({ path: join(shots, `${name}-${theme}-${size.width}.png`), fullPage: false }); };
       const noOverflow = async view => {

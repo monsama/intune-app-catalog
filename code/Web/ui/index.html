@@ -26,7 +26,7 @@
 </head>
 <body>
 <header class="topbar">
-  <h1 class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Intune App Catalog</span><span class="ver" id="ver"></span></h1>
+  <h1 class="brand"><img src="icon.svg" alt="" width="22" height="22"><span>Intune App Catalog</span></h1>
   <nav class="tabs" role="tablist">
     <button class="tab" role="tab" data-view="home" id="tabHome" title="Home"><svg class="ti" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/></svg><span class="tl">Home</span></button>
     <button class="tab" role="tab" data-view="apps" id="tabApps" title="Apps"><svg class="ti" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg><span class="tl">Apps</span></button>
@@ -901,6 +901,8 @@
   <button role="menuitem" data-gact="delete" class="danger" title="Delete the groups from Entra ID - asked first">Delete from Entra ID...</button>
 </div>
 </main>
+<!-- The version and where it runs, bottom right (2.60.0 - as in our other apps). -->
+<footer class="statusbar"><span class="sbright">Intune App Catalog <span id="ver"></span><span id="verMode"></span></span></footer>
 
 <!-- ============ dialogs ============ -->
 <dialog id="dlgPickCert">

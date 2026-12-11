@@ -13,6 +13,7 @@
   - It runs up to three times, stopping at the first that says done. Its "2" after a real run means a restart finishes it, so the app asks Intune for one (3010) instead of failing.
 - **Uploading to a starter set script app adds files beside its scripts.** This covers an MCPR folder for the clean-up and a wallpaper. Upload an installer or .zip never replaces Install.ps1, and nothing of the app is taken from the upload: its setup file, commands and version stay as they are.
 - **The editor's Requirements and Dependencies fold back.** After Change, Collapse beside the heading folds them back to their one line. An app opened again starts folded, as before.
+- The version moved from the top left to a status bar at the bottom right, with where it runs (Server or This PC).
 - The Windows set-up apps share one script part (Setup\Common.ps1): log, registry values, the default profile and the profiles already on the PC.
 
 ## 2.59.2
