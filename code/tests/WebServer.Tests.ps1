@@ -1298,6 +1298,18 @@ try {
     $lgRow2 = & $row $lgName
     Check (-not $lgBad.ok -and $lgSet.ok -and (& $lgRead) -match "\`$Locale = 'de-CH'" -and (& $lgRead) -match "\`$GeoId = 223" -and $lgRow2.languagePreset -eq 'de-CH' -and -not $lgRow2.starterUpdate -and -not (Invoke-Api '/api/starter-language' @{ name = 'No such app'; preset = 'de-CH' }).ok) 'Windows language and region: another choice writes its scripts again; only a choice of the list, only for that app' (@($lgBad, $lgSet) | ConvertTo-Json -Compress)
     if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
+    # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.
+    $ddAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults' }) }
+    $ddName = @($ddAdd.added)[0]
+    $ddFiles = if ($ddName) { Invoke-Api '/api/package-files' @{ name = $ddName } }
+    if ($ddFiles -and $ddFiles.folder) { [IO.File]::WriteAllBytes((Join-Path $ddFiles.folder 'wallpaper.jpg'), [byte[]](255, 216, 255, 224)) }
+    $wpAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.Wallpaper' }) }
+    $wpName = @($wpAdd.added)[0]
+    $wpFiles = if ($wpName) { Invoke-Api '/api/package-files' @{ name = $wpName } }
+    $wpInstall = if ($wpFiles -and $wpFiles.folder) { Get-Content -LiteralPath (Join-Path $wpFiles.folder 'Install.ps1') -Raw } else { '' }
+    $ddInstall = if ($ddFiles -and $ddFiles.folder) { Get-Content -LiteralPath (Join-Path $ddFiles.folder 'Install.ps1') -Raw } else { '' }
+    Check ($ddName -eq 'Windows desktop defaults' -and $wpName -eq 'Windows desktop wallpaper' -and (Test-Path -LiteralPath (Join-Path $wpFiles.folder 'wallpaper.jpg')) -and $wpInstall -match 'LockScreenImagePath' -and $wpInstall -match 'Invoke-SetupOnHive' -and $ddInstall -notmatch 'LockScreenImagePath' -and $ddInstall -match 'TaskbarAl') 'Windows desktop wallpaper (2.60.0): its own app with the shared part; the wallpaper in desktop defaults'' folder is copied to it' (@($ddName, $wpName, $wpAdd.error) -join ' | ')
+    foreach ($n in @($ddName, $wpName)) { if ($n) { [void](Invoke-Api '/api/app-remove' @{ name = $n }) } }
     # 2.51.1: Update them (Home) reaches its own route - it said "No Winget ID" (the editor's winget-commands answered).
     $wcu = Invoke-Api '/api/winget-commands-update' @{ preview = $true }
     Check ($wcu.ok -and $null -ne $wcu.apps) 'winget commands brought up to date: the preview answers with the apps' ($wcu | ConvertTo-Json -Compress -Depth 3)

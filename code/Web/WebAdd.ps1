@@ -179,6 +179,21 @@ function Global:Add-WebCleanupApp {
     if ($r.ok) { [void](Update-WebCatalogApp -Name $r.name -Change { param($a) $a.metadata.notes = [string]$Definition.notes; $a.metadata | Add-Member -NotePropertyName installTimeMinutes -NotePropertyValue $minutes -Force
         $a.metadata | Add-Member -NotePropertyName starterId -NotePropertyValue $starterId -Force; $a.metadata | Add-Member -NotePropertyName starterScriptHash -NotePropertyValue $hash -Force
         if ($preset) { $a.metadata | Add-Member -NotePropertyName languagePreset -NotePropertyValue $preset -Force } }.GetNewClosure()) }
+    # 2.60.0: the wallpaper was Windows desktop defaults' - the picture in its packages folder comes along to the new app.
+    if ($r.ok -and $starterId -eq 'IntuneAppCatalog.Setup.Wallpaper') {
+        try {
+            $dd = @($Apps | Where-Object { ($_.metadata -and $_.metadata.PSObject.Properties['starterId'] -and [string]$_.metadata.starterId -eq 'IntuneAppCatalog.Setup.DesktopDefaults') -or [string]$_.appName -eq 'Windows desktop defaults' }) | Select-Object -First 1
+            if ($dd) {
+                $pk = Get-AppFolder -Kind Packages
+                $from = Join-Path $pk (Get-SafeFileNameForApp -Name $dd.appName); $to = Join-Path $pk (Get-SafeFileNameForApp -Name $r.name)
+                foreach ($f in @(Get-ChildItem -LiteralPath $from -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^wallpaper.*\.(jpe?g|png|bmp)$' -and -not (Test-WebPathThroughLink $_.FullName) })) {
+                    [void](New-Item -ItemType Directory -Path $to -Force); Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $to $f.Name) -Force
+                    Write-Log "[OK] $($r.name): $($f.Name) copied from $($dd.appName)'s packages folder."
+                }
+            }
+        }
+        catch { Write-Log "[WARN] $($r.name): the wallpaper of Windows desktop defaults couldn't be copied: $($_.Exception.Message)" }
+    }
     return $r
 }
 

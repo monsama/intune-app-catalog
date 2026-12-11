@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.60.0
+
+### Changed
+- **Windows desktop wallpaper is its own starter app.** The wallpaper (or a solid black desktop) and the lock screen picture are no longer part of Windows desktop defaults, so one can be had without the other.
+  - Added to a catalog whose Windows desktop defaults has a wallpaper in its packages folder, that picture is copied to the new app.
+  - Windows desktop defaults offers Update scripts. Once updated and sent, it no longer touches the background, so add Windows desktop wallpaper too where you want the picture on new PCs.
+- The Windows set-up apps share one script part (Setup\Common.ps1): log, registry values, the default profile and the profiles already on the PC.
+
 ## 2.59.2
 
 Bug check of the package delivery (2.58.0) and the pages changed since 2.57.1.
