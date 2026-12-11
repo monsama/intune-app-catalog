@@ -520,6 +520,10 @@ function Global:Get-WebInstallerInfo {
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $AppName)
     $info = [ordered]@{ folder = $folder; found = $false; file = ''; version = ''; productCode = ''; name = '' }
     if (-not (Test-Path -LiteralPath $folder -PathType Container)) { return $info }
+    # 2.63.3: a starter set script app (the clean-up, TeamViewer fetched from TeamViewer) has no installer of its own - a
+    # tool's .exe beside its scripts (McAfee's mccertupd.exe in an MCPR folder) isn't one, and isn't a new version to send.
+    $inst = Join-Path $folder 'Install.ps1'
+    if ((Test-Path -LiteralPath $inst -PathType Leaf) -and ([System.IO.File]::ReadAllText($inst)).Contains("from Intune App Catalog's starter set")) { return $info }
     # A PSADT app: the installer is in the toolkit's Files folder - the toolkit's own exe isn't the app.
     $look = $folder
     if (Test-Path -LiteralPath (Join-Path $folder 'Invoke-AppDeployToolkit.ps1')) {

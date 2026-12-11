@@ -1154,6 +1154,22 @@ function Global:Get-InventoryNameSuggestions {
     return @($by.Keys | Sort-Object @{ Expression = { $by[$_].score }; Descending = $true }, @{ Expression = { $by[$_].devices }; Descending = $true }, @{ Expression = { $_.Length } } | Select-Object -First $Max | ForEach-Object { [ordered]@{ name = $_; devices = $by[$_].devices } })
 }
 
+function Global:Get-WingetManifestDisplayNames {
+    <#
+      Pure (2.63.3): the names winget's installer manifest says Windows lists the app under (AppsAndFeaturesEntries'
+      DisplayName, for the whole manifest and per installer) - "Adobe.Acrobat.Reader.64-bit" installs as "Adobe Acrobat
+      (64-bit)". Each once, in the manifest's order.
+    #>
+    param($Manifest)
+    $names = New-Object System.Collections.Generic.List[string]
+    $add = { param($entries) foreach ($e in @($entries)) { $n = if ($e) { ([string]$e.DisplayName).Trim() } else { '' }; if ($n -and $n.Length -le 100 -and -not ($names -contains $n)) { $names.Add($n) } } }
+    if ($Manifest) {
+        & $add $Manifest.AppsAndFeaturesEntries
+        foreach ($i in @($Manifest.Installers)) { if ($i) { & $add $i.AppsAndFeaturesEntries } }
+    }
+    return @($names)
+}
+
 function Global:Get-InventoryVersionSummary {
     <#
       Pure (2.46.0): what Intune's inventory (detectedApps) says is on devices for one app - the versions, how often

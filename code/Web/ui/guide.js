@@ -1194,7 +1194,15 @@ async function apInventory(a, box, seq) {
     if (!q.ok) { toast(q.error, true); return; }
     await loadApps(); if (apName === a.name) apRefreshPart('versions');
   } });
-  const head = el('p', { class: 'muted' }, `Matched by the name "${r.name}" on devices${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
+  // 2.63.3: found under the name winget's manifest gives Windows' list - read now, kept with one click.
+  const useName = r.manifestName ? el('button', { type: 'button', class: 'btn small', text: 'Use this name', title: `Keep "${r.manifestName}" as ${a.name}'s name on devices - the Updates page and its detection then use it too`, onclick: async () => {
+    const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: r.manifestName });
+    if (!q.ok) { toast(q.error, true); return; }
+    toast(`${a.name} is matched by "${r.manifestName}" on devices now.`); await loadApps(); if (apName === a.name) apRefreshPart('versions');
+  } }) : '';
+  const head = r.manifestName
+    ? el('p', { class: 'muted' }, `Nothing on devices is named "${a.name}" - found under "${r.manifestName}", the name winget's manifest says Windows lists it under. `, useName, ' ', rename)
+    : el('p', { class: 'muted' }, `Matched by the name "${r.name}" on devices${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
   if (!r.rows.length) {
     box.replaceChildren(head, el('p', { text: `Intune's inventory has no app named "${r.name}" on any device${r.truncated ? ' in the part it read' : ''}.` }),
       r.others.length ? el('p', { class: 'muted small', text: `Names starting the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')} - if one of them is this app, Change... the name.` }) : '',

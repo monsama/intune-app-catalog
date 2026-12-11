@@ -1127,7 +1127,7 @@
       </section>
       <section>
         <h3 class="withfill">Intune details <span class="muted" id="metaNote"></span><button type="button" class="btn small" id="btnFillWinget" hidden title="Publisher, description, links and developer from winget - and the owner from Settings - into the fields that are still empty. Never the App version. Saved with Save.">Fill from winget</button></h3>
-        <label>Description<textarea autocomplete="off" id="mDescription" rows="3" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
+        <label>Description<textarea autocomplete="off" id="mDescription" rows="5" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
         <div class="two">
           <label>Publisher<input autocomplete="off" id="mPublisher" list="pubList" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <label>Owner<input autocomplete="off" id="mOwner" list="ownerList" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
@@ -1140,7 +1140,7 @@
         <label>Install command<input autocomplete="off" id="mInstallCommand" class="mono" placeholder="Made from the Winget ID when it is sent (Winget apps) - or the command of its custom installer" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         <label title="The command Intune runs to uninstall the app (for the Uninstall assignment and Company Portal uninstalls).">Uninstall command<input autocomplete="off" id="mUninstallCommand" class="mono" placeholder="Made from the Winget ID when it is sent (Winget apps)" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         </details>
-        <label>Notes<textarea autocomplete="off" id="mNotes" rows="2" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
+        <label>Notes<textarea autocomplete="off" id="mNotes" rows="5" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
       </section>
     </div>
     <details class="deploysec" id="deploySec">
@@ -1151,7 +1151,7 @@
           <button type="button" class="desktoponly btn" id="btnDetFromPc" title="Pick the app from the ones installed on this PC - its MSI product code, its program file's version, or its Uninstall entry">From an app on this PC...</button>
           <button type="button" class="btn serveronly" id="btnDetFromPaste" title="Run a small script on a Windows PC with the app installed, pick the app, paste what it copies - the detection rule is made from it">From an app on a PC...</button>
           <label>Type<select id="xType"><option value="">(none - an app with a custom package needs one)</option><option value="Script">Script</option><option value="Msi">MSI product code</option><option value="File">File or folder</option><option value="Registry">Registry</option></select></label>
-          <div data-det="Script"><div class="blockbar" id="detBlocks" role="group" aria-label="Detection script as blocks" hidden></div><details class="rawcmds" id="detRaw"><summary>The script <span class="muted">as Intune gets it</span></summary><label>Detection script <span class="muted">(writes output and exits 0 when installed)</span><textarea autocomplete="off" id="xScript" rows="8" class="monotext" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label></details></div>
+          <div data-det="Script"><div class="blockbar" id="detBlocks" role="group" aria-label="Detection script as blocks" hidden></div><details class="rawcmds" id="detRaw"><summary>The script <span class="muted">as Intune gets it</span></summary><label>Detection script <span class="muted">(writes output and exits 0 when installed)</span><textarea autocomplete="off" id="xScript" rows="20" class="monotext" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label></details></div>
           <div data-det="Msi"><label>Product code<input autocomplete="off" id="xProductCode" class="mono" spellcheck="false" placeholder="{00000000-0000-0000-0000-000000000000}" autocorrect="off" autocapitalize="off"></label>
             <div class="pcnote" id="xPcNote" role="status" hidden><span id="xPcText"></span> <span class="pcacts"><button type="button" class="btn small" id="btnPcToUninst"></button> <button type="button" class="btn small" id="btnPcToDet"></button></span></div></div>
           <div data-det="File"><div class="two"><label>Folder<input autocomplete="off" id="xPath" class="mono" spellcheck="false" placeholder="C:\Program Files\Vendor" autocorrect="off" autocapitalize="off"></label><label>File or folder name<input autocomplete="off" id="xName" class="mono" spellcheck="false" autocorrect="off" autocapitalize="off"></label></div>
