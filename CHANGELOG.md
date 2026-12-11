@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.62.1
+
+### Changed
+- **The version pick list says what each choice does.** A Winget app without managed updates can go back to **newest - not pinned (winget's newest when it installs)** right there; before, that took the editor. winget's versions read "... - pin this version". Under the field, one line says what the current choice means: pinned devices install exactly that version (and fail once winget drops it), not pinned follows winget.
+
+### Fixed
+- The Apps list no longer cuts off the version after "newest ·" while the side panel is open.
+
 ## 2.62.0
 
 ### Added

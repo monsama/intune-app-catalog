@@ -2745,7 +2745,8 @@ body:has(#appPanel:not([hidden])) #grid tr > :nth-child(6), body:has(#appPanel:n
 body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw; }
 body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 10.5em; max-width: 10.5em; overflow: hidden; text-overflow: ellipsis; }
 body:has(#appPanel:not([hidden])) #grid .instbtn .ovbar.mini { display: none; }
-body:has(#appPanel:not([hidden])) #grid .vcell { max-width: 9em; overflow: hidden; }
+/* 2.62.1: wide enough for "newest · 158.0.8127.137" - the number was cut off. */
+body:has(#appPanel:not([hidden])) #grid .vcell { max-width: 15em; overflow: hidden; }
 body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 /* 2.53.1: What Intune gets - facts, commands as code, groups as chips; one padding with the card's header. */
 .hovercard.sendsumcard { width: min(600px, calc(100vw - 32px)); }

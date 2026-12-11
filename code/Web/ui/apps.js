@@ -2416,9 +2416,16 @@ function versionEditBtn(a) {
 function versionEditInline(td, a) {
   const input = el('input', { class: 'vinput mono', value: a.version || '', 'aria-label': `${a.name}: App version`, maxlength: '64', spellcheck: 'false', autocomplete: 'off' });
   let busy = false;
-  const done = async save => {
+  const done = async (save, unpin) => {
     if (busy) return; busy = true;
     const v = input.value.trim();
+    // 2.62.1: not pinned any more - winget's newest when it installs.
+    if (save && unpin && a.version) {
+      const r = await api('/api/app-quick', { name: a.name, field: 'appVersion', value: '' });
+      if (!r.ok) { busy = false; toast(r.error, true); return; }
+      toast(`${a.name}: not pinned - devices install winget's newest.${a.hasAppId ? ' Intune still has the pinned one - send its settings.' : ''}`, false, a.hasAppId ? [{ label: 'Send settings now', run: () => sendSettingsNow([a.name]) }] : []);
+      await loadApps(); focusVedit(); return;
+    }
     if (save && v && v !== (a.version || '')) {
       // The side panel's quick edit (the same rules: not for managed updates in Intune; a script app's marker follows).
       const r = await api('/api/app-quick', { name: a.name, field: 'appVersion', value: v });
@@ -2443,15 +2450,18 @@ function versionEditInline(td, a) {
     sel.addEventListener('blur', () => setTimeout(() => { if (sel.isConnected && document.activeElement !== sel) back(); }, 200));
     sel.addEventListener('change', () => {
       if (sel.value === '__other') { td.replaceChildren(input); input.focus(); input.select(); return; }
+      if (sel.value === '__none') { input.value = ''; done(true, true); return; }
       if (sel.value) { input.value = sel.value; done(true); }
     });
     td.replaceChildren(sel); sel.focus();
     api('/api/winget-versions', { id: a.wingetId }).then(r => {
       if (!sel.isConnected) return;
       const opts = [];
-      if (r.ok) r.versions.slice(0, 40).forEach((v, i) => { if (v !== a.version) opts.push([v, i === 0 ? `${v} · newest` : v]); });
+      if (r.ok) r.versions.slice(0, 40).forEach((v, i) => { if (v !== a.version) opts.push([v, verOptText(v, i === 0)]); });
       else opts.push(['', `winget: ${r.error}`]);
       for (const v of (a.previousVersions || [])) if (v !== a.version && !opts.some(o => o[0] === v)) opts.push([v, `${v} · kept from an earlier release`]);
+      // 2.62.1: back to winget's newest at install time (not for managed updates - they always pin).
+      if (a.version && !a.managed) opts.unshift(['__none', 'newest - not pinned (winget\'s newest when it installs)']);
       sel.replaceChildren(el('option', { value: '', text: a.version || 'newest' }), ...opts.map(([v, t]) => el('option', { value: v, text: t, disabled: !v })), el('option', { value: '__other', text: 'Other - type it...' }));
     });
     return;
