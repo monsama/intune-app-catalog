@@ -19,7 +19,8 @@ function Get-DownloadTarget {
 
 function Get-ChromeEntry {
     # Chrome for all users as Windows lists it - "Google Chrome" (not Beta, Dev or Canary, which have their own names).
-    return @(Get-DownloadArpEntries '^Google Chrome$') | Select-Object -First 1
+    # Chrome's own entry first (sweep 2.65.3): the MSI's {GUID} entry has the same name but Google's encoded MSI version.
+    return @(@(Get-DownloadArpEntries '^Google Chrome$') | Sort-Object { if ([string]$_.Uninstall -match '(?i)msiexec') { 1 } else { 0 } }) | Select-Object -First 1
 }
 function Test-AppInstalled { return [bool](Get-ChromeEntry) }
 function Get-AppVersion { $e = Get-ChromeEntry; if ($e) { return [string]$e.Version }; return '' }
@@ -35,6 +36,9 @@ function Install-App([string]$File) {
 function Uninstall-App {
     $e = Get-ChromeEntry
     if (-not $e) { return 0 }
+    # The MSI's own entry when there is one - uninstalled as the MSI it was installed as.
+    $msi = @(Get-DownloadArpEntries '^Google Chrome$' | Where-Object { [string]$_.Uninstall -match '(?i)msiexec' }) | Select-Object -First 1
+    if ($msi) { $e = $msi }
     Get-Process -Name 'chrome' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
     $u = ([string]$e.Uninstall).Trim()
     # The MSI's own entry: MsiExec.exe /X{product code}.

@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.65.3
+
+### Improved
+- **"Not detected" on an app's own package has its fix.** In "Why installs fail", 0x87D1041C on a custom package or script app now offers "Build and replace package". Intune's package is often older than the detection rule, when the detection went without the package (as with Windows desktop defaults). The button builds the package from its folder and puts it under the app in Intune, and the devices install it again.
+- **winget's "installer hash mismatch" explained, with what to do.** For 0x8A150011 (0x80070011 as Intune reports it), the explanation now says it passes by itself once winget's manifest catches up, usually within hours to a day, and "Sync the devices" retries then. If it keeps happening, deploy the app from its vendor instead. For winget's Chrome, "Use Google's Chrome..." opens the recommended apps.
+
+### Security
+- **Downloads checked for a public address connect only to the address checked** (PowerShell 7, the server version). Before, the name was checked, then resolved again for the connection, so a name answering with an internal address the second time (DNS rebinding) got past the check. Windows PowerShell 5.1, or a proxy in between, keeps the check as before.
+
+### Removed
+- **The Send to Intune dialog's own queue**, unused since the send runs as the card at the bottom right (2.64.0): its Stop and Retry buttons and its progress bar.
+
+### Fixed (sweep)
+- **Lenovo's offer blocks are applied once per settings version, not checked each time.** Vantage turns its message tasks back on when its add-ins update, and an admin's own policy may block a plug-in on purpose. Checked each time, the detection failed again and Intune reinstalled the clean-up over and over. A marker now records that the settings were applied, and a setting that can't be set is logged instead of failing the install.
+- **The Lenovo clean-up's description lists everything it removes:**
+  - Qira, Smart Communication and Adobe Photoshop Express / Adobe Express.
+  - The ImController blocks and the tasks it turns off.
+- **"Build and replace package" isn't offered for Microsoft's own app types**, which have no package of their own.
+- **The finished card's "Done" is still read out by screen readers**, and its button is named for what it shows.
+- **The Home note about moving McAfee goes once the Lenovo clean-up's scripts are updated.**
+- **Google Chrome reports its own version.** Of its two entries in Windows' list, it reads Chrome's own, not the MSI's encoded one. It uninstalls as the MSI it was installed as.
+- **The address-checked downloads don't try to compile their helper again** after it failed once.
+
 ## 2.65.2
 
 ### Improved

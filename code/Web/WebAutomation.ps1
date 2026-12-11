@@ -651,6 +651,57 @@ function Global:Test-WebPublicHost {
     return $true
 }
 
+function Global:Get-WebPublicHttpHandler {
+    <#
+      2.65.3: a handler that connects only to the addresses it checked itself - on PowerShell 7 (.NET's SocketsHttpHandler,
+      its ConnectCallback). Test-WebPublicHost resolved a name, then HttpClient resolved it again: a name answering with
+      a public address first and an internal one next (DNS rebinding) got past the check. $null where it can't be had
+      (Windows PowerShell 5.1, or a proxy in the way - the proxy resolves the name then, not this server).
+    #>
+    param([Uri]$Uri)
+    if ($PSVersionTable.PSEdition -ne 'Core') { return $null }
+    try { $px = [System.Net.Http.HttpClient]::DefaultProxy; if ($px -and -not $px.IsBypassed($Uri) -and $px.GetProxy($Uri) -and $px.GetProxy($Uri) -ne $Uri) { return $null } } catch { return $null }
+    # Not compiled again after a failure (sweep 2.65.3: PowerShell 7.0's .NET has no ConnectCallback).
+    if ($Global:App.PublicHttpUnavailable) { return $null }
+    if (-not ('IcaPublicHttp' -as [type])) {
+        $src = @'
+using System;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
+using System.Threading;
+using System.Threading.Tasks;
+public static class IcaPublicHttp {
+    public static bool IsPublic(IPAddress ip) {
+        if (ip.IsIPv4MappedToIPv6) ip = ip.MapToIPv4();
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)) return false;
+        byte[] b = ip.GetAddressBytes();
+        if (ip.AddressFamily == AddressFamily.InterNetwork) {
+            if (b[0] == 10 || b[0] == 0 || b[0] == 127 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127) || b[0] >= 224) return false;
+            return true;
+        }
+        if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || (b[0] & 0xFE) == 0xFC) return false;
+        return true;
+    }
+    public static HttpMessageHandler Create() {
+        var h = new SocketsHttpHandler { AllowAutoRedirect = false, UseProxy = false };
+        h.ConnectCallback = async (ctx, ct) => {
+            IPAddress[] addrs = await Dns.GetHostAddressesAsync(ctx.DnsEndPoint.Host, ct).ConfigureAwait(false);
+            if (addrs.Length == 0) throw new HttpRequestException(ctx.DnsEndPoint.Host + " couldn't be resolved.");
+            foreach (var a in addrs) if (!IsPublic(a)) throw new HttpRequestException(ctx.DnsEndPoint.Host + " isn't a public address - not read.");
+            var s = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try { await s.ConnectAsync(addrs, ctx.DnsEndPoint.Port, ct).ConfigureAwait(false); return new NetworkStream(s, true); }
+            catch { s.Dispose(); throw; }
+        };
+        return h;
+    }
+}
+'@
+        try { Add-Type -TypeDefinition $src -ErrorAction Stop } catch { $Global:App.PublicHttpUnavailable = $true; return $null }
+    }
+    return [IcaPublicHttp]::Create()
+}
+
 function Global:Invoke-WebHttpsGet {
     <#
       A GET that stays on https (a redirect elsewhere is refused) and stops at
@@ -663,9 +714,13 @@ function Global:Invoke-WebHttpsGet {
     if ($Uri -notmatch '^https://') { throw 'Only https addresses are read.' }
     Add-Type -AssemblyName System.Net.Http
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $handler = New-Object System.Net.Http.HttpClientHandler
-    # With -PublicOnly the redirects are followed here, one at a time, so each address can be checked first.
-    $handler.AllowAutoRedirect = -not $PublicOnly; $handler.MaxAutomaticRedirections = 5
+    # -PublicOnly on PowerShell 7: connected only to the addresses checked at connect time (2.65.3, DNS rebinding).
+    $handler = if ($PublicOnly) { Get-WebPublicHttpHandler ([Uri]$Uri) } else { $null }
+    if (-not $handler) {
+        $handler = New-Object System.Net.Http.HttpClientHandler
+        # With -PublicOnly the redirects are followed here, one at a time, so each address can be checked first.
+        $handler.AllowAutoRedirect = -not $PublicOnly; $handler.MaxAutomaticRedirections = 5
+    }
     $client = New-Object System.Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSec)
     [void]$client.DefaultRequestHeaders.UserAgent.TryParseAdd('IntuneAppCatalog')
