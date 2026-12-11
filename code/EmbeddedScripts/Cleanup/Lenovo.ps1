@@ -22,7 +22,8 @@ function Get-CleanupTargets {
         )
         # Store apps by package name (Lenovo's start with E046963F.; McAfee's is "Remove McAfee"'s).
         # 2.65.1: and Smart Meeting's Store app (E0469640.LenovoSmartCommunication), which stayed when its components went.
-        Packages = @('*LenovoSmartCommunication*', '*Qira*', '*LenovoNow*', '*AINow*', '*SmartMeeting*', '*SmartConnect*')
+        # Adobe Express / Photoshop Express (2.65.1), which Lenovo PCs come with as Store apps (AdobeSystemsIncorporated.*).
+        Packages = @('*AdobeExpress*', '*AdobePhotoshopExpress*', '*LenovoSmartCommunication*', '*Qira*', '*LenovoNow*', '*AINow*', '*SmartMeeting*', '*SmartConnect*')
         # Never removed, even when a pattern above matches.
         Keep         = @('Lenovo Vantage*', 'Lenovo System Update*', 'Lenovo Commercial Vantage*')
         KeepPackages = @('*LenovoCompanion*', '*LenovoSettings*', '*LenovoCommercialVantage*')
