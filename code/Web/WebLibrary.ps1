@@ -319,10 +319,12 @@ function Global:Set-WebImportedRecord {
     $r.packagePath = ''
     if ($Mode -ne 'same') {
         $r.appId = ''; $r.intuneAppType = ''; $r.intuneAppVersion = ''; $r.releases = @(); $r.packageStamp = ''; $r.lobToRetire = ''; $r.retiringSince = ''
+        # What Intune has (2.58.0) - only true in the tenant it came from.
+        $r.deliverySent = ''; $r.deliveryVersion = ''
         if ($r.metadata) { $r.metadata.supersedes = $null }
     }
     if ($Existing -and $Existing.appId) {
-        foreach ($k in 'appId', 'intuneAppType', 'intuneAppVersion', 'releases', 'packageStamp', 'lobToRetire', 'retiringSince') { $r.$k = $Existing.$k }
+        foreach ($k in 'appId', 'intuneAppType', 'intuneAppVersion', 'releases', 'packageStamp', 'lobToRetire', 'retiringSince', 'deliverySent', 'deliveryVersion') { $r.$k = $Existing.$k }
         if ($r.metadata) { $r.metadata.supersedes = $(if ($Existing.metadata) { $Existing.metadata.supersedes } else { $null }) }
     }
     return $r

@@ -52,7 +52,7 @@ try {
     if (Test-Path -LiteralPath $Config.Package) { Remove-Item -LiteralPath $Config.Package -Force }
     $built = New-IntuneWinPackage -SourceFolder $Config.Stage -SetupFile 'Install-WingetPackage.ps1' -OutputPath $Config.Package
     if (-not (Test-Path -LiteralPath $Config.Package)) { throw "The package wasn't built$(if ($built) { ": $built" })." }
-    [ordered]@{ wingetId = [string]$Config.WingetId; version = [string]$Config.Version; url = [string]$Config.Url; sha256 = $hash; file = [string]$Config.FileName; built = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $Config.Record -Encoding UTF8
+    [ordered]@{ wingetId = [string]$Config.WingetId; version = [string]$Config.Version; url = [string]$Config.Url; sha256 = $hash; file = [string]$Config.FileName; scriptHash = [string]$Config.ScriptHash; built = (Get-Date).ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath $Config.Record -Encoding UTF8
     Remove-Item -LiteralPath $Config.Stage -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "[OK] Packed: $([System.IO.Path]::GetFileName($Config.Package))" -ForegroundColor Green
     Write-Result -Success $true

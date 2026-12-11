@@ -603,8 +603,8 @@ function setBadge(state, text, detail) {
 async function checkConnection() {
   setBadge('busy', 'Checking connection...', 'Reading one app from Intune with the saved settings.');
   const r = await api('/api/connection-status');
-  if (!r.ok) { setBadge('error', 'Connection problem', r.error || ''); return; }
-  setBadge(r.state === 'none' ? 'none' : r.state, r.text, r.detail);
+  if (!r.ok) setBadge('error', 'Connection problem', r.error || '');
+  else setBadge(r.state === 'none' ? 'none' : r.state, r.text, r.detail);
   // The setup guide folds once it is connected (2.57.0).
   if (typeof renderSetupSteps === 'function') renderSetupSteps();
 }

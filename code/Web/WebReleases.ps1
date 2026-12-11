@@ -367,10 +367,19 @@ function Global:Complete-WebReleaseFlow {
     foreach ($k in @($done.Keys)) { $out[$k] = $done[$k] }
     # 2.58.0: a release just given to a ring (the pilot groups, or the next ring) - its devices asked to check in now.
     if ($done.ok -ne $false -and [string]$After.Flow -in 'pilot', 'advance' -and $Global:App.ReleasePolicy.SyncPilot) {
-        try { $sync = Invoke-WebSyncReleaseDevices -Name $name; $out.synced = [int]$sync.synced; if (-not $sync.ok) { $out.syncError = [string]$sync.error; Write-Log "[WARN] $($name): $($sync.error)" } }
-        catch { Write-Log "[WARN] $($name): the ring's devices couldn't be synced: $($_.Exception.Message)" }
+        # Done once the catalog lock is let go (Complete-WebSyncAfterFlow) - up to a few hundred Graph calls.
+        $out.syncApp = $name
     }
     return $out
+}
+
+function Global:Complete-WebSyncAfterFlow {
+    # After a flow's completion, outside the catalog lock: its ring's devices asked to check in (-Out: the flow's answer).
+    param($Out)
+    if (-not ($Out -is [System.Collections.IDictionary]) -or -not $Out.syncApp) { return }
+    $name = [string]$Out.syncApp; $Out.Remove('syncApp')
+    try { $sync = Invoke-WebSyncReleaseDevices -Name $name; $Out.synced = [int]$sync.synced; if (-not $sync.ok) { $Out.syncError = [string]$sync.error; Write-Log "[WARN] $($name): $($sync.error)" } }
+    catch { Write-Log "[WARN] $($name): the ring's devices couldn't be synced: $($_.Exception.Message)" }
 }
 
 function Global:Complete-WebAdvance {

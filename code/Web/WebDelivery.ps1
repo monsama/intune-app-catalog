@@ -43,15 +43,6 @@ function Global:Get-WebWingetManifest {
     return $value
 }
 
-function Global:Get-WebAppDeliveryArchitecture {
-    # The architecture a package is made for: the app's, x64 when it has x64 or none said.
-    param($App)
-    $arch = @($(if ($App.metadata) { @($App.metadata.architecture) }) | ForEach-Object { ([string]$_).ToLowerInvariant() })
-    if (-not $arch.Count -or $arch -contains 'x64') { return 'x64' }
-    if ($arch -contains 'arm64') { return 'arm64' }
-    return 'x86'
-}
-
 function Global:Get-WebDeliveryCheck {
     <#
       Whether -App can be sent as a package at -Version (its pinned one when none given) - and if not, why.
@@ -87,10 +78,19 @@ function Global:Get-WebDeliveryPackage {
     if (-not $chk.can) { return @{ ok = $false; error = "It can't be sent as a package: $($chk.reason)" } }
     $p = Get-WebDeliveryPackagePath -App $App -Version $Version
     $built = $false
+    # The script it would get today: switches or success codes changed for the same version (or a fixed script) build it again.
+    $scriptHash = Get-WebTextSha256 (Get-WingetPackageScript $chk.delivery)
     if ((Test-Path -LiteralPath $p.Package) -and (Test-Path -LiteralPath $p.Record)) {
-        try { $rec = Get-Content -LiteralPath $p.Record -Raw -Encoding UTF8 | ConvertFrom-Json; $built = [string]$rec.sha256 -eq [string]$chk.delivery.sha256 -and [string]$rec.url -eq [string]$chk.delivery.url } catch { $built = $false }
+        try { $rec = Get-Content -LiteralPath $p.Record -Raw -Encoding UTF8 | ConvertFrom-Json; $built = [string]$rec.sha256 -eq [string]$chk.delivery.sha256 -and [string]$rec.url -eq [string]$chk.delivery.url -and [string]$rec.scriptHash -eq $scriptHash } catch { $built = $false }
     }
     return @{ ok = $true; built = $built; path = $p.Package; paths = $p; delivery = $chk.delivery }
+}
+
+function Global:Get-WebTextSha256 {
+    # The SHA256 of a text (UTF-8), as hex.
+    param([string]$Text)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { return (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
 }
 
 function Global:Start-WebDeliveryBuild {
@@ -100,12 +100,16 @@ function Global:Start-WebDeliveryBuild {
       is built (@{ kind = 'release'|'deploy'; data }) - the page follows on to it (after.nextJob).
     #>
     param($App, [string]$Version, [hashtable]$Then)
+    # One build of an app at a time: a second would clear the first one's folder while it downloads.
+    foreach ($j in @($Global:App.WebJobs.Values)) {
+        if ($j.After -and [string]$j.After.Kind -eq 'wingetpkg' -and [string]$j.After.AppName -eq [string]$App.appName) { return @{ ok = $false; error = "$($App.appName) is being packed already - wait for it to finish." } }
+    }
     $pk = Get-WebDeliveryPackage -App $App -Version $Version
     if (-not $pk.ok) { return @{ ok = $false; error = $pk.error } }
     $d = $pk.delivery
     $resultPath = Join-Path $env:TEMP (".intunepkg_wingetpkg_result_" + [guid]::NewGuid().ToString('N') + ".json")
     $config = [ordered]@{ AppName = [string]$App.appName; WingetId = [string]$App.wingetId; Version = $Version; Url = [string]$d.url; Sha256 = [string]$d.sha256; FileName = [string]$d.file
-        Script = (Get-WingetPackageScript $d); Stage = $pk.paths.Stage; Package = $pk.paths.Package; Record = $pk.paths.Record; OutputResultPath = $resultPath }
+        Script = (Get-WingetPackageScript $d); ScriptHash = (Get-WebTextSha256 (Get-WingetPackageScript $d)); Stage = $pk.paths.Stage; Package = $pk.paths.Package; Record = $pk.paths.Record; OutputResultPath = $resultPath }
     $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedWingetPackageScript -Name 'wingetpackage' -ConfigJson ($config | ConvertTo-Json -Depth 4) -ResultPath $resultPath -Kind "Package $($App.appName) $Version" `
         -After @{ Kind = 'wingetpkg'; AppName = [string]$App.appName; Version = $Version; Then = $Then }
     if ($started.ok) { Write-Log "[INFO] Packing $($App.appName) ${Version}: the installer from winget's manifest ($($d.file)), checked against its SHA256..." }
@@ -174,7 +178,9 @@ function Global:Invoke-WebSyncReleaseDevices {
     if (-not $a) { return @{ ok = $false; error = "No app called '$Name' in the catalog." } }
     $rel = Get-WebAppRelease $a
     $r = if ($Ring -ge 0) { $Ring } elseif ($rel) { [int]$rel.ring } else { 0 }
-    $groups = @(Get-ReleaseRingGroups -Rings @(Get-WebReleaseRings) -Ring $r)
+    # Only the ring's own groups: the rings before it have the version already, and would take the 200 places first.
+    $rings = @(Get-WebReleaseRings)
+    $groups = @($(if ($r -ge 0 -and $r -lt $rings.Count) { @($rings[$r].Groups) }) | Where-Object { $_ })
     if (-not $groups.Count) { return @{ ok = $false; error = 'No pilot groups are set (Settings > Updates) - there are no pilot devices to sync.' } }
     $ids = Resolve-WebGroupIds -Names $groups
     if (-not $ids.ok) { return @{ ok = $false; error = [string]$ids.error } }
