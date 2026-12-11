@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.65.0
+
+### New
+- **Remove McAfee, a clean-up app of its own.** It removes McAfee's suite (with McAfee's removal tool MCPR), its Store app and WebAdvisor from any PC, whatever its vendor: Lenovo, HP, Dell, Acer. It is the same removal as before, including turning off McAfee's self-protection, removing its scheduled tasks and stopping once McAfee is gone. MCPR's files go only into this app's folder.
+- **The Lenovo clean-up no longer takes McAfee's suite**, once its scripts are updated. It removes Lenovo's apps and WebAdvisor, and its package shrinks from about 14 MB to a few KB once the MCPR files leave its folder. HP's clean-up keeps WebAdvisor, as before.
+- **Home says how to move:**
+  1. Add Remove McAfee and put MCPR in its folder.
+  2. Assign it like the Lenovo clean-up and send it.
+  3. Then use Update scripts for the Lenovo clean-up.
+
 ## 2.64.4
 
 ### Improved

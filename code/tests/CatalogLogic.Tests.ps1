@@ -3723,15 +3723,15 @@ $starter = @(Get-StarterAppSet)
 $sIds = @($starter | ForEach-Object { $_.id })
 Assert-True ($starter.Count -ge 20 -and @($sIds | Select-Object -Unique).Count -eq $sIds.Count -and -not @($starter | Where-Object { $_.id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$' -or -not $_.name -or -not $_.category -or -not $_.why }).Count) "Starter set: unique, valid Winget IDs, each with a name, category and why"
 Assert-True ($sIds[0] -eq (Get-OfficeStarterId) -and $sIds[1] -eq '9WZDNCRFJ3PZ' -and $starter[0].category -eq 'Microsoft' -and $starter[1].recommended) "Starter set (2.38.21): Microsoft 365 Apps and Company Portal first"
-Assert-True (@($starter | Where-Object recommended).Count -eq 23 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
+Assert-True (@($starter | Where-Object recommended).Count -eq 24 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
 # 2.38.58: the clean-up apps - Lenovo, HP and preinstalled Office, their scripts in EmbeddedScripts\Cleanup.
 $cleanDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Cleanup'
 $cleanSet = @(Get-CleanupAppSet)
-Assert-True ($cleanSet.Count -eq 4 -and @($cleanSet | Where-Object { $sIds -contains $_.id }).Count -eq 4 -and -not @($cleanSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $cleanDir $_)) }).Count -and @($starter | Where-Object { $_.category -eq 'Clean-up' }).Count -eq 4) "Clean-up apps (2.38.58, Windows extras 2.38.77): four in the starter set, their script files there"
+Assert-True ($cleanSet.Count -eq 5 -and @($cleanSet | Where-Object { $sIds -contains $_.id }).Count -eq 5 -and -not @($cleanSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $cleanDir $_)) }).Count -and @($starter | Where-Object { $_.category -eq 'Clean-up' }).Count -eq 5) "Clean-up apps (2.38.58, Windows extras 2.38.77, McAfee 2.65.0): five in the starter set, their script files there"
 # 2.38.66: TeamViewer and QuickSupport fetched from TeamViewer - script apps instead of winget's (its manifests broke).
 $dlDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download'
 $dlSet = @(Get-DownloadAppSet)
-Assert-True ($dlSet.Count -eq 2 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 2 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 9) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
+Assert-True ($dlSet.Count -eq 2 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 2 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 10) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
 # 2.38.77: Windows extras - Teams for work, the Store and its parts stay; the free Teams and both Outlooks for Windows go.
 $winX = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Windows.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike 'MicrosoftTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.KeepPackages), (Test-CleanupLike 'Microsoft.OutlookForWindows' $Targets.Packages),
@@ -3812,17 +3812,22 @@ $hpGot = & $cleanTest 'HP' @((& $fake 'HP Support Assistant' 'HP Inc.' 'a'), (& 
 Assert-True (($hpGot -join '|') -eq 'HP Wolf Security|HP Wolf Security - Console|HP Sure Click|HP Connection Optimizer') "Clean-up HP: Wolf Security first, in its order, and the add-ons - Support Assistant, hotkeys and other apps stay" ($hpGot -join '|')
 $lnGot = & $cleanTest 'Lenovo' @((& $fake 'McAfee WebAdvisor' 'McAfee, LLC' 'a'), (& $fake 'Lenovo Vantage Service' 'Lenovo Group Ltd.' 'b'), (& $fake 'Smart Connect' 'Motorola Mobility LLC' 'c'), (& $fake 'Intel(R) Smart Connect Technology' 'Intel Corporation' 'd'), (& $fake 'Lenovo AI Now' 'Lenovo' 'e'), (& $fake 'Lenovo Now' 'Lenovo' 'f'), (& $fake 'Lenovo Smart Meeting Components' 'Lenovo' 'g'))
 Assert-True (($lnGot -join '|') -eq 'McAfee WebAdvisor|Lenovo Now|Lenovo AI Now|Lenovo Smart Meeting Components|Smart Connect') "Clean-up Lenovo: McAfee, Lenovo Now / AI Now / Smart Meeting, Motorola's Smart Connect - not Vantage, not Intel's Smart Connect" ($lnGot -join '|')
+# 2.65.0: McAfee's suite is Remove McAfee's - on any vendor's PC; Lenovo keeps WebAdvisor only, and no longer runs McAfee's tool.
+$mcGot = & $cleanTest 'McAfee' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'), (& $fake 'WebAdvisor by McAfee' 'McAfee, LLC' 'b'), (& $fake 'Lenovo Now' 'Lenovo' 'c'))
+$lnSuite = & $cleanTest 'Lenovo' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'))
+$lnTool = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1'); [bool]$Targets.McAfeeTool }
+Assert-True (($mcGot -join '|') -eq 'WebAdvisor by McAfee|McAfee LiveSafe' -and -not @($lnSuite).Count -and -not $lnTool) 'Clean-up McAfee (2.65.0): the suite and WebAdvisor, nothing of Lenovo; Lenovo no longer takes the suite or runs its tool' (($mcGot -join '|') + ' / ' + (@($lnSuite) -join '|') + " / $lnTool")
 # 2.38.80: WebAdvisor's newer name ("WebAdvisor by McAfee") is found too - by HP's and Lenovo's lists alike; another vendor's "WebAdvisor" isn't.
 $waGot = foreach ($v in 'HP', 'Lenovo') { (& $cleanTest $v @((& $fake 'WebAdvisor by McAfee' 'McAfee, LLC' 'w'), (& $fake 'Contoso WebAdvisor' 'Contoso' 'x'))) -join '|' }
 Assert-True ((@($waGot) -join ',') -eq 'WebAdvisor by McAfee,WebAdvisor by McAfee') "Clean-up HP and Lenovo: McAfee WebAdvisor under its newer name is removed too" (@($waGot) -join ',')
 # 2.38.63: McAfee's suite uninstaller only asks ("why do you uninstall McAfee?") - never started; WebAdvisor's is.
-$mcNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+$mcNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'McAfee.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike '"C:\Program Files\McAfee\MSC\mcuihost.exe" /body:misp://MSCJsRes.dll::uninstall.html /id:uninstall' $Targets.NoUninstaller), (Test-CleanupLike '"C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe"' $Targets.NoUninstaller)) }
-Assert-True ($mcNo[0] -and -not $mcNo[1]) "Clean-up Lenovo: McAfee's asking suite uninstaller is never started, WebAdvisor's is" ($mcNo -join ',')
+Assert-True ($mcNo[0] -and -not $mcNo[1]) "Clean-up McAfee (2.65.0, was Lenovo's): McAfee's asking suite uninstaller is never started, WebAdvisor's is" ($mcNo -join ',')
 # 2.54.2: the suite's mc-update.exe /uninstall waits for an answer too (10 minutes, then stopped) - never started.
-$mcUpd = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+$mcUpd = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'McAfee.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     Test-CleanupLike '"C:\Program Files\McAfee\wps\16.10.0.157\mc-update.exe" /uninstall' $Targets.NoUninstaller }
-Assert-True ([bool]$mcUpd) "Clean-up Lenovo (2.54.2): McAfee's mc-update.exe /uninstall is never started (it waits for an answer)"
+Assert-True ([bool]$mcUpd) "Clean-up McAfee (2.54.2, Lenovo's then): McAfee's mc-update.exe /uninstall is never started (it waits for an answer)"
 # 2.54.2: a provisioned Store app Windows already took away with the installed one isn't removed again (nor logged as failed).
 $provLog = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     $script:lines = New-Object System.Collections.Generic.List[string]; $script:removed = 0
