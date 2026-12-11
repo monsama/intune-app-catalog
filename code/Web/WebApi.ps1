@@ -1043,6 +1043,7 @@ function Global:Invoke-WebApi {
         '/api/inventory-suggestions' { return (Get-WebInventorySuggestions) }
         '/api/unattended-status' { return (Get-WebUnattendedStatus) }
         '/api/unattended-script' { return (New-WebUnattendedScript) }
+        '/api/weekly-digest'    { return (Send-WebWeeklyDigest) }
         '/api/monthly-report'   { return (Send-WebMonthlyReport -Month $(if ([string]$Data.month -match '^\d{4}-(0[1-9]|1[0-2])$') { [string]$Data.month } else { '' })) }
         '/api/updates-trend'    { return (Get-WebUpdatesTrend) }
         '/api/release-withdrawn' { return (Invoke-WithCatalogLock { Complete-WebWithdrawal $Data }) }

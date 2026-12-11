@@ -244,6 +244,13 @@ function showHomeBusy(go, on) {
   $('homeBusy').hidden = !homeRunning.size;
 }
 // The apps a Home item names that are still in the catalog (2.54.0) - one removed since isn't acted on.
+// 2.64.0: what the Apps list knows and the server's Home doesn't - everything waiting to go to Intune (Send all waiting).
+function homeClientItems() {
+  if (typeof pendingSends !== 'function' || !apps.length) return [];
+  const p = pendingSends();
+  if (!p.names.length) return [];
+  return [{ level: 'warn', title: `${nWord(p.names.length, 'app')} with changes not in Intune yet`, text: `${p.names.slice(0, 5).join(', ')}${p.names.length > 5 ? ', ...' : ''} - changed settings, assignments or a new package. Send all sends them in one go.`, go: 'do:sendall', names: p.names }];
+}
 function itemNames(i) { return ((i && i.names) || []).filter(n => apps.some(a => a.name === n)); }
 async function runHomeAction(go, fn) {
   if (homeRunning.has(go)) return;
@@ -298,7 +305,7 @@ function renderHome() {
   const setupLeft = setup.filter(s => !s.done).length;
   const setupOpen = setup.some(s => !s.done) && !setupHidden;
   const items = [...r.items.filter(x => !(setupOpen && ((x.go === 'settings:connection' && x.title === 'Not connected') || x.go === 'settings:permissions'))),
-    ...((homeIntune && homeIntune.items) || []).filter(x => !(setupOpen && x.go === 'settings:permissions'))].map((x, n) => [x, n]).sort((a, b) => (order[a[0].level] ?? 3) - (order[b[0].level] ?? 3) || a[1] - b[1]).map(x => x[0]);
+    ...((homeIntune && homeIntune.items) || []).filter(x => !(setupOpen && x.go === 'settings:permissions')), ...homeClientItems()].map((x, n) => [x, n]).sort((a, b) => (order[a[0].level] ?? 3) - (order[b[0].level] ?? 3) || a[1] - b[1]).map(x => x[0]);
   // Put aside: left out unless shown - only those that still say the same (a new failure brings it back).
   const asideAll = items.filter(i => homeAck.has(homeAckKey(i)));
   // Forgotten only when Intune was read fully (sweep 2.49.0): a failed read listed no per-app items, and every put-aside one came back.
@@ -323,6 +330,9 @@ function renderHome() {
     updates: ['Updates', () => showView('updates')],
     // Straight to the fix (2.54.0): the apps the item names, not a list to find them in.
     'updates:available': ['Show them', () => { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); }],
+    'do:sendall': ['Send all...', sendAllPending],
+    // 2.64.0: a pinned version winget no longer has - winget's newest released on the fast track (pilot for hours, then everyone).
+    'do:releasegone': ['Release newest...', x => { const n = itemNames(x)[0]; if (n) openRelease(n, { fast: true }); else showView('updates'); }],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
     'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };

@@ -723,12 +723,15 @@ function renderWhere() {
   if (!apps.length && !intuneApps) { bar.hidden = true; return; }
   const inCat = apps.length, deployed = apps.filter(a => a.hasAppId && tenantState(a) !== 'missing').length, notDeployed = apps.filter(a => !a.hasAppId).length;
   const io = intuneOnly(), f = $('filter').value;
+  const waiting = pendingSends().names.length;
   const chip = (n, label, cls, pressed, title, onclick) => el('button', { type: 'button', class: 'wchip ' + (cls || ''), 'aria-pressed': String(!!pressed), title, onclick }, el('b', { text: String(n) }), el('span', { text: label }));
   bar.replaceChildren(
     chip(inCat, 'in the catalog', '', f === 'all' && !showIntuneOnly, 'Every app the catalog manages - click to show them all', () => { $('filter').value = 'all'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
     intuneApps ? chip(deployed, 'of them in Intune', '', f === 'deployed', 'Catalog apps that are in this tenant', () => { $('filter').value = 'deployed'; showIntuneOnly = false; renderApps(); updateViewButtons(); }) : '',
     chip(notDeployed, 'not in Intune yet', notDeployed ? 'info' : '', f === 'notdeployed', 'Not in Intune yet - select them and Send to Intune', () => { $('filter').value = 'notdeployed'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
-    intuneApps ? chip(io.win.length, 'only in Intune', io.win.length ? 'warn' : '', showIntuneOnly, 'Windows apps in Intune that the catalog doesn\'t manage (made in the portal) - add them to the catalog, or delete them in Intune', () => { showIntuneOnly = !showIntuneOnly; if (showIntuneOnly) { selected.clear(); updatePanel(); } renderApps(); updateViewButtons(); }) : '');
+    intuneApps ? chip(io.win.length, 'only in Intune', io.win.length ? 'warn' : '', showIntuneOnly, 'Windows apps in Intune that the catalog doesn\'t manage (made in the portal) - add them to the catalog, or delete them in Intune', () => { showIntuneOnly = !showIntuneOnly; if (showIntuneOnly) { selected.clear(); updatePanel(); } renderApps(); updateViewButtons(); }) : '',
+    // 2.64.0: everything waiting to go to Intune, sent with one click (what each app's stage says it needs).
+    waiting ? el('button', { type: 'button', class: 'btn small primary sendall', title: 'Send every app\'s changed settings, assignments and new packages to Intune - one card, a step per kind', onclick: sendAllPending, text: `Send all waiting (${waiting})` }) : '');
   // 2.56.0: one row above the list - the counts and the views (Needs a look, Changes to send...) beside them (they were
   // two rows that both filter the list); when Intune was read is in the toolbar, after how many apps the list shows.
   const note = $('whereNote');
@@ -1071,6 +1074,33 @@ function sendChangesNow(names) {
   for (const n of names) { const a = apps.find(x => x.name === n); const u = (a && a.unsent ? a.unsent.split(',') : ['settings']); if (u.includes('settings')) s.add(n); if (u.includes('groups')) g.add(n); }
   if (s.size && g.size) { runFlow(`Send changes: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, [flowSendStep('settings', [...s]), flowSendStep('groups', [...g])], { done: () => loadApps() }); return; }
   if (s.size) sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]);
+}
+// Everything waiting to go to Intune (2.64.0), for every app at once: what each app's stage says it needs - its changed
+// settings and groups (Changes to send), its new package (New package to send, Rebuild package - built first), the same
+// version's package replaced (managed updates). One card, a step per kind; one app failing doesn't stop the others.
+function pendingSends() {
+  const out = { settings: [], groups: [], deploy: [], replace: [] };
+  for (const a of apps) {
+    if (!a.hasAppId || a.busy || tenantState(a) === 'missing') continue;
+    const k = stageOf(a).key;
+    if (k === 'unsent') { const u = (a.unsent || 'settings').split(','); if (u.includes('settings')) out.settings.push(a.name); if (u.includes('groups')) out.groups.push(a.name); }
+    else if (k === 'pkgsend' && a.packageReplace) out.replace.push(a.name);
+    else if (k === 'pkgsend' || (k === 'rebuild' && !a.managed)) out.deploy.push(a.name);
+  }
+  out.names = [...new Set([...out.settings, ...out.groups, ...out.deploy, ...out.replace])];
+  return out;
+}
+async function sendAllPending() {
+  const p = pendingSends();
+  if (!p.names.length) { toast('Nothing is waiting to be sent - Intune has what the catalog has.'); return; }
+  const line = (l, n) => n.length ? `\n${l}: ${n.join(', ')}` : '';
+  if (!(await ask(`Send everything waiting for ${nWord(p.names.length, 'app')}?\n${line('Settings', p.settings)}${line('Assignments', p.groups)}${line('New package (built first when needed)', p.deploy)}${line('Package replaced (same version)', p.replace)}\n\nOne app failing doesn't stop the others; the card says which.`, { ok: 'Send all', danger: false }))) return;
+  const steps = [];
+  if (p.deploy.length) steps.push({ label: 'Send new packages', keepGoing: true, run: (sentTo => ctx => flowSendToIntune(ctx, p.deploy, sentTo))(new Set()) });
+  if (p.replace.length) steps.push({ ...flowSendStep('package', p.replace), keepGoing: true });
+  if (p.settings.length) steps.push({ ...flowSendStep('settings', p.settings), keepGoing: true });
+  if (p.groups.length) steps.push({ ...flowSendStep('groups', p.groups), keepGoing: true });
+  runFlow(`Send all waiting: ${nWord(p.names.length, 'app')}`, steps, { done: () => loadApps() });
 }
 // Build and send (2.55.0): the package built, then sent - two steps of one card.
 function buildAndSendFlow(name) {

@@ -199,7 +199,7 @@ function Global:Invoke-ManagedUpdateRun {
                     if ($PlanOnly) { & $say $a.appName 'available' "$($pilot.version) in pilot can no longer be downloaded - this run would withdraw it and release $($rep.Version) to pilot."; continue }
                     $w1 = Wait-WebStepJob (Start-WebReleaseFlow @{ name = $a.appName; flow = 'withdraw' })
                     if (-not ($w1.after -and $w1.after.flowDone -and $w1.after.ok -ne $false)) { & $say $a.appName 'failed' "$($pilot.version) in pilot can no longer be downloaded, but withdrawing it failed - nothing else changed: $(if ($w1.after -and $w1.after.error) { $w1.after.error } else { $w1.error })"; $failed++; continue }
-                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $rep.Version })
+                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $rep.Version; fastTrack = [bool]$dlGone.ContainsKey([string]$a.appName) })
                     . $released $a $rep.Version $made " - replacing $($pilot.version) in pilot, which can no longer be downloaded$(if (-not $w1.after.deleted) { " ($($pilot.version) couldn't be deleted from Intune: $($w1.after.error))" })"
                     continue
                 }
@@ -278,7 +278,9 @@ function Global:Invoke-ManagedUpdateRun {
                     if (Test-WebReleaseHasNoGroups $a) { & $say $a.appName 'available' "winget offers $latest (now $current) - not released: $(Get-WebReleaseNoGroupsText -App $a)"; continue }
                     if (-not $policy.AutoRelease -and -not $urgent) { & $say $a.appName 'available' "winget offers $latest (now $current). Release it to pilot (automatic release is off)."; continue }
                     if (-not $window.Open -and -not $urgent) { & $say $a.appName 'available' "$latest is ready to release (now $current) - waiting for the release window: $($window.Reason)."; continue }
-                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $latest })
+                    # 2.64.0: on the fast track when the version everyone has can no longer be downloaded - new devices fail with
+                    # 0x8A150017 until the new one reaches everyone, so it goes on in hours (with automatic promotion off too).
+                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $latest; fastTrack = [bool]($urgent -and -not $noPilot) })
                     . $released $a $latest $made $(if ($urgent) { $(if ($noPilot) { "; $current could no longer be downloaded" } else { " - by itself because $current can no longer be downloaded: new devices couldn't install it" }) } else { '' })
                     continue
                 }
@@ -345,6 +347,32 @@ function Global:Invoke-ManagedUpdateRun {
                     if ($a.office -and -not $wk) { & $say $a.appName 'unmanaged' 'Microsoft 365 Apps - Microsoft updates it on its update channel.'; continue }
                     if ($wk -and (Test-StoreProductId $wk)) { & $say $a.appName 'unmanaged' 'A Microsoft Store app - the Store updates it.'; continue }
                     if ($wk) { & $say $a.appName 'unmanaged' "Installs winget's newest version when it installs - nothing to release (managed updates are off)."; continue }
+                    # 2.64.0: a starter set script app that watches a winget package (TeamViewer fetched from TeamViewer): its
+                    # scripts carry winget's newest as the minimum version devices should have - brought up to date and sent
+                    # when the switch is on (in the release window), else said. Scripts changed here are never replaced by itself.
+                    if ([string]$a.watchWinget) {
+                        $ss = $null; try { $ss = Get-WebStarterScriptState $a } catch { }
+                        $wv = if ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
+                        if ($ss -and -not $ss.current -and $wv) {
+                            if ($ss.edited -eq $true) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts were changed here, so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." }
+                            elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Automation > Keep download apps' minimum version current)." }
+                            elseif (-not $window.Open) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts are updated and sent in the release window: $($window.Reason)." }
+                            else {
+                                $su = Update-WebStarterScripts @{ name = [string]$a.appName }
+                                if (-not $su.ok) { & $say $a.appName 'failed' "Updating its scripts for $wv failed: $($su.error)"; $failed++ }
+                                else {
+                                    $bt = Wait-WebStepJob (Start-WebPackage @{ names = @([string]$a.appName) })
+                                    if (-not $bt.ok) { & $say $a.appName 'failed' "Its scripts are updated for $wv, but building its package failed: $($bt.error) - Send to Intune builds and sends it."; $failed++ }
+                                    else {
+                                        $sn = Wait-WebStepJob (Start-WebDeploy @{ name = [string]$a.appName })
+                                        if ($sn.ok) { & $say $a.appName 'raised' "Its scripts now want $wv of $($a.watchWinget) at least, and are in Intune - devices with an older one update." }
+                                        else { & $say $a.appName 'failed' "Its scripts are updated for $wv and built, but sending failed: $($sn.error) - Send to Intune tries again."; $failed++ }
+                                    }
+                                }
+                            }
+                            continue
+                        }
+                    }
                     if (-not $cur) { & $say $a.appName 'unmanaged' 'No version in the catalog - it installs the newest when it installs. Its page (Versions) shows the versions on devices.'; continue }
                     $inst = $null; try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile) } catch { }
                     if ($inst -and $inst.version -and (Compare-AppVersionText $cur ([string]$inst.version)) -eq 1) { & $say $a.appName 'available' "The installer in its folder is $($inst.version) (in Intune: $cur) - managed updates are off: Send to Intune sends it." }
@@ -362,6 +390,15 @@ function Global:Invoke-ManagedUpdateRun {
                     if ($m.error) { $failed++ }
                 }
             }
+        }
+        # 2.64.0: the weekly summary - on the first nightly run of a week (its file says it was written).
+        if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.WeeklyDigest -and -not (Test-Path -LiteralPath (Join-Path $reportDir "weekly-$(Get-IsoWeekText (Get-Date)).html"))) {
+            try {
+                $wd = Send-WebWeeklyDigest
+                & $say 'Weekly summary' $(if ($wd.error) { 'failed' } else { 'report' }) "Week $($wd.week): $(Format-Count ($wd.count) 'item') to look at$(if (@($wd.sent).Count) { " - sent ($(@($wd.sent) -join ', '))" })$(if ($wd.error) { " - sending failed: $($wd.error)" })."
+                if ($wd.error) { $failed++ }
+            }
+            catch { & $say 'Weekly summary' 'failed' "It couldn't be made: $(Get-InnermostErrorMessage $_.Exception)"; $failed++ }
         }
         if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.BackupCatalog) {
             $b = Invoke-WebCatalogBackup
@@ -810,6 +847,33 @@ function Global:Send-WebMonthlyReport {
     Write-Log "[OK] Monthly report for ${Month}: $path$(if (@($sent.sent).Count) { " - sent ($(@($sent.sent) -join ', '))" })"
     # The page also gets the report itself (2.38.20): saved by the browser - on the server the Logs folder is out of reach.
     return @{ ok = $true; path = $path; month = $Month; sent = @($sent.sent); error = [string]$sent.error; html = $html; name = "monthly-$Month.html" }
+}
+
+function Global:Send-WebWeeklyDigest {
+    <#
+      2.64.0: the week's summary - what Home says needs a look (new versions waiting, failed installs, changes not sent,
+      pinned versions gone from winget, ...), by email / a Teams card when alerts are set up, and kept as an HTML file in
+      Logs\reports. Sent by the first nightly run of a week (Settings > Automation > Weekly summary). @{ ok; sent; error }.
+    #>
+    $att = Get-WebAttention $null
+    $items = @(@($att.items) | Where-Object { $_ -and [string]$_.title })
+    $word = @{ err = 'problem'; warn = 'look'; info = 'to do'; ok = 'ready' }
+    $enc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
+    $week = Get-IsoWeekText (Get-Date)
+    $rows = @($items | ForEach-Object { "<tr><td>$(& $enc $word[[string]$_.level])</td><td>$(& $enc $_.title)</td><td>$(& $enc $_.text)</td></tr>" })
+    $html = "<!doctype html><html lang=`"en`"><head><meta charset=`"utf-8`"><title>Intune App Catalog - week $(& $enc $week)</title><style>body{font:14px system-ui,Segoe UI,sans-serif;margin:24px;color:#101828}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:6px 10px;border-bottom:1px solid #eaecf0;vertical-align:top}th{color:#475467}</style></head><body><h1>Intune App Catalog - week $(& $enc $week)</h1>" +
+        "<p>$(Format-Count ($att.apps) 'app') in the catalog, $($att.deployed) in Intune, $($att.managed) with managed updates.$(if ($att.summary -and $null -ne $att.summary.onCurrentPercent) { " $($att.summary.onCurrentPercent) % of devices on the current version." })</p>" +
+        $(if ($rows.Count) { "<table><thead><tr><th>Kind</th><th>What</th><th>Details</th></tr></thead><tbody>$($rows -join '')</tbody></table>" } else { '<p>Nothing needs a look.</p>' }) + '</body></html>'
+    $dir = Join-Path (Get-AppFolder -Kind Logs -Create) 'reports'
+    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
+    $path = Join-Path $dir "weekly-$week.html"
+    [System.IO.File]::WriteAllText($path, $html, (New-Object System.Text.UTF8Encoding($false)))
+    $report = @{ subject = "Intune App Catalog, week ${week}: $(if ($items.Count) { "$(Format-Count ($items.Count) 'thing') to look at" } else { 'nothing to look at' })"; html = $html; failed = 0; planOnly = $false
+        items = @($(if ($items.Count) { $items | ForEach-Object { [ordered]@{ app = [string]$_.title; outcome = $word[[string]$_.level]; text = [string]$_.text } } } else { [ordered]@{ app = 'Intune App Catalog'; outcome = 'ok'; text = 'Nothing needs a look this week.' } })) }
+    $al = $Global:App.Alerts
+    $sent = if ($al.WebhookUrl -or ($al.MailFrom -and @($al.MailTo).Count)) { Send-ManagedUpdateAlert $report -Force } else { @{ sent = @(); error = '' } }
+    Write-Log "[OK] Weekly summary $week ($(Format-Count ($items.Count) 'item')): $path$(if (@($sent.sent).Count) { " - sent ($(@($sent.sent) -join ', '))" })"
+    return @{ ok = $true; week = $week; path = $path; count = $items.Count; sent = @($sent.sent); error = [string]$sent.error; html = $html; name = "weekly-$week.html" }
 }
 
 function Global:Send-ManagedUpdateAlert {

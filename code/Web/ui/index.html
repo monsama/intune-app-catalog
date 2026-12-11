@@ -657,6 +657,7 @@
           <h3>Reports</h3>
           <div class="actions">
             <button class="btn" id="btnMonthly" title="Last month's report, from the nightly runs - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create last month's report</button>
+            <button class="btn" id="btnWeekly" title="This week's summary of what needs a look - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create this week's summary</button>
             <button class="desktoponly btn" id="btnReports" title="Open the folder with every run's report (HTML and JSON)">Open reports folder</button>
           </div>
           <h3 class="desktoponly">Run while nobody is signed in</h3>
@@ -672,6 +673,8 @@
           <label class="chk" title="A zip of the catalog's app files in the Backups folder, the last 30 kept"><input type="checkbox" id="rpBackup">Back up the catalog</label>
           <label class="chk" title="Only for a git repository you created yourself in the catalog folder: it's run with its hooks, fsmonitor and filters off, and not at all when its .git belongs to someone else"><input type="checkbox" id="rpBackupGit">... and commit the app files to the catalog folder's git repository</label>
           <label class="chk" title="On the first run of a month: last month's report (released, promoted, withdrawn, held; devices on the current version) in Logs\reports, sent by email / Teams when alerts are set up"><input type="checkbox" id="rpMonthly">Monthly report</label>
+          <label class="chk" title="On the first nightly run of a week (Monday): what needs a look - new versions waiting, failed installs, changes not sent, pinned versions gone from winget - by email / Teams when alerts are set up"><input type="checkbox" id="rpWeekly">Weekly summary</label>
+          <label class="chk" title="Script apps of the starter set that fetch the newest from their vendor and watch a winget package (TeamViewer): when winget has a newer version, the nightly run updates their scripts (so devices with an older one update), builds and sends them - in the release window. Scripts changed here are left alone."><input type="checkbox" id="rpWatchScripts">Keep download apps' minimum version current</label>
           <label class="full" title="A test tenant's catalog folder (a share both PCs reach): Winget apps here are released by themselves only in a version that is promoted there. Empty: no test tenant">Test tenant's catalog folder <span class="muted">(optional)</span><input id="rpGate" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\intune-test\app-data" data-server-placeholder="e.g. /app/data/test-tenant (a folder the server reaches)"></label>
           <div class="actions"><button class="btn primary" id="btnSaveNightly" title="Save what the nightly run does besides releases">Save</button></div>
         </article>

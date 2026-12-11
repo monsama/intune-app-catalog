@@ -412,7 +412,7 @@ $('btnOvRefresh').addEventListener('click', openOverview);
 
 // ---------------------------------------------------------------- managed updates: release, promote, withdraw
 let relName = '', relInfo = null, relInPlace = false;
-async function openRelease(name) {
+async function openRelease(name, opts = {}) {
   if (wcResume('dlgRelease')) return;
   const r = await api('/api/release-info', { name });
   if (!r.ok) { toast(r.error, true); return; }
@@ -432,7 +432,7 @@ async function openRelease(name) {
   // No pilot groups (2.38.40): the release goes to everyone straight away - the app's own groups - instead of not at all.
   const noPilot = !r.pilotGroups.length;
   $('relGroups').textContent = noPilot ? 'No pilot groups - it goes to everyone at once. To try new versions on a few devices first, choose pilot groups in Settings > Updates.' : `Pilot groups: ${r.pilotGroups.join(', ')}.${(r.rings || []).length > 1 ? ` Then ${r.rings.slice(1).map(x => x.name).join(', then ')}, then everyone.` : ''}`;
-  $('relFast').checked = false; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
+  $('relFast').checked = !!opts.fast && !!r.pilotGroups.length; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
   // Nobody gets it (2.41.1): a winget app is simply raised to the new version - the same app in Intune, nothing superseded.
