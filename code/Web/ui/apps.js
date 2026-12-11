@@ -717,7 +717,7 @@ async function editorUpload(pick) {
   const have = (pkgFiles && pkgFiles.files.length) || 0;
   const choice = await pkgUploadReview(f, have);
   if (!choice) { api('/api/upload-cancel', { uploadId: f.uploadId }); showPkgInfo(); return; }
-  const r = await api('/api/app-installer', { name, uploadId: f.uploadId, mode: choice.mode });
+  const r = await api('/api/app-installer', { name, uploadId: f.uploadId, mode: choice.mode, ...(choice.subfolder != null ? { subfolder: choice.subfolder } : {}) });
   if (!r.ok) { toast(r.error, true); api('/api/upload-cancel', { uploadId: f.uploadId }); showPkgInfo(); return; }
   if (!$('dlgApp').open || editingName !== name) return;
   const what = `${f.folder ? `${nWord(r.files, 'file')} from ${r.fileName}` : r.fileName} in its packages folder${r.filled.length ? ' - filled in ' + r.filled.join(', ') : ''}.`;
@@ -743,10 +743,21 @@ function pkgUploadReview(f, have) {
     fill(f);
     $('puSetup').onchange = async () => { const r = await api('/api/upload-setup', { uploadId: f.uploadId, setup: $('puSetup').value }); if (r.ok) fill(r); else toast(r.error, true); };
     $('puModeRow').hidden = !have;
+    // 2.62.3: a .zip or a folder - straight into the packages folder, or into a folder of its own (a script app's
+    // tool, an MCPR folder, goes beside its scripts). A script app starts with its own folder, any other app straight in.
+    const script = /-File\s+\S*\.ps1\b/i.test($('mInstallCommand').value);
+    $('puWhereRow').hidden = !f.folder;
+    $('puSub').value = f.folderName || '';
+    $('puWhereSub').checked = !!(f.folder && script && f.folderName); $('puWhereRoot').checked = !$('puWhereSub').checked;
+    $('puSub').oninput = () => { $('puWhereSub').checked = true; };
     $('puReplaceText').textContent = `Replace the ${have} file${have === 1 ? '' : 's'} there`;
     $('puAdd').checked = true;
     const done = v => { dlg.onclose = null; if (dlg.open) dlg.close(); resolve(v); };
-    $('puGo').onclick = () => done({ mode: have ? ($('puReplace').checked ? 'replace' : 'add') : '' });
+    $('puGo').onclick = () => {
+      const sub = f.folder && $('puWhereSub').checked ? $('puSub').value.trim() : '';
+      if (f.folder && $('puWhereSub').checked && !sub) { toast('Name the folder - or put the files straight into the packages folder.', true); $('puSub').focus(); return; }
+      done({ mode: have ? ($('puReplace').checked ? 'replace' : 'add') : '', subfolder: f.folder ? sub : null });
+    };
     $('puCancel').onclick = () => done(null);
     dlg.onclose = () => done(null);
     dlg.showModal(); $('puGo').focus();

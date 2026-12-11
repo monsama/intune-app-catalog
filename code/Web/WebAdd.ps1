@@ -627,6 +627,8 @@ function Global:Get-WebUploadAnswer {
     if ($u.Kind -ne 'file') {
         $files = @(Get-PackageFolderFiles $u.Root)
         $out.fileCount = $files.Count
+        # 2.62.3: the name of a folder of its own, if it goes into one - the .zip's top folder, else the upload's name.
+        $out.folderName = [string]$(if ($u.TopFolder) { $u.TopFolder } else { $u.FileName })
         # Summed by hand (2.38.126): Measure-Object reads no property of a hashtable - every folder was "1 KB".
         $sum = [long]0; foreach ($f in $files) { $sum += [long]$f.size }
         $out.size = $sum
@@ -870,15 +872,26 @@ function Global:Set-WebAppInstaller {
     }
     # 2.62.3: a .zip or a folder for a starter script app goes into a folder of its own (the .zip's top folder, else its
     # name) - an MCPR folder stays MCPR\, not 500 files beside Install.ps1.
+    # Asked in the upload's review (-subfolder: '' = straight into it, a name = a folder of its own); not asked: a starter
+    # app's goes into its own folder, any other app's straight in.
     $into = $folder
-    if ($starter -and $u.Kind -ne 'file') {
-        $sub = (([string]$(if ($u.TopFolder) { $u.TopFolder } else { $u.FileName })) -replace '[^A-Za-z0-9._ -]', '').Trim(' .')
-        if (-not $sub -or $sub -match '^(?i)(install|uninstall)') { $sub = 'files' }
-        $into = Join-Path $folder $sub
+    if ($u.Kind -ne 'file') {
+        $want = if ($null -ne $Data.subfolder) { [string]$Data.subfolder } elseif ($starter) { [string]$(if ($u.TopFolder) { $u.TopFolder } else { $u.FileName }) } else { '' }
+        if ($want.Trim()) {
+            $sub = ($want -replace '[^A-Za-z0-9._ -]', '').Trim(' .')
+            if (-not $sub -or $sub.Length -gt 80 -or $sub -match '^(?i)(install|uninstall)\.ps1$') { return @{ ok = $false; error = "'$want' can't be a folder name here - letters, digits, dots, dashes and spaces." } }
+            $into = Join-Path $folder $sub
+        }
     }
     try { $written = @(Copy-WebUploadInto $u $into -Replace:($mode -eq 'replace')) } catch { return @{ ok = $false; error = $_.Exception.Message } }
     $p = $u.Proposal; $info = $u.Info
     $setup = if ($u.Kind -eq 'file') { [string]$u.FileName } else { [string]$u.Setup }
+    # Into a folder of its own (2.62.3): the setup file and the commands made from it name it with that folder in front.
+    if ($into -ne $folder -and $setup) {
+        $pre = (Split-Path -Leaf $into) + '\'
+        foreach ($k in 'InstallCommand', 'UninstallCommand') { if ($p.$k) { $p.$k = ([string]$p.$k).Replace($setup, $pre + $setup) } }
+        $setup = $pre + $setup
+    }
     if ($starter) {
         Write-Log "[OK] $($a.appName): $(Format-Count ($written.Count) 'file') added to its packages folder$(if ($into -ne $folder) { ' in ' + (Split-Path -Leaf $into) + '\' }) ($($u.FileName)) - Build package, then send it."
         return @{ ok = $true; fileName = $u.FileName; files = $written.Count; setup = ''; filled = @(); release = $false; kind = [string]$(if ($info) { $info.Kind }); folder = $folder; starter = $true }
