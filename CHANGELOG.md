@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.65.2
+
+### Improved
+- **Windows desktop defaults no longer mentions the wallpaper in Add apps.** Windows desktop wallpaper is its own app since 2.60.0 and is listed right beside it. Its notes still say so.
+
 ## 2.65.1
 
 ### Improved
