@@ -1250,30 +1250,32 @@ async function apInventory(a, box, seq) {
   if (seq !== apSeq || !box.isConnected) return;
   if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: r.error })); return; }
   const stateWord = { current: ['ok', 'current'], older: ['warn', 'older'], newer: ['info', 'newer'] };
-  const rename = el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'The name the app has in Intune\'s inventory (Apps > Monitor > Discovered apps), when it isn\'t the catalog\'s', onclick: async () => {
-    const v = await ask(`The name ${a.name} has on devices\n\nAs Intune's inventory lists it (Apps > Monitor > Discovered apps) - "Example App" also finds "Example App 15" or "Example App 15.6 (x64)", not "Example App Host". Empty: the catalog's name.`, { ok: 'Save', input: r.name, danger: false });
+  // 2.64.1: said as what it is - the name to look for on devices; the app's own name stays (it was "Change...", read as a rename).
+  const nameSaved = n => toast(`Devices are searched for "${n || a.name}" now - ${a.name} keeps its name in the catalog and in Intune.${a.hasAppId ? ' Send its settings so its detection looks for that name too.' : ''}`, false, a.hasAppId ? [{ label: 'Send settings', run: () => sendSettingsNow([a.name]) }] : []);
+  const rename = el('button', { type: 'button', class: 'linkbtn', text: 'Enter another name...', title: 'Type the name Windows lists the app under on devices (Intune: Apps > Monitor > Discovered apps). Only where to look changes - not the app\'s name.', onclick: async () => {
+    const v = await ask(`Name on devices for ${a.name}\n\nThe name Windows lists it under, as Intune's inventory shows it (Apps > Monitor > Discovered apps). "Example App" also finds "Example App 15" or "Example App 15.6 (x64)", not "Example App Host".\n\n${a.name} keeps its own name in the catalog and in Intune. Empty: look for the catalog's name.`, { ok: 'Save', input: r.name, danger: false });
     if (v === null || v === undefined || v === false) return;
     const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: String(v) });
     if (!q.ok) { toast(q.error, true); return; }
-    await loadApps(); if (apName === a.name) apRefreshPart('versions');
+    nameSaved(String(v).trim()); await loadApps(); if (apName === a.name) apRefreshPart('versions');
   } });
   // 2.63.3: found under the name winget's manifest gives Windows' list - read now, kept with one click.
-  const useName = r.manifestName ? el('button', { type: 'button', class: 'btn small', text: 'Use this name', title: `Keep "${r.manifestName}" as ${a.name}'s name on devices - the Updates page and its detection then use it too`, onclick: async () => {
+  const useName = r.manifestName ? el('button', { type: 'button', class: 'btn small', text: 'Always look for this name', title: `From now on, look for "${r.manifestName}" on devices - the Updates page and its detection too. ${a.name} keeps its own name.`, onclick: async () => {
     const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: r.manifestName });
     if (!q.ok) { toast(q.error, true); return; }
-    toast(`${a.name} is matched by "${r.manifestName}" on devices now.`); await loadApps(); if (apName === a.name) apRefreshPart('versions');
+    nameSaved(r.manifestName); await loadApps(); if (apName === a.name) apRefreshPart('versions');
   } }) : '';
   const head = r.manifestName
-    ? el('p', { class: 'muted' }, `Nothing on devices is named "${a.name}" - found under "${r.manifestName}", the name winget's manifest says Windows lists it under. `, useName, ' ', rename)
-    : el('p', { class: 'muted' }, `Matched by the name "${r.name}" on devices${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
+    ? el('div', { class: 'invname' }, el('p', { class: 'muted' }, `On devices, Windows lists it as `, el('strong', { text: r.manifestName }), ` (winget's manifest says so) - not as "${a.name}". The versions below are read under that name.`), el('div', { class: 'invnameacts' }, useName, rename))
+    : el('p', { class: 'muted' }, `Looked for on devices as "${r.name}"${r.nameIsOwn ? '' : ' (the catalog\'s name)'}. `, rename);
   if (!r.rows.length) {
     box.replaceChildren(head, el('p', { text: `Intune's inventory has no app named "${r.name}" on any device${r.truncated ? ' in the part it read' : ''}.` }),
-      r.others.length ? el('p', { class: 'muted small', text: `Names starting the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')} - if one of them is this app, Change... the name.` }) : '',
+      r.others.length ? el('p', { class: 'muted small', text: `Names starting the same way: ${r.others.map(o => `${o.name} (${o.devices})`).join(', ')} - if one of them is this app, Enter another name... and type it.` }) : '',
       // Names that look like it (2.49.0) - one click makes it the app's name on devices.
-      (r.suggestions || []).length ? el('div', { class: 'invsuggest' }, el('span', { class: 'muted', text: 'Is it one of these? ' }), ...r.suggestions.map(sg => el('button', { type: 'button', class: 'btn small', text: `${sg.name} (${sg.devices})`, title: `Use "${sg.name}" as ${a.name}'s name on devices - its versions are then read under it`, onclick: async () => {
+      (r.suggestions || []).length ? el('div', { class: 'invsuggest' }, el('span', { class: 'muted', text: 'Is it one of these? ' }), ...r.suggestions.map(sg => el('button', { type: 'button', class: 'btn small', text: `${sg.name} (${sg.devices})`, title: `Look for "${sg.name}" on devices from now on - ${a.name} keeps its own name`, onclick: async () => {
         const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: sg.name });
         if (!q.ok) { toast(q.error, true); return; }
-        toast(`${a.name} is matched by "${sg.name}" on devices now.`); await loadApps(); if (apName === a.name) apRefreshPart('versions');
+        nameSaved(sg.name); await loadApps(); if (apName === a.name) apRefreshPart('versions');
       } }))) : '');
     return;
   }

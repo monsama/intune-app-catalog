@@ -2903,3 +2903,5 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 /* 2.64.0: Send all waiting - at the end of the row above the list. */
 #sendAllBox:empty { display: none; }
 #sendAllBox .sendall { white-space: nowrap; }
+/* 2.64.1: the name on devices from winget's manifest - the sentence, then its two actions on their own line. */
+.invname .invnameacts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 6px 0 4px; }
