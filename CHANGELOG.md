@@ -4,6 +4,7 @@
 
 ### Improved
 - **One action at a time, also between a flow's steps.** An action started while a flow runs waits for it to finish, and says so. This covers Promote, Withdraw, Roll back, Delete from Intune, Test on a device, builds and sends; flows include Send to Intune, Release all and Prepare deployment. Before, such an action could start in the pause between two steps, write into the flow's log and take over its card's title.
+- **McAfee's removal stops once McAfee is gone.** The clean-up ran McAfee's tool up to three times, about 7 minutes each. It went on when the tool said "incomplete" (exit code 3) for leftovers, even though McAfee was already uninstalled. Now it checks the list of programs after each run and stops as soon as McAfee is gone; a restart clears the leftovers. Update scripts brings it to the clean-up apps.
 - **Stop after this app.** The Send to Intune card has "Stop after this one": the app being sent finishes, and the apps after it wait. Try again sends them later.
 
 ## 2.64.0
