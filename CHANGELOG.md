@@ -5,6 +5,8 @@
 ### Improved
 - **An app installed under another name is found by the name winget's manifest gives.** Adobe Acrobat Reader (64-bit) is listed on devices as "Adobe Acrobat (64-bit)". When nothing on devices has the app's name, its page (Versions) now reads the versions under the name in winget's manifest straight away. "Use this name" keeps that name, for the Updates page and the app's detection too.
 
+- **The editor's long texts use the room.** Description, Notes, the detection script and Return codes grow with their text, up to most of the window, instead of a few rows with a scroll bar on an empty page.
+
 ### Fixed
 - **A starter set script app no longer shows a tool's .exe as a new version to send.** The clean-up with McAfee's MCPR files beside its scripts showed mccertupd.exe's 7.8.0.0 on Updates, with a send button. These apps have no installer of their own.
 

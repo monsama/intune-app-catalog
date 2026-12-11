@@ -2894,3 +2894,9 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 /* 2.59.0: a Winget app's install, detection and requirements on one tab - laid out as Detection and Requirements are. */
 #appForm[data-pg="4"][data-merged="1"] .edbody > .formgrid + details#deploySec { margin-top: 12px; }
 #appForm[data-pg="4"][data-merged="1"] #deploySec > .formgrid { grid-template-columns: 1fr; }
+
+/* 2.63.3: the editor's long texts use the room the window has - they grow with their text (up to most of the window), not a
+   few fixed rows with a scroll bar in an empty page. Browsers without field-sizing keep their rows, made taller. */
+#mDescription, #mNotes { field-sizing: content; min-height: 4.5em; max-height: 45vh; }
+#xScript { field-sizing: content; min-height: 16em; max-height: 65vh; }
+#xCodes { field-sizing: content; min-height: 6em; max-height: 40vh; }
