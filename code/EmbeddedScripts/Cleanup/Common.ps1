@@ -423,12 +423,42 @@ function Get-McAfeeRemovalTool {
     catch { Write-CleanupLog "  couldn't fetch it: $($_.Exception.Message)"; return $null }
 }
 
+# 2.65.1: settings that keep it away - policies (registry values under HKLM) and scheduled tasks to turn off (Lenovo's
+# app promotion and messaging: the "new software" offers). Part of "found" too, so a PC cleaned before gets them once.
+function Get-CleanupPoliciesMissing {
+    @(@($Targets.Policies) | Where-Object { $_ -and $_.Path } | Where-Object {
+            $v = (Get-ItemProperty -LiteralPath $_.Path -Name $_.Name -ErrorAction SilentlyContinue).($_.Name)
+            $null -eq $v -or [string]$v -ne [string]$_.Value })
+}
+function Set-CleanupPolicies {
+    foreach ($p in @(Get-CleanupPoliciesMissing)) {
+        try {
+            if (-not (Test-Path -LiteralPath $p.Path)) { [void](New-Item -Path $p.Path -Force -ErrorAction Stop) }
+            [void](New-ItemProperty -LiteralPath $p.Path -Name $p.Name -Value $p.Value -PropertyType $(if ($p.Type) { $p.Type } else { 'DWord' }) -Force -ErrorAction Stop)
+            Write-CleanupLog "Policy set: $($p.Path)\$($p.Name) = $($p.Value)"
+        }
+        catch { Write-CleanupLog "Policy not set: $($p.Path)\$($p.Name) ($($_.Exception.Message))" }
+    }
+}
+function Get-CleanupTasksOn {
+    # The listed scheduled tasks that are there and not turned off ('\Folder\Name').
+    @(@($Targets.DisableTasks) | Where-Object { $_ } | ForEach-Object {
+            $full = [string]$_; $i = $full.LastIndexOf('\')
+            Get-ScheduledTask -TaskPath $full.Substring(0, $i + 1) -TaskName $full.Substring($i + 1) -ErrorAction SilentlyContinue } | Where-Object { $_ -and [string]$_.State -ne 'Disabled' })
+}
+function Disable-CleanupTasks {
+    foreach ($t in @(Get-CleanupTasksOn)) {
+        try { [void](Disable-ScheduledTask -TaskPath $t.TaskPath -TaskName $t.TaskName -ErrorAction Stop); Write-CleanupLog "Scheduled task turned off: $($t.TaskPath)$($t.TaskName)" }
+        catch { Write-CleanupLog "Scheduled task not turned off: $($t.TaskPath)$($t.TaskName) ($($_.Exception.Message))" }
+    }
+}
+
 # The app's tests load the functions only.
 if ($CleanupLoadOnly) { return }
 
 # ---------------------------------------------------------------- detection: found = nothing of the list left
 if ($DetectOnly) {
-    if (-not @(Get-CleanupPrograms).Count -and -not @(Get-CleanupPackages).Count) { Write-Output 'Nothing of the list is installed.'; exit 0 }
+    if (-not @(Get-CleanupPrograms).Count -and -not @(Get-CleanupPackages).Count -and -not @(Get-CleanupPoliciesMissing).Count -and -not @(Get-CleanupTasksOn).Count) { Write-Output 'Nothing of the list is installed.'; exit 0 }
     exit 1
 }
 
@@ -483,12 +513,17 @@ foreach ($e in @(Get-CleanupPrograms)) {
     elseif ($e.Force -and @(Get-CleanupPrograms | Where-Object { $_.Key -eq $e.Key }).Count) { [void](Remove-CleanupProgramByHand $e) }
 }
 
+# What keeps it away (2.65.1): the policies and the tasks turned off - after the programs, whose uninstallers may remove tasks.
+Set-CleanupPolicies
+Disable-CleanupTasks
 $left = @(@(Get-CleanupPrograms | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
 # Some uninstallers (NSIS) hand over to a copy of themselves and return at once: up to 3 minutes for them to finish.
 for ($wait = 0; $left.Count -and $wait -lt 12; $wait++) {
     Start-Sleep -Seconds 15
     $left = @(@(Get-CleanupPrograms | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
 }
+$stillOn = @(@(Get-CleanupPoliciesMissing | ForEach-Object { "policy $($_.Path)\$($_.Name)" }) + @(Get-CleanupTasksOn | ForEach-Object { "task $($_.TaskPath)$($_.TaskName)" }))
+if ($stillOn.Count) { Write-CleanupLog "Not set: $($stillOn -join ', ')"; if (-not $left.Count) { exit 1 } }
 if ($left.Count) {
     Write-CleanupLog "Still installed: $($left -join ', ')$(if ($restart) { ' - a restart may finish it' })"
     # A restart may finish it (McAfee, some MSI): Intune restarts and the detection decides; else it failed and Intune tries again later.

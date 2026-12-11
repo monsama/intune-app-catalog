@@ -3823,6 +3823,13 @@ $mcGot = & $cleanTest 'McAfee' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'), 
 $lnSuite = & $cleanTest 'Lenovo' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'))
 $lnTool = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1'); [bool]$Targets.McAfeeTool }
 Assert-True (($mcGot -join '|') -eq 'WebAdvisor by McAfee|McAfee LiveSafe' -and -not @($lnSuite).Count -and -not $lnTool) 'Clean-up McAfee (2.65.0): the suite and WebAdvisor, nothing of Lenovo; Lenovo no longer takes the suite or runs its tool' (($mcGot -join '|') + ' / ' + (@($lnSuite) -join '|') + " / $lnTool")
+# 2.65.1: Lenovo Qira goes too (removed by hand when its uninstaller hangs), and Lenovo's app promotion and messaging are
+# blocked by policy, their tasks turned off - Vantage itself stays.
+$qGot = & $cleanTest 'Lenovo' @((& $fake 'Lenovo Qira 1.4' 'Lenovo' 'q'), (& $fake 'Lenovo Vantage Service' 'Lenovo Group Ltd.' 'v'))
+$lnKeep = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $pol = (@($Targets.Policies) | ForEach-Object { Split-Path $_.Path -Leaf }) -join ','; $tsk = @($Targets.DisableTasks) -join ','
+    @($pol, $tsk, [bool](Get-Command Get-CleanupPoliciesMissing), [bool](Get-Command Get-CleanupTasksOn), (@($Targets.Packages) -contains '*LenovoSmartCommunication*')) }
+Assert-True (($qGot -join '|') -eq 'Lenovo Qira 1.4' -and $lnKeep[0] -eq 'LenovoAppPromotionPlugin,GenericMessagingPlugin' -and $lnKeep[1] -like '*GenericMessagingAddin*' -and $lnKeep[1] -like '*LenovoNowLauncher*' -and $lnKeep[2] -and $lnKeep[3] -and $lnKeep[4]) 'Clean-up Lenovo (2.65.1): Qira removed, app promotion and messaging blocked, their tasks off, Smart Meeting''s Store app too - Vantage stays' (($qGot -join '|') + ' / ' + ($lnKeep -join ' / '))
 # 2.38.80: WebAdvisor's newer name ("WebAdvisor by McAfee") is found too - by HP's and Lenovo's lists alike; another vendor's "WebAdvisor" isn't.
 $waGot = foreach ($v in 'HP', 'Lenovo') { (& $cleanTest $v @((& $fake 'WebAdvisor by McAfee' 'McAfee, LLC' 'w'), (& $fake 'Contoso WebAdvisor' 'Contoso' 'x'))) -join '|' }
 Assert-True ((@($waGot) -join ',') -eq 'WebAdvisor by McAfee,WebAdvisor by McAfee') "Clean-up HP and Lenovo: McAfee WebAdvisor under its newer name is removed too" (@($waGot) -join ',')
