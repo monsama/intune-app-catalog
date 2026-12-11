@@ -916,8 +916,11 @@ try {
         await page.click('#puGo');
         await page.waitForFunction(() => /Setup\\zz-folder-setup\.exe" \/S/.test(document.getElementById('mInstallCommand').value), null, { timeout: 20000 });
         await page.waitForSelector('#aPkgInfo .pkgfiles'); await page.click('#aPkgInfo .pkgfiles summary');
-        const listed = await page.$$eval('#aPkgInfo .pkgfiles .pfpath', els => els.map(e => e.textContent));
-        check(['readme.txt', 'Setup\\config.xml', 'Setup\\zz-folder-setup.exe'].every(f => listed.includes(f)), `${label}: the folder's files are in its packages folder, listed`, listed.join(', '));
+        // 2.62.3: folders as folders - Setup\ is a line of its own; opened, its files are under it (their full path in the title).
+        const dirShown = await page.$$eval('#aPkgInfo .pkgfiles .pfdirbtn', els => els.map(e => e.textContent));
+        for (let i = 0; i < 5; i++) { const closed = await page.$('#aPkgInfo .pkgfiles .pfdirbtn[aria-expanded="false"]'); if (!closed) break; await closed.click(); await page.waitForTimeout(150); }
+        const listed = await page.$$eval('#aPkgInfo .pkgfiles .pfpath', els => els.map(e => e.getAttribute('title') || e.textContent));
+        check(dirShown.some(t => /Setup\\$/.test(t)) && ['readme.txt', 'Setup\\config.xml', 'Setup\\zz-folder-setup.exe'].every(f => listed.includes(f)), `${label}: the folder's files are in its packages folder, listed - its folder a line to open`, `${dirShown.join(', ')} | ${listed.join(', ')}`);
         await page.click('#aPkgInfo .pkgfiles button[aria-label="Delete readme.txt"]'); await page.click('#askOk');
         await page.waitForFunction(() => ![...document.querySelectorAll('#aPkgInfo .pkgfiles .pfpath')].some(e => e.textContent === 'readme.txt'), null, { timeout: 10000 });
         check(true, `${label}: a file is deleted from the packages folder in the list`);

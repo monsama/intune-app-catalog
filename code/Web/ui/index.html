@@ -1027,6 +1027,10 @@
   <h2 id="puTitle">Into its packages folder</h2>
   <p id="puFacts"></p>
   <label id="puSetupRow" hidden title="The file Intune runs to install it - the commands, detection and version are made from it">Setup file<select id="puSetup"></select></label>
+  <fieldset id="puWhereRow" class="plain" hidden><legend>Where its files go</legend>
+    <label class="chk"><input type="radio" name="puWhere" id="puWhereRoot">Straight into its packages folder</label>
+    <label class="chk puwheresub"><input type="radio" name="puWhere" id="puWhereSub">Into a folder of its own:<input id="puSub" type="text" aria-label="Name of the folder" maxlength="80"></label>
+  </fieldset>
   <fieldset id="puModeRow" class="plain" hidden><legend>Its packages folder has files already</legend>
     <label class="chk"><input type="radio" name="puMode" id="puAdd" checked>Add to them - files with the same name are overwritten</label>
     <label class="chk"><input type="radio" name="puMode" id="puReplace"><span id="puReplaceText">Replace them</span></label>

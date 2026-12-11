@@ -581,7 +581,8 @@ function showPkgInfo() {
       el('button', { type: 'button', class: 'btn small', id: 'btnAppFolder', text: 'Upload a folder...', title: 'A whole folder - the installer with its other files (transforms, config files); all of it goes into the package', onclick: () => $('aInstallerFolder').click() }),
       SERVER || !(i && i.folder) ? '' : el('span', { class: 'muted', text: `or put the files in ${i.folder}` }));
   let text;
-  if (!i || !i.found) {
+  // 2.62.3: a script app says so even with an .exe among its files (an MCPR folder for the clean-up) - that isn't its installer.
+  if (script || !i || !i.found) {
     const lob = row && isLobMsi(row) ? "In Intune this is an MSI line-of-business app: Intune can't turn it into Win32 and never gives the .msi back - Send to Intune creates it as a Win32 app with its groups, then you retire the MSI app. " : '';
     text = script ? 'A script app - Package builds the files in its packages folder into the .intunewin that Send to Intune uploads.'
       : lob + 'No installer yet - upload the .msi or .exe (or its whole folder, or a .zip of it): what is still empty (the commands, the detection rule, the version) is filled in from it; Package then builds the .intunewin that Send to Intune uploads.';
@@ -593,9 +594,9 @@ function showPkgInfo() {
   box.replaceChildren(el('span', { text }), acts, pkgFilesView());
 }
 // The files in its packages folder (what goes into the package): each one's size, which is the setup file, delete one.
-let pkgFiles = null;
+let pkgFiles = null, pkgFilesAll = false, pkgFilesFilter = '', pkgOpenDirs = new Set();
 async function loadPkgFiles() {
-  const name = editingName; pkgFiles = null;
+  const name = editingName; pkgFiles = null; pkgFilesAll = false; pkgFilesFilter = ''; pkgOpenDirs = new Set();
   if (!name || $('aWinget').value.trim()) { showPkgInfo(); return; }
   const r = await api('/api/package-files', { name });
   if (editingName !== name) return;
@@ -612,23 +613,57 @@ function pkgFilesView() {
   // The setup file marked once (2.38.85): its exact name, else the one that differs only in capitals.
   const setupPath = (r.files.find(f => f.path === setup) || r.files.find(f => setup && f.path.toLowerCase() === setup.toLowerCase()) || {}).path;
   const changedN = r.files.filter(newer).length;
+  // 2.62.3: a script app runs its script - a tool's .exe in a folder of it (MCPR) isn't offered as its setup file.
+  const scriptApp = /-File\s+\S*\.ps1\b/i.test($('mInstallCommand').value);
   // The folder part of a path quieter than the file's name.
-  const pathEl = p => { const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')); return el('span', { class: 'pfpath mono', title: p }, i >= 0 ? el('span', { class: 'pfdir', text: p.slice(0, i + 1) }) : '', el('span', { class: 'pfname', text: p.slice(i + 1) })); };
-  const row = f => el('li', { class: newer(f) ? 'pfnew' : '' }, pathEl(f.path),
+  const pathElFull = p => { const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')); return el('span', { class: 'pfpath mono', title: p }, i >= 0 ? el('span', { class: 'pfdir', text: p.slice(0, i + 1) }) : '', el('span', { class: 'pfname', text: p.slice(i + 1) })); };
+  // 2.62.3: in the folder view a file shows its own name, indented under its folder; filtered, its whole path.
+  const pathEl = (p, depth) => { if (depth == null) return pathElFull(p); const i = Math.max(p.lastIndexOf('\\'), p.lastIndexOf('/')); const n = el('span', { class: 'pfpath mono', title: p }, el('span', { class: 'pfleaf', text: p.slice(i + 1) })); n.style.paddingLeft = `${depth * 18 + 18}px`; return n; };
+  const row = (f, depth) => el('li', { class: newer(f) ? 'pfnew' : '' }, pathEl(f.path, depth),
     lower.get(f.path.toLowerCase()) > 1 ? el('span', { class: 'pill warn', text: 'Same name', title: 'Another file here has this name in other capitals - on Windows they are one file, and the package holds only one of them. Delete the one the commands don\'t run.' })
       : newer(f) ? el('span', { class: 'pill info', text: 'Not built yet', title: 'Changed after the package was built - Build package (and Send or Replace package) takes it into Intune' }) : el('span'),
     el('span', { class: 'muted', text: fmtMB(f.size) }),
     el('span', { class: 'muted pfwhen', text: f.modified ? fmtWhen(f.modified) : '', title: f.modified ? `Last changed ${new Date(f.modified).toLocaleString()}` : '' }),
     f.path === setupPath ? el('span', { class: 'pill ok', text: 'Setup', title: 'The setup file Package uses' })
       // Not the uninstall script (2.38.0): it was offered as a setup file too.
-      : /\.(msi|exe|ps1)$/i.test(f.path) && !/(^|[\\/])uninstall\.ps1$/i.test(f.path) ? el('button', { type: 'button', class: 'linkish', text: 'Use as setup', title: 'Package uses this file as the setup file', onclick: () => setPkgSetup(f.path) }) : el('span'),
+      : /\.(msi|exe|ps1)$/i.test(f.path) && !/(^|[\\/])uninstall\.ps1$/i.test(f.path) && !(scriptApp && /[\\/]/.test(f.path)) ? el('button', { type: 'button', class: 'linkish', text: 'Use as setup', title: 'Package uses this file as the setup file', onclick: () => setPkgSetup(f.path) }) : el('span'),
     // 2.38.17: scripts and the text files a setup reads (directly in the folder) open in the code editor.
     !/[\\/]/.test(f.path) && /\.(ps1|cfg|ini|xml|txt|cmd|bat|inf|iss|json|reg|config)$/i.test(f.path) && f.size <= 262144
       ? el('button', { type: 'button', class: 'linkish', text: 'Open', title: `Show and edit ${f.path} in the code editor`, onclick: () => openScriptEditor({ name: editingName, file: f.path }) }) : el('span'),
     el('button', { type: 'button', class: 'bx', text: '×', title: `Delete ${f.path} from the packages folder`, 'aria-label': `Delete ${f.path}`, onclick: () => deletePkgFile(f.path) }));
+  const f = pkgFilesFilter.trim().toLowerCase(), list = f ? r.files.filter(x => x.path.toLowerCase().includes(f)) : r.files;
+  // 2.62.3: folders as folders - each one a line to open, with its files, size and a delete for the whole folder.
+  const tree = { path: '', dirs: new Map(), files: [] };
+  for (const x of r.files) {
+    const parts = x.path.split(/[\\/]/); let n = tree;
+    for (const part of parts.slice(0, -1)) { if (!n.dirs.has(part)) n.dirs.set(part, { name: part, path: (n.path ? n.path + '\\' : '') + part, dirs: new Map(), files: [] }); n = n.dirs.get(part); }
+    n.files.push(x);
+  }
+  const stats = n => { let c = n.files.length, sz = n.files.reduce((a, x) => a + (x.size || 0), 0), nw = n.files.some(newer); for (const d of n.dirs.values()) { const t = stats(d); c += t.c; sz += t.sz; nw = nw || t.nw; } return { c, sz, nw }; };
+  const dirRow = (dd, depth) => {
+    const t = stats(dd), open = pkgOpenDirs.has(dd.path);
+    const b = el('button', { type: 'button', class: 'pfdirbtn mono', 'aria-expanded': String(open), title: open ? `Close ${dd.path}` : `Open ${dd.path}`,
+      onclick: () => { if (open) pkgOpenDirs.delete(dd.path); else pkgOpenDirs.add(dd.path); showPkgInfo(); } }, el('span', { class: 'pfcaret', text: open ? '▾' : '▸' }), el('span', { class: 'pfleaf', text: dd.name + '\\' }));
+    b.style.paddingLeft = `${depth * 18}px`;
+    return el('li', { class: 'pfdirrow' }, b,
+      t.nw ? el('span', { class: 'pill info', text: 'Not built yet', title: 'Files in it changed after the package was built' }) : el('span'),
+      el('span', { class: 'muted', text: fmtMB(t.sz) }), el('span', { class: 'muted pfwhen', text: `${t.c} file${t.c === 1 ? '' : 's'}` }), el('span'), el('span'),
+      el('button', { type: 'button', class: 'bx', text: '×', title: `Delete the folder ${dd.path} (${t.c} files) from the packages folder`, 'aria-label': `Delete the folder ${dd.path}`, onclick: () => deletePkgFolder(dd.path, t.c) }));
+  };
+  const byName = (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+  const nodeRows = (n, depth) => [...[...n.dirs.values()].sort(byName).flatMap(dd => [dirRow(dd, depth), ...(pkgOpenDirs.has(dd.path) ? nodeRows(dd, depth + 1) : [])]), ...n.files.map(x => row(x, depth))];
+  const treeRows = f ? null : nodeRows(tree, 0);
+  const shown = f ? list : (pkgFilesAll ? treeRows : treeRows.slice(0, 100)), total = f ? list.length : treeRows.length;
   const d = el('details', { class: 'pkgfiles' }, el('summary', { text: `Files in its packages folder - ${r.files.length}, ${fmtMB(r.total)}${r.package ? ` · package built ${fmtWhen(r.package.modified)}` : ' · no package built yet'}${changedN ? ` · ${changedN} changed after` : ''}` }),
     el('ul', {}, el('li', { class: 'pfhead', 'aria-hidden': 'true' }, el('span', { text: 'Name' }), el('span'), el('span', { text: 'Size' }), el('span', { text: 'Changed' }), el('span'), el('span'), el('span')),
-      ...r.files.slice(0, 300).map(row)), r.files.length > 300 ? el('p', { class: 'muted', text: `... and ${r.files.length - 300} more.` }) : '');
+      ...(f ? shown.map(x => row(x)) : shown)), shown.length < total ? el('p', { class: 'muted' }, `${total - shown.length} more lines - `,
+        el('button', { type: 'button', class: 'linkish', text: 'show all', onclick: () => { pkgFilesAll = true; showPkgInfo(); } })) : '');
+  // 2.62.3: many files (a tool's folder): a filter by name, and all of them on request instead of "... and 200 more".
+  if (r.files.length > 40) {
+    const q = el('input', { type: 'search', class: 'pkgfilter', placeholder: 'Filter files...', value: pkgFilesFilter, 'aria-label': 'Filter the files by name',
+      oninput: () => { pkgFilesFilter = q.value; const pos = q.selectionStart; showPkgInfo(); const n = document.querySelector('.pkgfiles .pkgfilter'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } } } });
+    d.querySelector('summary').after(q);
+  }
   d.open = !!pkgFilesOpen; d.addEventListener('toggle', () => { pkgFilesOpen = d.open; });
   return d;
 }
@@ -644,6 +679,13 @@ async function deletePkgFile(path) {
   const r = await api('/api/package-file-delete', { name, path });
   if (!r.ok) { toast(r.error, true); return; }
   toast(`${path} deleted.`); refreshPkg(name);
+}
+async function deletePkgFolder(path, n) {
+  const name = editingName;
+  if (!(await ask(`Delete the folder ${path} with its ${n} file${n === 1 ? '' : 's'} from the packages folder?\n\nThey are left out of the next package. Backups don't keep package files - this can't be undone.`, { ok: 'Delete folder', danger: true }))) return;
+  const r = await api('/api/package-file-delete', { name, path, folder: true });
+  if (!r.ok) { toast(r.error, true); return; }
+  pkgOpenDirs.delete(path); toast(`${path}\\ deleted (${r.deleted} files).`); refreshPkg(name);
 }
 async function setPkgSetup(path) {
   const name = editingName, r = await api('/api/package-setup', { name, path });
@@ -675,7 +717,7 @@ async function editorUpload(pick) {
   const have = (pkgFiles && pkgFiles.files.length) || 0;
   const choice = await pkgUploadReview(f, have);
   if (!choice) { api('/api/upload-cancel', { uploadId: f.uploadId }); showPkgInfo(); return; }
-  const r = await api('/api/app-installer', { name, uploadId: f.uploadId, mode: choice.mode });
+  const r = await api('/api/app-installer', { name, uploadId: f.uploadId, mode: choice.mode, ...(choice.subfolder != null ? { subfolder: choice.subfolder } : {}) });
   if (!r.ok) { toast(r.error, true); api('/api/upload-cancel', { uploadId: f.uploadId }); showPkgInfo(); return; }
   if (!$('dlgApp').open || editingName !== name) return;
   const what = `${f.folder ? `${nWord(r.files, 'file')} from ${r.fileName}` : r.fileName} in its packages folder${r.filled.length ? ' - filled in ' + r.filled.join(', ') : ''}.`;
@@ -701,10 +743,21 @@ function pkgUploadReview(f, have) {
     fill(f);
     $('puSetup').onchange = async () => { const r = await api('/api/upload-setup', { uploadId: f.uploadId, setup: $('puSetup').value }); if (r.ok) fill(r); else toast(r.error, true); };
     $('puModeRow').hidden = !have;
+    // 2.62.3: a .zip or a folder - straight into the packages folder, or into a folder of its own (a script app's
+    // tool, an MCPR folder, goes beside its scripts). A script app starts with its own folder, any other app straight in.
+    const script = /-File\s+\S*\.ps1\b/i.test($('mInstallCommand').value);
+    $('puWhereRow').hidden = !f.folder;
+    $('puSub').value = f.folderName || '';
+    $('puWhereSub').checked = !!(f.folder && script && f.folderName); $('puWhereRoot').checked = !$('puWhereSub').checked;
+    $('puSub').oninput = () => { $('puWhereSub').checked = true; };
     $('puReplaceText').textContent = `Replace the ${have} file${have === 1 ? '' : 's'} there`;
     $('puAdd').checked = true;
     const done = v => { dlg.onclose = null; if (dlg.open) dlg.close(); resolve(v); };
-    $('puGo').onclick = () => done({ mode: have ? ($('puReplace').checked ? 'replace' : 'add') : '' });
+    $('puGo').onclick = () => {
+      const sub = f.folder && $('puWhereSub').checked ? $('puSub').value.trim() : '';
+      if (f.folder && $('puWhereSub').checked && !sub) { toast('Name the folder - or put the files straight into the packages folder.', true); $('puSub').focus(); return; }
+      done({ mode: have ? ($('puReplace').checked ? 'replace' : 'add') : '', subfolder: f.folder ? sub : null });
+    };
     $('puCancel').onclick = () => done(null);
     dlg.onclose = () => done(null);
     dlg.showModal(); $('puGo').focus();
@@ -1005,7 +1058,9 @@ async function saveAppForm(opts = {}) {
   // Undo (2.39.0): an app that was there before (not renamed) - the copy kept before this save is put back.
   const undo = savedFrom && savedFrom === r.name ? [{ label: 'Undo', run: () => undoAppSave(r.name) }] : [];
   // Save and send (2.54.0): what it has waiting goes to Intune at once - settings and groups alike.
-  if (row && row.hasAppId && row.unsent && opts.send) { sendChangesNow([r.name]); toast(`${r.name} saved - sending its ${row.unsent.split(',').join(' and ')} to Intune.`, false, undo); }
+  // 2.62.3: files in its packages folder changed since its package was built - Save and send builds it and sends it all.
+  if (row && row.hasAppId && opts.send && !row.wingetId && (row.packageStale || row.packageToSend)) { buildAndSendFlow(r.name); toast(`${r.name} saved - building its package and sending it to Intune.`, false, undo); }
+  else if (row && row.hasAppId && row.unsent && opts.send) { sendChangesNow([r.name]); toast(`${r.name} saved - sending its ${row.unsent.split(',').join(' and ')} to Intune.`, false, undo); }
   else if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
     // Both kinds waiting: both sent (2.54.0: only the settings were offered, and the groups stayed unsent).

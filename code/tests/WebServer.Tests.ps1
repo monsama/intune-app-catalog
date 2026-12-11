@@ -1289,6 +1289,19 @@ try {
     $clAfter = (Invoke-Api '/api/app-get' @{ name = $clName }).app
     $clInstall2 = if ($clFiles -and $clFiles.folder) { Get-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Raw } else { '' }
     Check ($clUp.ok -and $clUp.starter -and (Test-Path -LiteralPath (Join-Path $clFiles.folder 'zz-mccleanup.exe')) -and $clInstall2 -match '\$DetectOnly' -and [string]$clAfter.setupFile -eq [string]$clBefore.setupFile -and $clAfter.metadata.installCommand -eq $clBefore.metadata.installCommand -and [string]$clAfter.metadata.appVersion -eq [string]$clBefore.metadata.appVersion) 'starter script apps (2.60.0): an upload goes beside the scripts - Install.ps1, the commands and the version stay, even asked to replace' ($clUp | ConvertTo-Json -Compress)
+    # 2.62.3: a .zip for a starter app goes into a folder of its own (the .zip's top folder) - or, asked, one named in the
+    # upload's review, or straight in.
+    $zDir = Join-Path ([System.IO.Path]::GetTempPath()) ('zz-zip-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+    [void](New-Item -ItemType Directory -Path (Join-Path $zDir 'TOOL/Sub') -Force); Set-Content -LiteralPath (Join-Path $zDir 'TOOL/Sub/a.ini') -Value '[a]'; Set-Content -LiteralPath (Join-Path $zDir 'TOOL/b.txt') -Value 'b'
+    $zPath = "$zDir.zip"; Compress-Archive -Path (Join-Path $zDir 'TOOL') -DestinationPath $zPath -Force
+    $zBytes = [IO.File]::ReadAllBytes($zPath)
+    $zUp = { $u = Invoke-Api '/api/upload-start' @{ fileName = 'tool.zip'; size = $zBytes.Length }; [void](Invoke-Api '/api/upload-chunk' @{ uploadId = $u.uploadId; offset = 0; data = [Convert]::ToBase64String($zBytes) }); $f = Invoke-Api '/api/upload-finish' @{ uploadId = $u.uploadId }; @{ id = $u.uploadId; finish = $f } }
+    $z1 = & $zUp; $z1r = Invoke-Api '/api/app-installer' @{ name = $clName; uploadId = $z1.id; mode = 'add' }
+    $z2 = & $zUp; $z2r = Invoke-Api '/api/app-installer' @{ name = $clName; uploadId = $z2.id; mode = 'add'; subfolder = 'Other Tool' }
+    $z3 = & $zUp; $z3r = Invoke-Api '/api/app-installer' @{ name = $clName; uploadId = $z3.id; mode = 'add'; subfolder = '' }
+    $zf = $clFiles.folder
+    Check ($z1.finish.folderName -eq 'TOOL' -and $z1r.ok -and (Test-Path -LiteralPath (Join-Path $zf 'TOOL/Sub/a.ini')) -and $z2r.ok -and (Test-Path -LiteralPath (Join-Path $zf 'Other Tool/b.txt')) -and $z3r.ok -and (Test-Path -LiteralPath (Join-Path $zf 'b.txt')) -and (Test-Path -LiteralPath (Join-Path $zf 'Install.ps1'))) 'uploads (2.62.3): a .zip for a starter app keeps its top folder; asked, a folder named in the review, or straight in' (@($z1.finish.folderName, $z1r.error, $z2r.error, $z3r.error) -join ' | ')
+    Remove-Item -LiteralPath $zDir, $zPath -Recurse -Force -ErrorAction SilentlyContinue
     # Not left for the next test file (WebGraph reads the same catalog, and its groups).
     if ($clName) { [void](Invoke-Api '/api/app-remove' @{ name = $clName }) }
     # 2.51.0: Windows language and region - added with a choice; the choice in all three scripts; another choice writes
