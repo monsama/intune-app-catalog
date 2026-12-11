@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.61.0
+
+### Changed
+- **A shorter More menu.** It lists the actions used most, each with an icon (the same as the list's next steps).
+  - The less used ones, and those that don't apply right now, are behind **More actions (N)...**: Send settings or assignments only, Replace package, Read from Intune, Duplicate, Export, Batch edit, Fill in details, Replace a group, Remove standard groups, Copy and Clear App ID, Remove from catalog, and Delete from Intune and catalog.
+  - More actions lists everything, the greyed-out ones with their reason as before.
+- **A quieter side panel.**
+  - Next step no longer offers Assignments... when the panel's own Assignments (+ Add) are right below it; Prepare deployment leads.
+  - The App ID has two small icons, copy and open in Intune, instead of two buttons.
+  - Notifications show only when the app has its own setting.
+
 ## 2.60.0
 
 ### Changed

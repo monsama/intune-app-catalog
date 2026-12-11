@@ -804,17 +804,17 @@
   <div class="mhead" role="presentation">App</div>
   <button role="menuitem" data-act="details" title="Its page: overview, the devices that have it, versions and its test">Details...</button>
   <button role="menuitem" data-act="edit" title="Open the app in the editor (double-click a row does the same)">Edit...</button>
-  <button role="menuitem" data-act="duplicate" title="A new app with this one's settings and groups - a starting point for a variant or a similar app">Duplicate...</button>
+  <button role="menuitem" data-act="duplicate" data-more title="A new app with this one's settings and groups - a starting point for a variant or a similar app">Duplicate...</button>
   <button role="menuitem" data-act="testdevice" title="Install it on one PC first, through Intune: the PC goes into its test group, which is Required for it">Test on a device...</button>
   <button role="menuitem" data-act="status" title="Every device's install state for this app, from Intune (its page, Devices)">Devices...</button>
   <hr>
   <div class="mhead" role="presentation">Send to Intune</div>
   <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Prepare deployment...</button>
   <button role="menuitem" data-act="deploy" title="Create or update the selected apps in Intune - their settings, package and groups (as the Send to Intune button)">Send to Intune...</button>
-  <button role="menuitem" data-act="pushsettings" title="Send the catalog's settings to Intune, without uploading a package">Send settings only...</button>
-  <button role="menuitem" data-act="pushgroups" title="Send only the groups (assignments) to Intune - not the settings or the package">Send assignments only</button>
+  <button role="menuitem" data-act="pushsettings" data-more title="Send the catalog's settings to Intune, without uploading a package">Send settings only...</button>
+  <button role="menuitem" data-act="pushgroups" data-more title="Send only the groups (assignments) to Intune - not the settings or the package">Send assignments only</button>
   <button role="menuitem" data-act="package" title="Build the .intunewin for apps with a custom installer">Build package (.intunewin)</button>
-  <button role="menuitem" data-act="replacepkg" title="Upload the built package under the app as it is in Intune - same version, other files (also with managed updates)">Replace package...</button>
+  <button role="menuitem" data-act="replacepkg" data-more title="Upload the built package under the app as it is in Intune - same version, other files (also with managed updates)">Replace package...</button>
   <hr>
   <div class="mhead" role="presentation">Versions</div>
   <button role="menuitem" data-act="managed" title="Turn managed updates on or off for the selected Winget apps">Turn on managed updates...</button>
@@ -825,28 +825,30 @@
   <button role="menuitem" data-act="withdraw" title="Delete the version in pilot from Intune - pilot devices keep it, everyone else stays on the current version">Withdraw version in pilot...</button>
   <button role="menuitem" data-act="syncring" title="Ask the devices of its release ring (the pilot groups, or the ring it is in) to check in with Intune now - you see how it goes in minutes, not hours. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync its ring's devices now</button>
   <button role="menuitem" data-act="rollback" title="Give the catalog's groups back to the previous version - devices that have the newer one keep it">Roll back to previous version...</button>
-  <button role="menuitem" data-act="cleanup" title="Delete superseded versions from Intune, keeping the newest one for rollback">Delete old versions from Intune...</button>
+  <button role="menuitem" data-act="cleanup" data-more title="Delete superseded versions from Intune, keeping the newest one for rollback">Delete old versions from Intune...</button>
   <hr>
   <div class="mhead" role="presentation">Assignments</div>
   <button role="menuitem" data-act="addgroups" title="Add groups to all selected apps in the catalog">Add groups...</button>
   <button role="menuitem" data-act="stdgroups" title="Give each selected app its own groups - install, uninstall, available - named as in Settings">Standard groups...</button>
-  <button role="menuitem" data-act="removestd" title="Take the selected apps' own standard groups off them - their other groups stay; optionally deleted in Entra ID">Remove standard groups...</button>
+  <button role="menuitem" data-act="removestd" data-more title="Take the selected apps' own standard groups off them - their other groups stay; optionally deleted in Entra ID">Remove standard groups...</button>
   <button role="menuitem" data-act="removegroups" title="Remove groups from all selected apps in the catalog">Remove groups...</button>
-  <button role="menuitem" data-act="replacegroup" title="Swap one group for another on the selected apps, in every role">Replace a group in these apps...</button>
+  <button role="menuitem" data-act="replacegroup" data-more title="Swap one group for another on the selected apps, in every role">Replace a group in these apps...</button>
   <hr>
   <div class="mhead" role="presentation">Catalog</div>
-  <button role="menuitem" data-act="pull" title="Read the apps' settings and groups from Intune into the catalog - you choose per field">Read from Intune...</button>
-  <button role="menuitem" data-act="filldetails" title="Publisher, description, links and developer from winget - and the owner from Settings - where they are still empty. Never the App version.">Fill in details from winget</button>
-  <button role="menuitem" data-act="batchedit" title="Change the same fields on all selected apps in the catalog">Batch edit...</button>
-  <button role="menuitem" data-act="export" title="The selected apps with their settings, groups, icon and package files as one .zip - More > Whole catalog > Import library adds them on another instance">Export...</button>
-  <button role="menuitem" data-act="copyid" title="Copy the app's Intune App ID">Copy App ID</button>
-  <button role="menuitem" data-act="clearid" title="Forget the link to Intune - the app in Intune stays">Clear App ID</button>
+  <button role="menuitem" data-act="pull" data-more title="Read the apps' settings and groups from Intune into the catalog - you choose per field">Read from Intune...</button>
+  <button role="menuitem" data-act="filldetails" data-more title="Publisher, description, links and developer from winget - and the owner from Settings - where they are still empty. Never the App version.">Fill in details from winget</button>
+  <button role="menuitem" data-act="batchedit" data-more title="Change the same fields on all selected apps in the catalog">Batch edit...</button>
+  <button role="menuitem" data-act="export" data-more title="The selected apps with their settings, groups, icon and package files as one .zip - More > Whole catalog > Import library adds them on another instance">Export...</button>
+  <button role="menuitem" data-act="copyid" data-more title="Copy the app's Intune App ID">Copy App ID</button>
+  <button role="menuitem" data-act="clearid" data-more title="Forget the link to Intune - the app in Intune stays">Clear App ID</button>
   <hr>
   <div class="mhead" role="presentation">Remove</div>
   <button role="menuitem" data-act="retire" class="danger" title="Take the app out of use: uninstall it from its groups' devices, then delete it from Intune and archive it - step by step">Retire...</button>
   <button role="menuitem" data-act="delete" class="danger" title="Delete the selected apps from Intune - the catalog keeps them; asked first">Delete from Intune...</button>
-  <button role="menuitem" data-act="deleteall" class="danger" title="Delete the selected apps from Intune with their older versions (superseded, rolled back), then remove them from the catalog - asked first. A version in pilot must be withdrawn or promoted first">Delete from Intune and catalog...</button>
-  <button role="menuitem" data-act="remove" class="danger" title="Remove the app from the catalog only - Intune keeps it">Remove from catalog...</button>
+  <button role="menuitem" data-act="deleteall" data-more class="danger" title="Delete the selected apps from Intune with their older versions (superseded, rolled back), then remove them from the catalog - asked first. A version in pilot must be withdrawn or promoted first">Delete from Intune and catalog...</button>
+  <button role="menuitem" data-act="remove" data-more class="danger" title="Remove the app from the catalog only - Intune keeps it">Remove from catalog...</button>
+  <hr class="moreline">
+  <button role="menuitem" data-act="moreacts" class="moreacts" title="The actions used less often, and the ones that don't apply right now (greyed out, with the reason)">More actions...</button>
   <hr class="catlink">
   <button role="menuitem" data-act="catalog" class="catlink" title="Actions on the whole catalog: tenant setup, CSV and library files, the groups grid, winget checks, Undo, reload">Whole catalog &#9656;</button>
 </div>

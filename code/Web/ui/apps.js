@@ -1869,7 +1869,16 @@ $('btnGbGo').addEventListener('click', async () => {
 // ---------------------------------------------------------------- more menu (also on right-click)
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }
-function openMenu(x, y, right = false, fromMore = false) {
+// The menu's own icons (2.61.0): the ones the list's next steps use, by action.
+const menuIconKeys = { details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
+  pushgroups: 'sendgroups', package: 'build', replacepkg: 'replace', managed: 'managed', takeversion: 'pin', watchfetch: 'installer', release: 'release', promote: 'promote',
+  withdraw: 'withdraw', syncring: 'refresh', rollback: 'rollback', cleanup: 'trash', addgroups: 'assign', stdgroups: 'stdgroups', removestd: 'stdminus', removegroups: 'userminus',
+  replacegroup: 'replace', pull: 'download', filldetails: 'edit', batchedit: 'edit', export: 'export', copyid: 'copy', clearid: 'clearid', retire: 'retire', delete: 'trash',
+  deleteall: 'trash', remove: 'trash', moreacts: 'more', catalog: 'go' };
+// A shorter menu (2.61.0): what is used less often, and what doesn't apply right now, behind More actions.
+let menuArgs = null;
+function openMenu(x, y, right = false, fromMore = false, all = false) {
+  menuArgs = [x, y, right, fromMore];
   catMenu.hidden = true;
   menuOpener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
   const one = oneSelected();
@@ -1900,7 +1909,7 @@ function openMenu(x, y, right = false, fromMore = false) {
     rollback: !one ? 'Select exactly one app.' : one.pilotVersion ? 'A version is in pilot - promote or withdraw it first.' : 'No earlier release of this app is kept in Intune.',
     cleanup: !one ? 'Select exactly one app.' : 'Only one superseded version (or none) and nothing rolled back - it is kept for rollback.',
   };
-  enable.catalog = true;
+  enable.catalog = true; enable.moreacts = true;
   for (const b of menu.querySelectorAll('button')) setEnabled(b, !!enable[b.dataset.act], why[b.dataset.act]);
   // 2.37.0: what can never apply to the selected apps isn't listed at all - greyed out with a reason stays only
   // what could be made to apply (send it first, select one). A section with nothing left loses its heading too.
@@ -1924,6 +1933,15 @@ function openMenu(x, y, right = false, fromMore = false) {
     };
     for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = !!never[b.dataset.act];
   } else for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = false;
+  // Less used, or not possible now: behind More actions - which then lists everything, the greyed ones with their reason.
+  let tucked = 0;
+  for (const b of menu.querySelectorAll('button[data-act]')) {
+    if (b.dataset.act === 'moreacts' || b.dataset.act === 'catalog') continue;
+    if (!all && !b.hidden && (b.hasAttribute('data-more') || b.disabled)) { b.hidden = true; tucked++; }
+  }
+  const moreBtn = menu.querySelector('[data-act=moreacts]');
+  moreBtn.hidden = all || !tucked;
+  moreBtn.textContent = `More actions (${tucked})...`;
   // Headings and rules follow what is left in their section.
   let head = null, rule = null, shown = 0;
   const settle = () => { if (head) head.hidden = !shown; if (rule) rule.hidden = !shown; };
@@ -1950,6 +1968,11 @@ function openMenu(x, y, right = false, fromMore = false) {
   menu.querySelector('[data-act=remove]').textContent = sel.length > 1 ? `Remove ${sel.length} apps from catalog...` : 'Remove from catalog...';
   menu.querySelector('[data-act=deleteall]').textContent = sel.length > 1 ? `Delete ${sel.length} apps from Intune and catalog...` : 'Delete from Intune and catalog...';
   catMenu.hidden = true;
+  for (const b of menu.querySelectorAll('button[data-act]')) {
+    const k = menuIconKeys[b.dataset.act];
+    if (k && typeof stepIcons !== 'undefined' && stepIcons[k] && !(b.firstElementChild && b.firstElementChild.classList.contains('mico')))
+      b.insertAdjacentHTML('afterbegin', `<svg class="mico" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[k]}</svg>`);
+  }
   placeMenu(menu, x, y, right);
 }
 // Escape gives focus back to what opened it (2.38.0) - the More button, the panel's More..., the row.
@@ -2046,6 +2069,12 @@ async function menuAction(act) {
   switch (act) {
     // After this click is done: the click going on to the page would close it again at once.
     case 'catalog': setTimeout(() => openCatalogMenu(true), 0); return;
+    // 2.61.0: the whole list, where it was - focus on the first action it adds.
+    case 'moreacts': {
+      const op = menuOpener, [x, y, r, f] = menuArgs || [0, 0, false, false];
+      setTimeout(() => { openMenu(x, y, r, f, true); menuOpener = op; const b = [...menu.querySelectorAll('button[data-act][data-more]')].find(n => !n.hidden && !n.disabled); if (b) b.focus(); }, 0);
+      return;
+    }
     // 2.58.0: the devices of its release ring asked to check in with Intune now.
     case 'syncring': {
       if (!one || syncBusy.has(one.name)) return;

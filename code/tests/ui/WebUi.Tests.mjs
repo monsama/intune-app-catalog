@@ -55,6 +55,8 @@ try {
   for (const theme of ['light', 'dark']) {
     for (const size of [{ width: 1440, height: 900 }, { width: 820, height: 900 }]) {
       const label = `${theme} ${size.width}px`;
+      // 2.61.0: an action of the More menu - behind More actions when it is one of the less used.
+      const menuPick = async act => { if (!(await page.isVisible(`#appMenu [data-act="${act}"]`)) && await page.isVisible('#appMenu [data-act="moreacts"]')) { await page.click('#appMenu [data-act="moreacts"]'); await page.waitForTimeout(200); } await page.click(`#appMenu [data-act="${act}"]`); };
       // bypassCSP: the page's own policy (script-src 'self') also forbids the
       // string evaluation Playwright's waitForFunction uses. The page is still
       // served with it - WebServer.Tests.ps1 checks the header and that there
@@ -942,6 +944,12 @@ try {
         await page.click('#btnMore');
         const relTip = await page.getAttribute('[data-act="release"]', 'title');
         check(await page.isDisabled('[data-act="release"]') && /managed updates on/i.test(relTip || ''), `${label}: Release new version is off for an app without managed updates, and says why`, relTip);
+        // 2.61.0: a short menu - the less used and what can't be done now behind More actions, which then lists them all.
+        const short = await page.evaluate(() => ({ tucked: [...document.querySelectorAll('#appMenu button[data-more], #appMenu button[data-act]:disabled')].filter(b => b.dataset.act !== 'catalog').every(b => b.hidden),
+          more: !document.querySelector('#appMenu [data-act="moreacts"]').hidden, icons: document.querySelectorAll('#appMenu button:not([hidden]) svg.mico').length }));
+        await page.click('#appMenu [data-act="moreacts"]'); await page.waitForTimeout(200);
+        const full = await page.evaluate(() => ({ open: !document.getElementById('appMenu').hidden, shown: [...document.querySelectorAll('#appMenu button[data-more]')].filter(b => !b.hidden).length, focus: !!(document.activeElement && document.activeElement.hasAttribute('data-more')) }));
+        check(short.tucked && short.more && short.icons > 3 && full.open && full.shown > 3 && full.focus, `${label}: the menu is short, with icons; More actions lists the rest`, JSON.stringify({ short, full }));
         // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is. 2.48.2: Release only for apps with managed updates.
         check(await page.evaluate(() => { const v = a => !document.querySelector(`#appMenu [data-act="${a}"]`).hidden;
           return !v('watchfetch') && !v('package') && !v('promote') && v('takeversion') && !v('release') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
@@ -951,7 +959,7 @@ try {
         check(await page.evaluate(() => document.getElementById('appMenu').hidden && document.activeElement && document.activeElement.id === 'btnMore'), `${label}: Escape on the More menu puts focus back on More`);
         await page.click(`#gridBody tr[data-name="${testApp}"]`);
         await page.click('#btnMore');
-        await page.click('[data-act="batchedit"]');
+        await menuPick('batchedit');
         await page.waitForSelector('#dlgBatch[open]');
         await unnamed('Batch edit'); await a11y('Batch edit'); await shot('batch');
         check(!(await page.isVisible('#bOwner')) && await page.isVisible('#bAddField'), `${label}: Batch edit starts with + Add a field, not every field`);
@@ -1008,7 +1016,7 @@ try {
 
         await page.click(`#gridBody tr[data-name="${testApp}"]`);
         await page.click('#btnMore');
-        await page.click('[data-act="addgroups"]');
+        await menuPick('addgroups');
         await page.waitForSelector('#dlgGroupsBatch[open]');
         await unnamed('Add groups'); await a11y('Add groups');
         // 2.38.56: other groups as chips, with the group picker's suggestions (favourites, the catalog's, Entra ID's).
