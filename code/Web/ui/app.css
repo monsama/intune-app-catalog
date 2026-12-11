@@ -274,6 +274,10 @@ table.hc mark.add { background: color-mix(in srgb, var(--ok) 30%, transparent); 
 .menu button:disabled { color: var(--muted); cursor: default; }
 .menu button.danger { color: var(--err); }
 .menu hr { border: 0; border-top: 1px solid var(--bd2); margin: 4px 0; }
+/* Icons before the actions (2.61.0) - quieter than the words. */
+.menu button .mico { vertical-align: -3px; margin-right: 9px; color: var(--muted); flex: none; }
+.menu button.danger .mico { color: inherit; }
+.menu button.moreacts { color: var(--muted); }
 label.chk { display: flex; gap: 8px; color: var(--fg); font-size: 13px; margin: 8px 0 0; }
 label.chk > input, .formgrid label.chk > input, .formgrid.tight label.chk > input { display: inline-block; width: auto; margin: 0; flex: none; }
 .checks { display: flex; gap: 16px; }
@@ -2435,10 +2439,11 @@ td.nowrap { white-space: nowrap; }
 .apppanel .psec:first-child { border-top: 0; padding-top: 0; }
 .apppanel .psec > h3 { margin: 0 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
 .apppanel .kv { grid-template-columns: 100px 1fr; align-items: baseline; }
-.apppanel .pappid { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.apppanel .pappid { display: flex; flex-flow: row wrap; gap: 6px 4px; align-items: center; }
+.apppanel .pappid > span:first-child { flex-basis: 100%; }
 .apppanel .pappid code.appid { font-size: 12px; padding: 3px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
-.apppanel .idacts { display: flex; gap: 6px; flex-wrap: wrap; }
-.apppanel .idacts .btn { height: var(--btn-s); padding: 0 8px; font-size: 12px; }
+.apppanel .idacts { display: inline-flex; gap: 4px; }
+.apppanel .idacts .btn { height: var(--btn-s); width: var(--btn-s); padding: 0; justify-content: center; }
 .apppanel .pacts { justify-content: flex-start; padding-top: 12px; }
 .apppanel .pacts .btn { flex: 1 1 0; justify-content: center; }
 
