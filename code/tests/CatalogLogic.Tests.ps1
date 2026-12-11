@@ -108,6 +108,7 @@ $testableFunctionNames = @(
     "Get-DownloadAppSet",
     "Get-DownloadStarterItem",
     "Get-SetupAppSet",
+    "Get-StarterWatchWinget",
     "Get-LanguagePresets",
     "Get-LanguagePreset",
     "Get-LanguageScriptHead",
@@ -3752,6 +3753,22 @@ $dlTest = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -Na
         (Test-DownloadSigner 'CN=Evil, O=Not TeamViewer Germany GmbH Ltd, C=US'), (Test-DownloadSigner 'CN=TeamViewer Germany GmbH, O=Someone Else, C=US'),
         ('TeamViewer' -match '^TeamViewer( \d+)?$'), ('TeamViewer 15' -match '^TeamViewer( \d+)?$'), ('TeamViewer Host' -match '^TeamViewer( \d+)?$')) }
 Assert-True ($dlTest[0] -and $dlTest[1] -and -not $dlTest[2] -and -not $dlTest[3] -and $dlTest[4] -and $dlTest[5] -and -not $dlTest[6]) "TeamViewer download: only TeamViewer's own certificate (its organisation); the full app found by its name, not the Host" ($dlTest -join ',')
+# 2.63.0: at least $MinVersion - an older TeamViewer is "not installed" (Intune installs the newest over it); the same or
+# newer, no minimum, or a version that can't be read is fine.
+$mvTest = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -Name Action -Value 'Detect'; . (Join-Path $dlDir 'TeamViewer.ps1'); . (Join-Path $dlDir 'Common.ps1')
+    $r = @()
+    foreach ($c in @(@('15.84.6', '15.2.2756'), @('15.84.6', '15.84.6.0'), @('15.84.6', '15.90.1'), @('', '15.2'), @('15.84.6', 'unknown'))) {
+        Set-Variable -Name MinVersion -Value $c[0]; $have = $c[1]
+        function Get-AppVersion { $have }
+        $r += [bool](Test-AppBelowMinVersion)
+    }
+    $r }
+Assert-True ($mvTest[0] -and -not $mvTest[1] -and -not $mvTest[2] -and -not $mvTest[3] -and -not $mvTest[4]) "Download apps (2.63.0): older than its minimum version counts as not installed; the same, newer, none set or unreadable doesn't" ($mvTest -join ',')
+$sw = @((Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = ''; metadata = [pscustomobject]@{ starterId = 'IntuneAppCatalog.Download.TeamViewer' } })),
+    (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer QuickSupport'; wingetId = ''; metadata = [pscustomobject]@{ detectionRule = [pscustomobject]@{ Script_Content = "# TeamViewer QuickSupport - from Intune App Catalog's starter set. Runs as SYSTEM." } } })),
+    (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = ''; metadata = [pscustomobject]@{} })),
+    (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = 'TeamViewer.TeamViewer'; metadata = [pscustomobject]@{ starterId = 'IntuneAppCatalog.Download.TeamViewer' } })))
+Assert-True ($sw[0] -eq 'TeamViewer.TeamViewer' -and $sw[1] -eq 'TeamViewer.TeamViewer.QuickSupport' -and $sw[2] -eq '' -and $sw[3] -eq '') "Get-StarterWatchWinget (2.63.0): a starter app fetched from its vendor watches its winget package - by its starter ID or its script; not an app of the same name, nor a Winget app" ($sw -join ' | ')
 # 2.38.71: the organisation is read field by field - a "O=TeamViewer..." inside another field's quoted value, a second
 # organisation or one with more after it don't pass (a self-signed certificate with such a subject matched before).
 $dlSpoof = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -Name Action -Value 'Detect'; . (Join-Path $dlDir 'TeamViewer.ps1'); . (Join-Path $dlDir 'Common.ps1')

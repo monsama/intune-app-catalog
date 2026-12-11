@@ -130,7 +130,9 @@ function Global:Get-WebCatalog {
                 available    = [int]$row.Available
                 uninstall    = [int]$row.Uninstall
                 wingetVersion = [string]$(if ($Global:App.WingetLatest -and $wk) { $Global:App.WingetLatest[$wk.ToLowerInvariant()] })
-                newerOnWinget = [bool]($Global:App.WingetLatest -and $wk -and (Compare-AppVersionText $ahead ([string]$Global:App.WingetLatest[$wk.ToLowerInvariant()])) -eq 1)
+                # 2.63.0: not for an app with no version that watches winget only to know the newest (TeamViewer fetched from
+                # TeamViewer) - nothing to fetch or release; its detection asks for that version instead.
+                newerOnWinget = [bool]($Global:App.WingetLatest -and $wk -and ($apps[$i].wingetId -or $ahead) -and (Compare-AppVersionText $ahead ([string]$Global:App.WingetLatest[$wk.ToLowerInvariant()])) -eq 1)
                 watchWinget  = [string]$apps[$i].watchWinget
                 # A starter set script app whose scripts aren't the ones this version ships (2.38.79): Update scripts.
                 starterUpdate = [bool]$(if (-not $apps[$i].wingetId) { $ss = Get-WebStarterScriptState $apps[$i]; $ss -and -not $ss.current })

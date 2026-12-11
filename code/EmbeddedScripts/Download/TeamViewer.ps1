@@ -20,6 +20,8 @@ function Get-TeamViewerEntry {
     return @(Get-DownloadArpEntries '^TeamViewer( \d+)?$') | Select-Object -First 1
 }
 function Test-AppInstalled { return [bool](Get-TeamViewerEntry) }
+# 2.63.0: the installed version, as Windows lists it.
+function Get-AppVersion { $e = Get-TeamViewerEntry; if ($e) { return [string]$e.Version }; return '' }
 
 function Install-App([string]$File) {
     # TeamViewer's setup is an NSIS installer: /S installs it silently.

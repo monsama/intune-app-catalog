@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.63.0
+
+### Added
+- **TeamViewer and TeamViewer QuickSupport keep devices up to date.** They are fetched from TeamViewer, not through winget, whose manifest breaks whenever TeamViewer replaces its installer. They now watch their winget package (TeamViewer.TeamViewer, TeamViewer.TeamViewer.QuickSupport) for its newest version, set by themselves, also on apps added before.
+  - **Devices on older versions:** Updates and the app's page (Versions) compare with that version. TeamViewer showed none before, as it had no version in the catalog.
+  - **At least that version:** their scripts ask for it (`$MinVersion`). A device with an older TeamViewer is "not installed" for Intune, which installs the newest over it. The same or newer counts as installed, and so does a version that can't be read (never a reinstall loop).
+  - A newer version on winget makes their scripts "newer scripts": Update scripts, then send. Without a known winget version, nothing changes.
+  - It only reaches devices in the app's groups. Devices that got TeamViewer some other way are counted, not updated, until they are in a group.
+- **Add apps > Microsoft Store finds an app by its Store ID** (12 letters and digits, e.g. 9N4WGH0Z6VHQ). Some Store apps are hidden from the search by name but found by their ID, as winget finds them, for one "HEVC Video Extensions from Device Manufacturer".
+
 ## 2.62.3
 
 ### Changed

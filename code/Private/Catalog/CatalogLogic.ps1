@@ -2648,13 +2648,31 @@ function Global:Get-DownloadAppSet {
       the vendor.
     #>
     return @(
-        [ordered]@{ id = 'IntuneAppCatalog.Download.TeamViewer'; name = 'TeamViewer'; files = @('TeamViewer.ps1', 'Common.ps1'); kind = 'download'; publisher = 'TeamViewer'
+        [ordered]@{ id = 'IntuneAppCatalog.Download.TeamViewer'; name = 'TeamViewer'; files = @('TeamViewer.ps1', 'Common.ps1'); kind = 'download'; publisher = 'TeamViewer'; watch = 'TeamViewer.TeamViewer'
             why = 'Remote support - the full app, for the support team (a TeamViewer licence for business use). Downloaded from TeamViewer when it installs, always the newest - not through winget, whose manifest breaks whenever TeamViewer replaces the file.'
             notes = 'Downloads TeamViewer_Setup_x64.exe from download.teamviewer.com when it installs (the PC must reach it) and installs it only when it is signed by TeamViewer. TeamViewer updates itself afterwards, as set in its options. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-TeamViewer.log.' },
-        [ordered]@{ id = 'IntuneAppCatalog.Download.TeamViewerQS'; name = 'TeamViewer QuickSupport'; files = @('TeamViewerQS.ps1', 'Common.ps1'); kind = 'download'; publisher = 'TeamViewer'
+        [ordered]@{ id = 'IntuneAppCatalog.Download.TeamViewerQS'; name = 'TeamViewer QuickSupport'; files = @('TeamViewerQS.ps1', 'Common.ps1'); kind = 'download'; publisher = 'TeamViewer'; watch = 'TeamViewer.TeamViewer.QuickSupport'
             why = 'On users'' PCs: the user starts it and gives support the ID - nothing runs in the background. Downloaded from TeamViewer when it installs, put in Program Files with a Start menu and desktop shortcut.'
             notes = 'Downloads TeamViewerQS_x64.exe from download.teamviewer.com when it installs (the PC must reach it) and uses it only when it is signed by TeamViewer: put in C:\Program Files\TeamViewer QuickSupport, with shortcuts in the Start menu and on the desktop. It is the version of the day it was installed - Uninstall and install it again (or a new release of this app) for a newer one. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-TeamViewerQS.log.' }
     )
+}
+
+function Global:Get-StarterWatchWinget {
+    <#
+      Pure (2.63.0): the winget package a starter app fetched from its vendor is watched by (TeamViewer: TeamViewer.TeamViewer)
+      - its newest version is what devices should have, and what its detection asks for at least. By its starter ID, else
+      (added before 2.38.79) by its name with the starter set's script as its detection. '' for any other app.
+    #>
+    param($Raw)
+    if (-not $Raw -or [string]$Raw.wingetId) { return '' }
+    $m = $Raw.metadata
+    $sid = if ($m -and $m.PSObject.Properties['starterId']) { [string]$m.starterId } else { '' }
+    $set = @(Get-DownloadAppSet)
+    $hit = @(if ($sid) { $set | Where-Object { $_.id -eq $sid } } else {
+            $det = if ($m -and $m.detectionRule -and $m.detectionRule.PSObject.Properties['Script_Content']) { [string]$m.detectionRule.Script_Content } else { '' }
+            if ($det -like "*from Intune App Catalog's starter set*") { $set | Where-Object { $_.name -eq [string]$Raw.appName } } })
+    if ($hit.Count -and $hit[0].watch) { return [string]$hit[0].watch }
+    return ''
 }
 
 function Global:Get-SetupAppSet {

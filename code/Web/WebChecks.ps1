@@ -442,7 +442,10 @@ function Global:Find-WebStoreApps {
     if ($q.Length -gt 100) { return @{ ok = $false; error = 'That is too long to search for.' } }
     $why = ''
     try {
-        $body = @{ Query = @{ KeyWord = $q; MatchType = 'Substring' } } | ConvertTo-Json -Depth 4 -Compress
+        # 2.63.0: a Store ID (9N4WGH0Z6VHQ) asked as one - some Store apps (HEVC Video Extensions from Device Manufacturer) are
+        # hidden from the Store's search by name, but found by their ID, as winget finds them.
+        $body = if ($q -match '^[0-9A-Za-z]{12}$') { @{ Filters = @(@{ PackageMatchField = 'PackageIdentifier'; RequestMatch = @{ KeyWord = $q.ToUpperInvariant(); MatchType = 'Exact' } }) } | ConvertTo-Json -Depth 5 -Compress }
+            else { @{ Query = @{ KeyWord = $q; MatchType = 'Substring' } } | ConvertTo-Json -Depth 4 -Compress }
         # TLS 1.2 and UTF-8 bytes: Windows PowerShell 5.1 would otherwise send a non-Latin query as '?'.
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $resp = Invoke-WebRequest -Method Post -Uri 'https://storeedgefd.dsx.mp.microsoft.com/v9.0/manifestSearch' -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 20 -UseBasicParsing

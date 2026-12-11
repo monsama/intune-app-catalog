@@ -104,12 +104,29 @@ function Get-DownloadedFile {
     return @{ File = $file; Folder = $folder }
 }
 
+function Test-AppBelowMinVersion {
+    # The installed one is older than $MinVersion (set at the top of the script, or not at all). Versions that can't be
+    # read count as new enough - never a reinstall loop over a version nobody can tell.
+    $min = [string](Get-Variable -Name MinVersion -ValueOnly -ErrorAction SilentlyContinue)
+    if (-not $min -or -not (Get-Command Get-AppVersion -ErrorAction SilentlyContinue)) { return $false }
+    $have = [string](Get-AppVersion)
+    $h = [regex]::Match($have, '^\s*(\d+(?:\.\d+){0,3})'); $m = [regex]::Match($min, '^\s*(\d+(?:\.\d+){0,3})')
+    if (-not $h.Success -or -not $m.Success) { return $false }
+    $pad = { param($t) $p = @($t.Split('.')); while ($p.Count -lt 4) { $p += '0' }; [version]($p -join '.') }
+    try { return ((& $pad $h.Groups[1].Value) -lt (& $pad $m.Groups[1].Value)) } catch { return $false }
+}
+
 # The app's tests load the functions only.
 if ($DownloadLoadOnly) { return }
 
 switch ($Action) {
     'Detect' {
-        if (Test-AppInstalled) { Write-Output "$($Target.Name) is installed."; exit 0 }
+        # 2.63.0: at least $MinVersion (winget's newest when the scripts were written) - an older one is "not installed",
+        # and Intune installs the newest over it.
+        if (Test-AppInstalled) {
+            if (Test-AppBelowMinVersion) { Write-Output "$($Target.Name) $(Get-AppVersion) is older than $MinVersion."; exit 1 }
+            Write-Output "$($Target.Name) is installed."; exit 0
+        }
         exit 1
     }
     'Uninstall' {
