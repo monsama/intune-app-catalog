@@ -224,10 +224,6 @@ function Global:Get-CatalogRow {
         }
     }
 
-    # For the Custom Config column only. Status used to repeat it as a
-    # note, which said the same thing twice on one row.
-    $hasCustomConfig = Test-AppHasCustomConfig -App $app
-
     $status = ""
     if (-not $app.appId) {
         $status = if ($app.metadata) { "Metadata saved - ready to deploy" } else { "No App ID" }
@@ -254,14 +250,8 @@ function Global:Get-CatalogRow {
         WingetId  = $app.wingetId
         Type      = if ($app.intuneAppType) { $app.intuneAppType } else { "" }
         Version   = if ($app.intuneAppVersion) { $app.intuneAppVersion } else { "" }
-        # Blank (not "Yes") for an app with no Winget ID:
-        # Test-AppHasCustomConfig returns true for every such app
-        # unconditionally (there's no computed default for it to have
-        # deviated FROM), so "Yes" there would say nothing. Left meaning
-        # one specific thing everywhere it's shown: a Winget app whose
-        # saved settings were hand-edited away from what this tool
-        # would otherwise default it to.
-        CustomConfig = if ($isUncommon) { "" } elseif ($hasCustomConfig) { "Yes" } else { "No" }
+        # 2.59.1: no Custom Config any more - the page never showed it (a column of the old window), and working it out
+        # (the app's defaults made and compared, field by field) was half the time of the Apps list with 500 apps.
         Groups    = "$reqCount / $availCount / $uninstCount"
         # Not columns - what sorting the Groups column orders by.
         Required  = $reqCount
