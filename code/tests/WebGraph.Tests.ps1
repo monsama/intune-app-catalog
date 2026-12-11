@@ -286,7 +286,8 @@ try {
     Check ($ts.ok -and @($ts.missingGroups) -contains 'SG-ZZ-Missing' -and @($ts.missingGroups) -notcontains 'SG-ZZ-Exists' -and @($ts.notDeployed) -contains $sameName -and @($ts.stale).Count -eq 0 -and @($ts.pushGroups) -contains $linkedName) 'tenant setup: missing groups, apps to deploy, groups to push' ($ts | ConvertTo-Json -Compress -Depth 4)
     $ov = Invoke-Api '/api/install-overview'
     $ovLinked = @($ov.rows) | Where-Object { $_.name -eq $linkedName }
-    Check ($ov.ok -and $ovLinked.known -and $ovLinked.installed -eq 5 -and $ovLinked.failed -eq 2 -and $ovLinked.pending -eq 1) 'install overview: counts per app from the summary report' ($ov | ConvertTo-Json -Compress -Depth 4)
+    # 2.64.2: an app with failures is counted per PC from its install report (the summary counts a PC per device and per user).
+    Check ($ov.ok -and $ovLinked.known -and $ovLinked.perPc -and $ovLinked.installed -eq 1 -and $ovLinked.failed -eq 1 -and $ovLinked.pending -eq 0) 'install overview: the summary report, and an app with failures counted per PC from its install report' ($ov | ConvertTo-Json -Compress -Depth 4)
     $ic = Invoke-Api '/api/app-icon-intune' @{ name = $linkedName }
     Check ($ic.ok -and $ic.icon.type -eq 'image/png' -and $ic.icon.value -like 'iVBOR*') 'icon: read from Intune' ($ic | ConvertTo-Json -Compress)
     Check (-not (Invoke-Api '/api/app-icon-intune' @{ name = $sameName }).ok) 'icon: an app not in Intune has none to read'

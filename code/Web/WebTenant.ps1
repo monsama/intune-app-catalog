@@ -120,6 +120,35 @@ function Global:Get-WebInstallOverview {
             installed = $(if ($c) { $c.installed } else { 0 }); failed = $(if ($c) { $c.failed } else { 0 }); pending = $(if ($c) { $c.pending } else { 0 })
             notInstalled = $(if ($c) { $c.notInstalled } else { 0 }); notApplicable = $(if ($c) { $c.notApplicable } else { 0 }) }
     }
+    # 2.64.2: Intune's summary counts a PC once for the device and once per signed-in user - "2 of 4 · 2 failed" for two PCs
+    # whose device said installed and whose user said failed. For the apps with failures (at most 15), what matters, the
+    # counts come from their install report, one row per PC as the app's page shows it (newest state of the two).
+    $rows = @($rows)
+    $withFail = @($rows | Where-Object { $_.failed -gt 0 } | Select-Object -First 15)
+    if ($withFail.Count) {
+        $ids = @($withFail | ForEach-Object { $_.appId })
+        $per = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+            param($Graph)
+            $out = @{}
+            foreach ($id in $ids) {
+                try {
+                    $rep = Get-AppInstallStatusRows -AppId $id -Invoke $Graph
+                    if ($rep.Truncated) { continue }
+                    $c = @{ installed = 0; failed = 0; pending = 0; notInstalled = 0 }
+                    foreach ($x in @(Merge-InstallStatusDeviceRows @($rep.Rows))) {
+                        $st = [string]$x.State
+                        if ($st -match 'fail|error') { $c.failed++ } elseif ($st -match 'pend|wait|progress') { $c.pending++ } elseif ($st -match '^installed') { $c.installed++ } elseif ($st -notmatch 'not applicable') { $c.notInstalled++ }
+                    }
+                    $out[$id] = $c
+                }
+                catch { }
+            }
+            $out
+        }.GetNewClosure()
+        if ($per.ok -and $per.value) {
+            foreach ($r in $rows) { $c = $per.value[[string]$r.appId]; if ($c) { $r.installed = $c.installed; $r.failed = $c.failed; $r.pending = $c.pending; $r.notInstalled = $c.notInstalled; $r.perPc = $true } }
+        }
+    }
     $result = @{ ok = $true; rows = @($rows); note = [string]$read.value.Note; at = (Get-Date).ToString('HH:mm') }
     $Global:App.LastInstallOverview = @{ At = (Get-Date); Result = $result; Tenant = [string]$Global:App.GraphTenantId }
     return $result
