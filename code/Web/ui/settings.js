@@ -407,6 +407,10 @@ function setPkgState(p) {
     : p.toolFound ? `Packaging tool found${p.toolVersion ? ' (version ' + p.toolVersion + ')' : ''}.` : 'Packaging tool (IntuneWinAppUtil.exe) not downloaded yet.';
   $('pkgTool').className = 'certstatus ' + (builtIn || p.toolFound ? 'ok' : 'warn');
   if (p.packager) $('pkgPackager').value = p.packager;
+  // 2.62.0: McAfee's removal tool - where it comes from, and whether it is there.
+  if (document.activeElement !== $('pkgMcafee')) $('pkgMcafee').value = p.mcafeeSource || '';
+  $('pkgMcafeeState').textContent = !p.mcafeeSource ? 'None set - the device fetches McAfee\'s own tool, which newer McAfee builds refuse to run unattended.' : `Set - ${p.mcafeeState || ''}.`;
+  $('pkgMcafeeState').className = 'certstatus ' + (!p.mcafeeSource ? 'muted' : /not found/.test(p.mcafeeState || '') ? 'warn' : 'ok');
   // Built by itself when it's missing (start, before a send, the nightly run) - the card only says it's there, and since when.
   $('pkgShared').textContent = p.sharedFound ? `init.intunewin is ready - built ${p.sharedBuilt ? fmtWhen(p.sharedBuilt) : ''}. Every Winget app deploys with it; the app builds it again by itself if it goes missing.`
     : 'init.intunewin isn\'t there yet - the app builds it by itself before the first Winget app is sent (or Build it now).';
@@ -551,6 +555,12 @@ $('pkgPackager').addEventListener('change', async () => {
   toast('Packager saved.');
 });
 $('btnGetTool').addEventListener('click', () => packagingSetup('tool', 'btnGetTool'));
+$('btnSaveMcafee').addEventListener('click', async () => {
+  const r = await api('/api/prefs-save', { mcafeeSource: $('pkgMcafee').value.trim() });
+  if (!r.ok) { toast(r.error || 'Not saved.', true); return; }
+  const k = await api('/api/packaging'); if (k.ok) setPkgState(k);
+  toast($('pkgMcafee').value.trim() ? 'Saved - the next Build package of the clean-up takes McAfee\'s removal tool from there.' : 'Saved - none set.');
+});
 $('btnBuildShared').addEventListener('click', () => packagingSetup('shared', 'btnBuildShared'));
 
 // ---------------------------------------------------------------- managed updates: the nightly run

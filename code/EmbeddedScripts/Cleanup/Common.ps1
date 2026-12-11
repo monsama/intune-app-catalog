@@ -440,6 +440,8 @@ $restart = $false
 # folder, then Build package) - first, so the suite is gone before the list below (2.38.63).
 if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' }).Count) {
     $tool = Get-McAfeePackagedTool
+    # Its own copy only when it is McAfee's (2.62.0) - one that isn't is left, and McAfee's is fetched as below.
+    if ($tool -and -not (Test-McAfeeSigned $tool.FullName)) { Write-CleanupLog "  not used: $($tool.FullName) isn't validly signed by McAfee"; $tool = $null }
     # Not in the packages folder: fetched from McAfee (2.38.63) - see Get-McAfeeRemovalTool.
     if (-not $tool) { $tool = Get-McAfeeRemovalTool }
     if ($tool) {

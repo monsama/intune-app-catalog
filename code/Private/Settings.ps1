@@ -46,6 +46,8 @@ function Global:Import-GraphSettings {
         if ($settings.CheckDriftOnStartup -is [bool]) { $Global:App.CheckDriftOnStartup = $settings.CheckDriftOnStartup }
         if ($settings.CheckForUpdates -is [bool]) { $Global:App.CheckForUpdates = $settings.CheckForUpdates }
         if ([string]$settings.Packager -in 'auto', 'builtin', 'tool') { $Global:App.Packager = [string]$settings.Packager }
+        # 2.62.0: where McAfee's removal tool (an MCPR folder) comes from for the clean-up apps that need it.
+        if ($null -ne $settings.McAfeeToolSource) { $Global:App.McAfeeToolSource = [string]$settings.McAfeeToolSource }
         if ($settings.DetailedGraphLog -is [bool]) { $Global:App.DetailedGraphLog = $settings.DetailedGraphLog }
         # Same -is [bool] reasoning as CheckDriftOnStartup above, and it
         # matters more here: PushGroupsOnCreate defaults to ON, so reading
@@ -136,6 +138,7 @@ function Global:Write-SettingsFile {
             CheckDriftOnStartup   = $Global:App.CheckDriftOnStartup
             CheckForUpdates       = [bool]$Global:App.CheckForUpdates
             Packager              = [string]$Global:App.Packager
+            McAfeeToolSource      = [string]$Global:App.McAfeeToolSource
             RunFullAuditOnStartup = $Global:App.RunFullAuditOnStartup
             CheckIntuneOnDeployOpen = [bool]$Global:App.CheckIntuneOnDeployOpen
             DetailedGraphLog      = [bool]$Global:App.DetailedGraphLog

@@ -290,6 +290,7 @@ $testableFunctionNames = @(
     "ConvertFrom-SimpleYaml",
     "Get-WingetManifestUrlPath",
     "Get-WebAppDeliveryArchitecture",
+    "Test-McAfeeToolSourceText",
     "Select-WingetManifestInstaller",
     "Get-WingetPackageDelivery",
     "Get-WingetPackageInstallCommand",
@@ -3979,6 +3980,11 @@ $qs = Get-WingetPackageScript (Get-WingetPackageDelivery (& $mkI @{ InstallerTyp
 $qsErr = $null; $qsAst = [System.Management.Automation.Language.Parser]::ParseInput($qs, [ref]$null, [ref]$qsErr)
 $qsCmds = @($qsAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
 Assert-True (-not $qsErr.Count -and $qsCmds -notcontains 'Remove-Item') "Get-WingetPackageScript (2.59.2): every quote PowerShell ends a string on stays text" ($qsCmds -join ',')
+$mcT = @((Test-McAfeeToolSourceText ''), (Test-McAfeeToolSourceText 'C:\Tools\MCPR'), (Test-McAfeeToolSourceText '\\srv\share\MCPR.zip'), (Test-McAfeeToolSourceText 'https://files.example.com/MCPR.zip?sig=1'))
+$mcN = @((Test-McAfeeToolSourceText 'MCPR'), (Test-McAfeeToolSourceText 'http://x/MCPR.zip'), (Test-McAfeeToolSourceText 'https://x/MCPR.exe'), (Test-McAfeeToolSourceText "C:\a`nb"))
+Assert-True (-not @($mcT | Where-Object { $_ }).Count -and -not @($mcN | Where-Object { -not $_ }).Count) "Test-McAfeeToolSourceText (2.62.0): a full path, a share or an https .zip - not a relative path, http, another file or two lines" (($mcT + $mcN) -join ' | ')
+$e17 = Get-InstallErrorInfo '0x8A150017'; $e17b = Get-InstallErrorInfo '-2147024873'
+Assert-True ($e17 -and $e17.meaning -match 'pinned version' -and $e17b.meaning -match 'no manifest found') "0x8A150017 (2.62.0): winget has no manifest for the pinned version - pin the newest" ([string]$e17)
 Assert-True ((Get-WingetPackageInstallCommand) -match '-File Install-WingetPackage\.ps1$' -and (Get-WingetPackageInstallCommand).Length -lt 200) "Get-WingetPackageInstallCommand (2.58.0): the package's script, the same for every version"
 
 if ($script:failures.Count -eq 0) {
