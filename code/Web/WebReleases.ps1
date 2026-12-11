@@ -728,8 +728,7 @@ function Global:Remove-WebOldReleases {
         if ($res.ok) { $removed.Add([string]$o.version) } else { $failed.Add("$($o.version): $($res.error)") }
     }
     if ($removed.Count) {
-        $lockRes = $null
-        Invoke-WithCatalogLock {
+        $lockRes = @(Invoke-WithCatalogLock {
             $fresh = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $a.appName } | Select-Object -First 1
             if ($fresh) {
                 $gone = @($old | Where-Object { $removed -contains [string]$_.version } | ForEach-Object { [string]$_.appId })
@@ -741,7 +740,7 @@ function Global:Remove-WebOldReleases {
                 Write-WebAppFile -App $fresh
             }
             $true
-        }.GetNewClosure() | ForEach-Object { $lockRes = $_ }
+        }.GetNewClosure()) | Select-Object -Last 1
         # Deleted in Intune, but the catalog couldn't be written (sweep 2.64.4: busy - said, not logged as done; every later
         # night tried the deleted ones again and failed with 404).
         if ($lockRes -ne $true) { $failed.Add("the catalog couldn't be updated ($(if ($lockRes -and $lockRes.error) { $lockRes.error } else { 'busy' })) - $($removed -join ', ') are gone from Intune but still listed; the next clean-up takes them off") }
