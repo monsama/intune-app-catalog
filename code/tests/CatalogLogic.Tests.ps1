@@ -255,6 +255,7 @@ $testableFunctionNames = @(
     "Get-InventoryVersionSummary",
     "Get-InventoryNameSuggestions",
     "Get-WingetManifestDisplayNames",
+    "Get-IsoWeekText",
     "Get-InventoryVersionState",
     "Get-InventoryVersionKey",
     "Get-OfficeAppKeys",
@@ -1991,6 +1992,7 @@ $sg2 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Firefox' -WingetId
 Assert-True ($sg1.Count -eq 1 -and $sg1[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg1[0].devices -eq 32 -and $sg2.Count -eq 1 -and $sg2[0].name -eq 'Mozilla Firefox (x64 de)' -and $sg2[0].devices -eq 12) 'Get-InventoryNameSuggestions: most of the app''s words, or all of its package''s - not a name sharing only the vendor' (($sg1 + $sg2) | ConvertTo-Json -Compress)
 $mdn = @(Get-WingetManifestDisplayNames ([pscustomobject]@{ AppsAndFeaturesEntries = @([pscustomobject]@{ DisplayName = 'Adobe Acrobat (64-bit)' }); Installers = @([pscustomobject]@{ AppsAndFeaturesEntries = @([pscustomobject]@{ DisplayName = ' Adobe Acrobat (64-bit) ' }, [pscustomobject]@{ DisplayName = 'Other Name' }) }, [pscustomobject]@{ Architecture = 'x64' }) }))
 Assert-True ($mdn.Count -eq 2 -and $mdn[0] -eq 'Adobe Acrobat (64-bit)' -and $mdn[1] -eq 'Other Name' -and @(Get-WingetManifestDisplayNames $null).Count -eq 0) "Get-WingetManifestDisplayNames (2.63.3): the manifest's and each installer's DisplayName, each once" ($mdn -join '|')
+Assert-True ((Get-IsoWeekText ([datetime]'2026-12-11')) -eq '2026-W50' -and (Get-IsoWeekText ([datetime]'2021-01-03')) -eq '2020-W53' -and (Get-IsoWeekText ([datetime]'2024-12-30')) -eq '2025-W01' -and (Get-IsoWeekText ([datetime]'2026-01-05')) -eq '2026-W02') 'Get-IsoWeekText (2.64.0): the ISO week, its Thursday giving the year'
 $sg3 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Acrobat' -WingetId '')
 Assert-True ($sg3.Count -eq 1 -and $sg3[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg3[0].devices -eq 32) 'Get-InventoryNameSuggestions: one name once, its devices added up' ($sg3 | ConvertTo-Json -Compress)
 # Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.

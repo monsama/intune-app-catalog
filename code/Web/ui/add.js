@@ -542,7 +542,8 @@ async function buildAdded(name, quiet) {
     p.ok && !quiet && canSendNow() ? [{ label: 'Send to Intune', run: () => openDeploy([name]) }] : []);
   await loadApps();
   // Part of Add and send: the run window closes by itself - the summary says what comes next.
-  if (quiet && $('dlgRun').open) $('dlgRun').close();
+  // Not another action's card (sweep 2.64.0): only when no flow has it.
+  if (quiet && $('dlgRun').open && !runFlowNow) $('dlgRun').close();
   return p.ok;
 }
 

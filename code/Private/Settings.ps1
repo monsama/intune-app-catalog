@@ -269,6 +269,9 @@ function Global:ConvertTo-ReleasePolicy {
         # The nightly run's other work: release window, automatic withdraw, drift, backup, monthly report, the test tenant's catalog.
         ReleaseDays = @(0, 1, 2, 3, 4, 5, 6); SkipLastWeek = $false; AutoWithdrawPercent = 0; DriftCheck = $true; DriftFix = $false
         BackupCatalog = $true; BackupGit = $false; MonthlyReport = $false; GatePath = ''
+        # 2.64.0: a starter set script app that watches a winget package (TeamViewer fetched from TeamViewer) - its scripts
+        # brought to winget's newest and sent by the nightly run; and a weekly summary of what needs a look (email / Teams).
+        AutoWatchScripts = $false; WeeklyDigest = $false
         # The name a new group for devices with an older version gets (2.38.102): {app} is the app's name in lower case,
         # letters and digits joined by "-". Your own naming scheme here, e.g. "sg-{app}-update".
         OlderGroupName = '{app}-update'
@@ -292,6 +295,8 @@ function Global:ConvertTo-ReleasePolicy {
     if ($null -ne $Raw.BackupCatalog) { $p.BackupCatalog = [bool]$Raw.BackupCatalog }
     if ($null -ne $Raw.BackupGit) { $p.BackupGit = [bool]$Raw.BackupGit }
     if ($null -ne $Raw.MonthlyReport) { $p.MonthlyReport = [bool]$Raw.MonthlyReport }
+    if ($null -ne $Raw.AutoWatchScripts) { $p.AutoWatchScripts = [bool]$Raw.AutoWatchScripts }
+    if ($null -ne $Raw.WeeklyDigest) { $p.WeeklyDigest = [bool]$Raw.WeeklyDigest }
     if ($null -ne $Raw.ServerSchedule) { $p.ServerSchedule = [bool]$Raw.ServerSchedule }
     if ($null -ne $Raw.AutoOlderGroups) { $p.AutoOlderGroups = [bool]$Raw.AutoOlderGroups }
     $ogn = ([string]$Raw.OlderGroupName).Trim()

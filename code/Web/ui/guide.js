@@ -572,8 +572,20 @@ function runCardOpen(title, text, keepLog) {
   if (!runFlowNow) { $('runSteps').hidden = true; $('runSteps').replaceChildren(); $('btnRunRetry').hidden = true; }
   runCardFail = false; runCardSet('sending', 'Running...');
   const d = $('dlgRun');
-  if (!d.open) { if (document.querySelector('dialog[open]:modal:not(.minimized)')) d.showModal(); else d.show(); }
+  if (!d.open) d.show();
+  placeRunCard();
 }
+// The card is never modal (sweep 2.64.0: opened modal over the editor it blocked the whole page; opened plainly under a
+// modal dialog it sat blurred behind its backdrop): it goes into the topmost modal dialog, as the toast and the send
+// cards do, and back to the page when that closes.
+function placeRunCard() {
+  const d = $('dlgRun'); if (!d) return;
+  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(x => x !== d && x.open && x.matches(':modal') && !x.classList.contains('minimized')).pop()
+    || [...document.querySelectorAll('dialog[open]')].filter(x => x !== d && x.matches(':modal') && !x.classList.contains('minimized')).pop();
+  const host = top || document.body;
+  if (d.parentElement !== host) host.append(d);
+}
+window.addEventListener('close', e => { if (e.target !== $('dlgRun')) setTimeout(placeRunCard, 0); }, true);
 // Its steps follow the jobs writing to it (followJob): one failed - Failed; all ended and no other started for a moment
 // (the next app of a batch, the step after) - Done. A flow says so itself, at its end.
 function runCardJob(phase, ok) {
@@ -626,7 +638,9 @@ async function runFlow(title, steps, opts = {}) {
       { path, log: 'runLog', startText, wait: true, waitNote: false, flow: true }).then(started => { if (!started) res({ ok: false, result: { error: 'It could not start - see Activity.' }, after: {} }); })),
   });
   // Try again (retry): the steps that failed or didn't run, the done ones kept.
-  const go = async retry => {
+  // A flow can never stay marked as running (sweep 2.64.0) - an error outside its steps' own try left every later action waiting.
+  const go = async retry => { try { return await goSteps(retry); } finally { flow.running = false; if (runFlowNow === flow) runFlowNow = null; } };
+  const goSteps = async retry => {
     flow.running = true; runFlowNow = flow;
     runCardOpen(title, opts.text || '', retry);
     $('btnRunRetry').hidden = true;
@@ -647,9 +661,18 @@ async function runFlow(title, steps, opts = {}) {
     const failed = flow.steps.filter(x => x.state === 'failed');
     runCardSet(failed.length ? 'failed' : 'sent', failed.length ? 'Failed' : 'Done');
     $('btnRunRetry').hidden = !failed.length;
-    $('btnRunRetry').onclick = () => { if (!runFlowNow) go(true); };
+    // Try again waits as a first start does (sweep 2.64.0) - for a step running now, a build, another flow.
+    $('btnRunRetry').onclick = async () => {
+      if (runFlowNow) return;
+      if (jobRunning || buildLoopRunning) { toast(`${title}: Try again waits for the action running now, then starts by itself.`); $('btnRunRetry').hidden = true; }
+      while (runFlowNow || jobRunning || buildLoopRunning) await new Promise(r => setTimeout(r, 500));
+      go(true);
+    };
     // Hidden meanwhile: said how it went, with the way back to it.
-    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); } }]);
+    // Failed while hidden (sweep 2.64.0): the card comes back - its log and Try again were only reachable from a toast
+    // that went in 12 seconds.
+    if (failed.length && !$('dlgRun').open) { $('dlgRun').show(); placeRunCard(); }
+    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); } }]);
     runFlowNow = null;
     if (opts.done) { try { await opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
     return failed.length === 0;
@@ -668,8 +691,9 @@ $('jobChip').addEventListener('click', () => {
     log.scrollIntoView({ block: 'nearest' }); return;
   }
   if (!$('dlgRun').open) $('dlgRun').show();
+  placeRunCard();
 });
-$('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); $('dlgRun').close(); } });
+$('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); $('dlgRun').close(); } });
 
 // ---------------------------------------------------------------- getting started (Home)
 function renderSetup(steps) {
@@ -723,6 +747,9 @@ function renderWhere() {
   if (!apps.length && !intuneApps) { bar.hidden = true; return; }
   const inCat = apps.length, deployed = apps.filter(a => a.hasAppId && tenantState(a) !== 'missing').length, notDeployed = apps.filter(a => !a.hasAppId).length;
   const io = intuneOnly(), f = $('filter').value;
+  const waiting = pendingSends().names.length;
+  // 2.64.0: beside the views, its own box (in the counts' row it pushed the views onto a second line).
+  $('sendAllBox').replaceChildren(waiting ? el('button', { type: 'button', class: 'btn small primary sendall', title: 'Send every app\'s changed settings, assignments and new packages to Intune - one card, a step per kind', onclick: sendAllPending, text: `Send all waiting (${waiting})` }) : '');
   const chip = (n, label, cls, pressed, title, onclick) => el('button', { type: 'button', class: 'wchip ' + (cls || ''), 'aria-pressed': String(!!pressed), title, onclick }, el('b', { text: String(n) }), el('span', { text: label }));
   bar.replaceChildren(
     chip(inCat, 'in the catalog', '', f === 'all' && !showIntuneOnly, 'Every app the catalog manages - click to show them all', () => { $('filter').value = 'all'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),
@@ -952,8 +979,8 @@ function sendStack() {
 function placeSendStack() {
   const s = $('sendStack'); if (!s) return;
   // The topmost modal dialog (sweep 2.48.5: the last in the page's order isn't always the one on top) - as placeToast does.
-  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(d => d.open && d.matches(':modal') && !d.classList.contains('minimized')).pop()
-    || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop();
+  const top = (typeof wcStack !== 'undefined' ? wcStack : []).filter(d => d.open && d.matches(':modal') && !d.classList.contains('minimized') && !d.classList.contains('tray')).pop()
+    || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal') && !d.classList.contains('tray')).pop();
   const host = top || document.body;
   if (s.parentElement !== host) host.append(s);
   // Above the dialog's footer (2.38.71): its buttons along the bottom (Save, Cancel, the ready chip) stay free.
@@ -1036,7 +1063,8 @@ async function runSendQueue() {
   try {
     while (sendQueue.length) {
       // Another action (a deploy, a check) still running: wait for it rather than give up.
-      while (jobRunning) await new Promise(r => setTimeout(r, 1000));
+      // Not between a flow's steps either (sweep 2.64.0) - one action at a time.
+      while (jobRunning || runFlowNow) await new Promise(r => setTimeout(r, 1000));
       const q = sendQueue.shift(); if (!q) break;
       const k = sendKinds[q.kind];
       q.card.set('sending', 'Sending...', false);
@@ -1071,6 +1099,35 @@ function sendChangesNow(names) {
   for (const n of names) { const a = apps.find(x => x.name === n); const u = (a && a.unsent ? a.unsent.split(',') : ['settings']); if (u.includes('settings')) s.add(n); if (u.includes('groups')) g.add(n); }
   if (s.size && g.size) { runFlow(`Send changes: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, [flowSendStep('settings', [...s]), flowSendStep('groups', [...g])], { done: () => loadApps() }); return; }
   if (s.size) sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]);
+}
+// Everything waiting to go to Intune (2.64.0), for every app at once: what each app's stage says it needs - its changed
+// settings and groups (Changes to send), its new package (New package to send, Rebuild package - built first), the same
+// version's package replaced (managed updates). One card, a step per kind; one app failing doesn't stop the others.
+function pendingSends() {
+  const out = { settings: [], groups: [], deploy: [], replace: [] };
+  for (const a of apps) {
+    if (!a.hasAppId || a.busy || tenantState(a) === 'missing') continue;
+    const k = stageOf(a).key;
+    const unsent = () => { const u = (a.unsent || '').split(',').filter(Boolean); if (u.includes('settings')) out.settings.push(a.name); if (u.includes('groups')) out.groups.push(a.name); };
+    if (k === 'unsent') { if (!a.unsent) out.settings.push(a.name); else unsent(); }
+    // A package to replace (managed) and changed settings or groups too: both (sweep 2.64.0).
+    else if (k === 'pkgsend' && a.packageReplace) { out.replace.push(a.name); unsent(); }
+    else if (k === 'pkgsend' || (k === 'rebuild' && !a.managed)) out.deploy.push(a.name);
+  }
+  out.names = [...new Set([...out.settings, ...out.groups, ...out.deploy, ...out.replace])];
+  return out;
+}
+async function sendAllPending() {
+  const p = pendingSends();
+  if (!p.names.length) { toast('Nothing is waiting to be sent - Intune has what the catalog has.'); return; }
+  const line = (l, n) => n.length ? `\n${l}: ${n.join(', ')}` : '';
+  if (!(await ask(`Send everything waiting for ${nWord(p.names.length, 'app')}?\n${line('Settings', p.settings)}${line('Assignments', p.groups)}${line('New package (built first when needed)', p.deploy)}${line('Package replaced (same version)', p.replace)}\n\nOne app failing doesn't stop the others; the card says which.`, { ok: 'Send all', danger: false }))) return;
+  const steps = [];
+  if (p.deploy.length) steps.push({ label: 'Send new packages', keepGoing: true, run: (sentTo => ctx => flowSendToIntune(ctx, p.deploy, sentTo))(new Set()) });
+  if (p.replace.length) steps.push({ ...flowSendStep('package', p.replace), keepGoing: true });
+  if (p.settings.length) steps.push({ ...flowSendStep('settings', p.settings), keepGoing: true });
+  if (p.groups.length) steps.push({ ...flowSendStep('groups', p.groups), keepGoing: true });
+  runFlow(`Send all waiting: ${nWord(p.names.length, 'app')}`, steps, { done: () => loadApps() });
 }
 // Build and send (2.55.0): the package built, then sent - two steps of one card.
 function buildAndSendFlow(name) {
@@ -1330,7 +1387,7 @@ async function apRenderPart(a, seq, body, tab) {
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
-        detectionErrors.has(String(e.hex).toUpperCase().replace('0X', '0x')) ? el('button', { type: 'button', class: 'btn small errfix', text: 'Edit detection rule', onclick: () => editAt(a.name, 'detection') }) : ''))))] : [],
+        ...errFixes(a, e)))))] : [],
       el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
@@ -1454,7 +1511,24 @@ let apMarkTimer = 0, apQuietUntil = 0;
 // Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
 let apFresh = false, appReloadAsked = false, apStartFailed = false;
 // Install errors that mean the detection rule doesn't match (2.54.0) - by code, not by words in the explanation.
-const detectionErrors = new Set(['0x87D1041C']);   // a jump's own scrolling doesn't re-mark the bar
+const detectionErrors = new Set(['0x87D1041C']);
+// 2.64.0: each kind of failure with the fix that fits it, one click away - grouped by error in "Why installs fail".
+const versionGoneErrors = new Set(['0x8A150017', '0x80070017', '0x8A150014']);   // winget has no manifest / package for the pinned version
+const passingErrors = new Set(['0x87D30065', '0x87D30067', '0x80070652', '0x87D1B001', '0x80070BC2', '0x80072EE2', '0x80072EFD', '0x87D300C9', '0x8A15000F', '0x8A150008']);   // a download cut off, another install, a restart pending - tried again at check-in
+function errFixes(a, e) {
+  const hex = String(e.hex || '').toUpperCase().replace('0X', '0x'), out = [];
+  const b = (text, title, run) => el('button', { type: 'button', class: 'btn small errfix', text, title, onclick: run });
+  if (detectionErrors.has(hex)) out.push(b('Edit detection rule', 'Open the editor at its detection rule', () => editAt(a.name, 'detection')));
+  if (versionGoneErrors.has(hex)) out.push(a.managed
+    ? b('Release newest...', "winget no longer has the pinned version - release winget's newest on the fast track (pilot for a few hours, then everyone)", () => openRelease(a.name, { fast: true }))
+    : b('Change version...', 'winget no longer has this version - set another one (or "newest - not pinned") and send its settings', () => editAt(a.name, 'updates')));
+  if (passingErrors.has(hex) || versionGoneErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - the install is tried again then; the list shows it in a few minutes.` : r.error, !r.ok); }
+    finally { btn.disabled = false; }
+  }));
+  return out;
+}   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;

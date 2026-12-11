@@ -147,7 +147,8 @@ let jobRunning = false;
 // (Deploy's "Done", Apply before a preview) stays off.
 const jobButtonIds = ['btnCheckCerts', 'btnUpload', 'btnAddPerms', 'btnDeployGo', 'btnPushGo', 'btnScriptIntune', 'btnScriptLocal', 'btnGroupSave'];
 function jobButtons(on) {
-  const chip = $('jobChip'); if (chip) chip.hidden = on;
+  // Also between a flow's steps (sweep 2.64.0): the way back to its card while it runs.
+  const chip = $('jobChip'); if (chip) chip.hidden = on && !(typeof runFlowNow !== 'undefined' && runFlowNow);
   for (const id of jobButtonIds) {
     const b = $(id);
     if (!on) { if (b.dataset.jobWas === undefined) b.dataset.jobWas = b.disabled ? '1' : '0'; b.disabled = true; }
@@ -453,7 +454,7 @@ async function loadPrefs() {
   const rdays = rp.ReleaseDays || [0, 1, 2, 3, 4, 5, 6];
   for (const c of document.querySelectorAll('[data-rday]')) c.checked = rdays.includes(+c.dataset.rday);
   $('rpSkipLast').checked = !!rp.SkipLastWeek; $('rpWithdraw').value = rp.AutoWithdrawPercent ?? 0;
-  $('rpDrift').checked = rp.DriftCheck !== false; $('rpDriftFix').checked = !!rp.DriftFix; $('rpBackup').checked = rp.BackupCatalog !== false; $('rpBackupGit').checked = !!rp.BackupGit; $('rpMonthly').checked = !!rp.MonthlyReport; $('rpGate').value = rp.GatePath || '';
+  $('rpDrift').checked = rp.DriftCheck !== false; $('rpDriftFix').checked = !!rp.DriftFix; $('rpBackup').checked = rp.BackupCatalog !== false; $('rpBackupGit').checked = !!rp.BackupGit; $('rpMonthly').checked = !!rp.MonthlyReport; $('rpWatchScripts').checked = !!rp.AutoWatchScripts; $('rpWeekly').checked = !!rp.WeeklyDigest; $('rpGate').value = rp.GatePath || '';
   $('rpFastHours').value = rp.FastTrackHours ?? 4; $('rpDeadline').value = rp.DeadlineDays ?? 0; $('rpGrace').value = rp.RestartGraceMinutes ?? 0; $('rpNotif').value = rp.Notifications || 'showAll';
   $('releaseRings').value = (p.releaseRings || []).map(r => `${r.name}: ${r.groups.join(', ')}`).join('\n');
   const al = p.alerts || {};
@@ -496,7 +497,7 @@ $('btnSaveFolders').addEventListener('click', () => savePrefs({ folders: Object.
 const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), releaseRingsText: $('releaseRings').value, releasePolicy: { Days: $('rpDays').value, MaxFailedPercent: $('rpFailed').value, MinInstalled: $('rpMin').value,
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
-  DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, GatePath: $('rpGate').value.trim(), DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
+  DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, AutoWatchScripts: $('rpWatchScripts').checked, WeeklyDigest: $('rpWeekly').checked, GatePath: $('rpGate').value.trim(), DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
   AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, AutoRaiseUnused: $('rpAutoRaise').checked, SyncPilot: $('rpSyncPilot').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 // A refused save opens Advanced (2.43.0): the field it names may be in there.
 $('btnSavePilot').addEventListener('click', async () => { if (!(await savePolicy('Managed updates saved.'))) $('rpAdvanced').open = true; });
@@ -623,6 +624,15 @@ $('btnMonthly').addEventListener('click', async () => {
     // 2.38.20: the report comes to the browser too - downloaded at once (Logs\reports is out of reach on the server).
     if (r.ok && r.html) save();
     toast(r.ok ? `Report for ${r.month} downloaded (${r.name})${SERVER ? '' : ' - also in ' + r.path}${r.sent.length ? ' and sent (' + r.sent.join(', ') + ')' : ''}.${r.error ? ' Sending failed: ' + r.error : ''}` : r.error, !r.ok || !!r.error, r.ok && r.html ? [{ label: 'Download again', run: save }] : []);
+  } finally { b.disabled = false; }
+});
+// 2.64.0: the weekly summary now - as the monthly report: downloaded, kept, sent when alerts are set up.
+$('btnWeekly').addEventListener('click', async () => {
+  const b = $('btnWeekly'); b.disabled = true;
+  try {
+    const r = await api('/api/weekly-digest', {});
+    if (r.ok && r.html) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.html], { type: 'text/html' })); a.download = r.name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); }
+    toast(r.ok ? `Summary for ${r.week} downloaded (${nWord(r.count, 'item')})${r.sent.length ? ' and sent (' + r.sent.join(', ') + ')' : ''}.${r.error ? ' Sending failed: ' + r.error : ''}` : r.error, !r.ok || !!r.error);
   } finally { b.disabled = false; }
 });
 async function loadUnattended() {

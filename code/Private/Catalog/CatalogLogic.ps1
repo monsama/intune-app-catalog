@@ -1154,6 +1154,15 @@ function Global:Get-InventoryNameSuggestions {
     return @($by.Keys | Sort-Object @{ Expression = { $by[$_].score }; Descending = $true }, @{ Expression = { $by[$_].devices }; Descending = $true }, @{ Expression = { $_.Length } } | Select-Object -First $Max | ForEach-Object { [ordered]@{ name = $_; devices = $by[$_].devices } })
 }
 
+function Global:Get-IsoWeekText {
+    # Pure (2.64.0): the ISO 8601 week of -Date as "2026-W50" - the week's Thursday says its year (Windows PowerShell 5.1
+    # has no ISOWeek class, and -UFormat %G/%V isn't in it either).
+    param([datetime]$Date)
+    $day = [int]$Date.DayOfWeek; if ($day -eq 0) { $day = 7 }
+    $thu = $Date.Date.AddDays(4 - $day)
+    return ('{0}-W{1:00}' -f $thu.Year, ([math]::Floor(($thu.DayOfYear - 1) / 7) + 1))
+}
+
 function Global:Get-WingetManifestDisplayNames {
     <#
       Pure (2.63.3): the names winget's installer manifest says Windows lists the app under (AppsAndFeaturesEntries'

@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.64.0
+
+### New
+- **Send all waiting.** One button above the Apps list (and an item on Home) sends everything not in Intune yet: changed settings and assignments, new packages (built first), and replaced packages. It runs as one card, with a step per kind, and one app failing doesn't stop the others.
+- **A pinned version gone from winget goes on the fast track.** When winget no longer has the version everyone gets (new devices fail with 0x8A150017), the nightly run releases winget's newest on the fast track: pilot for a few hours, then everyone, also with automatic promotion off. Home's item has a "Release newest" button that does it now.
+- **Download apps keep their minimum version current.** For a starter set app that watches a winget package (TeamViewer fetched from TeamViewer), the nightly run updates its scripts to winget's newest, then builds and sends them in the release window, so devices with an older version update. Turn it on in Settings > Automation > "Keep download apps' minimum version current". Scripts changed here are never replaced automatically.
+- **Names on devices, for all apps at once.** A button on the Updates page finds every winget app that devices list under another name (the name winget's manifest gives), to take with one click. The Updates page then counts their older versions.
+- **Failed installs, with their fix.** "Why installs fail" groups failures by error, as before, and each group now has the fix that fits:
+  - Edit detection rule.
+  - Release newest, or Change version, when winget no longer has the version.
+  - Sync these devices, for errors that pass on the next try (a download cut off, another install running, a restart pending). The devices that failed with that error check in with Intune now, and the install is tried again then.
+- **From the inventory to Intune in one click.** In "Apps worth adding", "Add and send..." finds the app in winget, adds it with the default settings and groups, and sends it. With no default groups, Prepare deployment gives it its standard groups first.
+- **Weekly summary.** The first nightly run of a week can send what needs a look (new versions waiting, failed installs, changes not sent, pinned versions gone) by email or Teams. Turn it on in Settings > Automation; "Create this week's summary" makes one now.
+
+### Improved
+- **Send to Intune runs in the corner.** After you confirm, the Send dialog closes and the send runs as the card at the bottom right, like every other running action, with a step per app, its log, and Try again for the ones that didn't go. Add and send starts there straight away.
+- **The cards at the bottom right are steadier.**
+  - The action card is never modal any more. It no longer blocks the page over an open editor, and no longer sits blurred behind a dialog opened after it. Toasts and send cards also follow the topmost dialog.
+  - A failed action whose card was hidden brings the card back, with its log and Try again.
+  - Try again waits for an action that is still running, like a first start does.
+  - Sends wait between a flow's steps.
+  - A second send of an app that is already being sent is refused.
+  - "Send their groups too" starts ticked each time.
+  - A flow can't stay marked as running after an error.
+
 ## 2.63.3
 
 ### Improved

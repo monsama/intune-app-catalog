@@ -817,9 +817,13 @@ try {
         await page.waitForFunction(() => window.__calls.length > 0, null, { timeout: 15000 }).catch(() => {});
         const sent = await page.evaluate(() => window.__calls);
         check(sent.length === 1 && sent[0].name === sendApp && sent[0].sendGroups === true, `${label}: Send sends only the ready app, with its groups`, JSON.stringify(sent));
-        await page.waitForFunction(() => /Failed/.test(document.getElementById('dlgDeploy').textContent), null, { timeout: 10000 }).catch(() => {});
+        // 2.64.0: the send runs as the corner card (not the Send dialog) - its app's step failed, the dialog never opened.
+        await page.waitForFunction(() => document.querySelector('#runSteps li.failed'), null, { timeout: 15000 }).catch(() => {});
+        const card = await page.evaluate(() => ({ dlg: document.getElementById('dlgDeploy').open, steps: [...document.querySelectorAll('#runSteps li')].map(l => l.className + ':' + l.textContent) }));
+        check(!card.dlg && card.steps.length === 1 && /failed/.test(card.steps[0]), `${label}: Add and send runs as the corner card, a step per app`, JSON.stringify(card));
         await page.evaluate(() => { api = window.__realApi; });
-        await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('dlgDeploy').open, null, { timeout: 5000 }).catch(() => {});
+        await page.waitForFunction(() => !runFlowNow, null, { timeout: 10000 }).catch(() => {});
+        await page.evaluate(() => document.getElementById('dlgRun').close());
         // 2.37.0: Updates > Get new installers - every watched app with a newer version on winget, fetched one after another
         // (winget and the download stood in for here), each with its next step.
         await page.evaluate(n => {

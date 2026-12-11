@@ -223,3 +223,37 @@ function Global:Invoke-WebSyncReleaseDevices {
     Write-Log "[OK] ${Name}: asked $(Format-Count $read.value.synced 'device') of ring $r to check in with Intune now$(if ($read.value.failed) { " ($($read.value.failed) couldn't be asked)" })."
     return @{ ok = $true; synced = [int]$read.value.synced; failed = [int]$read.value.failed; groups = $groups }
 }
+
+function Global:Invoke-WebSyncFailedDevices {
+    <#
+      2.64.0: the devices where -Name's install failed with -Error (one row of its "Why installs fail"), asked to check in
+      with Intune now - Intune tries the install again at the check-in (an error that passes: a download cut off, another
+      install running, a restart pending). Read from the app's install report again here, not taken from the page; at most
+      200. Needs DeviceManagementManagedDevices.PrivilegedOperations.All. @{ ok; synced; failed }.
+    #>
+    param($Data)
+    $name = [string]$Data.name; $code = ([string]$Data.error).Trim()
+    $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $name } | Select-Object -First 1
+    if (-not $a -or -not $a.appId) { return @{ ok = $false; error = "$name isn't in Intune (no App ID)." } }
+    if (-not $code -or $code.Length -gt 20) { return @{ ok = $false; error = 'Which error?' } }
+    $id = [string]$a.appId
+    $rep = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }.GetNewClosure()
+    if (-not $rep.ok) { return $rep }
+    $norm = { param($c) ([string]$c).Trim().ToLowerInvariant() -replace '^0x', '' }
+    $ids = @(@($rep.value.Rows) | Where-Object { [string]$_.DeviceId -and [string]$_.State -match 'fail|error' -and $(try { $i = Get-InstallErrorInfo $_.ErrorCode; $i -and (& $norm $i.hex) -eq (& $norm $code) } catch { $false }) } | ForEach-Object { [string]$_.DeviceId } | Where-Object { $_ -match '^[0-9a-fA-F-]{36}$' } | Select-Object -Unique -First 200)
+    if (-not $ids.Count) { return @{ ok = $false; error = "No device of $name has failed with $code now (the report changed since) - nothing to sync." } }
+    $sync = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+        param($Graph)
+        $ok = 0; $bad = 0
+        for ($i = 0; $i -lt $ids.Count; $i += 20) {
+            $chunk = @($ids[$i..([Math]::Min($i + 20, $ids.Count) - 1)]); $k = 0
+            $body = @{ requests = @($chunk | ForEach-Object { $k++; @{ id = "$k"; method = 'POST'; url = "/deviceManagement/managedDevices/$_/syncDevice" } }) }
+            $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+            foreach ($x in @($res.responses)) { if ([int]$x.status -lt 300) { $ok++ } elseif ([int]$x.status -in 401, 403) { throw "403 Forbidden: the sync needs DeviceManagementManagedDevices.PrivilegedOperations.All" } else { $bad++ } }
+        }
+        @{ synced = $ok; failed = $bad }
+    }.GetNewClosure()
+    if (-not $sync.ok) { return @{ ok = $false; error = "The devices couldn't be synced: $($sync.error)" } }
+    Write-Log "[OK] ${name}: asked $(Format-Count $sync.value.synced 'device') that failed with $code to check in with Intune now$(if ($sync.value.failed) { " ($($sync.value.failed) couldn't be asked)" })."
+    return @{ ok = $true; synced = [int]$sync.value.synced; failed = [int]$sync.value.failed }
+}

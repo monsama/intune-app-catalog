@@ -335,6 +335,47 @@ function Global:Get-WebInventoryEntries {
     return @{ Entries = $found.ToArray(); Truncated = [bool]$uri }
 }
 
+function Global:Get-WebManifestInstalledNames {
+    # 2.64.0: the names winget's manifest says Windows lists a winget app under (Get-WingetManifestDisplayNames) - read for
+    # its pinned / catalog version, else winget's newest. Not for Store apps. @() when none is known.
+    param($App)
+    $wk = [string]$App.wingetId
+    if (-not $wk -or (Test-StoreProductId $wk)) { return @() }
+    $cv = [string]$(if ($App.metadata) { $App.metadata.appVersion })
+    $mv = if ($cv) { $cv } elseif ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()] } else { '' }
+    if (-not $mv) { return @() }
+    $mf = try { Get-WebWingetManifest -WingetId $wk -Version $mv } catch { $null }
+    if (-not ($mf -and $mf.ok)) { return @() }
+    return @(Get-WingetManifestDisplayNames $mf.manifest | Where-Object { $_ -ne [string]$App.appName })
+}
+
+function Global:Find-WebInventoryNames {
+    <#
+      2.64.0: every winget app found on no device under its name, whose manifest names another one that devices do have
+      ("Adobe Acrobat Reader (64-bit)" -> "Adobe Acrobat (64-bit)") - to take with one click each (or all). Apps with a
+      name on devices of their own are left as they are. @{ ok; found = @(@{ app; name; devices }); checked }.
+    #>
+    if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Not connected - set up the connection (Settings > Connection) to read the inventory.' } }
+    $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) -and -not [string]$_.detectedName -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })
+    $want = @($apps | ForEach-Object { @{ App = [string]$_.appName; Names = @(Get-WebManifestInstalledNames $_) } } | Where-Object { $_.Names.Count })
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $out = New-Object System.Collections.Generic.List[object]
+        foreach ($w in $want) {
+            # Found under its own name: nothing to change.
+            $own = @((Get-WebInventoryEntries -Graph $Graph -Name $w.App -MaxPages 1).Entries)
+            if (@((Get-InventoryVersionSummary -Entries $own -Name $w.App -Reference '').Rows).Count) { continue }
+            foreach ($n in $w.Names) {
+                $sm = Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $n -MaxPages 2).Entries) -Name $n -Reference ''
+                if (@($sm.Rows).Count) { $out.Add([ordered]@{ app = $w.App; name = $n; devices = [int]$sm.Devices }); break }
+            }
+        }
+        $out.ToArray()
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    return @{ ok = $true; found = @($read.value); checked = $apps.Count; withManifestNames = $want.Count }
+}
+
 function Global:Get-WebAppInventory {
     <#
       An app's page, Versions (2.46.0): what Intune's inventory says is on devices - every version and how many
@@ -364,9 +405,7 @@ function Global:Get-WebAppInventory {
     # (64-bit)" installs as "Adobe Acrobat (64-bit)"), read straight away when devices have it; kept by "Use this name".
     $manifestName = ''
     if (-not @($sum.Rows).Count -and -not [string]$a.detectedName -and $wk -and $kind -ne 'store') {
-        $mv = if ($ref) { $ref } elseif ($catalogVersion) { $catalogVersion } elseif ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()] } else { '' }
-        $mf = if ($mv) { try { Get-WebWingetManifest -WingetId $wk -Version $mv } catch { $null } }
-        foreach ($dn in @(if ($mf -and $mf.ok) { Get-WingetManifestDisplayNames $mf.manifest })) {
+        foreach ($dn in @(Get-WebManifestInstalledNames $a)) {
             if ($dn -eq $name) { continue }
             $r2 = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $dn }.GetNewClosure()
             if (-not $r2.ok) { continue }

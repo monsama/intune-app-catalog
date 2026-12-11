@@ -1560,7 +1560,8 @@ function readDeploy() {
 }
 
 // ---------------------------------------------------------------- deploy
-let deployPlan = [], deployResults = {}, deployStop = false, deployRunning = false;
+let deployPlan = [], deployResults = {}, deployStop = false, deployRunning = false, deployNote = '';
+const sendingNow = new Set();
 function setDeployStatus(name, cls, text, detail) {
   const row = [...$('deployRows').children].find(r => r.dataset.name === name);
   // The package's warnings stay under its status while it is sent (2.38.0) - they went with the first status change.
@@ -1601,6 +1602,11 @@ async function openDeploy(names, opts = {}) {
   // A send still running, its window hidden (2.38.61): back to it - a second plan took over its rows, and add-and-send
   // started a second queue beside it.
   if (deployRunning) { if (!$('dlgDeploy').open) $('dlgDeploy').showModal(); toast('A send is still running - wait for it to finish.', true); return false; }
+  // A send of the same app waiting or running in the corner card (sweep 2.64.0): not a second one beside it.
+  const busy = names.filter(n => sendingNow.has(n));
+  if (busy.length) { toast(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} being sent already - see the card at the bottom right.`, true); return false; }
+  // "Send their groups too" starts ticked each time (sweep 2.64.0: unticked once, Add and send's sends left groups out).
+  $('dpGroups').checked = true;
   $('btnDeployClose').textContent = 'Cancel';
   const r = await api('/api/deploy-plan', { names });
   if (!r.ok) { toast(r.error, true); return false; }
@@ -1617,16 +1623,16 @@ async function openDeploy(names, opts = {}) {
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));
   if (r.circular && r.circular.length) toast('These depend on each other in a circle: ' + r.circular.join(', '), true);
-  $('deployLog').textContent = r.note ? r.note + '\n' : '';
+  $('deployLog').textContent = r.note ? r.note + '\n' : ''; deployNote = r.note || '';
   $('deployProgress').hidden = true; $('btnDeployStop').hidden = true; $('btnDeployRetry').hidden = true;
   const n = deployPlan.filter(a => a.ready).length;
   $('btnDeployGo').textContent = n === 1 ? 'Send 1 app' : `Send ${n} apps`; $('btnDeployGo').title = 'Create or update the ready apps in Intune, in this order';
   $('btnDeployGo').disabled = n === 0; $('btnDeployClose').hidden = false; $('dpGroups').disabled = false;
+  // From Add and send's summary: the send starts at once (the summary was the review) - straight into the corner card.
+  if (opts.autostart && n) { sendPlanAsFlow(deployPlan.filter(a => a.ready).map(a => a.name), $('dpGroups').checked); return true; }
   $('dlgDeploy').showModal();
   // The send is what's here to do - not the folded log, which a dialog's first stop would otherwise be.
   (n ? $('btnDeployGo') : $('btnDeployClose')).focus();
-  // From Add and send's summary: the send starts at once (the summary was the review).
-  if (opts.autostart && n) runDeployQueue(deployPlan.filter(a => a.ready).map(a => a.name));
   return true;
 }
 // One app: deploy, then push its groups when the step asks for it. Resolves with whether the deploy worked.
@@ -1726,10 +1732,54 @@ async function runDeployQueue(names) {
   toast(`Send to Intune finished: ${okN} of ${ready.length} done${retry.length ? `, ${retry.length} to retry` : ''}.`, okN < ready.length);
   loadApps();
 }
+// 2.64.0: the send runs as the card in the bottom right corner, as every other running action (Send settings, Build and
+// send, releases) - the dialog is the plan to look at, then it closes and the page stays free. A step per app in the
+// plan's order (its package built first when needed, its groups after when asked); one failing doesn't stop the others,
+// except the apps that depend on it; Try again sends only the ones that didn't go.
+function sendPlanAsFlow(names, groups) {
+  const plan = Object.fromEntries(deployPlan.map(a => [a.name, { ...a }]));
+  const failed = new Set();
+  const steps = names.map(name => ({ label: name, keepGoing: true, run: async ctx => {
+    const p = plan[name] || {};
+    const blocker = (p.deps || []).find(d => failed.has(d) || (plan[d] && !plan[d].ready));
+    if (blocker) { failed.add(name); return { ok: false, error: `Skipped - it needs ${blocker}, which wasn't sent.` }; }
+    if (p.build) {
+      ctx.note('Building its package...');
+      const b = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`);
+      if (!b.ok) { failed.add(name); return { ok: false, error: 'Its package didn\'t build - the log says why.' }; }
+      p.build = false;
+    }
+    for (const w of p.warnings || []) logAppend($(ctx.log), `⚠ ${name}: ${w}\n`);
+    // Sent already, its groups failed (sweep 2.64.0): Try again sends only the groups - not the app a second time.
+    let pushGroups = p.sentPushGroups;
+    if (!p.sent) {
+      ctx.note('Sending...');
+      const d = await ctx.job('/api/deploy-start', { name, sendGroups: groups }, `Deploying ${name}...`);
+      if (!d.ok) { failed.add(name); return { ok: false, error: d.result.error || 'see the log' }; }
+      p.sent = true; pushGroups = p.sentPushGroups = !!(d.after && d.after.pushGroups);
+    }
+    failed.delete(name);
+    if (pushGroups) {
+      ctx.note('Sending its groups...');
+      const g = await ctx.job('/api/push-start', { names: [name], mode: 'AfterDeploy' }, `Sending ${name}'s groups...`);
+      if (!g.ok) return { ok: false, error: 'Sent - its assignments failed: Try again sends them.' };
+      return { ok: true, text: p.update ? 'Settings and assignments sent' : 'Created, assignments sent' };
+    }
+    return { ok: true, text: p.update ? 'Settings sent' : 'Created' };
+  } }));
+  // Not ready ones (sweep 2.64.0: Add and send's autostart never showed the dialog that lists them): said, with why.
+  const notReady = deployPlan.filter(a => !a.ready);
+  if (notReady.length) toast(`Not sent - not ready: ${notReady.map(a => `${a.name} (${a.reason})`).join('; ')}`, true);
+  for (const n of names) sendingNow.add(n);
+  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '' });
+}
 $('btnDeployGo').addEventListener('click', () => {
   if (deployRunning) return;
   if ($('btnDeployGo').textContent === 'Done') { $('dlgDeploy').close(); return; }
-  runDeployQueue(deployPlan.filter(a => a.ready).map(a => a.name));
+  const names = deployPlan.filter(a => a.ready).map(a => a.name), groups = $('dpGroups').checked;
+  if (!names.length) return;
+  $('dlgDeploy').close();
+  sendPlanAsFlow(names, groups);
 });
 $('btnDeployRetry').addEventListener('click', () => !deployRunning && runDeployQueue(deployPlan.filter(a => a.ready && ['failed', 'skipped', 'stopped'].includes(deployResults[a.name])).map(a => a.name)));
 $('btnDeployStop').addEventListener('click', () => { deployStop = true; $('btnDeployStop').disabled = true; toast('Stopping after the app that is running.'); });
@@ -2104,7 +2154,7 @@ function runDialog(title, text) {
   // Its title and text are put up when it really starts (runJob takes them from here: runHead) - with a line in the log
   // between the two, so a Retire that waited doesn't run under the window's "Package" (2.38.96).
   // A flow (2.55.0) holds the card too - a run clicked meanwhile waits its turn, not wiping the flow's log.
-  if (jobRunning || buildLoopRunning || runFlowNow) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); return; }
+  if (jobRunning || buildLoopRunning || runFlowNow) { runHead = { title, text: text || '', deferred: true }; if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); return; }
   runHead = { title, text: text || '', deferred: false };
   // 2.55.0: the card's title, text and state - Running, its log empty.
   // A card in the corner, not a modal: keep working while it runs (× hides it - Working... at the top brings it back).

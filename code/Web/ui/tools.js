@@ -412,7 +412,7 @@ $('btnOvRefresh').addEventListener('click', openOverview);
 
 // ---------------------------------------------------------------- managed updates: release, promote, withdraw
 let relName = '', relInfo = null, relInPlace = false;
-async function openRelease(name) {
+async function openRelease(name, opts = {}) {
   if (wcResume('dlgRelease')) return;
   const r = await api('/api/release-info', { name });
   if (!r.ok) { toast(r.error, true); return; }
@@ -432,7 +432,7 @@ async function openRelease(name) {
   // No pilot groups (2.38.40): the release goes to everyone straight away - the app's own groups - instead of not at all.
   const noPilot = !r.pilotGroups.length;
   $('relGroups').textContent = noPilot ? 'No pilot groups - it goes to everyone at once. To try new versions on a few devices first, choose pilot groups in Settings > Updates.' : `Pilot groups: ${r.pilotGroups.join(', ')}.${(r.rings || []).length > 1 ? ` Then ${r.rings.slice(1).map(x => x.name).join(', then ')}, then everyone.` : ''}`;
-  $('relFast').checked = false; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
+  $('relFast').checked = !!opts.fast && !!r.pilotGroups.length; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
   // Nobody gets it (2.41.1): a winget app is simply raised to the new version - the same app in Intune, nothing superseded.
@@ -554,7 +554,7 @@ async function openSuggest() {
   $('sgNote').textContent = `${nWord(r.suggestions.length, 'app')} on at least three devices that the catalog doesn't have, from ${r.scanned} inventory entries${r.more ? ' (the first 20 pages)' : ''}. Parts of Windows and drivers are left out.`;
   $('sgRows').replaceChildren(...(r.suggestions.length ? r.suggestions.map(s => el('tr', {},
     el('td', { class: 'name', text: s.name }), el('td', { class: 'num', text: String(s.devices) }), el('td', { class: 'mono', text: s.versions.join(', ') }),
-    el('td', { class: 'act' }, el('button', { class: 'btn small', text: 'Add...', title: `Add ${s.name} to the catalog - winget is searched for it`, onclick: () => addSuggested(s.name) }))))
+    el('td', { class: 'act' }, el('button', { class: 'btn small primary', text: 'Add and send...', title: `Find ${s.name} in winget, add it with the default settings and groups, and send it to Intune - asked first`, onclick: e => addAndSendSuggested(s.name, e.currentTarget) }), ' ', el('button', { class: 'btn small', text: 'Add...', title: `Add ${s.name} to the catalog - winget is searched for it, the editor shows the rest`, onclick: () => addSuggested(s.name) }))))
     : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing to suggest - every app on several devices is in the catalog.' }))]));
   // The first Add..., not the table, has the focus (2.38.67: a thick ring round the whole list).
   const firstAdd = $('sgRows').querySelector('button'); if (firstAdd) firstAdd.focus();
@@ -566,3 +566,60 @@ async function addSuggested(name) {
   $('btnFindWinget').click();
 }
 $('btnSgRefresh').addEventListener('click', openSuggest);
+// 2.64.0: from the inventory to Intune in one go - winget's best match for the name on devices, added with the default
+// settings (managed updates as Settings say) and the default groups, then sent; without groups, Prepare deployment gives
+// it its standard groups first. Asked first, with the package found.
+const sgNorm = t => String(t || '').toLowerCase().replace(/\(.*?\)|\b(x64|x86|64-bit|32-bit|version)\b|[\d.]+/g, ' ').replace(/[^a-z0-9+]+/g, ' ').trim();
+async function addAndSendSuggested(name, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/winget-search', { q: name.replace(/\(.*?\)/g, '').replace(/\s[\d.]+$/, '').trim() || name });
+    if (!r.ok) { toast(r.error, true); return; }
+    const want = sgNorm(name);
+    const pick = r.rows.find(x => sgNorm(x.name) === want) || r.rows.find(x => want && (sgNorm(x.name).startsWith(want) || want.startsWith(sgNorm(x.name)))) || r.rows[0];
+    if (!pick) { toast(`winget has nothing for "${name}" - Add... lets you search with other words.`, true); return; }
+    const twin = apps.find(a => a.wingetId && a.wingetId.toLowerCase() === pick.id.toLowerCase());
+    if (twin) { toast(`${pick.id} is in the catalog already, as ${twin.name}.`, true); return; }
+    const managed = !!(prefs && prefs.defaults && prefs.defaults.wingetInstallMethod === 'Managed');
+    if (!(await ask(`Add ${pick.name} and send it to Intune?\n\nwinget package: ${pick.id}${pick.version ? ` (newest ${pick.version})` : ''}${pick.publisher ? `, by ${pick.publisher}` : ''}\n${managed ? 'Managed updates: its version is pinned and new ones go through the pilot.' : "It installs winget's newest version."} ${defaultProfile() ? `It gets the groups of the default profile (${defaultProfile().name}).` : 'No default profile is set: Prepare deployment gives it its standard groups first.'}\n\nNot the right package? Cancel and use Add... to choose.`, { ok: 'Add and send', danger: false }))) return;
+    const dp = defaultProfile();
+    const add = await api('/api/add-winget', { items: [{ id: pick.id, name: pick.name, version: pick.version, publisher: pick.publisher || '' }], managed, requiredFor: dp ? dp.required : [], availableFor: dp ? dp.available : [], excludeFor: dp ? dp.exclude : [] });
+    if (!add.ok) { toast(add.error, true); return; }
+    const added = add.added || [];
+    if (!added.length) { toast(`Not added: ${(add.skipped || []).join('; ') || 'see Activity'}.`, true); return; }
+    await loadApps();
+    if ($('dlgSuggest').open) $('dlgSuggest').close();
+    const a = apps.find(x => x.name === added[0]);
+    if (a && !ownGets(a).length) { makeReady(added); return; }
+    runFlow(`Add and send: ${added[0]}`, [{ label: 'Send to Intune', run: (sentTo => ctx => flowSendToIntune(ctx, added, sentTo))(new Set()) }], { done: () => loadApps() });
+  } finally { if (btn) btn.disabled = false; }
+}
+
+// 2.64.0: every winget app that devices list under another name than the catalog's - the name winget's manifest gives.
+async function openInventoryNames() {
+  if (!$('dlgInvNames').open) $('dlgInvNames').showModal();
+  $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Reading winget\'s manifests and Intune\'s inventory - a few seconds per app...' })));
+  $('btnNdUse').disabled = true;
+  const r = await api('/api/inventory-names');
+  if (!r.ok) { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: r.error }))); return; }
+  $('ndNote').textContent = r.found.length ? `${nWord(r.found.length, 'app')} of ${r.checked} winget apps ${r.found.length === 1 ? 'is' : 'are'} on devices under another name. Taking it lets the Updates page find their versions; send them afterwards - their detection looks for that name too.` : `All ${r.checked} winget apps are found under their own names (or winget's manifest names no other).`;
+  $('ndRows').replaceChildren(...(r.found.length ? r.found.map(f => el('tr', {},
+    el('td', {}, el('input', { type: 'checkbox', checked: true, 'data-app': f.app, 'data-name': f.name, 'aria-label': `Use "${f.name}" for ${f.app}` })),
+    el('td', { class: 'name', text: f.app }), el('td', { text: f.name }), el('td', { class: 'num', text: String(f.devices) })))
+    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing to change.' }))]));
+  $('btnNdUse').disabled = !r.found.length;
+}
+$('btnNdUse').addEventListener('click', async () => {
+  const picks = [...$('ndRows').querySelectorAll('input:checked')].map(c => ({ app: c.dataset.app, name: c.dataset.name }));
+  if (!picks.length) return;
+  $('btnNdUse').disabled = true;
+  const bad = [];
+  for (const p of picks) { const q = await api('/api/app-quick', { name: p.app, field: 'detectedName', value: p.name }); if (!q.ok) bad.push(`${p.app}: ${q.error}`); }
+  $('dlgInvNames').close(); await loadApps();
+  const ok = picks.filter(p => !bad.some(b => b.startsWith(p.app + ':'))).map(p => p.app);
+  toast(`${nWord(ok.length, 'app')} matched by their names on devices now.${bad.length ? ' Not changed: ' + bad.join('; ') : ''}`, !!bad.length,
+    ok.length ? [{ label: 'Send settings', run: () => sendSettingsNow(ok) }] : []);
+  if (typeof loadUpdates === 'function') loadUpdates();
+});
+$('btnUpdNames').addEventListener('click', openInventoryNames);
+
