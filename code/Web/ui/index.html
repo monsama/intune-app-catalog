@@ -708,13 +708,6 @@
           <div class="actions desktoponly">
             <button class="btn" id="btnGetTool" title="Download IntuneWinAppUtil.exe from Microsoft (its signature is checked)">Download packaging tool</button>
           </div>
-          <!-- 2.62.0: where McAfee's removal tool comes from for the clean-up apps that remove McAfee (Lenovo). -->
-          <h3>McAfee removal tool (MCPR)</h3>
-          <p class="muted">For "Remove preinstalled vendor apps - Lenovo": an MCPR folder whose mccleanup.exe runs unattended (10.4) - McAfee's own download from 10.5 on doesn't. It is McAfee's software, so it isn't shipped with this app: keep it once where this app can read it, and every Build package of the clean-up takes it into the package.</p>
-          <div class="row"><label for="pkgMcafee">Folder, .zip or https address</label>
-            <input id="pkgMcafee" type="text" spellcheck="false" placeholder="\\server\share\MCPR.zip" title="A folder or .zip on this PC or a share, or an https:// address of a .zip - empty: none (the device fetches McAfee's own)"></div>
-          <p class="certstatus" id="pkgMcafeeState"></p>
-          <div class="actions"><button class="btn" id="btnSaveMcafee" title="Save where McAfee's removal tool comes from">Save</button></div>
           <!-- 2.38.60: the shared package and the packages folders each in a part of their own, with their own button. -->
           <h3>Shared Winget package</h3>
           <p class="certstatus" id="pkgShared"></p>

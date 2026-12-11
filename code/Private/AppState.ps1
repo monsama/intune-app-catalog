@@ -18,7 +18,7 @@ function Global:Initialize-AppState {
     $Global:App.CatalogTextCache = [hashtable]::Synchronized(@{})
     $Global:App.Uploads = [hashtable]::Synchronized(@{})
     $Global:App.LibraryExports = [hashtable]::Synchronized(@{})
-    $Global:App.AppVersion = "2.62.1"   # bump when shipping a meaningfully different build, so "which version are you on" is answerable at a glance
+    $Global:App.AppVersion = "2.62.2"   # bump when shipping a meaningfully different build, so "which version are you on" is answerable at a glance
     # The catalog as last read (Read-WebCatalogRecords) - the shared
     # functions that look at "the catalog" (default dependencies, known
     # groups) read it from here.
@@ -57,7 +57,6 @@ function Global:Initialize-AppState {
     # of any use, and the full audit reads every deployed app.
     $Global:App.CheckDriftOnStartup = $false       # Checks' quick part when the app opens
     $Global:App.Packager = 'auto'                  # 'auto' (IntuneWinAppUtil.exe when it's there, built in otherwise), 'builtin' or 'tool'
-    $Global:App.McAfeeToolSource = ''              # 2.62.0: an MCPR folder or .zip (path, share or https) for the clean-up apps that remove McAfee
     $Global:App.CheckForUpdates = $true            # ask GitHub (at most twice a day) whether a newer version of this app is out
     $Global:App.ReleaseRepo = 'monsama/intune-app-catalog'
     $Global:App.RunFullAuditOnStartup = $false     # every deployed app in detail when the app opens

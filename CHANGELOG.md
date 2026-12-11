@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.62.2
+
+### Removed
+- **The McAfee removal tool source in Settings > Packaging (2.62.0).** An MCPR folder goes into "Remove preinstalled vendor apps - Lenovo" by uploading it to the app (editor > App > Upload an installer or .zip): it lands beside the scripts, and Update scripts keeps it. The device still checks that mccleanup.exe is signed by McAfee before running it.
+
 ## 2.62.1
 
 ### Changed
