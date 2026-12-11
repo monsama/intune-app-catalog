@@ -224,6 +224,15 @@ try {
             continue
         }
         $existing = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups?`$filter=$encodedFilter&`$select=id,displayName" -Method GET -StepDescription "Look up group '$groupName'"
+        # 2.63.0: a group made a moment ago (Standard groups, the step before) can take a minute to be found by its name -
+        # Entra ID copies it to its search after it can be read by its ID. Asked again for up to a minute before it counts
+        # as missing (it failed as "missing" 8 seconds after it was made).
+        for ($try = 1; -not ($existing.value -and @($existing.value).Count) -and -not $createMissingGroups -and $try -le 6; $try++) {
+            Write-Host "  ... $groupName not found by its name yet - Entra ID may still be copying a new group (attempt $try/6)" -ForegroundColor DarkGray
+            # Not waited for in the app's Graph test mode (its answers don't change).
+            Start-Sleep -Seconds $(if ($env:INTUNE_CATALOG_TEST_GRAPH) { 0 } else { 10 })
+            $existing = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups?`$filter=$encodedFilter&`$select=id,displayName" -Method GET -StepDescription "Look up group '$groupName'"
+        }
         # Two groups of the same name: which one is meant can't be told - an assignment never goes to a look-alike.
         if (@($existing.value).Count -gt 1) { throw "There are $(@($existing.value).Count) groups named '$groupName' in Entra ID - rename one of them (Entra admin center), then send again." }
         if ($existing.value -and @($existing.value).Count -gt 0) {

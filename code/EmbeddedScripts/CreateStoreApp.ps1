@@ -62,6 +62,9 @@ try {
         if (-not [string]$Config.PrivacyUrl) { if ($cleared -contains 'privacyUrl') { $body['privacyInformationUrl'] = '' } else { $body.Remove('privacyInformationUrl') } }
         if (-not [string]$Config.Description) { $body.Remove('description') }
         if (-not [string]$Config.Publisher) { $body.Remove('publisher') }
+        # 2.63.0: how it installs (system or user) is set when it is made - Intune refuses to change it later (400 "The
+        # property 'InstallExperience' cannot be patched"), and every send of an existing Store app failed with it.
+        $body.Remove('installExperience')
         Invoke-MgGraphRequest -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$($Config.AppId)" -Method PATCH -Body ($body | ConvertTo-Json -Depth 6) -ContentType 'application/json' -ErrorAction Stop | Out-Null
         Write-Host "  [OK] Updated $($Config.AppName)." -ForegroundColor Green
         Write-Result -Success $true -AppId ([string]$Config.AppId) -ErrorMessage ''
