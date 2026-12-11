@@ -426,13 +426,15 @@ function Get-McAfeeRemovalTool {
 # 2.65.1: settings that keep it away - policies (registry values under HKLM) and scheduled tasks to turn off (Lenovo's
 # app promotion and messaging: the "new software" offers). Part of "found" too, so a PC cleaned before gets them once.
 function Get-CleanupPoliciesMissing {
+    # Remove = $true: the value must not be there (a block set elsewhere that stops what should work).
     @(@($Targets.Policies) | Where-Object { $_ -and $_.Path } | Where-Object {
             $v = (Get-ItemProperty -LiteralPath $_.Path -Name $_.Name -ErrorAction SilentlyContinue).($_.Name)
-            $null -eq $v -or [string]$v -ne [string]$_.Value })
+            if ($_.Remove) { $null -ne $v } else { $null -eq $v -or [string]$v -ne [string]$_.Value } })
 }
 function Set-CleanupPolicies {
     foreach ($p in @(Get-CleanupPoliciesMissing)) {
         try {
+            if ($p.Remove) { Remove-ItemProperty -LiteralPath $p.Path -Name $p.Name -Force -ErrorAction Stop; Write-CleanupLog "Policy removed: $($p.Path)\$($p.Name)"; continue }
             if (-not (Test-Path -LiteralPath $p.Path)) { [void](New-Item -Path $p.Path -Force -ErrorAction Stop) }
             [void](New-ItemProperty -LiteralPath $p.Path -Name $p.Name -Value $p.Value -PropertyType $(if ($p.Type) { $p.Type } else { 'DWord' }) -Force -ErrorAction Stop)
             Write-CleanupLog "Policy set: $($p.Path)\$($p.Name) = $($p.Value)"

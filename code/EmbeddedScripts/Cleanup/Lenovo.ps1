@@ -33,9 +33,13 @@ function Get-CleanupTargets {
         Policies = @(
             @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\LenovoAppPromotionPlugin'; Name = 'Imc-Block'; Value = 1 }
             @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\GenericMessagingPlugin'; Name = 'Imc-Block'; Value = 1 }
+            # Driver and BIOS updates must work: System Update's plug-in is never left blocked (a block set elsewhere is taken off).
+            @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\LenovoSystemUpdatePlugin'; Name = 'Imc-Block'; Remove = $true }
         )
         DisableTasks = @('\Lenovo\Vantage\Schedule\GenericMessagingAddin', '\Lenovo\Vantage\Schedule\GenericMessagingAddin_Pulsation',
-            '\Lenovo\LenovoNowLauncher', '\Lenovo\LenovoNowQuarterlyLaunch', '\Lenovo\LenovoNowTask')
+            '\Lenovo\LenovoNowLauncher', '\Lenovo\LenovoNowQuarterlyLaunch', '\Lenovo\LenovoNowTask',
+            # Lenovo's "fix your PC" notification after setup - a pop-up, nothing it needs.
+            '\Lenovo\LenovoMachineFixUser_OOBE_AUTO_Notification')
         # McAfee's suite: "Remove McAfee" (2.65.0).
         McAfeeTool = $false
         NoUninstaller = @()
