@@ -23,7 +23,7 @@ function openAdd(src, file) {
   if (dp) { mergeLines('adRequired', dp.required); mergeLines('adAvailable', dp.available); addExclude = [...dp.exclude]; }
   $('adRequired').dispatchEvent(new Event('input')); $('adAvailable').dispatchEvent(new Event('input'));
   document.querySelector('#dlgAdd .addgroups').classList.add('folded'); addGroupsSummary();
-  alItems = []; alPicked.clear(); $('alRows').replaceChildren(); $('alNote').textContent = ''; $('alAll').checked = false; $('alSearch').value = ''; $('alSearchRow').hidden = true; $('btnAlCommon').hidden = true;
+  alItems = []; alPicked.clear(); $('alRows').replaceChildren(); $('alNote').textContent = ''; $('alAll').checked = false; $('alSearch').value = ''; $('alSearchRow').hidden = true;
   const favs = (prefs && prefs.favoriteGroups) || [];
   $('adFavs').replaceChildren(...(favs.length ? [el('span', { class: 'muted', text: 'Favourites:' }), ...favs.map(g => el('button', { type: 'button', class: 'chip', text: g, title: `Add ${g} to Required for (Shift: Available for)`, onclick: e => addGroup(e.shiftKey ? 'adAvailable' : 'adRequired', g) }))] : []));
   if (!$('dlgAdd').open) $('dlgAdd').showModal();
@@ -553,7 +553,6 @@ async function readList(body) {
   const r = await api('/api/package-list', body);
   if (!r.ok) { $('alNote').textContent = r.error; return; }
   alItems = r.items; $('alSearch').value = '';
-  $('btnAlCommon').hidden = !r.starter;
   // Windows language and region (2.51.0): its choice, first the one this browser's language matches.
   alLangPresets = r.languagePresets || [];
   if (!alLang && alLangPresets.length) { const nl = (navigator.language || '').toLowerCase(); const hit = alLangPresets.find(p => p.id.toLowerCase() === nl) || alLangPresets.find(p => p.id.slice(0, 2).toLowerCase() === nl.slice(0, 2)); alLang = (hit || alLangPresets.find(p => p.id === 'en-US') || alLangPresets[0]).id; }
@@ -595,7 +594,6 @@ function renderList() {
 $('alAll').addEventListener('change', () => { for (const x of alItems.filter(x => !x.inCatalog && alMatch(x))) { if ($('alAll').checked) alPicked.add(x.id); else alPicked.delete(x.id); } renderList(); updateAddButton(); });
 $('alSearch').addEventListener('input', renderList);
 // The common ones in one click (2.54.0) - still nothing ticked by itself; this ticks those marked common.
-$('btnAlCommon').addEventListener('click', () => { for (const x of alItems) if (x.recommended && !x.inCatalog) alPicked.add(x.id); renderList(); updateAddButton(); });
 $('btnAlFile').addEventListener('click', () => $('alFile').click());
 $('btnAlStarter').addEventListener('click', () => readList({ starter: true }));
 $('alFile').addEventListener('change', async () => { const f = $('alFile').files[0]; if (!f) return; if (f.size > 5 * 1048576) { $('alNote').textContent = 'That file is too large.'; return; } readList({ json: await f.text() }); $('alFile').value = ''; });

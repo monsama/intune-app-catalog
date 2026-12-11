@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.64.4
+
+### Improved
+- **"Pick the common ones" is gone from Add apps > From a list.** The recommended apps are listed with their category and why; you tick the ones you want.
+
 ## 2.64.3
 
 ### Improved
