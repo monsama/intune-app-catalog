@@ -4292,6 +4292,8 @@ function Global:ConvertFrom-SimpleYaml {
             $list = New-Object System.Collections.Generic.List[object]
             while ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -eq $Indent -and (& $isItem $lines[$st.pos])) {
                 $rest = if ($lines[$st.pos].Text.Length -gt 2) { $lines[$st.pos].Text.Substring(2) } else { '' }
+                # An anchor on the item ("- &o0", as a few manifests have) names it - the item itself is what follows.
+                $rest = $rest -replace '^&\S+\s*', ''
                 if ($rest -match '^[^''"\s][^:]*:(\s|$)') {
                     # A map as the item: its first key on the dash's line - read as if the dash were a space.
                     $lines[$st.pos] = [pscustomobject]@{ Indent = $Indent + 2; Text = $rest }
@@ -4314,7 +4316,11 @@ function Global:ConvertFrom-SimpleYaml {
                 $parts = @(); while ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -gt $Indent) { $parts += $lines[$st.pos].Text; $st.pos++ }
                 $map[$key] = ($parts -join $(if ($val.Trim().StartsWith('|')) { "`n" } else { ' ' })); continue
             }
-            if ($val.Trim()) { $map[$key] = (& $scalar $val); continue }
+            if ($val.Trim()) {
+                # A value wrapped onto more-indented lines (a long plain or quoted value): those lines are part of it.
+                while ($st.pos -lt $lines.Count -and $lines[$st.pos].Indent -gt $Indent) { $val += ' ' + $lines[$st.pos].Text; $st.pos++ }
+                $map[$key] = (& $scalar $val); continue
+            }
             $next = if ($st.pos -lt $lines.Count) { $lines[$st.pos] } else { $null }
             if ($next -and ($next.Indent -gt $Indent -or ($next.Indent -eq $Indent -and (& $isItem $next)))) { $map[$key] = (& $parse $next.Indent) }
             else { $map[$key] = $null }
@@ -4322,7 +4328,10 @@ function Global:ConvertFrom-SimpleYaml {
         return $map
     }
     if (-not $lines.Count) { return [ordered]@{} }
-    return (& $parse $lines[0].Indent)
+    $doc = & $parse $lines[0].Indent
+    # A line left unread means a shape this reader doesn't know - better no answer than one with parts missing.
+    if ($st.pos -lt $lines.Count) { throw "Couldn't read line '$($lines[$st.pos].Text)' of the manifest." }
+    return $doc
 }
 
 function Global:Get-WingetManifestUrlPath {
@@ -4335,6 +4344,16 @@ function Global:Get-WingetManifestUrlPath {
     if ($WingetId -notmatch '^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$' -or $WingetId -notmatch '\.' -or -not (Test-ReleaseVersionText $Version)) { return $null }
     $folder = 'manifests/' + $WingetId.Substring(0, 1).ToLowerInvariant() + '/' + ($WingetId -split '\.' -join '/') + '/' + $Version
     return [ordered]@{ installer = "$folder/$WingetId.installer.yaml"; singleton = "$folder/$WingetId.yaml" }
+}
+
+function Global:Get-WebAppDeliveryArchitecture {
+    # Pure: the architecture a package is made for: the app's, x64 when it has x64 or none said.
+    param($App)
+    # Kept as one text with commas ("x64,arm64") - each part counts.
+    $arch = @($(if ($App.metadata) { @($App.metadata.architecture) }) | ForEach-Object { ([string]$_).ToLowerInvariant() -split '[,;\s]+' } | Where-Object { $_ })
+    if (-not $arch.Count -or $arch -contains 'x64') { return 'x64' }
+    if ($arch -contains 'arm64') { return 'arm64' }
+    return 'x86'
 }
 
 function Global:Select-WingetManifestInstaller {
@@ -4363,10 +4382,14 @@ function Global:Select-WingetManifestInstaller {
         $cands = @($all | Where-Object { ([string]$_['Architecture']).ToLowerInvariant() -eq $arch })
         if (-not $cands.Count) { continue }
         # For the device first, then no scope said; one only for a user comes last (Get-WingetPackageDelivery refuses it).
-        $pick = @($cands | Where-Object { [string]$_['Scope'] -eq 'machine' }) + @($cands | Where-Object { -not [string]$_['Scope'] }) + @($cands | Where-Object { [string]$_['Scope'] -eq 'user' })
-        # English or no locale first - the others are the same version in another language.
-        $loc = @($pick | Where-Object { -not [string]$_['InstallerLocale'] -or [string]$_['InstallerLocale'] -like 'en*' })
-        return $(if ($loc.Count) { $loc[0] } else { $pick[0] })
+        # Within the best scope there is, English or no locale first - the others are the same version in another language.
+        foreach ($scope in 'machine', '', 'user') {
+            $pick = @($cands | Where-Object { [string]$_['Scope'] -eq $scope })
+            if (-not $pick.Count) { continue }
+            $loc = @($pick | Where-Object { -not [string]$_['InstallerLocale'] -or [string]$_['InstallerLocale'] -like 'en*' })
+            return $(if ($loc.Count) { $loc[0] } else { $pick[0] })
+        }
+        return $cands[0]
     }
     return $null
 }
@@ -4413,7 +4436,7 @@ function Global:Get-WingetPackageDelivery {
         else { (@($(if ($silent) { $silent } else { $default }), $custom) | Where-Object { $_ }) -join ' ' }
     # Switches go to the installer as its arguments: one line, no characters that would break the script's quoting.
     if ($switches -match "[`r`n``]" -or $switches.Length -gt 600) { return (& $no "The manifest's switches can't be passed on safely - it stays with winget.") }
-    $codes = @(@($Installer['InstallerSuccessCodes']) | Where-Object { "$_" -match '^-?\d{1,10}$' } | ForEach-Object { [long]"$_" } | Where-Object { $_ -ne 0 })
+    $codes = @(@($Installer['InstallerSuccessCodes']) | Where-Object { "$_" -match '^-?\d{1,10}$' } | ForEach-Object { [long]"$_" } | Where-Object { $_ -notin 0, 1641, 3010, 1707 })
     return [ordered]@{ ok = $true; reason = ''; type = $type; file = $file; program = $(if ($msi) { 'msiexec' } else { 'installer' }); arguments = $switches; sha256 = $sha; url = $url
         successCodes = @($codes); productCode = [string]$Installer['ProductCode']; wingetId = $WingetId; version = $Version }
 }
@@ -4431,9 +4454,10 @@ function Global:Get-WingetPackageScript {
       codes). Logs to IntuneAppCatalog-<ID>.log in the Intune agent's log folder.
     #>
     param($Delivery)
-    $q = { param($t) "'" + ([string]$t).Replace("'", "''").Replace([string][char]0x2018, "''").Replace([string][char]0x2019, "''") + "'" }
+    $q = { param($t) "'" + ([string]$t).Replace("'", "''").Replace([string][char]0x2018, "''").Replace([string][char]0x2019, "''").Replace([string][char]0x201A, "''").Replace([string][char]0x201B, "''") + "'" }
     $logName = 'IntuneAppCatalog-' + (([string]$Delivery.wingetId) -replace '[^A-Za-z0-9._-]', '') + '.log'
-    $sc = @(@($Delivery.successCodes) | Where-Object { "$_" -match '^-?\d{1,10}$' } | ForEach-Object { [string][long]"$_" })
+    # Restart codes stay as they are - Intune reads 3010/1641 as "installed, restart" (soft/hard).
+    $sc = @(@($Delivery.successCodes) | Where-Object { "$_" -match '^-?\d{1,10}$' -and [long]"$_" -notin 0, 1641, 3010, 1707 } | ForEach-Object { [string][long]"$_" })
     $codes = '@(' + ($sc -join ', ') + ')'
     $run = if ($Delivery.program -eq 'msiexec') { "`$exe = Join-Path `$env:SystemRoot 'System32\msiexec.exe'; `$argLine = '/i `"' + `$file + '`" ' + $(& $q $Delivery.arguments)" }
         else { "`$exe = `$file; `$argLine = $(& $q $Delivery.arguments)" }

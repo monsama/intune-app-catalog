@@ -289,6 +289,7 @@ $testableFunctionNames = @(
     # 2.58.0: a Winget app delivered as a package
     "ConvertFrom-SimpleYaml",
     "Get-WingetManifestUrlPath",
+    "Get-WebAppDeliveryArchitecture",
     "Select-WingetManifestInstaller",
     "Get-WingetPackageDelivery",
     "Get-WingetPackageInstallCommand",
@@ -3905,6 +3906,7 @@ InstallerSwitches:
 InstallerSuccessCodes:
 - 3010
 - 1641
+- 1
 Installers:
 - Architecture: x86
   InstallerUrl: https://example.com/app-x86.exe
@@ -3931,7 +3933,7 @@ $wi = Select-WingetManifestInstaller $wy
 $wd = Get-WingetPackageDelivery $wi 'Vendor.App' '2.4'
 # The x64 one for the device (not the user's), with the manifest's success codes; an .msi gets msiexec's own switches
 # and Custom - not the exe's /S it inherits.
-Assert-True ($wd.ok -and $wd.type -eq 'msi' -and $wd.program -eq 'msiexec' -and $wd.arguments -eq '/qn /norestart /NORESTART' -and $wd.file -eq 'installer.msi' -and $wd.sha256 -eq ('A' * 64) -and @($wd.successCodes) -join ',' -eq '3010,1641') "Get-WingetPackageDelivery (2.58.0): the device's x64 .msi - msiexec quiet, its Custom switch, the manifest's success codes, a file name without spaces"
+Assert-True ($wd.ok -and $wd.type -eq 'msi' -and $wd.program -eq 'msiexec' -and $wd.arguments -eq '/qn /norestart /NORESTART' -and $wd.file -eq 'installer.msi' -and $wd.sha256 -eq ('A' * 64) -and @($wd.successCodes) -join ',' -eq '1') "Get-WingetPackageDelivery (2.58.0): the device's x64 .msi - msiexec quiet, its Custom switch, the manifest's success codes (not the restart codes, 2.59.2), a file name without spaces"
 $wx = Get-WingetPackageDelivery (Select-WingetManifestInstaller $wy -Architecture x86) 'Vendor.App' '2.4'
 Assert-True ($wx.ok -and $wx.type -eq 'exe' -and $wx.arguments -eq '/S /NORESTART' -and $wx.file -eq 'app-x86.exe') "Get-WingetPackageDelivery (2.58.0): an .exe with the manifest's Silent switch"
 $mkI = { param($h) $b = [ordered]@{ Architecture = 'x64'; InstallerUrl = 'https://example.com/a.exe'; InstallerSha256 = ('b' * 64) }; foreach ($k in $h.Keys) { $b[$k] = $h[$k] }; $b }
@@ -3952,11 +3954,25 @@ Assert-True (-not ($okTypes -contains $false)) "Get-WingetPackageDelivery (2.58.
 # through msiexec, and takes the manifest's success codes as 0. Quotes in a switch stay inside its string.
 $ws = Get-WingetPackageScript $wd
 $wsErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($ws, [ref]$null, [ref]$wsErr)
-Assert-True (-not $wsErr.Count -and $ws -match "Get-FileHash -LiteralPath \`$file -Algorithm SHA256\)\.Hash -ne '$('A' * 64)'" -and $ws -match 'msiexec\.exe' -and $ws -match '@\(3010, 1641\) -contains \$code' -and $ws.IndexOf('Get-FileHash') -lt $ws.IndexOf('Start-Process')) "Get-WingetPackageScript (2.58.0): parses; the SHA256 is checked before the installer runs; msiexec for an .msi; the success codes"
+Assert-True (-not $wsErr.Count -and $ws -match "Get-FileHash -LiteralPath \`$file -Algorithm SHA256\)\.Hash -ne '$('A' * 64)'" -and $ws -match 'msiexec\.exe' -and $ws -match '@\(1\) -contains \$code' -and $ws.IndexOf('Get-FileHash') -lt $ws.IndexOf('Start-Process')) "Get-WingetPackageScript (2.58.0): parses; the SHA256 is checked before the installer runs; msiexec for an .msi; the success codes"
 $wq = Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'exe'; InstallerSwitches = [ordered]@{ Silent = "/S /D='x'; Remove-Item C:\ -Recurse" } }) 'V.A' '1'
 $wqs = Get-WingetPackageScript $wq; $wqErr = $null; $wqAst = [System.Management.Automation.Language.Parser]::ParseInput($wqs, [ref]$null, [ref]$wqErr)
 $wqCmds = @($wqAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
 Assert-True (-not $wqErr.Count -and $wqCmds -notcontains 'Remove-Item') "Get-WingetPackageScript (2.58.0): a manifest's switches are the installer's arguments - text in a string, never run as code" ($wqCmds -join ',')
+# 2.59.2 (bug check): the catalog keeps architectures as one text; a wrapped value; scope before language; all quote kinds.
+Assert-True ((Get-WebAppDeliveryArchitecture ([pscustomobject]@{ metadata = [pscustomobject]@{ architecture = 'x64,arm64' } })) -eq 'x64' -and (Get-WebAppDeliveryArchitecture ([pscustomobject]@{ metadata = [pscustomobject]@{ architecture = 'arm64' } })) -eq 'arm64' -and (Get-WebAppDeliveryArchitecture ([pscustomobject]@{ metadata = [pscustomobject]@{ architecture = 'x86' } })) -eq 'x86' -and (Get-WebAppDeliveryArchitecture ([pscustomobject]@{ metadata = [pscustomobject]@{ architecture = '' } })) -eq 'x64') "Get-WebAppDeliveryArchitecture (2.59.2): 'x64,arm64' as the catalog keeps it is x64 - not x86"
+$wrap = ConvertFrom-SimpleYaml "InstallerSwitches:`n  Custom: /a /b`n    /c 'd'`nDependencies:`n  PackageDependencies:`n  - PackageIdentifier: Microsoft.VCRedist.2015+.x64`nInstallers:`n- Architecture: x64"
+Assert-True ($wrap.InstallerSwitches.Custom -eq "/a /b /c 'd'" -and $wrap.Dependencies.PackageDependencies[0].PackageIdentifier -eq 'Microsoft.VCRedist.2015+.x64' -and @($wrap.Installers).Count -eq 1) "ConvertFrom-SimpleYaml (2.59.2): a value wrapped onto the next lines is one value - what follows is still read" ($wrap | ConvertTo-Json -Depth 5 -Compress)
+$anc = ConvertFrom-SimpleYaml "Entries:`n- &o0`n  DisplayName: Python (32-bit)`n  ProductCode: '{1}'`nAfter: yes"
+Assert-True ($anc.Entries[0].DisplayName -eq 'Python (32-bit)' -and $anc.After -eq 'yes') "ConvertFrom-SimpleYaml (2.59.2): an anchor on a list item (- &o0) - the item is read" ($anc | ConvertTo-Json -Depth 5 -Compress)
+$bad = try { [void](ConvertFrom-SimpleYaml "A: 1`n  B: 2`nC:`n  - x`n y: 1"); 'read' } catch { 'refused' }
+Assert-True ($bad -eq 'refused') "ConvertFrom-SimpleYaml (2.59.2): a shape it can't read is refused - never an answer with parts missing" $bad
+$sl = Select-WingetManifestInstaller ([ordered]@{ Installers = @([ordered]@{ Architecture = 'x64'; Scope = 'user'; InstallerLocale = 'en-US'; InstallerUrl = 'https://e.com/u.exe' }, [ordered]@{ Architecture = 'x64'; Scope = 'machine'; InstallerLocale = 'de-DE'; InstallerUrl = 'https://e.com/m.exe' }) })
+Assert-True ($sl.InstallerUrl -eq 'https://e.com/m.exe') "Select-WingetManifestInstaller (2.59.2): the device's installer in another language before the user's in English" ([string]$sl.InstallerUrl)
+$qs = Get-WingetPackageScript (Get-WingetPackageDelivery (& $mkI @{ InstallerType = 'exe'; InstallerSwitches = [ordered]@{ Silent = "/S $([char]0x201A); Remove-Item C:\x; $([char]0x201B)" } }) 'V.A' '1')
+$qsErr = $null; $qsAst = [System.Management.Automation.Language.Parser]::ParseInput($qs, [ref]$null, [ref]$qsErr)
+$qsCmds = @($qsAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() })
+Assert-True (-not $qsErr.Count -and $qsCmds -notcontains 'Remove-Item') "Get-WingetPackageScript (2.59.2): every quote PowerShell ends a string on stays text" ($qsCmds -join ',')
 Assert-True ((Get-WingetPackageInstallCommand) -match '-File Install-WingetPackage\.ps1$' -and (Get-WingetPackageInstallCommand).Length -lt 200) "Get-WingetPackageInstallCommand (2.58.0): the package's script, the same for every version"
 
 if ($script:failures.Count -eq 0) {
