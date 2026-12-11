@@ -193,7 +193,7 @@ function Global:Get-WebUpdatesOverview {
         }
         $tried = if ($cur) { $cur.installed + $cur.failed + $cur.pending + $cur.notInstalled } else { 0 }
         [ordered]@{ name = [string]$a.appName; kind = $(if ($a.wingetId) { 'winget' } elseif ($rf.Kind -eq 'office') { 'office' } else { 'package' }); deployed = [bool]$a.appId; current = $current
-            managed = [bool]$a.managedUpdates; refKind = $rf.Kind; reference = $rf.Version; referenceWhat = $rf.What
+            managed = [bool]$a.managedUpdates; refKind = $rf.Kind; reference = $rf.Version; referenceWhat = $rf.What; watch = [string]$a.watchWinget
             installed = $(if ($cur) { $cur.installed } else { $null }); failed = $(if ($cur) { $cur.failed } else { $null }); pending = $(if ($cur) { $cur.pending } else { $null })
             notInstalled = $(if ($cur) { $cur.notInstalled } else { $null }); onCurrentPercent = $(if ($tried) { [Math]::Round(100.0 * $cur.installed / $tried, 1) } else { $null })
             pilot = $(if ($pilot) { [ordered]@{ version = [string]$pilot.version; at = [string]$pilot.at; installed = $(if ($pc) { $pc.installed } else { $null }); failed = $(if ($pc) { $pc.failed } else { $null }); pending = $(if ($pc) { $pc.pending } else { $null })
@@ -303,12 +303,14 @@ function Global:Get-WebAppReference {
     $store = [bool]($wk -and (Test-StoreProductId $wk))
     $cv = [string]$(if ($App.metadata) { $App.metadata.appVersion })
     $name = if ([string]$App.detectedName) { [string]$App.detectedName } elseif ($office) { 'Microsoft 365 Apps for enterprise' } else { [string]$App.appName }
-    $kind = if ($office) { 'office' } elseif ($store) { 'store' } elseif ($App.managedUpdates -and $cv) { 'managed' } elseif ($wk) { 'winget' } elseif ($cv) { 'package' } else { 'noversion' }
+    $kind = if ($office) { 'office' } elseif ($store) { 'store' } elseif ($App.managedUpdates -and $cv) { 'managed' } elseif ($wk) { 'winget' } elseif ($cv) { 'package' } elseif ([string]$App.watchWinget) { 'watch' } else { 'noversion' }
     $v = ''; $what = ''
     switch ($kind) {
         'managed' { $v = $cv; $what = 'its pinned version (managed updates)' }
         'package' { $v = $cv; $what = "the catalog's version" }
         'winget' { if ($Global:App.WingetLatest) { $v = [string]$Global:App.WingetLatest[$wk.ToLowerInvariant()] }; if ($v) { $what = "winget's newest (it installs the newest)" } }
+        # 2.63.0: an app with no version that watches a winget package (TeamViewer fetched from TeamViewer) - that package's newest.
+        'watch' { if ($Global:App.WingetLatest) { $v = [string]$Global:App.WingetLatest[([string]$App.watchWinget).ToLowerInvariant()] }; if ($v) { $what = "winget's newest of $($App.watchWinget) (it installs the newest)" } }
     }
     return @{ Version = $v; What = $what; Kind = $kind; Name = $name }
 }

@@ -178,7 +178,8 @@ function Global:ConvertTo-AppRecord {
         # A Winget app that keeps itself up to date (2.38.40): $null - not said, its Winget ID decides (Test-AppUpdatesItself).
         selfUpdating = $(if ($null -ne $Raw.selfUpdating) { [bool]$Raw.selfUpdating } else { $null })
         # Own packages (2.36.0): a winget package only watched for its newest version - a new installer to release.
-        watchWinget  = $(if ([string]$Raw.watchWinget -match '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$') { [string]$Raw.watchWinget } else { '' })
+        # 2.63.0: a starter app fetched from its vendor watches its winget package by itself (TeamViewer.TeamViewer).
+        watchWinget  = $(if ([string]$Raw.watchWinget -match '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$') { [string]$Raw.watchWinget } else { Get-StarterWatchWinget $Raw })
         downloadUrl  = $(if ([string]$Raw.downloadUrl -match '^https://[^\s"<>]+$' -and ([string]$Raw.downloadUrl).Length -le 2000) { [string]$Raw.downloadUrl } else { '' })
         detectedName = $(if ([string]$Raw.detectedName -and ([string]$Raw.detectedName).Length -le 100) { ([string]$Raw.detectedName).Trim() } else { '' })
         # Microsoft 365 Apps (2.38.21): Intune's own Office app with its settings (channel, apps left out, ...) - no package.

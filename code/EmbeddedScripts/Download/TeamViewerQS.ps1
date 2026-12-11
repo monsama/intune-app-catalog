@@ -22,6 +22,8 @@ $QsLinks = @(
 )
 
 function Test-AppInstalled { return (Test-Path -LiteralPath $QsExe -PathType Leaf) }
+# 2.63.0: the version of the copy in Program Files.
+function Get-AppVersion { if (Test-Path -LiteralPath $QsExe -PathType Leaf) { return [string](Get-Item -LiteralPath $QsExe).VersionInfo.FileVersion }; return '' }
 
 function Install-App([string]$File) {
     try {

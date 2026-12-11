@@ -141,6 +141,12 @@ function Global:Get-WebCleanupScripts {
     $body = (@($Definition.files) | ForEach-Object { (Get-Content -LiteralPath (Join-Path $dir $_) -Raw -Encoding UTF8).TrimEnd() }) -join "`r`n`r`n"
     $head = "# $($Definition.name) - from Intune App Catalog's starter set. Runs as SYSTEM.`r`n"
     if ([string]$Definition.options -eq 'language') { $body = (Get-LanguageScriptHead $Preset) + "`r`n" + $body }
+    # 2.63.0: an app fetched from its vendor asks for at least winget's newest version of it (when one is known) - devices
+    # with an older one get the newest. A newer one from winget makes these scripts "newer scripts" (Update scripts).
+    if ($Definition.watch -and $Global:App.WingetLatest) {
+        $mv = [string]$Global:App.WingetLatest[([string]$Definition.watch).ToLowerInvariant()]
+        if ($mv -match '^\d+(\.\d+){1,3}$') { $body = "# At least this version on devices (winget's newest of $($Definition.watch) when written) - older ones get the newest.`r`n`$MinVersion = '$mv'`r`n`r`n" + $body }
+    }
     # An app fetched from its vendor (2.38.66): the same text three times - $Action says which part runs.
     if ($download) {
         return @{
