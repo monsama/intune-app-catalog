@@ -974,11 +974,11 @@ try {
         const relTip = await page.getAttribute('[data-act="release"]', 'title');
         check(await page.isDisabled('[data-act="release"]') && /managed updates on/i.test(relTip || ''), `${label}: Release new version is off for an app without managed updates, and says why`, relTip);
         // 2.61.0: a short menu - the less used and what can't be done now behind More actions, which then lists them all.
-        const short = await page.evaluate(() => ({ tucked: [...document.querySelectorAll('#appMenu button[data-more], #appMenu button[data-act]:disabled')].filter(b => b.dataset.act !== 'catalog').every(b => b.hidden),
+        const short = await page.evaluate(() => ({ tucked: [...document.querySelectorAll('#appMenu button[data-more], #appMenu button[data-act]:disabled')].filter(b => b.dataset.act !== 'catalog' && !menuAlways.includes(b.dataset.act)).every(b => b.hidden), always: menuAlways.every(k => { const b = document.querySelector(`#appMenu button[data-act="${k}"]`); return b && !b.hidden; }),
           more: !document.querySelector('#appMenu [data-act="moreacts"]').hidden, icons: document.querySelectorAll('#appMenu button:not([hidden]) svg.mico').length }));
         await page.click('#appMenu [data-act="moreacts"]'); await page.waitForTimeout(200);
         const full = await page.evaluate(() => ({ open: !document.getElementById('appMenu').hidden, shown: [...document.querySelectorAll('#appMenu button[data-more]')].filter(b => !b.hidden).length, focus: !!(document.activeElement && document.activeElement.hasAttribute('data-more')) }));
-        check(short.tucked && short.more && short.icons > 3 && full.open && full.shown > 3 && full.focus, `${label}: the menu is short, with icons; More actions lists the rest`, JSON.stringify({ short, full }));
+        check(short.tucked && short.always && short.more && short.icons > 3 && full.open && full.shown > 3 && full.focus, `${label}: the menu is short, with icons; Retire and both deletes always there; More actions lists the rest`, JSON.stringify({ short, full }));
         // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is. 2.48.2: Release only for apps with managed updates.
         check(await page.evaluate(() => { const v = a => !document.querySelector(`#appMenu [data-act="${a}"]`).hidden;
           return !v('watchfetch') && !v('package') && !v('promote') && v('takeversion') && !v('release') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
