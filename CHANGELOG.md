@@ -6,6 +6,11 @@
 - **Windows desktop wallpaper is its own starter app.** The wallpaper (or a solid black desktop) and the lock screen picture are no longer part of Windows desktop defaults, so one can be had without the other.
   - Added to a catalog whose Windows desktop defaults has a wallpaper in its packages folder, that picture is copied to the new app.
   - Windows desktop defaults offers Update scripts. Once updated and sent, it no longer touches the background, so add Windows desktop wallpaper too where you want the picture on new PCs.
+- **McAfee removal with an MCPR folder in the packages folder.** McAfee's removal tool from 10.5 on runs only from its own window. An MCPR folder with an older mccleanup.exe (10.4) runs unattended:
+  - The tool nearest the top of the folder is used. An MCPR folder also holds OldCert\mccleanup.exe, a 10.5 build that doesn't run unattended.
+  - It now also removes WPS, the McAfee suite PCs come with today, and its firewall host. WMIRemover is no longer asked for: no MCPR has it, and it made every run report "incomplete".
+  - McAfee's scheduled tasks are removed first.
+  - It runs up to three times, stopping at the first that says done. Its "2" after a real run means a restart finishes it, so the app asks Intune for one (3010) instead of failing.
 - The Windows set-up apps share one script part (Setup\Common.ps1): log, registry values, the default profile and the profiles already on the PC.
 
 ## 2.59.2
