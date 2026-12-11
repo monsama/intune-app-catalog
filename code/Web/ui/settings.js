@@ -146,9 +146,15 @@ let jobRunning = false;
 // gets back the state it had before - a button its dialog had switched off
 // (Deploy's "Done", Apply before a preview) stays off.
 const jobButtonIds = ['btnCheckCerts', 'btnUpload', 'btnAddPerms', 'btnDeployGo', 'btnPushGo', 'btnScriptIntune', 'btnScriptLocal', 'btnGroupSave'];
+// Working... shows while a step runs, and between a flow's steps (2.64.1) - and goes once neither is so (2.64.3: a flow's
+// last step ended while the flow was still marked running, and nothing hid it again - it stayed at Working...).
+function refreshJobChip(stepOver = !jobRunning) {
+  const chip = $('jobChip'); if (!chip) return;
+  chip.hidden = stepOver && !(typeof runFlowNow !== 'undefined' && runFlowNow);
+}
 function jobButtons(on) {
   // Also between a flow's steps (sweep 2.64.0): the way back to its card while it runs.
-  const chip = $('jobChip'); if (chip) chip.hidden = on && !(typeof runFlowNow !== 'undefined' && runFlowNow);
+  refreshJobChip(on);
   for (const id of jobButtonIds) {
     const b = $(id);
     if (!on) { if (b.dataset.jobWas === undefined) b.dataset.jobWas = b.disabled ? '1' : '0'; b.disabled = true; }

@@ -2873,7 +2873,10 @@ function Global:Get-StarterAppSet {
         [ordered]@{ id = 'DuongDieuPhap.ImageGlass'; name = 'ImageGlass'; category = 'Media and design'; recommended = $true; why = 'A fast image viewer that opens iPhone photos (HEIC/HEIF) and AVIF with its own decoder - no Windows codec needed. Open source, free at work too.' },
         [ordered]@{ id = '9PMMSR1CGPWG'; name = 'HEIF Image Extensions'; category = 'Media and design'; recommended = $true; why = 'Windows'' own HEIF/HEIC support (Microsoft Store, free): iPhone photos in Photos and the Explorer preview on devices that have the HEVC codec - ImageGlass opens them on every device.' },
         [ordered]@{ id = 'Greenshot.Greenshot'; name = 'Greenshot'; category = 'Media and design'; recommended = $false; why = 'Screenshots with arrows and blur - for support tickets and documentation.' },
-        [ordered]@{ id = 'IrfanSkiljan.IrfanView'; name = 'IrfanView'; category = 'Media and design'; recommended = $false; why = 'A fast image viewer that opens almost any format.' },
+        [ordered]@{ id = 'IrfanSkiljan.IrfanView'; name = 'IrfanView'; category = 'Media and design'; recommended = $true; why = 'A fast image viewer that opens almost any format.' },
+        # 2.64.3: its plug-ins - more formats, iPhone photos (HEIC) among them. needs: added after IrfanView (which comes along
+        # when it isn't in the catalog) and installed after it - IrfanView is its dependency.
+        [ordered]@{ id = 'IrfanSkiljan.IrfanView.PlugIns'; name = 'IrfanView PlugIns'; category = 'Media and design'; recommended = $true; needs = 'IrfanSkiljan.IrfanView'; why = 'IrfanView''s plug-ins: more formats, iPhone photos (HEIC) among them. IrfanView comes along and is installed first; keep both on the same version.' },
         [ordered]@{ id = 'dotPDN.PaintDotNet'; name = 'Paint.NET'; category = 'Media and design'; recommended = $false; why = 'Simple image editing beyond Paint.' },
         [ordered]@{ id = 'GIMP.GIMP.3'; name = 'GIMP'; category = 'Media and design'; recommended = $false; why = 'Full image editing, free.' },
         [ordered]@{ id = 'Inkscape.Inkscape'; name = 'Inkscape'; category = 'Media and design'; recommended = $false; why = 'Vector graphics: logos, diagrams, SVG.' },

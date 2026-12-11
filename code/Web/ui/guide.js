@@ -647,7 +647,7 @@ async function runFlow(title, steps, opts = {}) {
   });
   // Try again (retry): the steps that failed or didn't run, the done ones kept.
   // A flow can never stay marked as running (sweep 2.64.0) - an error outside its steps' own try left every later action waiting.
-  const go = async retry => { try { return await goSteps(retry); } finally { flow.running = false; if (runFlowNow === flow) runFlowNow = null; } };
+  const go = async retry => { try { return await goSteps(retry); } finally { flow.running = false; if (runFlowNow === flow) runFlowNow = null; if (typeof refreshJobChip === 'function') refreshJobChip(); } };
   const goSteps = async retry => {
     flow.running = true; runFlowNow = flow;
     runCardOpen(title, opts.text || '', retry);
@@ -687,7 +687,7 @@ async function runFlow(title, steps, opts = {}) {
     // that went in 12 seconds.
     if (failed.length && !$('dlgRun').open) { $('dlgRun').show(); placeRunCard(); }
     if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); } }]);
-    runFlowNow = null;
+    runFlowNow = null; if (typeof refreshJobChip === 'function') refreshJobChip();
     if (opts.done) { try { await opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
     return failed.length === 0;
   };
