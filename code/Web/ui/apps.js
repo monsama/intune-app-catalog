@@ -1622,11 +1622,11 @@ async function openDeploy(names, opts = {}) {
   const n = deployPlan.filter(a => a.ready).length;
   $('btnDeployGo').textContent = n === 1 ? 'Send 1 app' : `Send ${n} apps`; $('btnDeployGo').title = 'Create or update the ready apps in Intune, in this order';
   $('btnDeployGo').disabled = n === 0; $('btnDeployClose').hidden = false; $('dpGroups').disabled = false;
+  // From Add and send's summary: the send starts at once (the summary was the review) - straight into the corner card.
+  if (opts.autostart && n) { sendPlanAsFlow(deployPlan.filter(a => a.ready).map(a => a.name), $('dpGroups').checked); return true; }
   $('dlgDeploy').showModal();
   // The send is what's here to do - not the folded log, which a dialog's first stop would otherwise be.
   (n ? $('btnDeployGo') : $('btnDeployClose')).focus();
-  // From Add and send's summary: the send starts at once (the summary was the review).
-  if (opts.autostart && n) runDeployQueue(deployPlan.filter(a => a.ready).map(a => a.name));
   return true;
 }
 // One app: deploy, then push its groups when the step asks for it. Resolves with whether the deploy worked.
@@ -1726,10 +1726,44 @@ async function runDeployQueue(names) {
   toast(`Send to Intune finished: ${okN} of ${ready.length} done${retry.length ? `, ${retry.length} to retry` : ''}.`, okN < ready.length);
   loadApps();
 }
+// 2.64.0: the send runs as the card in the bottom right corner, as every other running action (Send settings, Build and
+// send, releases) - the dialog is the plan to look at, then it closes and the page stays free. A step per app in the
+// plan's order (its package built first when needed, its groups after when asked); one failing doesn't stop the others,
+// except the apps that depend on it; Try again sends only the ones that didn't go.
+function sendPlanAsFlow(names, groups) {
+  const plan = Object.fromEntries(deployPlan.map(a => [a.name, { ...a }]));
+  const failed = new Set();
+  const steps = names.map(name => ({ label: name, keepGoing: true, run: async ctx => {
+    const p = plan[name] || {};
+    const blocker = (p.deps || []).find(d => failed.has(d) || (plan[d] && !plan[d].ready));
+    if (blocker) { failed.add(name); return { ok: false, error: `Skipped - it needs ${blocker}, which wasn't sent.` }; }
+    if (p.build) {
+      ctx.note('Building its package...');
+      const b = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`);
+      if (!b.ok) { failed.add(name); return { ok: false, error: 'Its package didn\'t build - the log says why.' }; }
+      p.build = false;
+    }
+    ctx.note('Sending...');
+    const d = await ctx.job('/api/deploy-start', { name, sendGroups: groups }, `Deploying ${name}...`);
+    if (!d.ok) { failed.add(name); return { ok: false, error: d.result.error || 'see the log' }; }
+    failed.delete(name);
+    if (d.after && d.after.pushGroups) {
+      ctx.note('Sending its groups...');
+      const g = await ctx.job('/api/push-start', { names: [name], mode: 'AfterDeploy' }, `Sending ${name}'s groups...`);
+      if (!g.ok) return { ok: false, error: 'Sent - its assignments failed: Try again sends them.' };
+      return { ok: true, text: p.update ? 'Settings and assignments sent' : 'Created, assignments sent' };
+    }
+    return { ok: true, text: p.update ? 'Settings sent' : 'Created' };
+  } }));
+  runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => loadApps() });
+}
 $('btnDeployGo').addEventListener('click', () => {
   if (deployRunning) return;
   if ($('btnDeployGo').textContent === 'Done') { $('dlgDeploy').close(); return; }
-  runDeployQueue(deployPlan.filter(a => a.ready).map(a => a.name));
+  const names = deployPlan.filter(a => a.ready).map(a => a.name), groups = $('dpGroups').checked;
+  if (!names.length) return;
+  $('dlgDeploy').close();
+  sendPlanAsFlow(names, groups);
 });
 $('btnDeployRetry').addEventListener('click', () => !deployRunning && runDeployQueue(deployPlan.filter(a => a.ready && ['failed', 'skipped', 'stopped'].includes(deployResults[a.name])).map(a => a.name)));
 $('btnDeployStop').addEventListener('click', () => { deployStop = true; $('btnDeployStop').disabled = true; toast('Stopping after the app that is running.'); });

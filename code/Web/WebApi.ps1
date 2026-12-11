@@ -1043,6 +1043,7 @@ function Global:Invoke-WebApi {
         '/api/inventory-suggestions' { return (Get-WebInventorySuggestions) }
         '/api/unattended-status' { return (Get-WebUnattendedStatus) }
         '/api/unattended-script' { return (New-WebUnattendedScript) }
+        '/api/inventory-names'  { return (Find-WebInventoryNames) }
         '/api/weekly-digest'    { return (Send-WebWeeklyDigest) }
         '/api/monthly-report'   { return (Send-WebMonthlyReport -Month $(if ([string]$Data.month -match '^\d{4}-(0[1-9]|1[0-2])$') { [string]$Data.month } else { '' })) }
         '/api/updates-trend'    { return (Get-WebUpdatesTrend) }
@@ -1115,6 +1116,7 @@ function Global:Invoke-WebApi {
         # 2.58.0: a Winget app's delivery (winget on the device, or its installer in the package), and syncing a release's devices.
         '/api/app-delivery'     { return (Set-WebAppDelivery $Data) }
         '/api/delivery-check'   { $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1; if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }; $c = Get-WebDeliveryCheck -App $a; return @{ ok = $true; can = [bool]$c.can; reason = [string]$c.reason; version = [string]$c.version; type = $(if ($c.delivery) { [string]$c.delivery.type } else { '' }); file = $(if ($c.delivery) { [string]$c.delivery.file } else { '' }); arguments = $(if ($c.delivery) { [string]$c.delivery.arguments } else { '' }); url = $(if ($c.delivery) { [string]$c.delivery.url } else { '' }); delivery = $(if ([string]$a.delivery -eq 'package') { 'package' } else { 'winget' }); sent = $(if ([string]$a.deliverySent -eq 'package') { 'package' } else { 'winget' }) } }
+        '/api/sync-failed'      { return (Invoke-WebSyncFailedDevices $Data) }
         '/api/sync-devices'     { return (Invoke-WebSyncReleaseDevices -Name ([string]$Data.name)) }
         '/api/standard-groups'  { return (Get-WebStandardGroups $Data) }
         '/api/group-search'     { return (Find-WebEntraGroups $Data) }

@@ -186,6 +186,7 @@
         <button class="btn primary" id="btnUpdReleaseAll" hidden title="Release every newer version at once - winget versions and own packages (built first) - to the pilot groups, or raised in place where nobody gets the app">Release all...</button>
         <button class="btn" id="btnUpdPromoteAll" hidden title="Promote every release the rule says is ready">Promote ready...</button>
         <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
+        <button class="btn" id="btnUpdNames" title="Winget apps that devices list under another name (winget's manifest says which) - found on no device under the catalog's name, so their older versions aren't counted. One click takes the names.">Names on devices...</button>
         <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">By device...</button>
         <button class="btn" id="btnUpdWatched" title="Custom packages that watch a winget package: ask winget, then get each newer installer into its folder (checked against winget's SHA256) - and release them from the list">Get new installers...</button>
         <button class="btn" id="btnUpdDownloads" title="Whether the version each app is pinned to can still be downloaded - a vendor that keeps only its latest version online breaks it, first on new devices. The nightly run checks this too.">Check downloads</button>
@@ -1531,6 +1532,15 @@
     <table class="grid"><thead><tr><th>App on devices</th><th>Devices</th><th>Versions</th><th><span class="sr">Add</span></th></tr></thead><tbody id="sgRows"></tbody></table>
   </div>
   <div class="actions end"><button class="btn" id="btnSgRefresh" title="Read the inventory again">Read again</button><button class="btn" data-close>Close</button></div>
+</dialog>
+
+<dialog id="dlgInvNames" class="wide" aria-labelledby="inTitle">
+  <h2 id="inTitle">Names on devices</h2>
+  <p class="sub" id="inNote">Winget apps that Windows lists under another name than the catalog's - the name winget's manifest gives.</p>
+  <div class="tablewrap" tabindex="0" aria-label="Names on devices">
+    <table class="grid"><thead><tr><th><span class="sr">Use</span></th><th>App</th><th>Name on devices</th><th>Devices</th></tr></thead><tbody id="inRows"></tbody></table>
+  </div>
+  <div class="actions end"><button class="btn primary" id="btnInUse" title="Use the ticked names - the Updates page then finds their versions on devices">Use ticked names</button><button class="btn" data-close>Close</button></div>
 </dialog>
 
 <dialog id="dlgTenantSetup" class="wide">

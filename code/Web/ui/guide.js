@@ -1360,7 +1360,7 @@ async function apRenderPart(a, seq, body, tab) {
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
-        detectionErrors.has(String(e.hex).toUpperCase().replace('0X', '0x')) ? el('button', { type: 'button', class: 'btn small errfix', text: 'Edit detection rule', onclick: () => editAt(a.name, 'detection') }) : ''))))] : [],
+        ...errFixes(a, e)))))] : [],
       el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
@@ -1484,7 +1484,24 @@ let apMarkTimer = 0, apQuietUntil = 0;
 // Read from Intune again, past the server's one-minute cache (2.51.2) - on a reload of the page, not on every visit.
 let apFresh = false, appReloadAsked = false, apStartFailed = false;
 // Install errors that mean the detection rule doesn't match (2.54.0) - by code, not by words in the explanation.
-const detectionErrors = new Set(['0x87D1041C']);   // a jump's own scrolling doesn't re-mark the bar
+const detectionErrors = new Set(['0x87D1041C']);
+// 2.64.0: each kind of failure with the fix that fits it, one click away - grouped by error in "Why installs fail".
+const versionGoneErrors = new Set(['0x8A150017', '0x80070017', '0x8A150014']);   // winget has no manifest / package for the pinned version
+const passingErrors = new Set(['0x87D30065', '0x87D30067', '0x80070652', '0x87D1B001', '0x80070BC2', '0x80072EE2', '0x80072EFD', '0x87D300C9', '0x8A15000F', '0x8A150008']);   // a download cut off, another install, a restart pending - tried again at check-in
+function errFixes(a, e) {
+  const hex = String(e.hex || '').toUpperCase().replace('0X', '0x'), out = [];
+  const b = (text, title, run) => el('button', { type: 'button', class: 'btn small errfix', text, title, onclick: run });
+  if (detectionErrors.has(hex)) out.push(b('Edit detection rule', 'Open the editor at its detection rule', () => editAt(a.name, 'detection')));
+  if (versionGoneErrors.has(hex)) out.push(a.managed
+    ? b('Release newest...', "winget no longer has the pinned version - release winget's newest on the fast track (pilot for a few hours, then everyone)", () => openRelease(a.name, { fast: true }))
+    : b('Change version...', 'winget no longer has this version - set another one (or "newest - not pinned") and send its settings', () => editAt(a.name, 'updates')));
+  if (passingErrors.has(hex) || versionGoneErrors.has(hex)) out.push(b(`Sync these ${e.count === 1 ? 'device' : e.count + ' devices'}`, 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - the install is tried again then; the list shows it in a few minutes.` : r.error, !r.ok); }
+    finally { btn.disabled = false; }
+  }));
+  return out;
+}   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
   if (Date.now() < apQuietUntil) return;

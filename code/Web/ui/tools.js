@@ -554,7 +554,7 @@ async function openSuggest() {
   $('sgNote').textContent = `${nWord(r.suggestions.length, 'app')} on at least three devices that the catalog doesn't have, from ${r.scanned} inventory entries${r.more ? ' (the first 20 pages)' : ''}. Parts of Windows and drivers are left out.`;
   $('sgRows').replaceChildren(...(r.suggestions.length ? r.suggestions.map(s => el('tr', {},
     el('td', { class: 'name', text: s.name }), el('td', { class: 'num', text: String(s.devices) }), el('td', { class: 'mono', text: s.versions.join(', ') }),
-    el('td', { class: 'act' }, el('button', { class: 'btn small', text: 'Add...', title: `Add ${s.name} to the catalog - winget is searched for it`, onclick: () => addSuggested(s.name) }))))
+    el('td', { class: 'act' }, el('button', { class: 'btn small primary', text: 'Add and send...', title: `Find ${s.name} in winget, add it with the default settings and groups, and send it to Intune - asked first`, onclick: e => addAndSendSuggested(s.name, e.currentTarget) }), ' ', el('button', { class: 'btn small', text: 'Add...', title: `Add ${s.name} to the catalog - winget is searched for it, the editor shows the rest`, onclick: () => addSuggested(s.name) }))))
     : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing to suggest - every app on several devices is in the catalog.' }))]));
   // The first Add..., not the table, has the focus (2.38.67: a thick ring round the whole list).
   const firstAdd = $('sgRows').querySelector('button'); if (firstAdd) firstAdd.focus();
@@ -566,3 +566,59 @@ async function addSuggested(name) {
   $('btnFindWinget').click();
 }
 $('btnSgRefresh').addEventListener('click', openSuggest);
+// 2.64.0: from the inventory to Intune in one go - winget's best match for the name on devices, added with the default
+// settings (managed updates as Settings say) and the default groups, then sent; without groups, Prepare deployment gives
+// it its standard groups first. Asked first, with the package found.
+const sgNorm = t => String(t || '').toLowerCase().replace(/\(.*?\)|\b(x64|x86|64-bit|32-bit|version)\b|[\d.]+/g, ' ').replace(/[^a-z0-9+]+/g, ' ').trim();
+async function addAndSendSuggested(name, btn) {
+  if (btn) btn.disabled = true;
+  try {
+    const r = await api('/api/winget-search', { q: name.replace(/\(.*?\)/g, '').replace(/\s[\d.]+$/, '').trim() || name });
+    if (!r.ok) { toast(r.error, true); return; }
+    const want = sgNorm(name);
+    const pick = r.rows.find(x => sgNorm(x.name) === want) || r.rows.find(x => want && (sgNorm(x.name).startsWith(want) || want.startsWith(sgNorm(x.name)))) || r.rows[0];
+    if (!pick) { toast(`winget has nothing for "${name}" - Add... lets you search with other words.`, true); return; }
+    const twin = apps.find(a => a.wingetId && a.wingetId.toLowerCase() === pick.id.toLowerCase());
+    if (twin) { toast(`${pick.id} is in the catalog already, as ${twin.name}.`, true); return; }
+    const managed = !!(prefs && prefs.defaults && prefs.defaults.wingetInstallMethod === 'Managed');
+    if (!(await ask(`Add ${pick.name} and send it to Intune?\n\nwinget package: ${pick.id}${pick.version ? ` (newest ${pick.version})` : ''}${pick.publisher ? `, by ${pick.publisher}` : ''}\n${managed ? 'Managed updates: its version is pinned and new ones go through the pilot.' : "It installs winget's newest version."} It gets the default groups (Settings); with none, Prepare deployment gives it its standard groups first.\n\nNot the right package? Cancel and use Add... to choose.`, { ok: 'Add and send', danger: false }))) return;
+    const add = await api('/api/add-winget', { items: [{ id: pick.id, name: pick.name, version: pick.version, publisher: pick.publisher || '' }], managed, requiredFor: [], availableFor: [], excludeFor: [] });
+    if (!add.ok) { toast(add.error, true); return; }
+    const added = add.added || [];
+    if (!added.length) { toast(`Not added: ${(add.skipped || []).join('; ') || 'see Activity'}.`, true); return; }
+    await loadApps();
+    if ($('dlgSuggest').open) $('dlgSuggest').close();
+    const a = apps.find(x => x.name === added[0]);
+    if (a && !ownGets(a).length) { makeReady(added); return; }
+    runFlow(`Add and send: ${added[0]}`, [{ label: 'Send to Intune', run: (sentTo => ctx => flowSendToIntune(ctx, added, sentTo))(new Set()) }], { done: () => loadApps() });
+  } finally { if (btn) btn.disabled = false; }
+}
+
+// 2.64.0: every winget app that devices list under another name than the catalog's - the name winget's manifest gives.
+async function openInventoryNames() {
+  if (!$('dlgInvNames').open) $('dlgInvNames').showModal();
+  $('inRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Reading winget\'s manifests and Intune\'s inventory - a few seconds per app...' })));
+  $('btnInUse').disabled = true;
+  const r = await api('/api/inventory-names');
+  if (!r.ok) { $('inRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: r.error }))); return; }
+  $('inNote').textContent = r.found.length ? `${nWord(r.found.length, 'app')} of ${r.checked} winget apps ${r.found.length === 1 ? 'is' : 'are'} on devices under another name. Taking it lets the Updates page find their versions; send them afterwards - their detection looks for that name too.` : `All ${r.checked} winget apps are found under their own names (or winget's manifest names no other).`;
+  $('inRows').replaceChildren(...(r.found.length ? r.found.map(f => el('tr', {},
+    el('td', {}, el('input', { type: 'checkbox', checked: true, 'data-app': f.app, 'data-name': f.name, 'aria-label': `Use "${f.name}" for ${f.app}` })),
+    el('td', { class: 'name', text: f.app }), el('td', { text: f.name }), el('td', { class: 'num', text: String(f.devices) })))
+    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing to change.' }))]));
+  $('btnInUse').disabled = !r.found.length;
+}
+$('btnInUse').addEventListener('click', async () => {
+  const picks = [...$('inRows').querySelectorAll('input:checked')].map(c => ({ app: c.dataset.app, name: c.dataset.name }));
+  if (!picks.length) return;
+  $('btnInUse').disabled = true;
+  const bad = [];
+  for (const p of picks) { const q = await api('/api/app-quick', { name: p.app, field: 'detectedName', value: p.name }); if (!q.ok) bad.push(`${p.app}: ${q.error}`); }
+  $('dlgInvNames').close(); await loadApps();
+  const ok = picks.filter(p => !bad.some(b => b.startsWith(p.app + ':'))).map(p => p.app);
+  toast(`${nWord(ok.length, 'app')} matched by their names on devices now.${bad.length ? ' Not changed: ' + bad.join('; ') : ''}`, !!bad.length,
+    ok.length ? [{ label: 'Send settings', run: () => sendSettingsNow(ok) }] : []);
+  if (typeof loadUpdates === 'function') loadUpdates();
+});
+$('btnUpdNames').addEventListener('click', openInventoryNames);
+
