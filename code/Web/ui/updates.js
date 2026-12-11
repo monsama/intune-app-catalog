@@ -722,18 +722,18 @@ async function releaseOneUpdate(x) {
     // Its scripts must check the new version before the package is built (sweep 2.48.1) - else the release detects the old one.
     const mv = await api('/api/marker-version', { name: x.name, version: x.available });
     if (!mv.ok) { logAppend($('runLog'), `[FAILED] ${x.name}: not released - its scripts couldn't be set to ${x.available}: ${mv.error}\n`); return { ok: false, error: `Its scripts couldn't be set to ${x.available}: ${mv.error}` }; }
-    const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`);
+    const built = await releaseStep({ names: [x.name] }, '/api/package-start', 'runLog', `${x.name}: building its package for ${x.available}...`, { flow: true });
     if (!built.ok) return { ok: false, error: "Its package didn't build - the log says why." };
-    const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
+    const r = await releaseStep({ name: x.name, version: x.available, productCode: inst.productCode || '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`, { flow: true });
     return { ok: r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false), error: (r.after || {}).nextError || r.error };
   }
   if (x.inPlace) {
     const q = await api('/api/app-quick', { name: x.name, field: 'appVersion', value: x.available });
     if (!q.ok) return { ok: false, error: q.error };
-    const r = await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`);
+    const r = await releaseStep({ name: x.name, metadataOnly: true }, '/api/deploy-start', 'runLog', `${x.name}: raising it to ${x.available}...`, { flow: true });
     return { ok: r.ok, error: r.error };
   }
-  const r = await releaseStep({ name: x.name, version: x.available, productCode: '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`);
+  const r = await releaseStep({ name: x.name, version: x.available, productCode: '', fastTrack: false }, '/api/release-start', 'runLog', `${x.name}: releasing ${x.available}...`, { flow: true });
   // Made and given out - a release made but not assigned counts as failed (it needs Promote or Withdraw).
   return { ok: r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false), error: (r.after || {}).nextError || r.error };
 }
@@ -742,7 +742,7 @@ async function updPromoteAll(only) {
   if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => { const ap = apps.find(y => y.name === x.name); return `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}${ap ? `\n    to ${appGroupsText(ap)}` : ''}`; }).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
   // One card (2.55.0): each app a step - one failing doesn't stop the others; Try again promotes the failed ones again.
   await runFlow(`Promote ${nWord(list.length, 'release')}`, list.map(x => ({ label: `${x.name} ${x.pilot.version}`, keepGoing: true, run: async () => {
-    const p = await releaseStep({ name: x.name, flow: 'promote' }, '/api/release-flow', 'runLog', `${x.name}: promoting ${x.pilot.version}...`);
+    const p = await releaseStep({ name: x.name, flow: 'promote' }, '/api/release-flow', 'runLog', `${x.name}: promoting ${x.pilot.version}...`, { flow: true });
     const ok = (p.after || {}).flowDone && (p.after || {}).ok !== false;
     return ok ? { ok: true, text: 'Everyone gets it' } : { ok: false, error: (p.after || {}).error || p.error || 'The log says why.' };
   } })), { done: () => { loadApps(); return loadUpdates(true); } });

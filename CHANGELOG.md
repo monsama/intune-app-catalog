@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.64.1
+
+### Fixed
+- **Managed updates off no longer leaves the version pinned.** Turning managed updates off kept the pinned install command (`--version '158.0.8127.37'`) and its detection. The app showed "newest - not pinned", but Intune went on installing that one version, and once winget dropped it, every install failed with 0x8A150017. Turning managed updates off (and setting or clearing the version) now restores the plain winget command and detection. Home lists apps still in that state, and "Fix them..." repairs them and sends their settings.
+
+### Improved
+- **One action at a time, also between a flow's steps.** An action started while a flow runs waits for it to finish, and says so. This covers Promote, Withdraw, Roll back, Delete from Intune, Test on a device, builds and sends; flows include Send to Intune, Release all and Prepare deployment. Before, such an action could start in the pause between two steps, write into the flow's log and take over its card's title.
+- **The name on devices, said plainly.** On an app's page (Versions), "Use this name" is now "Always look for this name", and "Change..." is now "Enter another name...". The text says that only the name looked for on devices changes: the app keeps its own name in the catalog and in Intune. Afterwards a toast offers Send settings, so the detection looks for that name too.
+- **Throttling from Intune, said in one line.** When Intune is busy (429 "Too many retries"), the notification now says what wasn't read, for example "its inventory of apps on devices for "Google Chrome"", and to wait a few minutes. Intune's full answer, four JSON blocks, is only in the activity log.
+- **Fewer requests to Intune's inventory.** What devices have under a name is kept for 5 minutes, so the app page, its Versions and Names on devices don't ask the same thing again. Reload on the page reads it afresh. Names on devices goes through the apps one by one with a short pause, and waits and tries again when Intune throttles.
+- **McAfee's removal stops once McAfee is gone.** The clean-up ran McAfee's tool up to three times, about 7 minutes each. It went on when the tool said "incomplete" (exit code 3) for leftovers, even though McAfee was already uninstalled. Now it checks the list of programs after each run and stops as soon as McAfee is gone; a restart clears the leftovers. Update scripts brings it to the clean-up apps.
+- **Stop after this app.** The Send to Intune card has "Stop after this one": the app being sent finishes, and the apps after it wait. Try again sends them later.
+
 ## 2.64.0
 
 ### New

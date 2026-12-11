@@ -331,6 +331,16 @@ function renderHome() {
     // Straight to the fix (2.54.0): the apps the item names, not a list to find them in.
     'updates:available': ['Show them', () => { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); }],
     'do:sendall': ['Send all...', sendAllPending],
+    // 2.64.1: managed updates off, the pinned command left - the plain winget one back, then sent.
+    'do:unpinfix': ['Fix them...', async x => {
+      const n = itemNames(x);
+      if (!(await ask(`Give ${n.length === 1 ? n[0] : nWord(n.length, 'app')} the plain winget command again?\n\nManaged updates are off, but the install command still asks for one version - devices then install winget's newest instead. The detection goes back to "installed when winget lists it". Then their settings are sent to Intune.`, { ok: 'Fix and send', danger: false }))) return;
+      const r = await api('/api/unpin-fix', {});
+      if (!r.ok) { toast(r.error, true); return; }
+      await loadApps();
+      if (r.deployed.length) sendSettingsNow(r.deployed); else toast(`Fixed: ${r.fixed.join(', ') || 'nothing left to fix'}.`);
+      loadHome();
+    }],
     // 2.64.0: a pinned version winget no longer has - winget's newest released on the fast track (pilot for hours, then everyone).
     'do:releasegone': ['Release newest...', x => { const n = itemNames(x); if (n.length === 1) openRelease(n[0], { fast: true }); else { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); } }],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],

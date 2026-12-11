@@ -501,12 +501,28 @@ function Global:Set-WebManagedUpdates {
             if (-not $a.metadata) { $a.metadata = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon $false }
             [void](Set-ManagedAppPin $a)
         }
+        # Off (2.64.1): the pinned commands and detection go too - they kept installing the pinned version, which winget
+        # dropped later (0x8A150017), while the catalog said "winget's newest".
+        else { [void](Clear-ManagedAppPin $a) }
         Write-WebAppFile -App $a -Undo $undo
         $changed.Add($a.appName)
     }
     Save-WebUndo $undo
     Write-Log "[OK] Managed updates $(if ($on) { 'on' } else { 'off' }) for $(Format-Count ($changed.Count) 'app')$(if ($skipped.Count) { "; skipped: $($skipped -join ', ')" })."
     return @{ ok = $true; changed = $changed.ToArray(); skipped = $skipped.ToArray() }
+}
+
+function Global:Repair-WebLeftoverPins {
+    # 2.64.1: every winget app without managed updates that still installs a pinned version (Test-LeftoverManagedPin) gets
+    # the plain winget commands and detection back (Clear-ManagedAppPin). Send settings then gives them to Intune.
+    $fixed = New-Object System.Collections.Generic.List[string]
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { Test-LeftoverManagedPin $_ })) {
+        [void](Update-WebCatalogApp -Name $a.appName -Change { param($x) [void](Clear-ManagedAppPin $x) })
+        $fixed.Add([string]$a.appName)
+    }
+    if ($fixed.Count) { Write-Log "[OK] Pinned commands left from managed updates taken off: $($fixed -join ', ') - Send settings gives Intune the plain winget ones." }
+    $deployed = @((Read-WebCatalogRecords).Apps | Where-Object { $fixed -contains $_.appName -and $_.appId } | ForEach-Object { [string]$_.appName })
+    return @{ ok = $true; fixed = $fixed.ToArray(); deployed = $deployed }
 }
 
 function Global:Get-WebInstallerInfo {

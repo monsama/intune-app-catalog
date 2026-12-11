@@ -824,6 +824,25 @@ try {
         await page.evaluate(() => { api = window.__realApi; });
         await page.waitForFunction(() => !runFlowNow, null, { timeout: 10000 }).catch(() => {});
         await page.evaluate(() => document.getElementById('dlgRun').close());
+        // 2.64.1: Stop after this one - the running step ends, the rest is not run; an action started meanwhile waits for the flow.
+        const stopRes = await page.evaluate(async () => {
+          let release; const gate = new Promise(r => { release = r; }); const ran = [];
+          const steps = ['A', 'B', 'C'].map(n => ({ label: n, keepGoing: true, run: async () => { ran.push(n); if (n === 'A') await gate; return { ok: true }; } }));
+          const flow = runFlow('Stop test', steps, { stoppable: true });
+          await new Promise(r => setTimeout(r, 300));
+          const shown = !document.getElementById('btnRunStop').hidden;
+          document.getElementById('btnRunStop').click();
+          // A job started now (not a step of the flow) waits until the flow is over.
+          let jobStartedDuring = null; const realApi = api;
+          api = async (path, body) => { if (path === '/api/x-wait-test') { jobStartedDuring = !!runFlowNow; return { ok: false, error: 'stood in' }; } return realApi(path, body); };
+          const waiting = runJob({}, null, { path: '/api/x-wait-test', wait: true, waitNote: false });
+          await new Promise(r => setTimeout(r, 300));
+          release(); await flow; await waiting; api = realApi;
+          const states = [...document.querySelectorAll('#runSteps li')].map(l => l.className);
+          document.getElementById('dlgRun').close();
+          return { shown, ran, states, jobStartedDuring };
+        });
+        check(stopRes.shown && stopRes.ran.join() === 'A' && stopRes.states.join() === 'done,notrun,notrun' && stopRes.jobStartedDuring === false, `${label}: Stop after this one ends the flow after the running step; an action started meanwhile waits for the flow`, JSON.stringify(stopRes));
         // 2.37.0: Updates > Get new installers - every watched app with a newer version on winget, fetched one after another
         // (winget and the download stood in for here), each with its next step.
         await page.evaluate(n => {

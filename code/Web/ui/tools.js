@@ -455,10 +455,11 @@ async function openRelease(name, opts = {}) {
   relVerPick.reset(); relVerPick.hide(pkg);
 }
 // Runs one release step as a job and resolves with its outcome (like deployOne).
-function releaseStep(body, path, log, startText) {
+function releaseStep(body, path, log, startText, opts = {}) {
   return new Promise(resolve => {
-    // A step of a flow (2.55.0): no "waits" toast for each, and never another action's title.
-    const inFlow = typeof runFlowNow !== 'undefined' && !!runFlowNow;
+    // A step of a flow (2.55.0): no "waits" toast for each, and never another action's title. Said by the flow's step
+    // itself (2.64.1) - a Promote clicked while another flow ran counted as that flow's step and went in between.
+    const inFlow = !!opts.flow;
     runJob(body, (ok, result, after) => resolve({ ok, error: result && result.error, after }), { path, log, startText, wait: true, waitNote: !inFlow, flow: inFlow }).then(started => { if (!started) resolve({ ok: false, error: 'another action was still running' }); });
   });
 }

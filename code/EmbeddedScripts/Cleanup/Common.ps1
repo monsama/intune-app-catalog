@@ -458,6 +458,13 @@ if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { $_.Name -lik
             # A restart finishes what it removed - not what it failed to remove: "a restart may finish it" only when it worked.
             if ($worked) { $restart = $true }
             if ($code -eq 0 -or ($run.Seconds -le 5 -and $code -ne 0)) { break }
+            # The suite gone from the list of programs (2.64.1): no second or third run - its tool can say "incomplete" (3)
+            # for leftovers while McAfee is uninstalled; each run took nearly 7 minutes more. A restart clears what is left.
+            if (-not @(Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' }).Count) {
+                Write-CleanupLog "  McAfee's suite is no longer installed$(if ($code -ne 0) { " - its tool still reported leftovers (exit code $code); a restart clears them" })"
+                if ($code -ne 0) { $restart = $true }
+                break
+            }
         }
     }
     else { Write-CleanupLog 'McAfee''s suite needs McAfee''s removal tool and it couldn''t be fetched: put MCPR''s files (mccleanup.exe and the rest) in this app''s packages folder, then Build package and send it again.' }

@@ -324,7 +324,13 @@ function Global:Get-WebAppWithReference {
 function Global:Get-WebInventoryEntries {
     # Intune's inventory rows (detectedApps) whose name starts with -Name: every page (at most 20 - 20,000 rows).
     # Runs inside Invoke-WebGraph. 401/403 are thrown (the permission is said by the caller).
-    param([scriptblock]$Graph, [string]$Name, [int]$MaxPages = 20)
+    param([scriptblock]$Graph, [string]$Name, [int]$MaxPages = 20, [switch]$Fresh)
+    # Kept for 5 minutes (2.64.1): the app page, its Versions, Names on devices and the suggestions ask for the same names
+    # again and again - Intune throttles its inventory quickly (429 "Too many retries"). Reload on the page asks afresh.
+    if (-not $Global:App.InventoryCache) { $Global:App.InventoryCache = [hashtable]::Synchronized(@{}) }
+    $ck = "$($Name.ToLowerInvariant())|$MaxPages"
+    $hit = $Global:App.InventoryCache[$ck]
+    if (-not $Fresh -and -not $Global:App.TestGraph -and $hit -and ((Get-Date) - $hit.At).TotalMinutes -lt 5) { return $hit.Value }
     $found = New-Object System.Collections.Generic.List[object]
     $uri = "https://graph.microsoft.com/beta/deviceManagement/detectedApps?`$filter=" + [Uri]::EscapeDataString("startswith(displayName,'" + $Name.Replace("'", "''") + "')") + "&`$select=id,displayName,version,deviceCount&`$top=999"
     for ($pages = 0; $uri -and $pages -lt $MaxPages; $pages++) {
@@ -332,7 +338,9 @@ function Global:Get-WebInventoryEntries {
         foreach ($d in @($page.value)) { if ($d) { $found.Add($d) } }
         $uri = [string]$page.'@odata.nextLink'
     }
-    return @{ Entries = $found.ToArray(); Truncated = [bool]$uri }
+    $value = @{ Entries = $found.ToArray(); Truncated = [bool]$uri }
+    $Global:App.InventoryCache[$ck] = @{ At = (Get-Date); Value = $value }
+    return $value
 }
 
 function Global:Get-WebManifestInstalledNames {
@@ -358,10 +366,12 @@ function Global:Find-WebInventoryNames {
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Not connected - set up the connection (Settings > Connection) to read the inventory.' } }
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) -and -not [string]$_.detectedName -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })
     $want = @($apps | ForEach-Object { @{ App = [string]$_.appName; Names = @(Get-WebManifestInstalledNames $_) } } | Where-Object { $_.Names.Count })
-    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+    $read = Invoke-WebGraph -Patient -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
         $out = New-Object System.Collections.Generic.List[object]
         foreach ($w in $want) {
+            # Paced (2.64.1): one app after the other with a breath between - Intune throttles a burst of inventory reads.
+            if (-not $Global:App.TestGraph) { Start-Sleep -Milliseconds 400 }
             # Found under its own name: nothing to change.
             $own = @((Get-WebInventoryEntries -Graph $Graph -Name $w.App -MaxPages 1).Entries)
             if (@((Get-InventoryVersionSummary -Entries $own -Name $w.App -Reference '').Rows).Count) { continue }
@@ -395,7 +405,8 @@ function Global:Get-WebAppInventory {
     # An own package's newer installer, waiting in its folder - said, so "older" isn't read as "the catalog is behind".
     $waiting = ''
     if (-not $wk -and -not $office -and $catalogVersion) { try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile); if ($inst.version -and (Compare-AppVersionText $catalogVersion ([string]$inst.version)) -eq 1) { $waiting = [string]$inst.version } } catch { } }
-    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $name }.GetNewClosure()
+    $fresh = [bool]$Data.fresh
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $name -Fresh:$fresh }.GetNewClosure()
     if (-not $read.ok) { return $read }
     $sum = Get-InventoryVersionSummary -Entries @($read.value.Entries) -Name $name -Reference $ref -LanguageSuffix:$office
     # Nothing under its name (2.49.0): names that look like it, to pick with one click - looked up by the first word of

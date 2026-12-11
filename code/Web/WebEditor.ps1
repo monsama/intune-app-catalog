@@ -793,6 +793,7 @@ function Global:Update-WebAppQuick {
             if (-not $x.metadata) { $x.metadata = Get-DefaultAppMetadata -AppName $x.appName -WingetId $x.wingetId -Uncommon $false }
             if ($x.metadata.PSObject.Properties['appVersion']) { $x.metadata.appVersion = $(if ($v) { $v } else { $null }) } else { $x.metadata | Add-Member -NotePropertyName appVersion -NotePropertyValue $v }
             [void](Set-ManagedAppPin $x)
+            [void](Clear-ManagedAppPin $x)
         }.GetNewClosure())
         $scripts = if (-not $a.wingetId -and $v) { @(Update-WebMarkerVersion -Name $name -Version $v) } else { @() }
         return @{ ok = $true; scripts = $scripts; inPlace = $inPlace }
