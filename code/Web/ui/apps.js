@@ -1544,7 +1544,7 @@ function fillDeploy(d) {
   if (!d) d = { detection: { type: '' }, architecture: ['x64'], installContext: 'System', minOSKey: 'W10_22H2', installTimeMinutes: 60, deviceRestartBehavior: 'basedOnReturnCode', returnCodes: [], dependencies: [] };
   const x = d.detection || { type: '' };
   $('xType').value = x.type || ''; $('xScript').value = x.script || ''; $('xProductCode').value = x.productCode || '';
-  setTimeout(() => { if (typeof checkProductCodes === 'function') checkProductCodes(); }, 0);
+  setTimeout(() => { if (typeof checkProductCodes === 'function') checkProductCodes(); if (typeof checkSelfSoon === 'function') checkSelfSoon(); }, 0);
   $('xPath').value = x.path || ''; $('xName').value = x.name || ''; $('xKey').value = x.keyPath || ''; $('xValueName').value = x.valueName || '';
   $('xOperator').value = x.operator || 'notConfigured'; $('xValue').value = x.value || ''; $('x32').checked = !!x.check32Bit;
   $('xFileType').value = x.type === 'File' ? (x.detectionType || 'exists') : 'exists';
@@ -2710,6 +2710,36 @@ $('btnPcToDet').addEventListener('click', () => {
   const f = $('xProductCode'); f.value = normGuid($('mUninstallCommand').value); f.dispatchEvent(new Event('input', { bubbles: true }));
   if (window.refreshDetectionBlocks) refreshDetectionBlocks();
   checkProductCodes();
+});
+// 2.68.0: an MSI product code changes with each version of most apps - an app that updates itself (M-Files, Zoom) then
+// has a newer version with another code on a device, which isn't detected: Intune installs again and fails ("a newer
+// version is installed"). Said under the rule - firmly when this catalog has seen the code change - with the way out.
+let selfSeq = 0, selfTimer = 0;
+async function checkSelfUpdating() {
+  const box = $('xSelfNote'); if (!box) return;
+  if ($('xType').value !== 'Msi' || !editingName) { box.hidden = true; return; }
+  const seq = ++selfSeq;
+  const r = await api('/api/msi-detection-advice', { name: editingName, code: normGuid($('xProductCode').value) });
+  if (seq !== selfSeq || $('xType').value !== 'Msi') return;
+  if (!r.ok) { box.hidden = true; return; }
+  const n = (r.codes || []).length;
+  box.classList.toggle('warn', n > 1);
+  $('xSelfText').textContent = n > 1
+    ? `This app has had ${n} product codes in this catalog - each version brings a new one. A PC with a newer version (one the app installed itself, as M-Files or Zoom do) has another code: it isn't detected, and Intune installs again and fails. Detecting by the name Windows lists ("${r.name}") and the version finds this version or newer, whatever its code.`
+    : `If the app updates itself, a newer version usually has another product code - a PC with it isn't detected, and Intune installs again and fails. Detecting by the name Windows lists ("${r.name}") and the version finds this version or newer.`;
+  box.hidden = false;
+}
+function checkSelfSoon() { clearTimeout(selfTimer); selfTimer = setTimeout(checkSelfUpdating, 300); }
+$('xType').addEventListener('change', checkSelfSoon);
+$('xProductCode').addEventListener('input', checkSelfSoon);
+$('btnDetByName').addEventListener('click', async () => {
+  const ver = ['greaterThanOrEqual', 'equal', 'greaterThan'].includes($('xOperator').value) ? $('xValue').value.trim() : '';
+  const r = await api('/api/msi-detection-advice', { name: editingName, code: normGuid($('xProductCode').value), make: true, version: ver });
+  if (!r.ok) { toast(r.error, true); return; }
+  $('xType').value = 'Script'; $('xScript').value = r.script; showDetFields();
+  for (const id of ['xType', 'xScript']) $(id).dispatchEvent(new Event('input', { bubbles: true }));
+  $('xType').dispatchEvent(new Event('change', { bubbles: true }));
+  toast(`Detected by "${r.name}" ${ver ? `${ver} or newer` : 'in any version'} now - Save, then Send settings (no new package needed). The uninstall command still names one product code: it removes only that version.`);
 });
 $('appForm').addEventListener('input', checkProductCodes);
 $('appForm').addEventListener('change', checkProductCodes);

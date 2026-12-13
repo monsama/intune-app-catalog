@@ -960,6 +960,7 @@ function Global:Invoke-WebApi {
         '/api/install-blocks'   { return (Get-WebInstallBlocks $Data) }
         '/api/install-compose'  { return (Get-WebInstallCompose $Data) }
         '/api/detection-blocks' { return (Get-WebDetectionBlocks $Data) }
+        '/api/msi-detection-advice' { return (Get-WebMsiDetectionAdvice $Data) }
         '/api/detection-compose' { return (Get-WebDetectionCompose $Data) }
         '/api/package-script'   { return (Read-WebPackageScript $Data) }
         '/api/package-script-check' { return (Test-WebPackageScript $Data) }

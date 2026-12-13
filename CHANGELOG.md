@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.68.0
+
+- Install errors: winget's install errors (0x8A150101 to 0x8A150114 - the app is running, another installation in progress, files in use, a restart needed, ...) are explained - also as Intune reports them, keeping only their last 16 bits (0x80070102 is winget's "another installation is in progress", not a timeout).
+- Editor > Detection: under an MSI product code rule, a note that an app which updates itself gets a new product code with each version - a PC with the newer one isn't detected, and Intune installs again and fails ("a newer version is installed", 1603). Firm when this catalog has seen the app's product code change. Detect by name and version instead makes a detection script by the name Windows lists, this version or newer, whatever the code.
+- Devices: when Intune reports an app installed while its inventory still lists the older version (or none), the Inventory column says "Inventory behind" - the inventory is renewed later, often within a day - and the count above the table follows.
+
 ## 2.67.0
 
 - Apps: an app whose groups all reach nobody (not in Entra ID, or without members) is marked on its group count (⚠), and the assignments card marks each such group. Read after the list with $batch, kept 10 minutes.

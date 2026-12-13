@@ -2947,3 +2947,7 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 .health .hl.ok .hdot { background: var(--ok); }
 .health .hl.warn .hdot { background: var(--warn); }
 .health .hl.err .hdot { background: var(--err); }
+/* 2.68.0: the self-updating app hint under an MSI rule - muted, firm (warn) when the product code was seen changing. */
+.pcnote.selfnote { background: var(--accent-soft); color: var(--fg, inherit); }
+.pcnote.selfnote.warn { background: var(--warn-bg); color: var(--warn); }
+.pcnote.selfnote .btn { font-family: inherit; margin-top: 4px; }

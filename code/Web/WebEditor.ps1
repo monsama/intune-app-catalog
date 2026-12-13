@@ -1015,3 +1015,32 @@ function Global:Get-WebCopyRefusal {
         default { return "$What isn't one this app recorded (it's from before version 2.23, or was put in the Backups folder by hand) - it isn't taken back automatically. Open it from the Backups folder and copy what you need by hand if you trust it." }
     }
 }
+
+function Global:Get-WebMsiDetectionAdvice {
+    <#
+      2.68.0: for an app detected by its MSI product code - the product codes this catalog has seen for it (its releases,
+      its rule, the installer in its folder): more than one means each version brings a new code, so a device with a
+      newer version (one the app installed itself) isn't detected, and Intune tries again and fails. With -Data.make:
+      a detection script by the name Windows lists and the version (this one or newer) instead. @{ ok; codes; name; script }.
+    #>
+    param($Data)
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    $m = $a.metadata
+    $codes = New-Object System.Collections.Generic.List[string]
+    $add = { param($c) $c = ([string]$c).Trim().ToUpperInvariant(); if ($c -match '^\{[0-9A-F-]{36}\}$' -and -not $codes.Contains($c)) { $codes.Add($c) } }
+    foreach ($r in @($a.releases)) { if ($r) { & $add $r.productCode } }
+    if ($m -and $m.detectionRule -and [string]$m.detectionRule.Type -eq 'Msi') { & $add $m.detectionRule.Msi_ProductCode }
+    $inst = $null; if (-not $a.wingetId) { try { $inst = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile) } catch { $inst = $null } }
+    if ($inst -and $inst.productCode) { & $add $inst.productCode }
+    if ([string]$Data.code) { & $add $Data.code }
+    # The name Windows lists: the one set for devices, else the MSI's own, else the app's.
+    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($inst -and $inst.name) { [string]$inst.name } else { [string]$a.appName }
+    $out = @{ ok = $true; codes = $codes.ToArray(); name = $name }
+    if ($Data.make) {
+        $ver = ([string]$Data.version).Trim()
+        if ($ver -and -not (Test-ReleaseVersionText $ver)) { return @{ ok = $false; error = "'$ver' isn't a version." } }
+        $out.script = New-InstalledAppDetectionScript -DisplayName $name -Version $ver
+    }
+    return $out
+}
