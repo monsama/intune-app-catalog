@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.66.0
+
+- Apps: the groups in the assignments card are buttons - a click shows the group's members right there (how many devices and users, the first 50, devices linked to the Devices page), or that Entra ID has no such group or it is empty; Open in Groups... opens the whole group. Members are read when clicked, not on hover, and kept for 3 minutes. [All users] and [All devices] stay plain.
+
 ## 2.65.5
 
 Sweep.
