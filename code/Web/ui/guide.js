@@ -414,7 +414,8 @@ function releaseTimeline(current, fast, rings, version) {
   // No pilot groups set and nothing in a ring now (sweep 2.48.1): a release goes to everyone at once - no Pilot stage to show.
   const noPilot = !rings && Array.isArray(pilotGroupsKnown) && !pilotGroupsKnown.length && !((prefs && prefs.releaseRings) || []).length && (current < 0 || current >= 99);
   const all = noPilot ? ['Everyone'] : fast ? ['Pilot (fast track)', 'Everyone'] : [...names, 'Everyone'];
-  const at = noPilot ? (current >= 99 ? 0 : -1) : current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current;
+  // Clamped (sweep 2.72.0): a ring removed in Settings while a release was in it - the server does the same.
+  const at = Math.min(noPilot ? (current >= 99 ? 0 : -1) : current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current, all.length - 1);
   // One stage only (2.71.0: no pilot groups, no rings) - "Everyone" on its own said nothing; no timeline then.
   if (all.length < 2) return '';
   const ol = el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n,
@@ -1191,6 +1192,12 @@ async function sendAllPending() {
   runFlow(`Send all waiting: ${nWord(p.names.length, 'app')}`, steps, { done: () => loadApps() });
 }
 // Build and send (2.55.0): the package built, then sent - two steps of one card.
+// Built and sent, always (sweep 2.72.0): new scripts need a new package even where none was built here yet (another PC,
+// a cleared folder) - sendSettingsNow sent only the settings then, and Intune kept the old scripts with the new detection.
+function buildSendNamed(name) {
+  const a = apps.find(x => x.name === name); if (!a) return;
+  if (a.managed) { a.packageStale = true; sendWithPackage(name); } else buildAndSendFlow(name);
+}
 function buildAndSendFlow(name) {
   return runFlow(`Build and send: ${name}`, [
     { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
@@ -1258,7 +1265,7 @@ async function updateStarterScriptsAll(names) {
   if (!done.length) return;
   const sendable = done.filter(n => (apps.find(x => x.name === n) || {}).hasAppId);
   // Built and sent in one go (2.67.0): their package changed with the scripts - each goes with it, on the corner card.
-  if (sendable.length && await ask(`Newer scripts put in: ${done.join(', ')}.\n\nBuild their packages and send ${sendable.length === 1 ? 'it' : `the ${sendable.length}`} to Intune now?`, { ok: 'Build and send' })) { sendSettingsNow(sendable); return; }
+  if (sendable.length && await ask(`Newer scripts put in: ${done.join(', ')}.\n\nBuild their packages and send ${sendable.length === 1 ? 'it' : `the ${sendable.length}`} to Intune now?`, { ok: 'Build and send' })) { for (const n of sendable) buildSendNamed(n); return; }
   toast(`Newer scripts put in: ${done.join(', ')}.${sendable.length ? ' Send to Intune builds and sends them.' : ''}`, false, sendable.length ? [{ label: 'Send to Intune', run: () => openDeploy(sendable) }] : []);
 }
 
@@ -1267,6 +1274,8 @@ async function updateStarterScriptsAll(names) {
 // state on each), Versions (releases and the catalog's earlier versions) and Test (its test group and how the install
 // went there). Edit, Test on a device, Make ready and More in its head.
 let apName = '', apTab = 'overview', apSeq = 0, apFrom = null;
+// The devices asked to sync from an app's Devices tab (2.72.0) - this page's session.
+const apSynced = new Set();
 // Intune's detail for a device's state in a column of its own (2.48.4) - its empty codes ("E0", "Detail 0") left out.
 // Nor the error code once more in Intune's own form (2.51.2: "N2147024881" for 0x8007000F) - the Error column has it.
 // An install state Intune hasn't reported again for long (2.54.5): days since, when a state other than Installed is older
@@ -1443,8 +1452,10 @@ async function apRenderPart(a, seq, body, tab) {
       more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
         // A failed one (2.67.0): Sync beside it - the device checks in now and Intune tries the install again.
-        const sync = kindOf(x) === 'failed' && x.deviceId ? el('button', { type: 'button', class: 'btn small apsync', text: 'Sync', title: `Ask ${x.device || 'this device'} to check in with Intune now - the install is tried again then`,
-          onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId });
+        // Asked once, said so while the list is redrawn (sweep 2.72.0: a filter keystroke brought Sync back).
+        const asked = apSynced.has(x.deviceId);
+        const sync = kindOf(x) === 'failed' && x.deviceId ? el('button', { type: 'button', class: 'btn small apsync', text: asked ? 'Asked' : 'Sync', disabled: asked || null, 'aria-label': `Sync ${x.device || 'this device'}`, title: `Ask ${x.device || 'this device'} to check in with Intune now - the install is tried again then`,
+          onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId }); if (s.ok) apSynced.add(x.deviceId);
             toast(s.ok ? `${x.device || 'The device'} asked to check in now - the install is tried again then; its state here follows in a few minutes.` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
         return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen))); })

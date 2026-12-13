@@ -746,6 +746,11 @@ Assert-True ($det -like "*'Vendor.App'*" -and $det -like "*'24.09'*" -and $det -
 $pinApp = [pscustomobject]@{ managedUpdates = $true; wingetId = 'Vendor.App'; metadata = [pscustomobject]@{ appVersion = '5.1'; installCommand = $wingetDefaults.installCommand; uninstallCommand = $wingetDefaults.uninstallCommand; installContext = 'System'; detectionRule = $null } }
 Assert-True ((Set-ManagedAppPin $pinApp) -and $pinApp.metadata.installCommand -like "*--version '5.1'*" -and $pinApp.metadata.detectionRule.Script_Content -like "*'5.1'*") "Set-ManagedAppPin: commands and detection follow the App version"
 Assert-True (-not (Set-ManagedAppPin $pinApp)) "Set-ManagedAppPin: nothing to change the second time"
+# 2.72.0: an own MSI detected by name and version - its uninstall's msiexec /x {code} follows the new installer's code.
+$byName = [pscustomobject]@{ appName = 'ZZ ByName'; wingetId = ''; managedUpdates = $true; metadata = [pscustomobject]@{ appVersion = '2.0'; uninstallCommand = 'msiexec /x {11111111-1111-1111-1111-111111111111} /qn /norestart'
+    detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (New-InstalledAppDetectionScript -DisplayName 'ZZ ByName' -Version '1.0') } } }
+$pinBy = Set-ManagedAppPin $byName -ProductCode '{22222222-2222-2222-2222-222222222222}'
+Assert-True ($pinBy -and $byName.metadata.uninstallCommand -eq 'msiexec /x {22222222-2222-2222-2222-222222222222} /qn /norestart' -and $byName.metadata.detectionRule.Script_Content -match "\`$want = '2\.0'") "Set-ManagedAppPin (2.72.0): detected by name - the version follows, and the uninstall's product code too" $byName.metadata.uninstallCommand
 Assert-True (@($pinApp.metadata.returnCodes | Where-Object { $_.returnCode -eq 9009 -and $_.type -eq 'retry' }).Count -eq 1 -and @($pinApp.metadata.returnCodes | Where-Object { $_.returnCode -eq 3010 }).Count -eq 1) "Set-ManagedAppPin: 9009 (winget not on the device yet) is a Retry return code, Intune's defaults kept"
 Assert-True ($pinApp.metadata.installCommand -like '*exit 9009*' -and $pinApp.metadata.installCommand.Length -le 1024) "Set-ManagedAppPin: the install command waits for winget, then exits 9009 - still within 1024 characters"
 # Extra winget options (2.25): checked, carried in the install command, kept through a new pinned version.

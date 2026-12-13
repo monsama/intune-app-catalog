@@ -54,7 +54,7 @@ function Invoke-SetupMachine {
     if ($wallpaper) {
         # Said in the log (2.67.0): on Pro or Home the lock screen keeps Windows' own picture - not a failure.
         $edition = ''; try { $edition = [string](Get-ItemProperty -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -Name EditionID -ErrorAction Stop).EditionID } catch { $edition = '' }
-        if ($edition -and $edition -notmatch '(?i)Enterprise|Education') { Write-SetupLog "  lock screen: not set by Windows on $edition - only Enterprise and Education read the picture; the desktop has it." }
+        if ($edition -and $edition -notmatch '(?i)^(Enterprise|Education|ServerRdsh|IoTEnterprise)') { Write-SetupLog "  lock screen: not set by Windows on $edition - only Enterprise and Education read the picture; the desktop has it." }
         [void](Set-SetupValue $LockScreenKey 'LockScreenImagePath' $wallpaper 'String')
         [void](Set-SetupValue $LockScreenKey 'LockScreenImageUrl' $wallpaper 'String')
         [void](Set-SetupValue $LockScreenKey 'LockScreenImageStatus' 1)

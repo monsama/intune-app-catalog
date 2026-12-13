@@ -298,12 +298,15 @@ function homeAckSave() { try { localStorage.setItem('homeAck', JSON.stringify([.
 function renderHomeHealth(h) {
   const box = $('homeHealth');
   if (!h || !h.connected) { box.hidden = true; return; }
-  const item = (lvl, label, text, title) => el('li', { class: 'hl ' + lvl, title: title || '' }, el('span', { class: 'hdot', 'aria-hidden': 'true' }), el('b', { text: label + ': ' }), text);
+  // What the hover says is read out too (sweep 2.72.0) - not for the mouse only.
+  const item = (lvl, label, text, title) => el('li', { class: 'hl ' + lvl, title: title || '' }, el('span', { class: 'hdot', 'aria-hidden': 'true' }), el('b', { text: label + ': ' }), text, title ? el('span', { class: 'sr', text: ` - ${title}` }) : '');
   const out = [];
   if (!h.scheduled) out.push(item('muted', 'Nightly run', 'not scheduled', 'Managed updates only move when someone clicks - Settings > Automation schedules it.'));
   else if (!h.nightlyAt) out.push(item('warn', 'Nightly run', 'not run yet'));
   else { const age = (Date.now() - Date.parse(h.nightlyAt)) / 36e5; out.push(item(h.nightlyFailed ? 'err' : age > 36 ? 'warn' : 'ok', 'Nightly run', `${fmtWhen(h.nightlyAt)}${h.nightlyFailed ? ` - ${nWord(h.nightlyFailed, 'problem')}` : age > 36 ? ' - not since' : ' - fine'}`)); }
-  if (h.certNotAfter) out.push(item(h.certLevel === 'ok' ? 'ok' : h.certLevel === 'failed' ? 'err' : 'warn', 'Certificate', `valid until ${new Date(h.certNotAfter).toLocaleDateString()}`));
+  // By its state (sweep 2.72.0): expired, expiring or missing said so - not "valid until" a past date, or nothing.
+  if (h.certLevel) { const when = h.certNotAfter ? new Date(h.certNotAfter).toLocaleDateString() : '', days = h.certNotAfter ? Math.ceil((Date.parse(h.certNotAfter) - Date.now()) / 864e5) : 0;
+    out.push(item(h.certLevel === 'ok' ? 'ok' : h.certLevel === 'failed' ? 'err' : 'warn', 'Certificate', !h.certNotAfter ? 'not on this computer' : days < 0 ? `expired on ${when}` : h.certLevel === 'warn' ? `expires in ${nWord(days, 'day')} (${when})` : `valid until ${when}`, h.certText || '')); }
   out.push(item(h.throttled ? 'warn' : 'ok', 'Intune throttling', h.throttled ? `${h.throttled}× in 24 hours` : 'none in 24 hours', h.throttled ? 'Intune asked to slow down - the app waited and tried again. Often during big sends or reports; nothing to do unless it keeps failing.' : ''));
   // The pilot releases (2.67.0): how many are out, and those the release rule holds - failed installs over its limit
   // stop a release by itself; Updates shows each one's installs.

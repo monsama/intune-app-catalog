@@ -72,10 +72,12 @@ function Global:Invoke-ManagedUpdateRun {
     # One run at a time (a nightly one may still be going when someone clicks Run now).
     $lockFile = Join-Path $reportDir 'managed-updates.lock'
     if (Test-WebRunLockHeld $lockFile) { Write-Host "Another managed-updates run is going ($(Get-Content -LiteralPath $lockFile -Raw -ErrorAction SilentlyContinue))."; return 1 }
+    # The stale lock as it was read (sweep 2.72.0): only that one is removed - a run that took the lock meanwhile keeps it.
+    $staleLock = Get-Content -LiteralPath $lockFile -Raw -ErrorAction SilentlyContinue
     # The process and when it started: after a crash, Windows can give the number to another process - that one doesn't hold the run.
     # Taken only when no other run took it at the same moment (sweep 2.65.5: CreateNew - checked and written were two steps).
     $lockMine = "$PID|$((Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o'))"
-    Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
+    if ($null -ne $staleLock -and (Get-Content -LiteralPath $lockFile -Raw -ErrorAction SilentlyContinue) -eq $staleLock) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
     try { $fs = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None); try { $bytes = [System.Text.Encoding]::UTF8.GetBytes($lockMine); $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() } }
     catch { Write-Host 'Another managed-updates run started at the same moment.'; return 1 }
     $failed = 0
@@ -180,6 +182,9 @@ function Global:Invoke-ManagedUpdateRun {
                 else { & $say $App.appName 'released' "$Ver released to the pilot groups (now $was for everyone else)$Note." }
             }
             foreach ($a in $managed) {
+                # One app's surprise doesn't stop the run (sweep 2.72.0: a bad download address threw, and every app after it,
+                # the clean-up, the backup and the weekly summary were skipped every night).
+                try {
                 $pilot = Get-WebAppRelease $a
                 $current = [string]$(if ($a.metadata) { $a.metadata.appVersion })
                 if ($pilot -and $pilotGone.ContainsKey([string]$a.appName)) {
@@ -317,6 +322,7 @@ function Global:Invoke-ManagedUpdateRun {
                 if (-not $built.ok) { & $say $a.appName 'failed' "Building the package for $($inst.version) failed: $($built.error)"; $failed++; continue }
                 $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $inst.version; productCode = $inst.productCode })
                 . $released $a ([string]$inst.version) $made " ($($inst.file))$dl"
+                } catch { & $say $a.appName 'failed' "It stopped with an error: $(Get-InnermostErrorMessage $_.Exception)"; $failed++ }
             }
         }
         # Superseded releases beyond the newest one (kept for rollback): deleted from Intune when the switch is on.
@@ -805,7 +811,10 @@ function Global:Save-WebInstallerDownload {
         $p = Join-Path $folder (([string]$inst.file) -replace '[\\/]+', [System.IO.Path]::DirectorySeparatorChar)
         if (Test-Path -LiteralPath $p -PathType Leaf) { $old = Get-Item -LiteralPath $p }
     }
-    $urlName = [System.IO.Path]::GetFileName(([Uri]$url).AbsolutePath)
+    # An address that isn't one (sweep 2.72.0) is said - it threw here, before the try below.
+    $parsed = $null
+    if (-not [Uri]::TryCreate($url, [UriKind]::Absolute, [ref]$parsed)) { return @{ ok = $false; changed = $false; text = "The download address isn't a valid address: $url" } }
+    $urlName = [System.IO.Path]::GetFileName($parsed.AbsolutePath)
     $ext = if ($old) { $old.Extension } else { [System.IO.Path]::GetExtension($urlName) }
     if ($ext -notin '.msi', '.exe') { return @{ ok = $false; changed = $false; text = "The download address doesn't name an .msi or .exe, and the folder has no installer to take the name from." } }
     $tmp = Join-Path $env:TEMP ("intunecat-dl-" + [guid]::NewGuid().ToString('N') + $ext)
@@ -1013,7 +1022,7 @@ function Global:Send-ManagedUpdateAlert {
                         $resp = $client.PostAsync([Uri]$al.WebhookUrl, $content).GetAwaiter().GetResult()
                         if (-not $resp.IsSuccessStatusCode) { throw "$([int]$resp.StatusCode) $($resp.ReasonPhrase)" }
                     }
-                    finally { $client.Dispose() }
+                    finally { if ($resp) { $resp.Dispose() }; if ($content) { $content.Dispose() }; $client.Dispose() }
                 }
                 else { [void](Invoke-RestMethod -MaximumRedirection 0 -Uri $al.WebhookUrl -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop) }
             }

@@ -152,17 +152,20 @@ function Global:Import-WebGraphModule {
     finally { [System.Threading.Monitor]::Exit($lock) }
 }
 
+function Global:Get-WebThrottleFile { try { Join-Path (Get-AppFolder -Kind Logs -Create) 'throttled.txt' } catch { '' } }
 function Global:Add-WebThrottleHit {
-    # A throttled request (429) noted with its time - Home's health line counts the last 24 hours (2.67.0).
-    if (-not $Global:App.ThrottleHits) { $Global:App.ThrottleHits = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)) }
-    $h = $Global:App.ThrottleHits
-    [void]$h.Add([DateTime]::UtcNow)
-    if ($h.Count -gt 500) { $h.RemoveRange(0, $h.Count - 500) }
+    # A throttled request (429) noted with its time - Home's health line counts the last 24 hours (2.67.0). In a file
+    # (sweep 2.72.0): the nightly and fast-track runs are processes of their own, and make most of the calls.
+    $f = Get-WebThrottleFile; if (-not $f) { return }
+    try { Add-Content -LiteralPath $f -Value ([DateTime]::UtcNow.ToString('o')) -Encoding ASCII -ErrorAction Stop } catch { $null = $_ }
 }
 function Global:Get-WebThrottleCount {
-    $h = $Global:App.ThrottleHits; if (-not $h) { return 0 }
-    $since = [DateTime]::UtcNow.AddHours(-24)
-    return @(@($h.ToArray()) | Where-Object { $_ -gt $since }).Count
+    $f = Get-WebThrottleFile; if (-not $f -or -not (Test-Path -LiteralPath $f)) { return 0 }
+    $since = [DateTime]::UtcNow.AddHours(-24); $n = 0; $keep = New-Object System.Collections.Generic.List[string]
+    foreach ($l in @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue)) { $t = [DateTime]::MinValue; if ([DateTime]::TryParse($l, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$t) -and $t.ToUniversalTime() -gt $since) { $n++; $keep.Add($l) } }
+    # Older lines dropped now and then - the file stays small.
+    if ($keep.Count -lt @(Get-Content -LiteralPath $f -ErrorAction SilentlyContinue).Count) { try { Set-Content -LiteralPath $f -Value $keep.ToArray() -Encoding ASCII } catch { $null = $_ } }
+    return $n
 }
 
 function Global:Invoke-WebGraph {

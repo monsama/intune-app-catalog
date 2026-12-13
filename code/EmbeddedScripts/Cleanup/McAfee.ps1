@@ -17,7 +17,8 @@ function Get-CleanupTargets {
         # one of them on the PC McAfee's removal tool isn't run either. This app is for the consumer McAfee PCs come with.
         Keep         = @('McAfee Agent*', 'McAfee Endpoint*', 'McAfee VirusScan Enterprise*', 'McAfee Host Intrusion*', 'McAfee Data*', 'McAfee DLP*',
             'McAfee Drive Encryption*', 'McAfee Management of Native Encryption*', 'McAfee File and Removable Media*', 'McAfee Policy Auditor*',
-            'McAfee Application Control*', 'McAfee Solidifier*', 'McAfee Active Response*', 'McAfee Threat Intelligence*', 'McAfee Network Security*')
+            'McAfee Application Control*', 'McAfee Solidifier*', 'McAfee Active Response*', 'McAfee Threat Intelligence*', 'McAfee Network Security*',
+            'McAfee Client Proxy*', 'McAfee SiteAdvisor Enterprise*', 'McAfee MOVE*', 'McAfee Security for Microsoft*', 'McAfee ePolicy*')
         KeepPackages = @()
         # McAfee's suite needs McAfee's removal tool (mccleanup.exe) - fetched, or from the packages folder (see the log).
         McAfeeTool = $true

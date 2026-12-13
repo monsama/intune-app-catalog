@@ -28,8 +28,6 @@ function Get-AppVersion { $e = Get-ChromeEntry; if ($e) { return [string]$e.Vers
 function Install-App([string]$File) {
     # The MSI installed for the machine, quietly; an installed Chrome is upgraded in place.
     $code = Invoke-DownloadProcess (Join-Path $env:SystemRoot 'System32\msiexec.exe') "/i `"$File`" /qn /norestart" 30
-    # Installed, a restart to finish files in use (3010) is no failure.
-    if ($code -in 1641, 3010) { return 0 }
     return $code
 }
 

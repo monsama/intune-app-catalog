@@ -1,5 +1,25 @@
 # Changelog
 
+## 2.72.0
+
+Full bug sweep.
+
+- Remove McAfee: the guard for McAfee's business products works - with McAfee Agent or Endpoint Security on a PC, McAfee's removal tool and the removal of McAfee's scheduled tasks are skipped (it looked in the list that had already left them out); more business products are kept (Client Proxy, SiteAdvisor Enterprise, MOVE, Security for Microsoft Exchange/SharePoint, ePolicy).
+- Clean-up apps: an uninstaller that found another installation running (1618) isn't followed by the removal by hand - the retry does it properly; Remove preinstalled Office says 1618 too when Office or another installation was busy. HP Connection Optimizer's InstallShield result code is read from its log - setup.exe exits 0 whatever happened.
+- Download apps (Chrome, TeamViewer): a restart the installer asks for is passed on to Intune (3010) instead of hidden.
+- The nightly run: one app's error no longer stops the whole run (a download address that wasn't valid stopped every app after it, the clean-up, the backup and the weekly summary, every night); the run lock removes only a stale lock it read, so two runs can't both start.
+- Releases of an own MSI package detected by name and version: the uninstall command's msiexec /x {code} follows each new installer's code, and the release keeps the code; Detect by name and version takes the name without its version ("M-Files 23.11.13135.3" never matched the next version).
+- A user: a name that finds nobody says so (it showed a nameless user with every app for [All users]).
+- Groups that reach nobody: two groups of one name aren't judged; after a group is made or its members change, the marks and the members read again.
+- Home's health line: the certificate said by its state - expired, expiring, missing - not "valid until" a past date; Intune throttling counted from the nightly and fast-track runs too; what each item means is read out, not only shown on hover.
+- Update scripts > Build and send builds every package before sending (an app without a package built here got only its settings - new detection, old scripts).
+- Device page: Bring up to date leaves out the apps whose inventory is behind; an app's Devices tab keeps "Asked" after a sync while the list is redrawn, and each Sync button names its device.
+- Assignments card: a device link closes it; it is placed again when a group's members open in it.
+- Release timeline: a release in a ring removed since says where it is (it read "is with undefined").
+- Detect by name and version: for the app it was asked for, even if another opens meanwhile.
+- Install errors: hex without 0x, longer hex and a raw Windows Installer code (1603) are read right; catalog files escape every control character.
+- Smaller: the webhook's response disposed, a dictionary detection rule copied before it is changed, dead CSS removed, Language and Wallpaper log lines say what really happens.
+
 ## 2.71.0
 
 - Apps: the side panel's stage box has no tinted background any more - a plain outline, the stage's colour in its dot and heading; with nothing to do there is no box. Its step has no "Next step:" label, its buttons are the same width (side by side when they fit), and the release timeline stands under the box, not in it - and isn't shown when it has only one stage ("Everyone": no pilot groups, no rings). In the side panel it has a heading (Release) and says in a sentence which version is where and what comes next.

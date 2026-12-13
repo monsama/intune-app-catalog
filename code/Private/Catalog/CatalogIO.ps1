@@ -203,6 +203,8 @@ function Global:ConvertTo-JsonStringLiteral {
     param([string]$Value)
     if ($null -eq $Value) { return '""' }
     $escaped = $Value.Replace('\', '\\').Replace('"', '\"').Replace("`t", '\t').Replace("`r", '\r').Replace("`n", '\n')
+    # The other control characters too (sweep 2.72.0): a strict JSON reader refuses them raw.
+    $escaped = [regex]::Replace($escaped, '[\x00-\x1F]', { param($m) '\u{0:x4}' -f [int][char]$m.Value })
     return '"' + $escaped + '"'
 }
 

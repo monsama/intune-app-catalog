@@ -446,10 +446,15 @@ function hcOpenBody(b, m) {
     el('div', { class: 'hcbody' }, m.body),
     el('footer', {}, el('span', { class: 'note', text: m.note || 'Esc closes' }), ...(m.buttons || [])));
   c.hidden = false;
+  hcPlace();
+}
+// Where the card sits (2.72.0: again when it grows - a group's members opened in it ran past the window's bottom).
+function hcPlace() {
+  const c = document.getElementById('cmpCard'), b = hcFor; if (!c || c.hidden || !b) return;
   const r = b.getBoundingClientRect(), w = c.offsetWidth, h = c.offsetHeight;
   const left = Math.max(16, Math.min(r.left, window.innerWidth - w - 16));
   let top = r.bottom + 6;
-  if (top + h > window.innerHeight - 8 && r.top - h - 6 >= 8) top = r.top - h - 6;
+  if (top + h > window.innerHeight - 8) top = r.top - h - 6 >= 8 ? r.top - h - 6 : Math.max(8, window.innerHeight - h - 8);
   c.style.left = left + 'px'; c.style.top = Math.max(8, top) + 'px';
 }
 

@@ -937,7 +937,7 @@ let devAll = null, devAllMore = false, devAllLoading = null, devOnly = '';
 // A device's name as a link to its page (2.50.0) - from an app's devices, its test, a group's members. Found by name
 // in the device list (one read, kept), or the list narrowed to it when there are two of that name.
 function deviceLink(name) {
-  return el('button', { type: 'button', class: 'linkbtn', text: name, title: `Open ${name} on the Devices page`, onclick: e => { e.stopPropagation(); openDeviceByName(name); } });
+  return el('button', { type: 'button', class: 'linkbtn', text: name, title: `Open ${name} on the Devices page`, onclick: e => { e.stopPropagation(); if (typeof hcClose === 'function') hcClose(); openDeviceByName(name); } });
 }
 // What one user gets (2.67.0): the catalog apps their groups (or [All users]) give them, by role - excluded ones said -
 // and their devices, each opening here. Several users match: the list to pick from.
@@ -1053,11 +1053,7 @@ async function openDevicePage(id) {
   const d = r.device;
   $('devName').textContent = d.name;
   // 2.45.0: what an update needs, on the button - its catalog apps with an older version (Intune's inventory), in one step.
-  { const n = (r.older || []).length, b = $('btnDevOlder');
-    b.textContent = n ? `Bring up to date (${n})...` : 'Up to date';
-    b.classList.toggle('primary', !!n);
-    setEnabled(b, n > 0 && !!d.entraId, !d.entraId ? 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.' : 'Every catalog app on it is on the current version (Intune\'s inventory).');
-    b.title = n ? `${nWord(n, 'catalog app')} with an older version on it: ${(r.older || []).map(x => `${x.app} ${x.version}`).join(', ')} - put it in their update groups in one step` : b.title; }
+  devOlder = { list: r.older || [], entra: !!d.entraId }; devOlderButton(new Set());
   $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.os, d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
   $('devGroupCount').textContent = r.groupsRead ? `(${(r.groups || []).length})` : '';
@@ -1099,6 +1095,16 @@ async function devStates(id, seq, names) {
     devStatesShow(r, new Set(part));
   }
 }
+// Bring up to date: its catalog apps with an older version - not those Intune reports installed (sweep 2.72.0: the
+// inventory is behind for them, and the button offered an update group for an app already up to date).
+let devOlder = { list: [], entra: false };
+function devOlderButton(behind) {
+  const list = devOlder.list.filter(x => !behind.has(x.app)), n = list.length, b = $('btnDevOlder');
+  b.textContent = n ? `Bring up to date (${n})...` : 'Up to date';
+  b.classList.toggle('primary', !!n);
+  setEnabled(b, n > 0 && devOlder.entra, !devOlder.entra ? 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.' : 'Every catalog app on it is on the current version (Intune\'s inventory, or Intune reports it installed).');
+  if (n) b.title = `${nWord(n, 'catalog app')} with an older version on it: ${list.map(x => `${x.app} ${x.version}`).join(', ')} - put it in their update groups in one step`;
+}
 // The count above the table (2.50.0) - from what each row's Inventory says now.
 function devAppCount() {
   const cnt = {}, pills = [...$('devApps').querySelectorAll('td.devinv .pill')];
@@ -1127,6 +1133,7 @@ function devStatesShow(r, part) {
       s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
   devAppCount();
+  devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => p.textContent === 'Inventory behind').map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
 $('btnDevGroup').addEventListener('click', async () => {

@@ -111,6 +111,8 @@ async function api(path, body = {}) {
     const j = await r.json();
     // The server version: a page to open comes back as its address - this browser opens it.
     if (path === '/api/open' && j && j.ok && j.url) window.open(j.url, '_blank', 'noopener');
+    // A change to groups (2.72.0): the Apps list's reach marks and the members kept are read again.
+    if (j && j.ok && /^\/api\/(group-job|batch-groups|replace-group)$/.test(path) && typeof groupsChanged === 'function') groupsChanged();
     // The server version: the session ended (taken over by a sign-in elsewhere, idle, signed out) - back to sign-in.
     if (j && j.error === 'bad token') { if (j.reason) { goSignIn(j.reason); return j; } if (SERVER) { goSignIn(''); return j; } showDead(); }
     // "deployed": the apps an answer offers to push to. One whose App ID the

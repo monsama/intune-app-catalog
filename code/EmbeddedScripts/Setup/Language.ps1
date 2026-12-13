@@ -140,7 +140,7 @@ try {
     $keep = @($DisplayLanguage, $UserLanguage, $base) | Where-Object { $_ }
     foreach ($l in @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })) {
         if ($keep -contains $l) { continue }
-        if ((Get-Date) -gt $deadline) { Write-LanguageLog "  $l not removed - time is up; the next run removes it."; continue }
+        if ((Get-Date) -gt $deadline) { Write-LanguageLog "  $l not removed - time is up; it stays (it can be removed in Settings, Time and language)."; continue }
         Write-LanguageLog "  removing the language $l..."
         try { [void](Uninstall-Language -Language $l -ErrorAction Stop); Write-LanguageLog "  $l removed." }
         catch { Write-LanguageLog "  $l not removed: $($_.Exception.Message)" }
