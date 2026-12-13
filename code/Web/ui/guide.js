@@ -414,6 +414,8 @@ function releaseTimeline(current, fast, rings) {
   const noPilot = !rings && Array.isArray(pilotGroupsKnown) && !pilotGroupsKnown.length && !((prefs && prefs.releaseRings) || []).length && (current < 0 || current >= 99);
   const all = noPilot ? ['Everyone'] : fast ? ['Pilot (fast track)', 'Everyone'] : [...names, 'Everyone'];
   const at = noPilot ? (current >= 99 ? 0 : -1) : current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current;
+  // One stage only (2.71.0: no pilot groups, no rings) - "Everyone" on its own said nothing; no timeline then.
+  if (all.length < 2) return '';
   return el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n })));
 }
 
