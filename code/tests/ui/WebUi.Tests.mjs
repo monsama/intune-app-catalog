@@ -695,6 +695,21 @@ try {
         $('devApps').replaceChildren(); $('devAppCount').textContent = ''; return r; });
       check(behind.pills === 'Inventory behind|Older|Up to date' && behind.count === '(3 - 1 inventory behind, 1 older)' && /detection rule found it/.test(behind.title),
         `${label}: device page - installed by Intune but older in the inventory says the inventory is behind; a failed one stays Older`, JSON.stringify(behind));
+      // 2.71.0: logs - a heading or a rule after a time is shaped too, "Error:" lines are failures, the card's last line has no rules.
+      const lg = await page.evaluate(async () => {
+        const card = el('div', { class: 'sendcard' }, el('pre', { class: 'log' }), el('span', { class: 'slast' }));
+        document.body.append(card); const pre = card.querySelector('pre');
+        logAppend(pre, '12:00:01 === Packaging ===\n12:00:02 ----------\n12:00:03 Error: Input folder not found\n=== Done ===\n');
+        const lastA = card.querySelector('.slast').textContent;
+        logAppend(pre, '\n---- Build package ----\n');
+        const lastB = card.querySelector('.slast').textContent;
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const lines = [...pre.querySelectorAll('.ln')].filter(x => !x.classList.contains('lblank')).map(x => (x.classList.contains('lhead') ? 'H:' : x.classList.contains('lgone') ? 'X:' : x.classList.contains('lerr') ? 'E:' : '') + (x.classList.contains('lgone') ? x.textContent : (() => { const c = x.cloneNode(true); c.querySelectorAll('.lx').forEach(n => n.remove()); return c.textContent; })()).trim()).join('|');
+        const copy = pre.textContent.includes('=== Packaging ===');
+        card.remove(); return { lines, lastA, lastB, copy };
+      });
+      check(lg.lines === 'H:12:00:01 Packaging|X:12:00:02 ----------|E:12:00:03 Error: Input folder not found|H:Done|H:Build package' && lg.lastA === 'Done' && lg.lastB === 'Build package' && lg.copy,
+        `${label}: logs - headings and rules after a time shaped too, Error lines red, the card's last line without rules; Copy keeps the text as written`, JSON.stringify(lg));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();

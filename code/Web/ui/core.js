@@ -185,7 +185,11 @@ function logAppend(pre, text) {
   pre.append(document.createTextNode(text));
   // A card in the corner shows the log's last line under it (2.55.0) - what is happening now, without opening the log.
   const card = pre.closest('.sendcard'), last = card && card.querySelector('.slast');
-  if (last) { const l = String(text).split('\n').map(x => x.trim()).filter(Boolean).pop(); if (l) last.textContent = l.replace(/^\d{1,2}:\d{2}(:\d{2})?\s+/, ''); }
+  // Without its time, rules or the rule around a heading (2.71.0: "=== Packaging ===" showed as written).
+  if (last) {
+    const l = String(text).split('\n').map(x => x.trim().replace(/^\d{1,2}:\d{2}(:\d{2})?\s+/, '')).filter(x => x && !LOG_RULE.test(x)).pop();
+    if (l) { const h = LOG_HEAD.exec(l); last.textContent = h ? h[3] : l; }
+  }
 }
 const stamp = () => new Date().toTimeString().slice(0, 8);
 
@@ -194,13 +198,15 @@ const stamp = () => new Date().toTimeString().slice(0, 8);
 // 2.38.70: and reads like the rest of the app - "=== Step ===" is a heading, rules of = and - go, [OK] / [WARN] /
 // [ERROR] are marks, times are grey, blank lines don't pile up. The text itself is never changed: what the step wrote
 // stays in the log (hidden, not removed), so code that appends to it and Copy get it as written.
-const logKind = l => /\[(FAILED|ERROR)\]|-> FAILED\b|^\s*(ERROR|FAILED)\b[:\s]|\bException\b/.test(l) ? 'lerr'
+// "Error: ..." and "Failed to ..." too (2.71.0) - the scripts say it in words, with a colour the page never got.
+const logKind = l => /\[(FAILED|ERROR)\]|-> FAILED\b|^\s*(ERROR|FAILED)\b[:\s]|^\s*(Error|Failed)\b[:\s]|\bException\b/.test(l) ? 'lerr'
   : /\[(WARN|WARNING|!)\]/.test(l) ? 'lwarn' : /\[OK\]|^\s*\[\+\]|^PASSED\b/.test(l) ? 'lok' : '';
 const logSeen = new WeakMap();
 const LOG_RULE = /^\s*([=\-*#_~])\1{3,}\s*$/;
 const LOG_HEAD = /^(\s*)(={2,}|-{3,})\s+(.+?)(\s+\2)?\s*$/;
 const LOG_TIME = /^(\d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?)(\s+)/;
-const LOG_TAG = /^(\s*)\[(OK|WARN|WARNING|ERROR|FAILED|INFO|\+|!)\]\s?/;
+// [SKIPPED] and [-] too (2.71.0): the group script's own marks were left in brackets.
+const LOG_TAG = /^(\s*)\[(OK|WARN|WARNING|ERROR|FAILED|INFO|SKIPPED|\+|-|!)\]\s?/;
 function logLine(line, prevBlank) {
   // Each line its own block; its line break kept in the text but not drawn (a block with a drawn break is two lines).
   const nl = line.endsWith('\n'), body = nl ? line.slice(0, -1) : line;
@@ -208,18 +214,22 @@ function logLine(line, prevBlank) {
   // Hidden marks stay in the text (Copy), not in what a screen reader reads - the mark's icon says it once (2.38.71).
   const hide = t => el('span', { class: 'lx', 'aria-hidden': 'true', text: t });
   if (!body.trim()) return el('span', { class: 'ln lblank' + (prevBlank ? ' lgone' : '') }, body, br());
-  if (LOG_RULE.test(body)) return el('span', { class: 'ln lgone', text: line });
-  const h = LOG_HEAD.exec(body);
+  // After a time too (2.71.0): Activity and a step's script output put the time first - "12:00:01 === Packaging ==="
+  // and "12:00:01 ----" were drawn as written, rules and all.
+  const t0 = LOG_TIME.exec(body), lead = t0 ? t0[0] : '', after = body.slice(lead.length);
+  if (LOG_RULE.test(after)) return el('span', { class: 'ln lgone', text: line });
+  const h = LOG_HEAD.exec(after);
   // The exact text around the heading is hidden (2.38.71: a fixed "=== " dropped extra spaces, a tab, trailing blanks).
-  if (h) { const at = body.indexOf(h[3], h[1].length + h[2].length); return el('span', { class: 'ln lhead' }, hide(body.slice(0, at)), h[3], at + h[3].length < body.length ? hide(body.slice(at + h[3].length)) : '', br()); }
-  const kind = logKind(body), parts = [];
+  if (h) { const at = after.indexOf(h[3], h[1].length + h[2].length);
+    return el('span', { class: 'ln lhead' }, t0 ? el('span', { class: 'lts', text: t0[1] }) : '', t0 ? t0[2] : '', hide(after.slice(0, at)), h[3], at + h[3].length < after.length ? hide(after.slice(at + h[3].length)) : '', br()); }
+  const kind = logKind(after), parts = [];
   let rest = body;
   const t = LOG_TIME.exec(rest);
   if (t) { parts.push(el('span', { class: 'lts', text: t[1] }), t[2]); rest = rest.slice(t[0].length); }
   const afterTime = rest;
   const g = LOG_TAG.exec(rest);
   if (g) {
-    const k = /OK|\+/.test(g[2]) ? 'ok' : /WARN|!/.test(g[2]) ? 'warn' : /ERROR|FAILED/.test(g[2]) ? 'err' : 'info';
+    const k = /OK|\+/.test(g[2]) ? 'ok' : /WARN|!|SKIPPED/.test(g[2]) ? 'warn' : /ERROR|FAILED/.test(g[2]) ? 'err' : 'info';
     parts.push(g[1], el('span', { class: 'ltag t-' + k }, hide(g[0].slice(g[1].length))));
     rest = rest.slice(g[0].length);
   }

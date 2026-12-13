@@ -291,13 +291,14 @@ async function fillPanel(a, into) {
     // 2.69.0: all fine and nothing to do - no box saying so; the facts below say where it stands.
     s.cls === 'ok' && !pnext ? '' : into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pstagehead ' + s.cls }, el('span', { class: 'pdot', 'aria-hidden': 'true' }), el('span', { text: s.label })), s.why ? el('span', { class: 'pstagewhy', text: s.why }) : ''),
     // 2.61.0: Assignments... isn't offered here when the panel's own Assignments (+ Add) are right below - the other step leads.
-    pnext ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(pnext.label, pnext.title, pnext.run, true), palso ? btn(palso.label, palso.title, palso.run) : '') : '',
+    // 2.71.0: no "Next step:" label - the words above say what to do, the buttons are the step.
+    pnext ? el('div', { class: 'pnext' }, btn(pnext.label, pnext.title, pnext.run, true), palso ? btn(palso.label, palso.title, palso.run) : '') : '',
     // 2.33.0: it replaced an MSI line-of-business app as Win32 - that one is still in Intune until it is retired.
     a.lobToRetire ? el('div', { class: 'plob' }, el('span', { text: 'The MSI line-of-business app this one replaces is still in Intune. Once this Win32 app has its groups, retire it: devices keep the software - this app finds it by the same MSI product code.' }),
       btn('Retire the MSI app...', 'Delete the old MSI line-of-business app from Intune', () => retireLobApp(a.name))) : '',
     // An MSI line-of-business app in Intune, not moved yet: what to do.
     !a.lobToRetire && a.hasAppId && isLobMsi(a) ? el('div', { class: 'plob' }, el('span', { text: "In Intune it is an MSI line-of-business app - it can't be updated as Win32, and Intune never gives the .msi back. Upload the .msi in the editor (App), Package it, then Send to Intune creates it as a Win32 app with its groups." })) : '',
-    app.managedUpdates ? releaseTimeline(pilot ? pilot.ring : (a.hasAppId ? 99 : -1), !!(pilot && pilot.fastTrack)) : '',
+    app.managedUpdates ? releaseTimeline(pilot ? pilot.ring : (a.hasAppId ? 99 : -1), !!(pilot && pilot.fastTrack), null, pilot ? pilot.version : a.version) : '',
     el('div', { class: 'pfacts' },
       // No version to pick for an app Microsoft or the Store keeps up to date - the row isn't shown at all.
       noVersion ? '' : (() => {
@@ -394,7 +395,7 @@ function panelSections(p, s, into) {
   for (const n of [...p.children]) if (n.classList && (n.classList.contains('pstage') || n.classList.contains('pnext') || (into && n.tagName === 'P'))) {
     if (words && !n.classList.contains('pnext')) { if (!words.isConnected) card.append(words); words.append(n); } else card.append(n);
   }
-  const tl = p.querySelector(':scope > .timeline'); if (tl) card.append(tl);
+  // The release timeline (2.71.0) stays outside the card - it says where a release is, not what to do.
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
   const where = { Version: 0, Updates: 0, Delivery: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2, 'Standard groups': 2 };
@@ -407,13 +408,23 @@ function panelSections(p, s, into) {
   }
   facts.replaceChildren(...secs.filter(x => x.children.length > 1), ...rest);
 }
-function releaseTimeline(current, fast, rings) {
+// -version (2.71.0, the side panel): said in words under the stages - which version is where, and what comes next.
+function releaseTimeline(current, fast, rings, version) {
   const names = rings || ['Pilot', ...((prefs && prefs.releaseRings) || []).map(r => r.name)];
   // No pilot groups set and nothing in a ring now (sweep 2.48.1): a release goes to everyone at once - no Pilot stage to show.
   const noPilot = !rings && Array.isArray(pilotGroupsKnown) && !pilotGroupsKnown.length && !((prefs && prefs.releaseRings) || []).length && (current < 0 || current >= 99);
   const all = noPilot ? ['Everyone'] : fast ? ['Pilot (fast track)', 'Everyone'] : [...names, 'Everyone'];
   const at = noPilot ? (current >= 99 ? 0 : -1) : current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current;
-  return el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n })));
+  // One stage only (2.71.0: no pilot groups, no rings) - "Everyone" on its own said nothing; no timeline then.
+  if (all.length < 2) return '';
+  const ol = el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n,
+    title: i < at ? `${n}: has it` : i === at ? `${n}: here now` : `${n}: next` })));
+  if (version === undefined) return ol;
+  const v = version ? `Version ${version}` : 'The current version', last = all.length - 1;
+  const words = at < 0 ? 'Not released yet - a new version starts with the first stage.'
+    : at === last ? `${v} is with everyone.`
+    : `${v} is with ${at === 0 && /^Pilot/.test(all[0]) ? 'the pilot groups' : all[at]} - ${all.slice(at + 1).map(n => n === 'Everyone' ? 'everyone' : n).join(', then ')} next${fast ? ' (fast track)' : ''}.`;
+  return el('div', { class: 'prelease' }, el('h3', { text: 'Release' }), ol, el('p', { class: 'muted', text: words }));
 }
 
 // ---------------------------------------------------------------- "Ready to deploy?" in the editor
