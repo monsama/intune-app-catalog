@@ -252,6 +252,10 @@ function Global:Get-WebPermissionChoice {
     $optional = @($requirements | Where-Object { -not $_.Required } | ForEach-Object { $_.Grant } | Where-Object { $required -notcontains $_ } | Select-Object -Unique)
     $purpose = @{}
     foreach ($r in $requirements) { if (-not $purpose.ContainsKey($r.Grant)) { $purpose[$r.Grant] = $r.Purpose } }
+    # 2.70.0: offered too (the Sync error sent here, and it wasn't listed) - not a setup requirement: it lets this app ask
+    # devices to check in, which only the Sync buttons and the sync after a release need.
+    $sync = 'DeviceManagementManagedDevices.PrivilegedOperations.All'
+    if ($required -notcontains $sync -and $optional -notcontains $sync) { $optional += $sync; $purpose[$sync] = 'ask devices to check in now: Sync beside a failed install, Sync the devices of an error, after a release' }
     return @{
         ok       = $true
         required = @($required | ForEach-Object { [ordered]@{ name = $_; purpose = $purpose[$_] } })

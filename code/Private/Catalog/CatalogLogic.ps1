@@ -2433,7 +2433,7 @@ function Global:Get-PermissionReport {
         @('Mail.Send', [bool]$Usage.Mail, 'Email alerts from the nightly run, sent from the mailbox set under Alerts (limit it to that mailbox with an application access policy)', 'Email alerts are set up.'),
         @('User.Read.All', [bool]$Usage.GroupsPage, 'Users, read only: the Groups page searches users to add as members and shows the members'' names', 'The Groups page adds users to groups.'),
         @('DeviceManagementConfiguration.Read.All', [bool]$Usage.Filters, 'Assignment filters, read only: the editor lists them, and each send looks the app''s filter up by its name', 'Apps have an assignment filter - it is looked up by name.'),
-        @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices: right after a release, the devices of its ring are asked to check in with Intune (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
+        @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices: ask devices to check in with Intune now - Sync beside a failed install (an app''s Devices tab), Sync the devices of an error (Why installs fail), and right after a release the devices of its ring (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
         @('Device.Read.All', [bool]$Usage.Devices, 'Devices, read only: install status lists the devices in an app''s groups that haven''t reported yet, and the Groups page shows device members by name', 'Apps are assigned to groups - install status lists their devices that haven''t reported yet; without it Graph gives those devices no name.')
     )
     foreach ($f in $feat) {
@@ -2443,7 +2443,9 @@ function Global:Get-PermissionReport {
         # 2.38.13: the Scripts page reads and sends platform scripts in Intune, whether or not this folder has one yet.
         elseif ($isGranted -and $f[0] -eq 'DeviceManagementScripts.ReadWrite.All') { & $row $f[0] 'optional' $f[2] 'For the Scripts page (platform scripts in Intune) - keep it if you use that page, remove it if you don''t.' }
         # Narrow read permissions "Add required permissions" grants: kept, not "remove it" (Mail.Send can send as anyone - that one is flagged).
-        elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'unused' $f[2] 'Syncing devices after a release is off (Settings > Updates) - remove it, or turn that on.' }
+        # 2.70.0: the Sync buttons use it whenever someone clicks them - kept, not "remove it".
+        elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'optional' $f[2] 'For the Sync buttons (a failed install, an error''s failed devices) - syncing after a release is off (Settings > Updates). It lets this app ask devices to check in, nothing more.' }
+        elseif (-not $isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'notset' $f[2] 'Needed for the Sync buttons (beside a failed install, an error''s failed devices) - without it they say it is missing. Add it if you want to sync devices from here.' }
         elseif ($isGranted -and $f[0] -ne 'Mail.Send') { & $row $f[0] 'optional' $f[2] 'Read only - nothing here uses it yet; it is used as soon as you do. Fine to keep.' }
         elseif ($isGranted) { & $row $f[0] 'unused' $f[2] $(if ($f[0] -eq 'Mail.Send') { 'No email alerts are set up - and Mail.Send can send as any mailbox: remove it, or limit it with an application access policy.' } else { 'Nothing here uses it yet.' }) }
         # Not there and not needed yet (2.38.45): its own status - "Optional" alone read the same as one that is there.

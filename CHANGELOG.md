@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.70.0
+
+- The permission to sync devices (DeviceManagementManagedDevices.PrivilegedOperations.All) is offered by Add required permissions... and the Entra setup script - the Sync buttons' error sent there, and it wasn't listed. Not a setup requirement: setup is complete without it.
+- Diagnostics > Check permissions says what it is for - the Sync buttons beside a failed install and for an error's failed devices, and the sync after a release - instead of "not needed yet", or "remove it" when syncing after a release is off.
+
 ## 2.69.0
 
 - Apps: the side panel's stage box is gone when all is fine and there is nothing to do (In Intune); where something is to do, the stage is the box's heading - a coloured dot and the stage on one line, centred - with what it means below in the text colour.
