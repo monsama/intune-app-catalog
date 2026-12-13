@@ -199,7 +199,8 @@ function Global:Start-WebRelease {
             PackageStamp = $(if ($own) { Get-WebPackageStamp $pkg.Path } else { '' })
             # What the server does next (2.38.42): the pilot groups - or, with none, everyone (promote and retire).
             Flow = $(if (@(Get-ReleaseRingGroups -Rings @(Get-WebReleaseRings) -Ring 0).Count) { 'pilot' } else { 'promote' })
-            ProductCode = $(if ($own) { [string]$next.metadata.detectionRule.Msi_ProductCode } else { '' })
+            # The installer's own code when the rule has none (sweep 2.72.0: detected by name and version) - kept with the release.
+            ProductCode = $(if ($own) { $pc = [string]$next.metadata.detectionRule.Msi_ProductCode; if (-not $pc) { try { $pc = [string](Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile)).productCode } catch { $pc = '' } }; $pc } else { '' })
             Delivery = $(if ($asPackage) { 'package' } else { '' }) }
     if ($started.ok) { Write-Log "[INFO] Releasing $name $version to pilot$(if ($Data.fastTrack) { ' on the fast track' }) (a new app superseding $current)..." }
     return $started

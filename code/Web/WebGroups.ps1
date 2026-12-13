@@ -1232,7 +1232,10 @@ function Global:Get-WebGroupReach {
     $read = Invoke-WebGraph -Permission 'Group.Read.All' -Action {
         param($Graph)
         $ids = @{}
-        foreach ($uri in @(Get-GroupLookupUris -Names $names)) { foreach ($g in @((& $Graph $uri).value)) { $ids[([string]$g.displayName).ToLowerInvariant()] = [string]$g.id } }
+        # Two groups by one name (sweep 2.72.0): not judged - Entra ID allows it, and which one an assignment means isn't known.
+        $dup = @{}
+        foreach ($uri in @(Get-GroupLookupUris -Names $names)) { foreach ($g in @((& $Graph $uri).value)) { $k = ([string]$g.displayName).ToLowerInvariant(); if ($ids.ContainsKey($k)) { $dup[$k] = $true }; $ids[$k] = [string]$g.id } }
+        foreach ($k in @($dup.Keys)) { $ids.Remove($k); $ids[$k + '#dup'] = '' }
         $empty = New-Object System.Collections.Generic.List[string]
         $found = @($names | Where-Object { $ids.ContainsKey($_.ToLowerInvariant()) })
         for ($i = 0; $i -lt $found.Count; $i += 20) {
@@ -1245,7 +1248,7 @@ function Global:Get-WebGroupReach {
                 if ([int]$x.status -eq 200 -and -not @($x.body.value).Count) { $empty.Add($n) }
             }
         }
-        @{ Missing = @($names | Where-Object { -not $ids.ContainsKey($_.ToLowerInvariant()) }); Empty = $empty.ToArray() }
+        @{ Missing = @($names | Where-Object { -not $ids.ContainsKey($_.ToLowerInvariant()) -and -not $ids.ContainsKey($_.ToLowerInvariant() + '#dup') }); Empty = $empty.ToArray() }
     }.GetNewClosure()
     if (-not $read.ok) { return @{ ok = $true; checked = $false; missing = @(); empty = @(); note = [string]$read.error } }
     $v = @{ ok = $true; checked = $true; missing = @($read.value.Missing); empty = @($read.value.Empty); at = (Get-Date).ToString('o') }
@@ -1280,7 +1283,8 @@ function Global:Get-WebUserApps {
     }.GetNewClosure()
     if (-not $read.ok) { return $read }
     $v = $read.value
-    if ($v.Users) { if (-not @($v.Users).Count) { return @{ ok = $false; error = "No user found for '$q'." } }; return @{ ok = $true; users = @($v.Users) } }
+    # An empty list is an answer too (sweep 2.72.0: it was read as "one user", a nameless one).
+    if ($v.ContainsKey('Users')) { if (-not @($v.Users).Count) { return @{ ok = $false; error = "No user found for '$q'." } }; return @{ ok = $true; users = @($v.Users) } }
     $mine = @{}; foreach ($g in @($v.Groups)) { $mine[$g.ToLowerInvariant()] = $g }
     $assigned = New-Object System.Collections.Generic.List[object]
     foreach ($a in @((Read-WebCatalogRecords).Apps | Sort-Object { [string]$_.appName })) {

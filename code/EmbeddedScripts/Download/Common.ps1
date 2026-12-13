@@ -144,7 +144,8 @@ switch ($Action) {
         finally { Remove-Item -LiteralPath $dl.Folder -Recurse -Force -ErrorAction SilentlyContinue }
         # An older copy still there isn't success (sweep 2.65.5): the detection wants $MinVersion - the installer's own code
         # says why it failed (1618: Intune tries again), not "not detected after a successful install".
-        if ((Test-AppInstalled) -and -not (Test-AppBelowMinVersion)) { Write-DownloadLog 'Installed.'; exit 0 }
+        # A restart to finish (3010/1641) is said to Intune (sweep 2.72.0) - installed, and the restart pending.
+        if ((Test-AppInstalled) -and -not (Test-AppBelowMinVersion)) { Write-DownloadLog "Installed$(if ($code -in 1641, 3010) { ' - a restart finishes it' })."; exit $(if ($code -in 1641, 3010) { 3010 } else { 0 }) }
         if (Test-AppInstalled) { Write-DownloadLog "Still $(Get-AppVersion) - older than $MinVersion (exit code $code)." } else { Write-DownloadLog "Not installed (exit code $code)." }
         exit $(if ($code) { $code } else { 1 })
     }

@@ -45,6 +45,8 @@ if ($DetectOnly) {
 }
 
 Write-CleanupLog '---- Remove preinstalled Office started'
+# Another installation running, or Office open (sweep 2.72.0): Intune is told to try again (1618), not that it failed.
+$busy = $false
 foreach ($o in @(Get-PreinstalledOffice)) {
     Write-CleanupLog "Removing $($o.Name) ($($o.Product))"
     $c = $o.Uninstall.Trim()
@@ -54,14 +56,15 @@ foreach ($o in @(Get-PreinstalledOffice)) {
     try {
         $proc = Start-Process -FilePath $file -ArgumentList $arguments -PassThru -WindowStyle Hidden -ErrorAction Stop
         if (-not $proc.WaitForExit(30 * 60000)) { try { $proc.Kill() } catch { $null = $_ }; Write-CleanupLog '  stopped after 30 minutes' }
-        else { Write-CleanupLog "  exit code $($proc.ExitCode)" }
+        else { Write-CleanupLog "  exit code $($proc.ExitCode)"; if ([int]$proc.ExitCode -in 1618, 17002, 17006) { $busy = $true } }
     }
     catch { Write-CleanupLog "  could not start: $($_.Exception.Message)" }
 }
 $left = @(Get-PreinstalledOffice)
 if ($left.Count) {
     # Office busy (an update, Microsoft 365 Apps being installed): failed for now - Intune tries again later.
-    Write-CleanupLog "Still installed: $(($left | ForEach-Object { $_.Name }) -join ', ')"
+    Write-CleanupLog "Still installed: $(($left | ForEach-Object { $_.Name }) -join ', ')$(if ($busy) { ' - another installation was running or Office was open; Intune tries again (1618)' })"
+    if ($busy) { exit 1618 }
     exit 1
 }
 Write-CleanupLog 'Done - no preinstalled Office left.'

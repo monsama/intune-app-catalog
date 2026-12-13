@@ -124,7 +124,13 @@ function Remove-CleanupProgram($Entry) {
             Set-Content -LiteralPath $iss -Value ([string]$Entry.Iss) -Encoding ASCII
             $plain = ([string]$own[1] -replace '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(?=\s|$)', ' ').Trim()
             $logIss = Join-Path $issDir 'uninstall.log'
-            return (Invoke-CleanupProcess $own[0] "$plain -s -f1`"$iss`" -f2`"$logIss`"".Trim() $(if ($Entry.Minutes) { [int]$Entry.Minutes } else { 10 }))
+            $code = Invoke-CleanupProcess $own[0] "$plain -s -f1`"$iss`" -f2`"$logIss`"".Trim() $(if ($Entry.Minutes) { [int]$Entry.Minutes } else { 10 })
+            # Its own result (sweep 2.72.0): setup.exe often exits 0 in silent mode whatever happened - the -f2 log's
+            # ResultCode says (0 done, -3 the response file didn't fit its dialogs).
+            $rc = ''; try { $m = [regex]::Match((Get-Content -LiteralPath $logIss -Raw -ErrorAction Stop), '(?im)^\s*ResultCode\s*=\s*(-?\d+)'); if ($m.Success) { $rc = $m.Groups[1].Value } } catch { $rc = '' }
+            if ($rc) { Write-CleanupLog "  InstallShield result code $rc$(if ($rc -eq '-3') { ' - the response file does not fit this version''s dialogs' })" }
+            if ($code -eq 0 -and $rc -and $rc -ne '0') { $code = 1 }
+            return $code
         }
         finally { Remove-Item -LiteralPath $issDir -Recurse -Force -ErrorAction SilentlyContinue }
     }
@@ -341,7 +347,7 @@ function Invoke-McAfeeRemovalTool($Tool) {
         if ($proc.WaitForExit(30 * 60000)) { $code = if ($null -eq $proc.ExitCode) { 1 } else { [int]$proc.ExitCode } }
         else { & taskkill.exe /PID $proc.Id /T /F 2>&1 | Out-Null; Write-CleanupLog '  stopped after 30 minutes (with what it started)'; $code = 1460 }
     }
-    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return 1 }
+    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return [pscustomobject]@{ Code = 1; Seconds = 0 } }
     $seconds = [int]((Get-Date) - $start).TotalSeconds
     Write-CleanupLog "  ended after $seconds s"
     foreach ($f in $out, $err) {
@@ -504,7 +510,8 @@ $restart = $false; $busyInstaller = $false
 # McAfee's suite - not WebAdvisor (its own uninstaller removes it below; McAfee's tool isn't asked to, sweep 2.64.4).
 # Not McAfee's business products either (sweep 2.65.5): those the targets keep.
 function Test-McAfeeSuiteName([string]$Name) { $Name -like 'McAfee*' -and $Name -notlike '*WebAdvisor*' -and -not (Test-CleanupLike $Name $Targets.Keep) }
-$mcafeeBusiness = @(if ($Targets.McAfeeTool) { Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' -and (Test-CleanupLike $_.Name $Targets.Keep) } })
+# From every Uninstall entry (sweep 2.72.0): the list of programs to remove leaves the kept ones out, so it never saw them.
+$mcafeeBusiness = @(if ($Targets.McAfeeTool) { Get-CleanupUninstallEntries | Where-Object { $_.Name -like 'McAfee*' -and (Test-CleanupLike $_.Name $Targets.Keep) } })
 if ($mcafeeBusiness.Count) { Write-CleanupLog "McAfee's removal tool not run: $(($mcafeeBusiness | ForEach-Object { $_.Name }) -join ', ') - a business product it could take along. Only the rest is removed." }
 if ($Targets.McAfeeTool -and -not $mcafeeBusiness.Count -and @(Get-CleanupPrograms | Where-Object { Test-McAfeeSuiteName $_.Name }).Count) {
     $tool = Get-McAfeePackagedTool
@@ -545,7 +552,8 @@ foreach ($e in @(Get-CleanupPrograms)) {
     $code = Remove-CleanupProgram $e
     Write-CleanupLog "  exit code $code"
     # Another installation running (sweep 2.65.5: Microsoft 365 Apps during Autopilot) - Intune is told to try again (1618).
-    if ($code -eq 1618) { $busyInstaller = $true }
+    # Not removed by hand then (sweep 2.72.0): its uninstaller never ran - the retry does it properly.
+    if ($code -eq 1618) { $busyInstaller = $true; continue }
     if ($code -in 1641, 3010) { $restart = $true }
     # Still listed after its uninstaller (failed, or stopped at its time limit): removed by hand when the list says so.
     elseif ($e.Force -and @(Get-CleanupPrograms | Where-Object { $_.Key -eq $e.Key }).Count) { [void](Remove-CleanupProgramByHand $e) }

@@ -1035,7 +1035,9 @@ function Global:Get-WebMsiDetectionAdvice {
     if ($inst -and $inst.productCode) { & $add $inst.productCode }
     if ([string]$Data.code) { & $add $Data.code }
     # The name Windows lists: the one set for devices, else the MSI's own, else the app's.
-    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($inst -and $inst.name) { [string]$inst.name } else { [string]$a.appName }
+    # Without the version in it (sweep 2.72.0: "M-Files 23.11.13135.3" never matched the next version) - Get-ListedBaseName.
+    $name = if ([string]$a.detectedName) { [string]$a.detectedName } elseif ($inst -and $inst.name) { Get-ListedBaseName ([string]$inst.name) } else { [string]$a.appName }
+    if (-not $name) { $name = [string]$a.appName }
     $out = @{ ok = $true; codes = $codes.ToArray(); name = $name }
     if ($Data.make) {
         $ver = ([string]$Data.version).Trim()

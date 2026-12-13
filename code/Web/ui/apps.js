@@ -172,18 +172,22 @@ async function loadInstallCounts(force) {
 }
 // 2.67.0: the catalog's groups that aren't in Entra ID or have no members - an app whose groups are all such reaches
 // nobody, and its row says so. Read after the list (the server keeps it 10 minutes); not connected: nothing said.
-let groupReach = null, reachLoading = false, reachAt = 0;
-async function loadGroupReach(force) {
-  if (reachLoading || !(typeof state !== 'undefined' && state && state.configured)) return;
-  if (!force && reachAt && Date.now() - reachAt < 10 * 60000) return;
-  reachLoading = true;
-  try {
-    const r = await api('/api/group-reach', { fresh: !!force });
+let groupReach = null, reachLoading = null, reachAt = 0, reachFresh = false;
+// The read in flight is shared (sweep 2.72.0: Home's health line waited on a read that had returned at once).
+function loadGroupReach(force) {
+  if (reachLoading) return reachLoading;
+  if (!(typeof state !== 'undefined' && state && state.configured)) return Promise.resolve();
+  if (!force && reachAt && Date.now() - reachAt < 10 * 60000) return Promise.resolve();
+  reachLoading = (async () => { try {
+    const r = await api('/api/group-reach', { fresh: !!force || reachFresh }); reachFresh = false;
     reachAt = Date.now();
     groupReach = r.ok && r.checked ? { missing: new Set((r.missing || []).map(x => x.toLowerCase())), empty: new Set((r.empty || []).map(x => x.toLowerCase())) } : null;
     renderApps();
-  } finally { reachLoading = false; }
+  } finally { reachLoading = null; } })();
+  return reachLoading;
 }
+// A group made, renamed or its members changed (sweep 2.72.0): the marks and the members read again, not up to 10 minutes later.
+function groupsChanged() { reachAt = 0; reachFresh = true; groupMembersCache.clear(); }
 // 'missing' / 'empty' for a group the last read found so, else ''.
 function groupReachOf(g) { if (!groupReach) return ''; const k = String(g).toLowerCase(); return groupReach.missing.has(k) ? 'missing' : groupReach.empty.has(k) ? 'empty' : ''; }
 // Nobody gets it through its groups: every Required, Available and Uninstall group is missing or empty (none of Intune's own).
@@ -253,8 +257,10 @@ function whoCard(b, a) {
 // along the column reads nothing.
 const groupMembersCache = new Map();
 let groupMembersSeq = 0;
+// The members box changed: the card placed again (sweep 2.72.0 - it grew past the window's bottom).
+function boxSet(box, ...kids) { box.replaceChildren(...kids); if (typeof hcPlace === 'function') hcPlace(); }
 async function showGroupMembers(name, chip, box, chipBtns) {
-  if (chip.getAttribute('aria-expanded') === 'true') { chip.setAttribute('aria-expanded', 'false'); box.hidden = true; box.replaceChildren(); return; }
+  if (chip.getAttribute('aria-expanded') === 'true') { chip.setAttribute('aria-expanded', 'false'); box.hidden = true; boxSet(box, ); return; }
   for (const c of chipBtns) c.setAttribute('aria-expanded', 'false');
   chip.setAttribute('aria-expanded', 'true'); box.hidden = false;
   const openIt = el('button', { type: 'button', class: 'linkbtn', text: 'Open in Groups...', title: `${name} on the Groups page: all its members, add or remove them`, onclick: e => { e.stopPropagation(); hcClose(); showView('groups'); openGroup(name); } });
@@ -262,22 +268,22 @@ async function showGroupMembers(name, chip, box, chipBtns) {
   const seq = ++groupMembersSeq;
   let hit = groupMembersCache.get(name.toLowerCase());
   if (!hit || Date.now() - hit.at > 180000) {
-    box.replaceChildren(head('Reading its members...'));
+    boxSet(box, head('Reading its members...'));
     const r = await api('/api/group-get', { name });
     if (seq !== groupMembersSeq || chip.getAttribute('aria-expanded') !== 'true') return;
     hit = { at: Date.now(), r }; if (r.ok && r.found) groupMembersCache.set(name.toLowerCase(), hit); else groupMembersCache.delete(name.toLowerCase());
   }
   const r = hit.r;
-  if (!r.ok) { box.replaceChildren(head(`Couldn't be read: ${r.error}`, 'gmeta warn')); return; }
-  if (!r.found) { box.replaceChildren(head(r.pending ? 'Just created - Entra ID is still copying it; try again in a moment.' : "Entra ID has no group with this name - it reaches nobody.", 'gmeta warn')); return; }
+  if (!r.ok) { boxSet(box, head(`Couldn't be read: ${r.error}`, 'gmeta warn')); return; }
+  if (!r.found) { boxSet(box, head(r.pending ? 'Just created - Entra ID is still copying it; try again in a moment.' : "Entra ID has no group with this name - it reaches nobody.", 'gmeta warn')); return; }
   const m = r.members || [];
-  if (!m.length) { box.replaceChildren(head('No members - the app reaches nobody through it.', 'gmeta warn')); return; }
+  if (!m.length) { boxSet(box, head('No members - the app reaches nobody through it.', 'gmeta warn')); return; }
   const by = t => m.filter(x => x.type === t).length;
   const parts = [['Device', 'device'], ['User', 'user'], ['Group', 'group']].map(([t, w]) => by(t) ? nWord(by(t), w) : '').filter(Boolean);
   const other = m.length - by('Device') - by('User') - by('Group');
   if (other) parts.push(`${other} other`);
   const shown = m.slice(0, 50);
-  box.replaceChildren(head(`${nWord(m.length, 'member')}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`),
+  boxSet(box, head(`${nWord(m.length, 'member')}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`),
     el('ul', { class: 'gmlist' }, ...shown.map(x => el('li', {}, x.type === 'Device' ? deviceLink(x.name) : el('span', { text: x.name || x.upn || x.id }),
       el('span', { class: 'gmeta', text: x.type === 'User' && x.upn && x.upn !== x.name ? `${x.type} · ${x.upn}` : x.type })))),
     m.length > shown.length ? el('div', { class: 'gmeta', text: `and ${m.length - shown.length} more - Open in Groups... shows them all` }) : '');
@@ -2732,9 +2738,12 @@ async function checkSelfUpdating() {
 function checkSelfSoon() { clearTimeout(selfTimer); selfTimer = setTimeout(checkSelfUpdating, 300); }
 $('xType').addEventListener('change', checkSelfSoon);
 $('xProductCode').addEventListener('input', checkSelfSoon);
-$('btnDetByName').addEventListener('click', async () => {
+$('btnDetByName').addEventListener('click', async e => {
   const ver = ['greaterThanOrEqual', 'equal', 'greaterThan'].includes($('xOperator').value) ? $('xValue').value.trim() : '';
-  const r = await api('/api/msi-detection-advice', { name: editingName, code: normGuid($('xProductCode').value), make: true, version: ver });
+  // For the app it was asked for (sweep 2.72.0): another opened meanwhile doesn't get its script.
+  const forApp = editingName, btn = e.currentTarget; btn.disabled = true;
+  let r; try { r = await api('/api/msi-detection-advice', { name: forApp, code: normGuid($('xProductCode').value), make: true, version: ver }); } finally { btn.disabled = false; }
+  if (editingName !== forApp) return;
   if (!r.ok) { toast(r.error, true); return; }
   $('xType').value = 'Script'; $('xScript').value = r.script; showDetFields();
   for (const id of ['xType', 'xScript']) $(id).dispatchEvent(new Event('input', { bubbles: true }));

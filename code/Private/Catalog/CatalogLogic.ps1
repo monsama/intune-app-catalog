@@ -1758,6 +1758,11 @@ function Global:Set-ManagedAppPin {
         $m.detectionRule = $rule.Rule
         # A new MSI usually has a new product code: "msiexec /x {old}" would uninstall nothing.
         $newCode = [string]$rule.Rule.Msi_ProductCode
+        # Detected by name and version (sweep 2.72.0): no code in the rule - the uninstall command's own msiexec /x {code}
+        # follows the new installer's code all the same, as it did with an MSI rule.
+        if (-not $oldCode -and [string]$rule.Rule.Type -eq 'Script' -and $ProductCode -match '^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$' -and [string]$m.uninstallCommand -match '(?i)msiexec(\.exe)?\s+/x\s*"?(\{[0-9A-Fa-f-]{36}\})') {
+            $oldCode = $Matches[2]; $newCode = $ProductCode.ToUpperInvariant()
+        }
         if ($oldCode -and $newCode -and $oldCode -ne $newCode -and [string]$m.uninstallCommand -and ([string]$m.uninstallCommand).IndexOf($oldCode, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
             $m.uninstallCommand = [regex]::Replace([string]$m.uninstallCommand, [regex]::Escape($oldCode), $newCode.Replace('$', '$$'), 'IgnoreCase')
         }
@@ -1802,7 +1807,8 @@ function Global:Set-DetectionRuleVersion {
     #>
     param($Rule, [string]$Version, [string]$ProductCode)
     if (Test-VersionDetectionRule $Rule) { return @{ Rule = $Rule; Changed = $false } }
-    $r = $Rule.PSObject.Copy()
+    # A copy for a dictionary too (sweep 2.72.0: PSObject.Copy() gave back the same [ordered] rule, changed in place).
+    $r = if ($Rule -is [System.Collections.IDictionary]) { [pscustomobject]$Rule } else { $Rule.PSObject.Copy() }
     $before = ($Rule | ConvertTo-Json -Compress -Depth 4)
     $ops = 'greaterThanOrEqual', 'greaterThan', 'equal'
     switch ([string]$r.Type) {
@@ -1815,7 +1821,9 @@ function Global:Set-DetectionRuleVersion {
         'Registry' { $r.Reg_DetectionValue = $Version; if ([string]$r.Reg_Operator -notin $ops) { $r.Reg_Operator = 'greaterThanOrEqual' } }
         'Script' {
             $lit = ConvertTo-PsLiteral $Version
-            $r.Script_Content = [regex]::Replace([string]$r.Script_Content, "(?m)^(\`$pattern = '(?:[^']|'')*'; \`$want = )'(?:[^']|'')*'", [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups[1].Value + $lit }.GetNewClosure(), 1)
+            # The first such line only (sweep 2.72.0: a count of 1 there was read as RegexOptions.IgnoreCase).
+            $rx = [regex]::new("(?m)^(\`$pattern = '(?:[^']|'')*'; \`$want = )'(?:[^']|'')*'")
+            $r.Script_Content = $rx.Replace([string]$r.Script_Content, [System.Text.RegularExpressions.MatchEvaluator] { param($m) $m.Groups[1].Value + $lit }.GetNewClosure(), 1)
         }
     }
     return @{ Rule = $r; Changed = (($r | ConvertTo-Json -Compress -Depth 4) -ne $before) }
@@ -2508,10 +2516,13 @@ function Global:Get-InstallErrorInfo {
     $text = ([string]$Code).Trim()
     if (-not $text) { return $null }
     $n = 0L
-    if ($text -match '^0x([0-9A-Fa-f]{1,8})') { $n = [Convert]::ToInt64($Matches[1], 16) }
-    elseif ($text -match '^(-?\d+)') { $n = [long]$Matches[1] } else { return $null }
+    # Hex with or without 0x, the last 8 digits of a longer one (sweep 2.72.0: "87D1041C" was read as 87).
+    if ($text -match '^0x[0-9A-Fa-f]*?([0-9A-Fa-f]{1,8})(?![0-9A-Fa-f])' -or $text -match '^(?=[0-9A-Fa-f]*[A-Fa-f])([0-9A-Fa-f]{8})(?![0-9A-Fa-f])') { $n = [Convert]::ToInt64($Matches[1], 16) }
+    elseif ($text -match '^(-?\d{1,18})(?!\d)') { $n = [long]$Matches[1] } else { return $null }
     $u = [uint32]($n -band 0xFFFFFFFFL)
     if ($u -eq 0) { return $null }
+    # A Windows Installer exit code as it is (1603) reads like Intune's 0x80070643 (sweep 2.72.0).
+    if ($u -ge 1600 -and $u -le 1650) { $u = [uint32](0x80070000L + $u) }
     $hex = '0x{0:X8}' -f $u
     $known = @{
         '0x87D1041C' = @('The installer finished, but the app wasn''t detected afterwards.', 'The detection rule doesn''t match what the installer leaves behind: check the rule (path, registry key, MSI product code, version marker) - for a newer version, the version it checks for.')
