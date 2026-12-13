@@ -2461,6 +2461,15 @@ td.nowrap { white-space: nowrap; }
 .apppanel .pcard.info { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 30%, transparent); }
 .apppanel .pcard.err { background: var(--err-bg); border-color: color-mix(in srgb, var(--err) 30%, transparent); }
 .apppanel .pcard .pstage { gap: 6px; }
+/* 2.69.0: the stage as the card's heading - a dot and the stage on one line, centred; what it means below in the text colour. */
+.apppanel .pstage .pstagehead { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; line-height: 1.3; }
+.apppanel .pstage .pdot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; flex: none; }
+.apppanel .pstage .pstagehead.ok { color: var(--ok); }
+.apppanel .pstage .pstagehead.warn { color: var(--warn); }
+.apppanel .pstage .pstagehead.err { color: var(--err); }
+.apppanel .pstage .pstagehead.info { color: var(--accent); }
+.apppanel .pstage .pstagehead.muted { color: var(--muted); }
+.apppanel .pstage .pstagewhy { color: var(--fg); font-size: 13px; line-height: 1.5; opacity: .9; }
 .apppanel .pcard .pnext { flex-wrap: wrap; gap: 8px; }
 .apppanel .pcard .pnext > .muted { flex-basis: 100%; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
 .apppanel .pcard .timeline { margin: 0; }

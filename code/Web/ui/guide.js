@@ -288,7 +288,8 @@ async function fillPanel(a, into) {
     into ? '' : el('div', { class: 'phead' }, iconFor(a), el('h2', { text: a.name }),
       el('button', { class: 'btn small', text: 'App page', 'aria-label': `${a.name}: app page`, title: 'Its overview, settings, devices, versions, activity and test', onclick: () => openAppPage(a.name) }),
       el('button', { class: 'btn small ghost iconbtn pclose', text: '×', 'aria-label': 'Close this panel', title: 'Close this panel', onclick: () => { selected.clear(); renderApps(); } })),
-    into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pill ' + s.cls, text: s.label }), el('span', { class: 'muted', text: ' ' + (s.why || '') })),
+    // 2.69.0: all fine and nothing to do - no box saying so; the facts below say where it stands.
+    s.cls === 'ok' && !pnext ? '' : into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pstagehead ' + s.cls }, el('span', { class: 'pdot', 'aria-hidden': 'true' }), el('span', { text: s.label })), s.why ? el('span', { class: 'pstagewhy', text: s.why }) : ''),
     // 2.61.0: Assignments... isn't offered here when the panel's own Assignments (+ Add) are right below - the other step leads.
     pnext ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(pnext.label, pnext.title, pnext.run, true), palso ? btn(palso.label, palso.title, palso.run) : '') : '',
     // 2.33.0: it replaced an MSI line-of-business app as Win32 - that one is still in Intune until it is retired.

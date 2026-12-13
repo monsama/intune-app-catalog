@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.69.0
+
+- Apps: the side panel's stage box is gone when all is fine and there is nothing to do (In Intune); where something is to do, the stage is the box's heading - a coloured dot and the stage on one line, centred - with what it means below in the text colour.
+
 ## 2.68.0
 
 - Install errors: winget's install errors (0x8A150101 to 0x8A150114 - the app is running, another installation in progress, files in use, a restart needed, ...) are explained - also as Intune reports them, keeping only their last 16 bits (0x80070102 is winget's "another installation is in progress", not a timeout).
