@@ -686,6 +686,15 @@ try {
       await unnamed('Apps on a device'); await a11y('Apps on a device');
       await page.evaluate(() => { api = window.__apiDv; document.getElementById('dlgDevice').close(); });
       check(/^Choose a device \(2\)\|PC-0042 - n@x - last sync .+\|PC-0043$/.test(dvList) && dvA.rows === 2 && dvA.btn === 'Put PC-0042 in 2 groups' && /Up to date \(1\)/.test(dvA.cur) && /Required for already - PC-0042 gets every other app/.test(dvB) && dvC === 'Put PC-0042 in 1 group', `${label}: by device - chosen from a list, its apps with an older version, a group each (a shared one says what it means), the button counts them`, JSON.stringify({ dvList, dvA, dvB, dvC }));
+      // 2.68.0: the device page - Intune says Installed while the inventory still lists the older version: "Inventory behind", and the count follows.
+      const behind = await page.evaluate(() => {
+        const row = (app, inv) => el('tr', {}, el('td', { text: app }), el('td'), el('td'), el('td'), el('td', { class: 'devinv' }, el('span', { class: 'pill fixw warn', text: inv })), el('td', { class: 'devstate', 'data-app': app }, el('span', { class: 'muted', text: '…' })));
+        $('devApps').replaceChildren(row('ZZ A', 'Older'), row('ZZ B', 'Older'), row('ZZ C', 'Up to date'));
+        devStatesShow({ ok: true, states: { 'ZZ A': { state: 'Installed', lastSeen: '' }, 'ZZ B': { state: 'Failed', error: '0x80070643' }, 'ZZ C': { state: 'Installed' } } }, new Set(['ZZ A', 'ZZ B', 'ZZ C']));
+        const r = { pills: [...document.querySelectorAll('#devApps td.devinv .pill')].map(p => p.textContent).join('|'), count: $('devAppCount').textContent, title: document.querySelector('#devApps td.devinv .pill').title };
+        $('devApps').replaceChildren(); $('devAppCount').textContent = ''; return r; });
+      check(behind.pills === 'Inventory behind|Older|Up to date' && behind.count === '(3 - 1 inventory behind, 1 older)' && /detection rule found it/.test(behind.title),
+        `${label}: device page - installed by Intune but older in the inventory says the inventory is behind; a failed one stays Older`, JSON.stringify(behind));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();

@@ -1074,15 +1074,14 @@ async function openDevicePage(id) {
   // What needs a look first (2.50.0): not found, still there, older - then the rest by name; the count of each above.
   const rank = x => { const c = state_(x)[0]; return c === 'err' ? 0 : c === 'warn' ? 1 : 2; };
   const rows = (r.assigned || []).slice().sort((p, q) => rank(p) - rank(q) || String(p.app).localeCompare(String(q.app)));
-  const cnt = {}; for (const x of rows) { const t = state_(x)[1]; if (['Not found', 'Older', 'Still there'].includes(t)) cnt[t] = (cnt[t] || 0) + 1; }
-  $('devAppCount').textContent = rows.length ? `(${rows.length}${Object.keys(cnt).length ? ' - ' + Object.entries(cnt).map(([t, n]) => `${n} ${t.toLowerCase()}`).join(', ') : ''})` : '';
   $('devApps').replaceChildren(...(rows.length ? rows.map(x => { const st = state_(x); return el('tr', {},
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
     el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why', text: 'via ' + x.via.join(', ') })),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
-    el('td', {}, el('span', { class: 'pill fixw ' + st[0], text: st[1] })),
+    el('td', { class: 'devinv' }, el('span', { class: 'pill fixw ' + st[0], text: st[1] })),
     el('td', { class: 'devstate', 'data-app': x.app }, x.inIntune && x.role !== 'Excluded' ? el('span', { class: 'muted', text: '…' }) : el('span', { class: 'muted', text: '-' }))); })
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: r.groupsRead ? 'None of its groups has a catalog app - Put in a group... gives it one.' : 'Not known - its groups couldn\'t be read.' }))]));
+  devAppCount();
   devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
   const mine = new Set(rows.map(x => x.app));
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
@@ -1100,10 +1099,23 @@ async function devStates(id, seq, names) {
     devStatesShow(r, new Set(part));
   }
 }
+// The count above the table (2.50.0) - from what each row's Inventory says now.
+function devAppCount() {
+  const cnt = {}, pills = [...$('devApps').querySelectorAll('td.devinv .pill')];
+  for (const p of pills) if (['Not found', 'Older', 'Still there', 'Inventory behind'].includes(p.textContent)) cnt[p.textContent] = (cnt[p.textContent] || 0) + 1;
+  $('devAppCount').textContent = pills.length ? `(${pills.length}${Object.keys(cnt).length ? ' - ' + Object.entries(cnt).map(([t, n]) => `${n} ${t.toLowerCase()}`).join(', ') : ''})` : '';
+}
 function devStatesShow(r, part) {
   for (const td of $('devApps').querySelectorAll('td.devstate[data-app]')) {
     if (!part.has(td.dataset.app)) continue;
     const s = r.ok ? (r.states || {})[td.dataset.app] : null;
+    // Intune says installed while the inventory still lists the old version or none (2.68.0): the inventory is behind -
+    // Intune's state is its detection rule's answer at the last check-in, the inventory is renewed later (often a day).
+    const inv = td.parentElement.querySelector('td.devinv .pill');
+    if (s && /^installed/i.test(s.state) && inv && ['Older', 'Not found'].includes(inv.textContent)) {
+      const was = inv.textContent; inv.className = 'pill fixw muted'; inv.textContent = 'Inventory behind';
+      inv.title = `Intune's inventory still ${was === 'Older' ? 'lists the older version' : "doesn't list it"} - Intune reports it installed (its detection rule found it${s.lastSeen ? ' ' + fmtWhen(s.lastSeen) : ''}). The inventory is renewed later, often within a day.`;
+    }
     if (!s) { if (td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.ok ? 'Intune had nothing for it' : r.error })); continue; }
     const cls = stateClass(s.state);
     td.replaceChildren(el('span', { class: 'pill fixw ' + cls, text: s.state, title: [s.detail, s.lastSeen ? 'Reported ' + fmtWhen(s.lastSeen) : ''].filter(Boolean).join(' - ') }),
@@ -1114,6 +1126,7 @@ function devStatesShow(r, part) {
       s.detail && !s.error ? el('span', { class: 'why', text: s.detail }) : '',
       s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
+  devAppCount();
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
 $('btnDevGroup').addEventListener('click', async () => {
