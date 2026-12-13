@@ -746,6 +746,15 @@ Assert-True ($det -like "*'Vendor.App'*" -and $det -like "*'24.09'*" -and $det -
 $pinApp = [pscustomobject]@{ managedUpdates = $true; wingetId = 'Vendor.App'; metadata = [pscustomobject]@{ appVersion = '5.1'; installCommand = $wingetDefaults.installCommand; uninstallCommand = $wingetDefaults.uninstallCommand; installContext = 'System'; detectionRule = $null } }
 Assert-True ((Set-ManagedAppPin $pinApp) -and $pinApp.metadata.installCommand -like "*--version '5.1'*" -and $pinApp.metadata.detectionRule.Script_Content -like "*'5.1'*") "Set-ManagedAppPin: commands and detection follow the App version"
 Assert-True (-not (Set-ManagedAppPin $pinApp)) "Set-ManagedAppPin: nothing to change the second time"
+# 2.73.0: versions - a number newer than a word, "+build" and "(x64)" not part of it; a release writes an older "installed"
+# script anew in today's form, keeping its pattern; a narrower pattern for new scripts - "(Remove only)" isn't a build.
+Assert-True ((Compare-AppVersionText '2.0.5' '2.0.rc1') -eq -1 -and (Compare-AppVersionText '1.2.3' '1.2.3+build5') -eq 0 -and (Compare-AppVersionText '3.0' '3.0 (x64)') -eq 0 -and (Compare-AppVersionText '1.0' '1.0-beta') -eq -1) "Compare-AppVersionText (2.73.0): a number beats a word, build metadata and an architecture aren't the version"
+$oldPat = '^ZZ\ Old(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$'
+$oldRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (New-InstalledAppDetectionScript -Pattern $oldPat -Version '1.0' -CompareV2) }
+$newRule = (Set-DetectionRuleVersion -Rule $oldRule -Version '2.0').Rule
+Assert-True ((Get-DetectionBlocks $oldRule).Form -eq 'installed' -and $newRule.Script_Content -ceq (New-InstalledAppDetectionScript -Pattern $oldPat -Version '2.0') -and $newRule.Script_Content -ne $oldRule.Script_Content.Replace("'1.0'", "'2.0'")) "Set-DetectionRuleVersion (2.73.0): an older installed-form script is written anew in today's form, its pattern kept"
+$np = Get-InstalledNamePattern 'ZZ Agent'
+Assert-True ('ZZ Agent (x64)' -match $np -and 'ZZ Agent 2.1' -match $np -and -not ('ZZ Agent (Remove only)' -match $np) -and (ConvertFrom-InstalledNamePattern $np) -eq 'ZZ Agent' -and (ConvertFrom-InstalledNamePattern $oldPat) -eq 'ZZ Old') "Get-InstalledNamePattern (2.73.0): only builds in parentheses; old and new patterns read back"
 # 2.72.0: an own MSI detected by name and version - its uninstall's msiexec /x {code} follows the new installer's code.
 $byName = [pscustomobject]@{ appName = 'ZZ ByName'; wingetId = ''; managedUpdates = $true; metadata = [pscustomobject]@{ appVersion = '2.0'; uninstallCommand = 'msiexec /x {11111111-1111-1111-1111-111111111111} /qn /norestart'
     detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (New-InstalledAppDetectionScript -DisplayName 'ZZ ByName' -Version '1.0') } } }
@@ -949,6 +958,13 @@ $pol2 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 6; Deadline
 Assert-True ($pol2.FastTrackHours -eq 6 -and $pol2.DeadlineDays -eq 2 -and $pol2.RestartGraceMinutes -eq 90 -and $pol2.Notifications -eq 'hideAll') "ConvertTo-ReleasePolicy: fast track, deadline, restart grace and notifications"
 $pol3 = ConvertTo-ReleasePolicy ([pscustomobject]@{ FastTrackHours = 0; DeadlineDays = 99; Notifications = 'loud' })
 Assert-True ($pol3.FastTrackHours -eq 4 -and $pol3.DeadlineDays -eq 0 -and $pol3.Notifications -eq 'showAll') "ConvertTo-ReleasePolicy: out-of-range fast track, deadline and notifications fall back"
+
+# 2.73.0: one failure of one device within its days doesn't hold it yet; an untried release never goes on, even with a minimum of 0.
+$rdNow = Get-Date
+$rdA = Get-ReleaseDecision -ReleasedAt $rdNow.AddHours(-1) -Now $rdNow -Counts @{ installed = 0; failed = 1; pending = 0 } -Policy @{ Days = 3; MaxFailedPercent = 10; MinInstalled = 0 }
+$rdB = Get-ReleaseDecision -ReleasedAt $rdNow.AddDays(-4) -Now $rdNow -Counts @{ installed = 0; failed = 0; pending = 2 } -Policy @{ Days = 3; MaxFailedPercent = 10; MinInstalled = 0 }
+$rdC = Get-ReleaseDecision -ReleasedAt $rdNow.AddHours(-1) -Now $rdNow -Counts @{ installed = 1; failed = 3; pending = 0 } -Policy @{ Days = 3; MaxFailedPercent = 10; MinInstalled = 0 }
+Assert-True ($rdA.Action -eq 'wait' -and $rdB.Action -eq 'wait' -and $rdC.Action -eq 'hold') "Get-ReleaseDecision (2.73.0): no hold on one try, no promotion untried, a hold from three tries" "$($rdA.Action) $($rdB.Action) $($rdC.Action)"
 
 # Release rings, an app's own rule, fast track
 Assert-Equal 'advance' (Get-ReleaseDecision -ReleasedAt $t0 -Now $t0.AddDays(3.5) -Counts @{ installed = 9; failed = 0 } -Policy $pol -Ring 0 -RingCount 3).Action "Get-ReleaseDecision: ready in ring 1 of 3 - on to the next ring"
@@ -3827,6 +3843,25 @@ $hpGot = & $cleanTest 'HP' @((& $fake 'HP Support Assistant' 'HP Inc.' 'a'), (& 
 Assert-True (($hpGot -join '|') -eq 'HP Wolf Security|HP Wolf Security - Console|HP Sure Click|HP Connection Optimizer') "Clean-up HP: Wolf Security first, in its order, and the add-ons - Support Assistant, hotkeys and other apps stay" ($hpGot -join '|')
 $lnGot = & $cleanTest 'Lenovo' @((& $fake 'McAfee WebAdvisor' 'McAfee, LLC' 'a'), (& $fake 'Lenovo Vantage Service' 'Lenovo Group Ltd.' 'b'), (& $fake 'Smart Connect' 'Motorola Mobility LLC' 'c'), (& $fake 'Intel(R) Smart Connect Technology' 'Intel Corporation' 'd'), (& $fake 'Lenovo AI Now' 'Lenovo' 'e'), (& $fake 'Lenovo Now' 'Lenovo' 'f'), (& $fake 'Lenovo Smart Meeting Components' 'Lenovo' 'g'))
 Assert-True (($lnGot -join '|') -eq 'McAfee WebAdvisor|Lenovo Now|Lenovo AI Now|Lenovo Smart Meeting Components|Smart Connect') "Clean-up Lenovo: McAfee, Lenovo Now / AI Now / Smart Meeting, Motorola's Smart Connect - not Vantage, not Intel's Smart Connect" ($lnGot -join '|')
+
+# 2.73.0: Remove McAfee leaves the business products alone - not in its list, and seen as business products (no MCPR then);
+# HP's Connection Optimizer goes with its InstallShield response file.
+$mcT = {
+    param($Entries)
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'McAfee.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    return @{ Programs = @(Get-CleanupPrograms -Entries $Entries | ForEach-Object { $_.Name }); Business = @(Get-McAfeeBusinessEntries -Entries $Entries | ForEach-Object { $_.Name }); Suite = @($Entries | Where-Object { Test-McAfeeSuiteName $_.Name } | ForEach-Object { $_.Name }) }
+}
+$mcE = @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'), (& $fake 'McAfee WebAdvisor' 'McAfee, LLC' 'b'), (& $fake 'McAfee Agent' 'McAfee, LLC' 'c'), (& $fake 'McAfee Endpoint Security Platform' 'McAfee, LLC' 'd'), (& $fake 'McAfee Client Proxy' 'McAfee, LLC' 'e'))
+$mcGot = & $mcT $mcE
+Assert-True (($mcGot.Programs -join '|') -eq 'McAfee WebAdvisor|McAfee LiveSafe' -and ($mcGot.Business -join '|') -eq 'McAfee Agent|McAfee Endpoint Security Platform|McAfee Client Proxy' -and ($mcGot.Suite -join '|') -eq 'McAfee LiveSafe') "Clean-up McAfee (2.73.0): the consumer suite and WebAdvisor go - Agent, Endpoint Security and Client Proxy stay and are seen as business products" (($mcGot.Programs + '/' + $mcGot.Business) -join '|')
+$hpIss = {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    @(Get-CleanupPrograms -Entries @((& $fake 'HP Connection Optimizer' 'HP Inc.' 'z'))) | Select-Object -First 1
+}
+$hpCo = & $hpIss
+Assert-True ($hpCo -and [string]$hpCo.Iss -match '\[InstallShield Silent\]' -and [string]$hpCo.Iss -match 'Result=6') "Clean-up HP (2.73.0): Connection Optimizer goes with its InstallShield response file"
 # 2.65.0: McAfee's suite is Remove McAfee's - on any vendor's PC; Lenovo keeps WebAdvisor only, and no longer runs McAfee's tool.
 $mcGot = & $cleanTest 'McAfee' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'), (& $fake 'WebAdvisor by McAfee' 'McAfee, LLC' 'b'), (& $fake 'Lenovo Now' 'Lenovo' 'c'))
 $lnSuite = & $cleanTest 'Lenovo' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'))

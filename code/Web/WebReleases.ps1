@@ -58,9 +58,40 @@ function Global:Get-WebReleaseDecision {
     }
     # A fast-track release skips the rings: one stage, then everyone.
     $count = if ($rule.FastTrack) { 1 } else { $rings.Count }
+    # A later ring by what it added (2.73.0): the counts it entered with taken off.
+    if (-not $rule.FastTrack -and $ring -gt 0 -and [string]$Pilot.ringBase -match '^(\d+)/(\d+)$') {
+        $Counts = @{ installed = [Math]::Max(0, [int]$Counts.installed - [int]$Matches[1]); failed = [Math]::Max(0, [int]$Counts.failed - [int]$Matches[2]); pending = [int]$Counts.pending; notInstalled = [int]$Counts.notInstalled }
+    }
     $d = Get-ReleaseDecision -ReleasedAt $at -Now (Get-Date) -Counts $Counts -Policy $rule -Ring $(if ($rule.FastTrack) { 0 } else { $ring }) -RingCount $count
     $prefix = @($(if ($rule.FastTrack) { 'Fast track.' }), $(if ($rule.Own) { "This app's own rule." })) -join ' '
     return @{ Action = $d.Action; Reason = ($(if ($prefix.Trim()) { $prefix.Trim() + ' ' }) + $d.Reason); Rule = $rule; Ring = $ring; RingCount = $rings.Count; RingName = [string]$rings[$ring].Name }
+}
+
+function Global:Get-ReleasePreflight {
+    <#
+      Pure (2.73.0): what to check before an own package's release goes to the pilot devices - the name its detection
+      looks for against the installer's own, the product code and the uninstall command. Warnings, not refusals: an
+      installer can name itself differently from what Windows lists. @() when nothing stands out.
+    #>
+    param($App, $Installer)
+    $out = New-Object System.Collections.Generic.List[string]
+    if ($App.wingetId -or -not $App.metadata -or -not $Installer -or -not $Installer.found) { return @() }
+    $m = $App.metadata; $rule = $m.detectionRule
+    $instName = [string]$Installer.name; $instCode = ([string]$Installer.productCode).ToUpperInvariant()
+    if ($rule -and [string]$rule.Type -eq 'Script' -and [string]$rule.Script_Content -match "(?m)^\`$pattern = '((?:[^']|'')*)'; \`$want = ") {
+        $pat = $Matches[1] -replace "''", "'"
+        $base = Get-ListedBaseName $instName
+        $hit = $false; foreach ($n in @($instName, $base) | Where-Object { $_ }) { try { if ($n -match $pat) { $hit = $true } } catch { } }
+        if ($instName -and -not $hit) { $out.Add("Its detection looks for '$(ConvertFrom-InstalledNamePattern $pat)', but the new installer calls itself '$instName' - if Windows lists it under that name, the pilot devices won't detect it (0x87D1041C). Check the name after a test install, or change it in the editor (Detection).") }
+    }
+    if ($rule -and [string]$rule.Type -eq 'Msi' -and $instCode -and [string]$rule.Msi_ProductCode -and $instCode -ne ([string]$rule.Msi_ProductCode).ToUpperInvariant()) {
+        $out.Add("The new MSI has another product code ($instCode, now $(([string]$rule.Msi_ProductCode).ToUpperInvariant())) - the release moves detection and uninstall to it. A rollback or withdraw later leaves the devices with this version undetected; detecting by name and version (editor > Detection) avoids that.")
+    }
+    $un = [string]$m.uninstallCommand
+    if ($instCode -and $un -match '(?i)msiexec(\.exe)?\s+/x\s*"?(\{[0-9A-Fa-f-]{36}\})' -and $Matches[2].ToUpperInvariant() -ne $instCode -and -not ($rule -and [string]$rule.Type -in 'Msi', 'Script')) {
+        $out.Add("Its uninstall command removes $($Matches[2].ToUpperInvariant()), the new MSI is $instCode - update the uninstall command, or it removes nothing.")
+    }
+    return $out.ToArray()
 }
 
 function Global:Get-WebReleaseInfo {
@@ -77,6 +108,7 @@ function Global:Get-WebReleaseInfo {
     return @{ ok = $true; name = $a.appName; managed = [bool]$a.managedUpdates; wingetId = [string]$a.wingetId; appId = [string]$a.appId
         kind = $(if ($own) { 'package' } else { 'winget' }); installer = $installer; pilotStatus = $status
         detectionProblem = $(if ($own) { Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule }) } else { '' })
+        preflight = @(Get-ReleasePreflight -App $a -Installer $installer)
         current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); latest = $latest
         pilot = $(if ($pilot) { @{ version = $pilot.version; appId = $pilot.appId; at = $pilot.at; ring = [int]$pilot.ring; fastTrack = [bool]$pilot.fastTrack } } else { $null })
         previous = @(Get-WebPreviousReleases $a | ForEach-Object { @{ version = $_.version; appId = $_.appId; at = $_.at } })
@@ -315,6 +347,23 @@ function Global:Get-WebReleaseFlowSteps {
     return @()
 }
 
+function Global:Get-WebMsiFlowRisk {
+    <#
+      2.73.0: withdrawing or rolling back an own MSI package detected by its product code, when the two versions have
+      different codes: the devices with the newer one aren't detected by the older one's rule - still in its groups, Intune
+      installs the older MSI over it and that fails (a downgrade). '' when there is no such risk.
+    #>
+    param($App, [string]$Flow)
+    if ($App.wingetId -or -not $App.metadata -or -not $App.metadata.detectionRule -or [string]$App.metadata.detectionRule.Type -ne 'Msi') { return '' }
+    $rule = ([string]$App.metadata.detectionRule.Msi_ProductCode).ToUpperInvariant()
+    $other = ''
+    if ($Flow -eq 'withdraw') { $p = Get-WebAppRelease $App; if ($p) { $other = ([string]$p.productCode).ToUpperInvariant() } }
+    elseif ($Flow -eq 'rollback') { $prev = @(Get-WebPreviousReleases $App) | Select-Object -Last 1; if ($prev) { $other = ([string]$prev.productCode).ToUpperInvariant() } }
+    if (-not $rule -or -not $other -or $rule -eq $other) { return '' }
+    $what = if ($Flow -eq 'withdraw') { 'the pilot version' } else { 'the version rolled back from' }
+    return "$($App.appName) is detected by its MSI product code, and $what has another one ($other, not $rule): devices that have it aren't detected afterwards - in its groups, Intune installs the older MSI over it, and that fails. Switch its detection to name and version first (editor > Detection > Detect by name and version instead) - then the newer one counts as installed."
+}
+
 function Global:Start-WebReleaseFlow {
     <#
       A release flow as one thing the server runs to the end (2.38.42): its assignment steps one after the other, then
@@ -328,6 +377,7 @@ function Global:Start-WebReleaseFlow {
     if (-not $steps.Count) { return @{ ok = $false; error = 'Unknown release flow.' } }
     $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = "'$($Data.name)' is no longer in the catalog." } }
+    if ($flow -in 'withdraw', 'rollback') { $risk = Get-WebMsiFlowRisk -App $a -Flow $flow; if ($risk) { Write-Log "[WARN] $risk" } }
     return (Start-WebReleaseAssign @{ name = $a.appName; step = $steps[0]; flow = $flow; then = @($steps | Select-Object -Skip 1); expectAppId = [string]$a.appId })
 }
 
@@ -393,6 +443,12 @@ function Global:Complete-WebAdvance {
     $rings = @(Get-WebReleaseRings)
     $next = [Math]::Min([int]$pilot.ring + 1, $rings.Count - 1)
     $pilot.ring = $next; $pilot.ringAt = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    # The counts it enters the ring with (2.73.0): the new ring is judged by what is added from here - the earlier rings'
+    # installs no longer make up its minimum, nor water its failures down. Not read: judged on the totals, as before.
+    $id = [string]$pilot.appId; $base = ''
+    try { $sum = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id/installSummary" }.GetNewClosure()
+        if ($sum.ok) { $base = "$([int]$sum.value.installedDeviceCount)/$([int]$sum.value.failedDeviceCount)" } } catch { $base = '' }
+    $pilot | Add-Member -NotePropertyName ringBase -NotePropertyValue $base -Force
     Write-WebAppFile -App $a
     Write-Log "[OK] $($a.appName) $($pilot.version) is in ring $($next + 1) of $($rings.Count) ($($rings[$next].Name)) now."
     return @{ ok = $true; ring = $next; ringName = [string]$rings[$next].Name; version = [string]$pilot.version }

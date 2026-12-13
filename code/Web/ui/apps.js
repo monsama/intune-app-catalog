@@ -181,7 +181,7 @@ function loadGroupReach(force) {
   reachLoading = (async () => { try {
     const r = await api('/api/group-reach', { fresh: !!force || reachFresh }); reachFresh = false;
     reachAt = Date.now();
-    groupReach = r.ok && r.checked ? { missing: new Set((r.missing || []).map(x => x.toLowerCase())), empty: new Set((r.empty || []).map(x => x.toLowerCase())) } : null;
+    groupReach = r.ok && r.checked ? { missing: new Set((r.missing || []).map(x => x.toLowerCase())), empty: new Set((r.empty || []).map(x => x.toLowerCase())), dup: new Set((r.duplicates || []).map(x => x.toLowerCase())) } : null;
     renderApps();
   } finally { reachLoading = null; } })();
   return reachLoading;
@@ -235,9 +235,9 @@ function whoCard(b, a) {
   const chips = list => list.length ? el('span', { class: 'gchips' }, ...list.map(g => {
     const upd = a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase();
     if (all(g)) return el('span', { class: 'gchip all', text: g, title: /users/i.test(g) ? 'Every user' : 'Every device' });
-    const reach = groupReachOf(g);
-    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : ''), text: g, 'aria-expanded': 'false',
-      title: (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + (reach === 'missing' ? 'Not in Entra ID - reaches nobody. ' : reach === 'empty' ? 'No members - reaches nobody. ' : '') + 'Show its members',
+    const reach = groupReachOf(g), dup = !!groupReach && !!groupReach.dup && groupReach.dup.has(String(g).toLowerCase());
+    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : '') + (dup ? ' gempty' : ''), text: g, 'aria-expanded': 'false',
+      title: (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + (reach === 'missing' ? 'Not in Entra ID - reaches nobody. ' : reach === 'empty' ? 'No members - reaches nobody. ' : '') + (dup ? 'Two or more groups in Entra ID have this name - which one Intune uses is not clear; rename one. ' : '') + 'Show its members',
       onclick: e => { e.stopPropagation(); showGroupMembers(g, c, box, chipBtns); } });
     chipBtns.push(c); return c;
   })) : el('span', { class: 'gmeta', text: '-' });

@@ -438,6 +438,25 @@ function Global:Invoke-ManagedUpdateRun {
         }
         catch { Write-Log "[WARN] Managed updates: the device counts for the trend couldn't be read: $($_.Exception.Message)" }
     }
+    # Failed installs rising (2.73.0): an app whose failed devices went up by 5 or more since the last nightly run, at least
+    # doubling, is said - so the alert reaches Teams or mail, not only Home. Each night's counts kept in failures.json.
+    if (-not $FastTrackOnly -and -not $PlanOnly) {
+        try {
+            $io = Get-WebInstallOverview $null
+            if ($io.ok) {
+                $nowF = @{}; foreach ($x in @($io.rows)) { if ($x.known) { $nowF[[string]$x.name] = [int]$x.failed } }
+                $ff = Join-Path $reportDir 'failures.json'; $prevF = @{}
+                if (Test-Path -LiteralPath $ff) { try { $j = Get-Content -LiteralPath $ff -Raw | ConvertFrom-Json; foreach ($pp in @($j.PSObject.Properties)) { $prevF[[string]$pp.Name] = [int]$pp.Value } } catch { $prevF = @{} } }
+                foreach ($k in @($nowF.Keys | Sort-Object)) {
+                    if (-not $prevF.ContainsKey($k)) { continue }
+                    $was = $prevF[$k]; $is = $nowF[$k]
+                    if ($is - $was -ge 5 -and $is -ge 2 * [Math]::Max($was, 1)) { & $say $k 'failed' "Failed installs rose from $was to $is since the last nightly run - the app's page (Devices) shows which devices and why."; $failed++ }
+                }
+                [System.IO.File]::WriteAllText($ff, ($nowF | ConvertTo-Json -Depth 2), (New-Object System.Text.UTF8Encoding($false)))
+            }
+        }
+        catch { Write-Log "[WARN] Managed updates: the failed installs couldn't be compared with last night: $($_.Exception.Message)" }
+    }
     $report = [ordered]@{ started = $started.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); finished = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); planOnly = [bool]$PlanOnly; fastTrackOnly = [bool]$FastTrackOnly; failed = $failed
         policy = $policy; items = $items.ToArray(); trend = $trend; fastTrack = [bool]$FastTrackOnly }
     # The alert (Teams / email) - its own failure is reported, not fatal.

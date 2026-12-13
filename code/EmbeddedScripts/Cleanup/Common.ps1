@@ -493,6 +493,15 @@ function Disable-CleanupTasks {
 }
 
 # The app's tests load the functions only.
+# McAfee's suite - not WebAdvisor (its own uninstaller removes it, sweep 2.64.4), nor a business product the targets keep
+# (sweep 2.65.5). Before the load-only return (2.73.0): the tests check them with made-up entries.
+function Test-McAfeeSuiteName([string]$Name) { $Name -like 'McAfee*' -and $Name -notlike '*WebAdvisor*' -and -not (Test-CleanupLike $Name $Targets.Keep) }
+# McAfee's business products on the PC - from every Uninstall entry (sweep 2.72.0: the programs to remove leave them out). -Entries: for the tests.
+function Get-McAfeeBusinessEntries($Entries) {
+    if (-not $Targets.McAfeeTool) { return @() }
+    $all = if ($null -ne $Entries) { @($Entries) } else { Get-CleanupUninstallEntries }
+    return @($all | Where-Object { $_.Name -like 'McAfee*' -and (Test-CleanupLike $_.Name $Targets.Keep) })
+}
 if ($CleanupLoadOnly) { return }
 
 # ---------------------------------------------------------------- detection: found = nothing of the list left
@@ -509,9 +518,8 @@ $restart = $false; $busyInstaller = $false
 # folder, then Build package) - first, so the suite is gone before the list below (2.38.63).
 # McAfee's suite - not WebAdvisor (its own uninstaller removes it below; McAfee's tool isn't asked to, sweep 2.64.4).
 # Not McAfee's business products either (sweep 2.65.5): those the targets keep.
-function Test-McAfeeSuiteName([string]$Name) { $Name -like 'McAfee*' -and $Name -notlike '*WebAdvisor*' -and -not (Test-CleanupLike $Name $Targets.Keep) }
 # From every Uninstall entry (sweep 2.72.0): the list of programs to remove leaves the kept ones out, so it never saw them.
-$mcafeeBusiness = @(if ($Targets.McAfeeTool) { Get-CleanupUninstallEntries | Where-Object { $_.Name -like 'McAfee*' -and (Test-CleanupLike $_.Name $Targets.Keep) } })
+$mcafeeBusiness = @(Get-McAfeeBusinessEntries)
 if ($mcafeeBusiness.Count) { Write-CleanupLog "McAfee's removal tool not run: $(($mcafeeBusiness | ForEach-Object { $_.Name }) -join ', ') - a business product it could take along. Only the rest is removed." }
 if ($Targets.McAfeeTool -and -not $mcafeeBusiness.Count -and @(Get-CleanupPrograms | Where-Object { Test-McAfeeSuiteName $_.Name }).Count) {
     $tool = Get-McAfeePackagedTool

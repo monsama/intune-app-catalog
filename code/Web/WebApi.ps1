@@ -991,6 +991,7 @@ function Global:Invoke-WebApi {
         # "shared" from a request skipped the hold that keeps two changes of one app apart.
         '/api/release-assign'   { return (Start-WebReleaseAssign @{ name = [string]$Data.name; step = [string]$Data.step }) }
         '/api/release-flow'     { return (Start-WebReleaseFlow $Data) }
+        '/api/msi-flow-risk'    { $ra = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1; return @{ ok = [bool]$ra; risk = $(if ($ra) { Get-WebMsiFlowRisk -App $ra -Flow ([string]$Data.flow) } else { '' }) } }
         '/api/release-promoted' { if (-not $Global:App.TestGraph) { return $flowOnly }; return (Invoke-WithCatalogLock { Complete-WebPromotion $Data }) }
         '/api/release-rolledback' { if (-not $Global:App.TestGraph) { return $flowOnly }; return (Invoke-WithCatalogLock { Complete-WebRollback $Data }) }
         '/api/release-cleanup'  { return (Remove-WebOldReleases $Data) }
