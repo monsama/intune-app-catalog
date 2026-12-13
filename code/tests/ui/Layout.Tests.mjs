@@ -95,7 +95,9 @@ try {
             }
             // 2.53.0: with the side panel open (a row clicked) the list still fits - its next steps in view.
             if (w === 1440) {
-              await page.click('#gridBody tr[data-name] td.stagecol', { position: { x: 4, y: 8 } }); await page.waitForTimeout(400);
+              // Until the panel is open (2.69.0: a fixed 400 ms was too short on a slow CI runner), then a moment for the layout.
+              await page.click('#gridBody tr[data-name] td.stagecol', { position: { x: 4, y: 8 } });
+              await page.waitForFunction(() => !$('appPanel').hidden, null, { timeout: 5000 }).catch(() => { }); await page.waitForTimeout(200);
               const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'); return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth }; });
               check(pan.open && pan.over <= 2, `${label}: with the side panel open the list fits`, JSON.stringify(pan));
               await page.keyboard.press('Escape'); await page.evaluate(() => { selected.clear(); syncSel(); updatePanel && updatePanel(); });
