@@ -291,7 +291,8 @@ async function fillPanel(a, into) {
     // 2.69.0: all fine and nothing to do - no box saying so; the facts below say where it stands.
     s.cls === 'ok' && !pnext ? '' : into ? (s.why ? el('p', { class: 'muted', text: s.why }) : '') : el('div', { class: 'pstage' }, el('span', { class: 'pstagehead ' + s.cls }, el('span', { class: 'pdot', 'aria-hidden': 'true' }), el('span', { text: s.label })), s.why ? el('span', { class: 'pstagewhy', text: s.why }) : ''),
     // 2.61.0: Assignments... isn't offered here when the panel's own Assignments (+ Add) are right below - the other step leads.
-    pnext ? el('div', { class: 'pnext' }, el('span', { class: 'muted', text: 'Next step:' }), btn(pnext.label, pnext.title, pnext.run, true), palso ? btn(palso.label, palso.title, palso.run) : '') : '',
+    // 2.71.0: no "Next step:" label - the words above say what to do, the buttons are the step.
+    pnext ? el('div', { class: 'pnext' }, btn(pnext.label, pnext.title, pnext.run, true), palso ? btn(palso.label, palso.title, palso.run) : '') : '',
     // 2.33.0: it replaced an MSI line-of-business app as Win32 - that one is still in Intune until it is retired.
     a.lobToRetire ? el('div', { class: 'plob' }, el('span', { text: 'The MSI line-of-business app this one replaces is still in Intune. Once this Win32 app has its groups, retire it: devices keep the software - this app finds it by the same MSI product code.' }),
       btn('Retire the MSI app...', 'Delete the old MSI line-of-business app from Intune', () => retireLobApp(a.name))) : '',
@@ -394,8 +395,7 @@ function panelSections(p, s, into) {
   for (const n of [...p.children]) if (n.classList && (n.classList.contains('pstage') || n.classList.contains('pnext') || (into && n.tagName === 'P'))) {
     if (words && !n.classList.contains('pnext')) { if (!words.isConnected) card.append(words); words.append(n); } else card.append(n);
   }
-  // The timeline alone (2.71.0: all fine, no stage box) - no card around it, it stays where it is.
-  const tl = p.querySelector(':scope > .timeline'); if (tl && card.children.length) card.append(tl);
+  // The release timeline (2.71.0) stays outside the card - it says where a release is, not what to do.
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
   const where = { Version: 0, Updates: 0, Delivery: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2, 'Standard groups': 2 };

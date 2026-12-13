@@ -2468,8 +2468,9 @@ td.nowrap { white-space: nowrap; }
 .apppanel .pstage .pstagehead.info { color: var(--accent); }
 .apppanel .pstage .pstagehead.muted { color: var(--muted); }
 .apppanel .pstage .pstagewhy { color: var(--fg); font-size: 13px; line-height: 1.5; opacity: .9; }
-.apppanel .pcard .pnext { flex-wrap: wrap; gap: 8px; }
-.apppanel .pcard .pnext > .muted { flex-basis: 100%; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; }
+/* 2.71.0: the step's buttons the same width - side by side when they fit, else one under the other, full width. */
+.apppanel .pcard .pnext { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+.apppanel .pcard .pnext > .btn { width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .apppanel .pcard .timeline { margin: 0; }
 .apppanel .pfacts { gap: 14px; }
 .apppanel .psec { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--bd2); }
@@ -2823,7 +2824,7 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
   color: var(--tone); font-weight: 700; font-size: 16px; line-height: 1; }
 .apbody .apoverview .pcard.warn, .apbody .apoverview .pcard.err { --glyph: '!'; } .apbody .apoverview .pcard.ok { --glyph: '\2713'; }
 .apbody .apoverview .pcard > p, .apbody .apoverview .pcard > .pstage { grid-column: 2; margin: 0; color: var(--fg); line-height: 1.5; }
-.apbody .apoverview .pcard > .pnext { grid-column: 3; grid-row: 1 / span 2; flex-wrap: nowrap; }
+.apbody .apoverview .pcard > .pnext { grid-column: 3; grid-row: 1 / span 2; display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 1fr; }
 .apbody .apoverview .pcard > .pnext > .muted { display: none; }
 .apbody .apoverview .pcard > .timeline { grid-column: 1 / -1; margin-top: 8px; }
 @media (max-width: 900px) { .apbody .apoverview .pcard { grid-template-columns: minmax(0, 1fr); } .apbody .apoverview .pcard::before { display: none; }

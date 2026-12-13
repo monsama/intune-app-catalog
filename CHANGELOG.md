@@ -2,7 +2,7 @@
 
 ## 2.71.0
 
-- Apps: the side panel's stage box has no tinted background any more - a plain outline, the stage's colour in its dot and heading; with nothing to do there is no box, and the release timeline stands on its own.
+- Apps: the side panel's stage box has no tinted background any more - a plain outline, the stage's colour in its dot and heading; with nothing to do there is no box. Its step has no "Next step:" label, its buttons are the same width (side by side when they fit), and the release timeline stands under the box, not in it.
 - Logs: a line with a time first (Activity, a step's script output) is shaped like the others - "12:00:01 === Packaging ===" is a heading and "12:00:01 ----" a rule that isn't drawn; before, they showed as written. Copy still gives the log as written.
 - The corner card's last line shows what is happening without rules or the rule around a heading ("Packaging", not "=== Packaging ===").
 - Logs: "Error: ..." and "Failed to ..." lines are failures (red, and the log opens) - the scripts say it in words, with a colour the page never got; [SKIPPED] and [-] are marks like [OK] and [WARN].
