@@ -181,15 +181,26 @@ function Global:Get-WebCleanupScripts {
     }
 }
 
+function Global:Test-WebScriptStarterMatch($App, $Definition) {
+    # A catalog app is this script starter app (sweep 2.65.5): by the starterId it was added with - by name only for one
+    # without (added before 2.38.79) that isn't a winget app: the winget Google Chrome isn't the downloaded one.
+    $m = $App.metadata
+    if ($m -and $m.PSObject.Properties['starterId'] -and [string]$m.starterId) { return ([string]$m.starterId -eq [string]$Definition.id) }
+    return (-not $App.wingetId -and ([string]$App.appName) -eq [string]$Definition.name)
+}
+
 function Global:Add-WebCleanupApp {
     # One of the starter set's clean-up apps (Get-CleanupAppSet) as a script app, with the groups the dialog chose.
     param($Definition, $Data, [object[]]$Apps)
-    $twin = @($Apps | Where-Object { ([string]$_.appName) -eq [string]$Definition.name }) | Select-Object -First 1
+    $twin = @($Apps | Where-Object { Test-WebScriptStarterMatch $_ $Definition }) | Select-Object -First 1
     if ($twin) { return @{ ok = $false; error = "already in the catalog as $($twin.appName)" } }
+    # Its name taken by another app (sweep 2.65.5: the winget Google Chrome) - added beside it under another name.
+    $name = [string]$Definition.name
+    if (@($Apps | Where-Object { ([string]$_.appName) -eq $name }).Count) { $name = "$name ($(if ([string]$Definition.kind -eq 'download') { 'download' } else { 'script' }))" }
     # The choice (2.51.0): the one asked for, when it is one of the list - else the list's first.
     $preset = if ([string]$Definition.options -eq 'language') { $p = Get-LanguagePreset ([string]$Data.languagePreset); if ($p) { [string]$p.id } else { [string]@(Get-LanguagePresets)[0].id } } else { '' }
     $sc = Get-WebCleanupScripts $Definition $preset
-    $r = Add-WebScriptApp @{ name = $Definition.name; publisher = $(if ($Definition.publisher) { [string]$Definition.publisher } else { 'IT' }); version = ''; description = $Definition.why
+    $r = Add-WebScriptApp @{ name = $name; publisher = $(if ($Definition.publisher) { [string]$Definition.publisher } else { 'IT' }); version = ''; description = $Definition.why
         install = $sc.Install; uninstall = $sc.Uninstall; detectScript = $sc.Detect; managed = $false
         requiredFor = @($Data.requiredFor); availableFor = @($Data.availableFor); excludeFor = @($Data.excludeFor) }
     # Three hours to run (2.38.61): Intune stops an install after 60 minutes by default - several uninstallers (10 to 30

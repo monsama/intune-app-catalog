@@ -454,7 +454,7 @@ async function openRelease(name, opts = {}) {
   // Winget apps: Pick... beside the version lists winget's versions (newest first); a package's version comes from its installer.
   relVerPick.reset(); relVerPick.hide(pkg);
 }
-// Runs one release step as a job and resolves with its outcome (like deployOne).
+// Runs one release step as a job and resolves with its outcome .
 function releaseStep(body, path, log, startText, opts = {}) {
   return new Promise(resolve => {
     // A step of a flow (2.55.0): no "waits" toast for each, and never another action's title. Said by the flow's step

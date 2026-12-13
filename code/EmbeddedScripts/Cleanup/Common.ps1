@@ -91,7 +91,7 @@ function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes 
         if (-not $proc.WaitForExit($Minutes * 60000)) { try { $proc.Kill() } catch { $null = $_ }; Write-CleanupLog "  stopped after $Minutes minutes"; return 1460 }
         return [int]$proc.ExitCode
     }
-    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return [pscustomobject]@{ Code = 1; Seconds = 0 } }
+    catch { Write-CleanupLog "  could not start: $($_.Exception.Message)"; return 1 }
 }
 
 function Remove-CleanupProgram($Entry) {
@@ -482,13 +482,16 @@ if ($DetectOnly) {
 
 # ---------------------------------------------------------------- removal
 Write-CleanupLog "---- Remove preinstalled apps ($($Targets.Name)) started"
-$restart = $false
+$restart = $false; $busyInstaller = $false
 # McAfee's own suite has no quiet uninstaller - its own one only asks why (a survey nobody answers). McAfee's removal
 # tool (MCPR, its command-line mccleanup.exe) does it when its files are put next to this script (the app's packages
 # folder, then Build package) - first, so the suite is gone before the list below (2.38.63).
 # McAfee's suite - not WebAdvisor (its own uninstaller removes it below; McAfee's tool isn't asked to, sweep 2.64.4).
-function Test-McAfeeSuiteName([string]$Name) { $Name -like 'McAfee*' -and $Name -notlike '*WebAdvisor*' }
-if ($Targets.McAfeeTool -and @(Get-CleanupPrograms | Where-Object { Test-McAfeeSuiteName $_.Name }).Count) {
+# Not McAfee's business products either (sweep 2.65.5): those the targets keep.
+function Test-McAfeeSuiteName([string]$Name) { $Name -like 'McAfee*' -and $Name -notlike '*WebAdvisor*' -and -not (Test-CleanupLike $Name $Targets.Keep) }
+$mcafeeBusiness = @(if ($Targets.McAfeeTool) { Get-CleanupPrograms | Where-Object { $_.Name -like 'McAfee*' -and (Test-CleanupLike $_.Name $Targets.Keep) } })
+if ($mcafeeBusiness.Count) { Write-CleanupLog "McAfee's removal tool not run: $(($mcafeeBusiness | ForEach-Object { $_.Name }) -join ', ') - a business product it could take along. Only the rest is removed." }
+if ($Targets.McAfeeTool -and -not $mcafeeBusiness.Count -and @(Get-CleanupPrograms | Where-Object { Test-McAfeeSuiteName $_.Name }).Count) {
     $tool = Get-McAfeePackagedTool
     # Its own copy only when it is McAfee's (2.62.0) - one that isn't is left, and McAfee's is fetched as below.
     if ($tool -and -not (Test-McAfeeSigned $tool.FullName)) { Write-CleanupLog "  not used: $($tool.FullName) isn't validly signed by McAfee"; $tool = $null }
@@ -526,6 +529,8 @@ foreach ($e in @(Get-CleanupPrograms)) {
     if (Test-CleanupLike $e.Uninstall $Targets.NoUninstaller) { Write-CleanupLog "Not starting $($e.Name)'s own uninstaller - it only asks, it can't run unattended."; continue }
     $code = Remove-CleanupProgram $e
     Write-CleanupLog "  exit code $code"
+    # Another installation running (sweep 2.65.5: Microsoft 365 Apps during Autopilot) - Intune is told to try again (1618).
+    if ($code -eq 1618) { $busyInstaller = $true }
     if ($code -in 1641, 3010) { $restart = $true }
     # Still listed after its uninstaller (failed, or stopped at its time limit): removed by hand when the list says so.
     elseif ($e.Force -and @(Get-CleanupPrograms | Where-Object { $_.Key -eq $e.Key }).Count) { [void](Remove-CleanupProgramByHand $e) }
@@ -549,6 +554,7 @@ if ($left.Count) {
     Write-CleanupLog "Still installed: $($left -join ', ')$(if ($restart) { ' - a restart may finish it' })"
     # A restart may finish it (McAfee, some MSI): Intune restarts and the detection decides; else it failed and Intune tries again later.
     if ($restart) { exit 3010 }
+    if ($busyInstaller) { Write-CleanupLog 'Another installation was running - Intune tries again (1618).'; exit 1618 }
     exit 1
 }
 Write-CleanupLog 'Done - nothing of the list is installed.'

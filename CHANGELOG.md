@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.65.5
+
+Sweep.
+
+- The recommended Google Chrome (downloaded from Google) can be added to a catalog that has the winget Google Chrome: script starter apps are matched by the starter app they were added as, not by name - and added as "Google Chrome (download)" when the name is taken.
+- Remove McAfee leaves McAfee's business products alone (McAfee Agent, Endpoint Security, VirusScan Enterprise, DLP, Drive Encryption, ...): never removed, and with one of them on the PC McAfee's removal tool isn't run.
+- Windows language and region says what it does: users already on the PC get the language, formats and region once at their next sign-in, and other language packs are removed.
+- Winget-package installs no longer wait for apps the installer starts afterwards (Start-Process -Wait waited until Intune stopped the install); the installer gets 55 minutes, then 1460.
+- Download apps (TeamViewer, QuickSupport, Chrome): an older copy still there after a failed install reports the installer's own exit code, not success.
+- Clean-up apps: an uninstaller that found another installation running (1618) makes Intune try again instead of failing; an uninstaller that couldn't start logs its exit code properly.
+- The nightly installer download replaces the installer Package and the release use (its setup file, PSADT's Files folder) - not the newest .msi or .exe in the folder.
+- Managed updates: the run lock is taken in one step, and a run removes only its own lock.
+- The release's completion routes (promoted, rolled back, advanced, withdrawn) only run through the release flow.
+- Public-address checks also refuse IPv6 addresses carrying a private IPv4 one (6to4, NAT64, IPv4-compatible) and 192.0.0.0/24, 198.18.0.0/15.
+- Stopping a run after the current step ends with "Stopped", not "Failed".
+- Add apps... and Use Google's Chrome... don't replace the list of a minimized Add dialog.
+- The Send dialog's button can't stay disabled after a build; Send changes doesn't send an app's groups twice when its package goes along.
+- Accessibility: the finished card's button is named Done; every dialog is named by its heading; two search fields have labels.
+- Dead code from the removed deploy queue removed; the send plan shows "Ready" instead of a "Waiting" that never changed.
+- Remove preinstalled vendor apps - Lenovo names Adobe Express too.
+
 ## 2.65.4
 
 - Recommended apps' descriptions say what they do: Remove Windows extras names every app it removes (People, Microsoft Family, Power Automate, Cortana, Bing Search, Netflix, Prime Video, ... were missing); Windows desktop defaults also names the Chat and Copilot buttons, the suggestions, welcome pages and apps Windows installs on its own, and Edge not putting its desktop shortcut back; Remove preinstalled vendor apps - HP names the rest of Wolf Security and HP's add-ons it removes; Remove preinstalled Office also names the free OneNote; Windows desktop wallpaper says the lock screen is set on Enterprise and Education only.

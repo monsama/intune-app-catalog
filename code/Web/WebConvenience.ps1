@@ -472,8 +472,8 @@ function Global:Read-WebPackageList {
         # By name only the suite itself (2.38.23) - not "Office Timeline" or another app that starts with the word.
         $o365 = @($all | Where-Object { $_.office -or (-not $_.wingetId -and ([string]$_.appName).Trim() -match '^(Microsoft 365( Apps)?|Office 365|Microsoft Office)(\s+(for\s+)?(enterprise|business|ProPlus))?$') }) | Select-Object -First 1
         if ($o365) { $have[(Get-OfficeStarterId).ToLowerInvariant()] = [string]$o365.appName }
-        # The clean-up apps (2.38.58): by their name.
-        foreach ($c in @(Get-ScriptStarterAppSet)) { $hit = @($all | Where-Object { ([string]$_.appName) -eq [string]$c.name }) | Select-Object -First 1; if ($hit) { $have[([string]$c.id).ToLowerInvariant()] = [string]$hit.appName } }
+        # The clean-up apps (2.38.58): by the starter app they were added as (sweep 2.65.5), else their name.
+        foreach ($c in @(Get-ScriptStarterAppSet)) { $hit = @($all | Where-Object { Test-WebScriptStarterMatch $_ $c }) | Select-Object -First 1; if ($hit) { $have[([string]$c.id).ToLowerInvariant()] = [string]$hit.appName } }
         # Language packages (sweep 2.48.1): "Mozilla.Firefox.de" in the catalog is Firefox from the set - not added twice.
         foreach ($st in @(Get-StarterAppSet | Where-Object { $_.languages })) {
             $k0 = ([string]$st.id).ToLowerInvariant(); if ($have.ContainsKey($k0)) { continue }
