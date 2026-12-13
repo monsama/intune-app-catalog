@@ -205,7 +205,8 @@ const logSeen = new WeakMap();
 const LOG_RULE = /^\s*([=\-*#_~])\1{3,}\s*$/;
 const LOG_HEAD = /^(\s*)(={2,}|-{3,})\s+(.+?)(\s+\2)?\s*$/;
 const LOG_TIME = /^(\d{2}:\d{2}:\d{2}|\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?)(\s+)/;
-const LOG_TAG = /^(\s*)\[(OK|WARN|WARNING|ERROR|FAILED|INFO|\+|!)\]\s?/;
+// [SKIPPED] and [-] too (2.71.0): the group script's own marks were left in brackets.
+const LOG_TAG = /^(\s*)\[(OK|WARN|WARNING|ERROR|FAILED|INFO|SKIPPED|\+|-|!)\]\s?/;
 function logLine(line, prevBlank) {
   // Each line its own block; its line break kept in the text but not drawn (a block with a drawn break is two lines).
   const nl = line.endsWith('\n'), body = nl ? line.slice(0, -1) : line;
@@ -228,7 +229,7 @@ function logLine(line, prevBlank) {
   const afterTime = rest;
   const g = LOG_TAG.exec(rest);
   if (g) {
-    const k = /OK|\+/.test(g[2]) ? 'ok' : /WARN|!/.test(g[2]) ? 'warn' : /ERROR|FAILED/.test(g[2]) ? 'err' : 'info';
+    const k = /OK|\+/.test(g[2]) ? 'ok' : /WARN|!|SKIPPED/.test(g[2]) ? 'warn' : /ERROR|FAILED/.test(g[2]) ? 'err' : 'info';
     parts.push(g[1], el('span', { class: 'ltag t-' + k }, hide(g[0].slice(g[1].length))));
     rest = rest.slice(g[0].length);
   }

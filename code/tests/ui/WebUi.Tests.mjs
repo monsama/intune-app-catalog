@@ -704,7 +704,7 @@ try {
         logAppend(pre, '\n---- Build package ----\n');
         const lastB = card.querySelector('.slast').textContent;
         await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
-        const lines = [...pre.querySelectorAll('.ln')].filter(x => !x.classList.contains('lblank')).map(x => (x.classList.contains('lhead') ? 'H:' : x.classList.contains('lgone') ? 'X:' : x.classList.contains('lerr') ? 'E:' : '') + x.innerText.trim()).join('|');
+        const lines = [...pre.querySelectorAll('.ln')].filter(x => !x.classList.contains('lblank')).map(x => (x.classList.contains('lhead') ? 'H:' : x.classList.contains('lgone') ? 'X:' : x.classList.contains('lerr') ? 'E:' : '') + (x.classList.contains('lgone') ? x.textContent : (() => { const c = x.cloneNode(true); c.querySelectorAll('.lx').forEach(n => n.remove()); return c.textContent; })()).trim()).join('|');
         const copy = pre.textContent.includes('=== Packaging ===');
         card.remove(); return { lines, lastA, lastB, copy };
       });

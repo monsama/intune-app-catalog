@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.71.0
+
+- Logs: a line with a time first (Activity, a step's script output) is shaped like the others - "12:00:01 === Packaging ===" is a heading and "12:00:01 ----" a rule that isn't drawn; before, they showed as written. Copy still gives the log as written.
+- The corner card's last line shows what is happening without rules or the rule around a heading ("Packaging", not "=== Packaging ===").
+- Logs: "Error: ..." and "Failed to ..." lines are failures (red, and the log opens) - the scripts say it in words, with a colour the page never got; [SKIPPED] and [-] are marks like [OK] and [WARN].
+
 ## 2.70.0
 
 - The permission to sync devices (DeviceManagementManagedDevices.PrivilegedOperations.All) is offered by Add required permissions... and the Entra setup script - the Sync buttons' error sent there, and it wasn't listed. Not a setup requirement: setup is complete without it.
