@@ -331,9 +331,18 @@ function Global:Get-WebAttention {
     ) | Where-Object { $_ }
     $upd = Get-WebAppUpdate
     if ($upd.ok -and $upd.newer) { & $add 'info' "Intune App Catalog $($upd.version) is out (you have $($Global:App.AppVersion))" $(if ($upd.notes) { $upd.notes } else { 'See what is new on GitHub.' }) 'open:release' }
+    # Is everything running (2.67.0): one line on Home - the last nightly run, the certificate, throttling in the last 24
+    # hours and the groups that reach nobody (when they were read lately) - each fine or not, at a glance.
+    $health = [ordered]@{ connected = $configured; scheduled = [bool]$sch.exists
+        nightlyAt = $(if ($lastNightly) { ConvertTo-WebIsoTime $lastNightly.started } else { '' }); nightlyFailed = $(if ($lastNightly) { [int]$lastNightly.failed } else { 0 })
+        certNotAfter = ''; certLevel = ''; throttled = (Get-WebThrottleCount); groupsMissing = -1; groupsEmpty = -1 }
+    if ($configured -and -not $Global:App.TestGraph) { $c2 = Get-WebConnectionCertificate; if ($c2) { $health.certNotAfter = $c2.Cert.NotAfter.ToString('o'); $health.certLevel = [string](Get-CertificateHealth -NotAfter $c2.Cert.NotAfter -Now (Get-Date)).Level } }
+    $gr = $Global:App.GroupReachCache
+    if ($gr -and $gr.Tenant -eq [string]$Global:App.GraphTenantId -and ((Get-Date) - $gr.At).TotalHours -lt 6) { $health.groupsMissing = @($gr.Value.missing).Count; $health.groupsEmpty = @($gr.Value.empty).Count }
     $order = @{ err = 0; warn = 1; ok = 2; info = 3 }
     return @{ ok = $true; items = @($items | Sort-Object { $order[$_.level] }); setup = $setup; refused = @($(if ($Global:App.MissingPermissions) { @($Global:App.MissingPermissions.Keys | Sort-Object) })); apps = $apps.Count; deployed = @($apps | Where-Object { $_.appId }).Count
-        managed = @($apps | Where-Object { $_.managedUpdates }).Count; summary = $summary; connected = $configured; lastRun = $(if ($last) { ConvertTo-WebIsoTime $last.started } else { '' }) }
+        managed = @($apps | Where-Object { $_.managedUpdates }).Count; summary = $summary; connected = $configured; lastRun = $(if ($last) { ConvertTo-WebIsoTime $last.started } else { '' })
+        health = $health }
 }
 
 function Global:Get-WebAttentionIntune {

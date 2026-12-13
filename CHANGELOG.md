@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.67.0
+
+- Apps: an app whose groups all reach nobody (not in Entra ID, or without members) is marked on its group count (⚠), and the assignments card marks each such group. Read after the list with $batch, kept 10 minutes.
+- Home: a health line - the last nightly run, the certificate's expiry, how often Intune throttled in the last 24 hours, the pilot releases (out, held, ready to go on) and the groups that reach nobody.
+- Devices: A user... - what one user gets: the catalog apps their groups (or [All users]) give them, by role and through which group, excluded ones said; their devices (each opens here) and their groups.
+- An app's Devices tab: Sync beside a failed install - the device checks in now and Intune tries the install again.
+- Update scripts from Home: after the newer scripts are in, Build and send sends them with their packages in one go.
+- Remove preinstalled vendor apps - HP: HP Connection Optimizer is uninstalled with an InstallShield response file - its uninstaller wasn't quiet without one.
+- Windows desktop wallpaper: on Windows Pro or Home the log says the lock screen keeps Windows' own picture.
+- The Teams webhook is posted through the handler that connects only to the address it checked (DNS rebinding), as the downloads; behind a proxy the log says once that addresses are checked only before a request.
+
 ## 2.66.0
 
 - Apps: the groups in the assignments card are buttons - a click shows the group's members right there (how many devices and users, the first 50, devices linked to the Devices page), or that Entra ID has no such group or it is empty; Open in Groups... opens the whole group. Members are read when clicked, not on hover, and kept for 3 minutes. [All users] and [All devices] stay plain.

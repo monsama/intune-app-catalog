@@ -1245,6 +1245,8 @@ async function updateStarterScriptsAll(names) {
   await loadApps(); if (typeof loadHome === 'function') loadHome();
   if (!done.length) return;
   const sendable = done.filter(n => (apps.find(x => x.name === n) || {}).hasAppId);
+  // Built and sent in one go (2.67.0): their package changed with the scripts - each goes with it, on the corner card.
+  if (sendable.length && await ask(`Newer scripts put in: ${done.join(', ')}.\n\nBuild their packages and send ${sendable.length === 1 ? 'it' : `the ${sendable.length}`} to Intune now?`, { ok: 'Build and send' })) { sendSettingsNow(sendable); return; }
   toast(`Newer scripts put in: ${done.join(', ')}.${sendable.length ? ' Send to Intune builds and sends them.' : ''}`, false, sendable.length ? [{ label: 'Send to Intune', run: () => openDeploy(sendable) }] : []);
 }
 
@@ -1428,7 +1430,11 @@ async function apRenderPart(a, seq, body, tab) {
       const rows = all.slice(0, limit);
       more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
-        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state })), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
+        // A failed one (2.67.0): Sync beside it - the device checks in now and Intune tries the install again.
+        const sync = kindOf(x) === 'failed' && x.deviceId ? el('button', { type: 'button', class: 'btn small apsync', text: 'Sync', title: `Ask ${x.device || 'this device'} to check in with Intune now - the install is tried again then`,
+          onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId });
+            toast(s.ok ? `${x.device || 'The device'} asked to check in now - the install is tried again then; its state here follows in a few minutes.` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen))); })
         : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };

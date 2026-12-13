@@ -278,6 +278,8 @@ async function loadHome(fresh) {
   }
   homeLocal = r; homeIntuneWaiting = true;
   renderHome();
+  // The groups' reach (2.67.0) for the health line - read with the Apps list's, kept 10 minutes.
+  if (typeof loadGroupReach === 'function') loadGroupReach(false).then(() => { if (seq === homeSeq) renderHomeHealth(homeLocal && homeLocal.health); });
   const q = await intune;
   if (iseq !== homeIntuneSeq) return;
   homeIntuneWaiting = false;
@@ -291,6 +293,29 @@ try { homeAck = new Set(JSON.parse(localStorage.getItem('homeAck') || '[]')); } 
 // One app's item by what it is (sweep 2.49.0) - its title names the app, version and kind; the text holds live counts.
 const homeAckKey = i => (i.app ? `${i.level}|${i.title}` : `${i.level}|${i.title}|${i.text}`).slice(0, 300);
 function homeAckSave() { try { localStorage.setItem('homeAck', JSON.stringify([...homeAck].slice(-300))); } catch (e) { } }
+// Is everything running (2.67.0): one line - the nightly run, the certificate, Intune's throttling and the groups that
+// reach nobody - each fine (green) or worth a look (amber/red), with what it means on hover.
+function renderHomeHealth(h) {
+  const box = $('homeHealth');
+  if (!h || !h.connected) { box.hidden = true; return; }
+  const item = (lvl, label, text, title) => el('li', { class: 'hl ' + lvl, title: title || '' }, el('span', { class: 'hdot', 'aria-hidden': 'true' }), el('b', { text: label + ': ' }), text);
+  const out = [];
+  if (!h.scheduled) out.push(item('muted', 'Nightly run', 'not scheduled', 'Managed updates only move when someone clicks - Settings > Automation schedules it.'));
+  else if (!h.nightlyAt) out.push(item('warn', 'Nightly run', 'not run yet'));
+  else { const age = (Date.now() - Date.parse(h.nightlyAt)) / 36e5; out.push(item(h.nightlyFailed ? 'err' : age > 36 ? 'warn' : 'ok', 'Nightly run', `${fmtWhen(h.nightlyAt)}${h.nightlyFailed ? ` - ${nWord(h.nightlyFailed, 'problem')}` : age > 36 ? ' - not since' : ' - fine'}`)); }
+  if (h.certNotAfter) out.push(item(h.certLevel === 'ok' ? 'ok' : h.certLevel === 'failed' ? 'err' : 'warn', 'Certificate', `valid until ${new Date(h.certNotAfter).toLocaleDateString()}`));
+  out.push(item(h.throttled ? 'warn' : 'ok', 'Intune throttling', h.throttled ? `${h.throttled}× in 24 hours` : 'none in 24 hours', h.throttled ? 'Intune asked to slow down - the app waited and tried again. Often during big sends or reports; nothing to do unless it keeps failing.' : ''));
+  // The pilot releases (2.67.0): how many are out, and those the release rule holds - failed installs over its limit
+  // stop a release by itself; Updates shows each one's installs.
+  const sm = typeof homeIntune !== 'undefined' && homeIntune && homeIntune.summary;
+  if (sm && sm.inPilot) out.push(item(sm.held ? 'err' : 'ok', 'Pilot releases', `${sm.inPilot} out${sm.held ? ` - ${sm.held} held` : ''}${sm.ready ? ` - ${sm.ready} ready to go on` : ''}`,
+    sm.held ? 'Held: more installs failed than the release rule allows, or too few devices installed it - it doesn\'t go further by itself. Updates shows why.' : 'Each goes on by itself once its pilot devices installed it without too many failures (Settings > Updates).'));
+  let miss = h.groupsMissing, empty = h.groupsEmpty;
+  if (miss < 0 && typeof groupReach !== 'undefined' && groupReach) { miss = groupReach.missing.size; empty = groupReach.empty.size; }
+  if (miss >= 0) out.push(item(miss + empty ? 'warn' : 'ok', 'Groups', miss + empty ? [miss ? `${miss} not in Entra ID` : '', empty ? `${empty} empty` : ''].filter(Boolean).join(', ') : 'every one has members',
+    miss + empty ? 'Assignments to these reach nobody - the Apps list marks the apps (⚠ on their group count), the assignments card the groups.' : ''));
+  box.replaceChildren(...out); box.hidden = false;
+}
 function renderHome() {
   const r = homeLocal; if (!r) return;
   const order = { err: 0, warn: 1, ok: 2, info: 3 };
@@ -320,6 +345,7 @@ function renderHome() {
   $('homeCount').textContent = items.length ? String(items.length) : '';
   const s = homeIntune && homeIntune.summary, stat = (n, l, cls) => el('div', { class: 'stat ' + (cls || '') }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: l }));
   // An empty catalog: three zeros say nothing - Getting started is what's there to do.
+  renderHomeHealth(r.health);
   $('homeStats').hidden = !r.apps;
   $('homeTips').hidden = setupOpen;
   $('homeStats').replaceChildren(stat(String(r.apps), 'apps in the catalog'), stat(String(r.deployed), 'in Intune'), stat(String(r.managed), 'with managed updates'),

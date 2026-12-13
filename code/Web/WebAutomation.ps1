@@ -678,7 +678,10 @@ function Global:Get-WebPublicHttpHandler {
     #>
     param([Uri]$Uri)
     if ($PSVersionTable.PSEdition -ne 'Core') { return $null }
-    try { $px = [System.Net.Http.HttpClient]::DefaultProxy; if ($px -and -not $px.IsBypassed($Uri) -and $px.GetProxy($Uri) -and $px.GetProxy($Uri) -ne $Uri) { return $null } } catch { return $null }
+    try { $px = [System.Net.Http.HttpClient]::DefaultProxy; if ($px -and -not $px.IsBypassed($Uri) -and $px.GetProxy($Uri) -and $px.GetProxy($Uri) -ne $Uri) {
+            # Said once (2.67.0): through a proxy the address is only checked before the request, not when it connects.
+            if (-not $Global:App.PublicHttpProxyNoted) { $Global:App.PublicHttpProxyNoted = $true; Write-Log '[INFO] A proxy is in the way: public addresses are checked before each download, not again when it connects.' }
+            return $null } } catch { return $null }
     # Not compiled again after a failure (sweep 2.65.3: PowerShell 7.0's .NET has no ConnectCallback).
     if ($Global:App.PublicHttpUnavailable) { return $null }
     if (-not ('IcaPublicHttp' -as [type])) {
@@ -1000,7 +1003,19 @@ function Global:Send-ManagedUpdateAlert {
                 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
                 # A public address only, and no redirect (sweep 2.64.4) - the webhook is posted to by the server, unattended.
                 if (-not (Test-WebPublicHost ([Uri]$al.WebhookUrl).DnsSafeHost)) { throw "$(([Uri]$al.WebhookUrl).Host) isn't a public address - not posted to." }
-                [void](Invoke-RestMethod -MaximumRedirection 0 -Uri $al.WebhookUrl -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop)
+                # Through the handler that connects only to the address it checked (2.67.0, as the downloads) - the name
+                # resolved again by Invoke-RestMethod could answer with an internal address (DNS rebinding).
+                $wh = Get-WebPublicHttpHandler ([Uri]$al.WebhookUrl)
+                if ($wh) {
+                    $client = New-Object System.Net.Http.HttpClient($wh); $client.Timeout = [TimeSpan]::FromSeconds(30)
+                    try {
+                        $content = New-Object System.Net.Http.StringContent($json, [System.Text.Encoding]::UTF8, 'application/json')
+                        $resp = $client.PostAsync([Uri]$al.WebhookUrl, $content).GetAwaiter().GetResult()
+                        if (-not $resp.IsSuccessStatusCode) { throw "$([int]$resp.StatusCode) $($resp.ReasonPhrase)" }
+                    }
+                    finally { $client.Dispose() }
+                }
+                else { [void](Invoke-RestMethod -MaximumRedirection 0 -Uri $al.WebhookUrl -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($json)) -TimeoutSec 30 -ErrorAction Stop) }
             }
             $sent.Add('Teams')
         }

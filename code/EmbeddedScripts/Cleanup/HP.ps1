@@ -20,7 +20,23 @@ function Get-CleanupTargets {
             @{ Name = 'HP Wolf Security*'; Publisher = '*HP*' }
             @{ Name = 'HP Client Security Manager*'; Publisher = '*HP*' }
             @{ Name = 'HP Security Update Service*'; Publisher = '*HP*' }
-            @{ Name = 'HP Connection Optimizer*'; Publisher = '*HP*' }
+            # An InstallShield uninstaller (2.67.0): quiet only with a response file - "Yes, remove" and "don't restart".
+            @{ Name = 'HP Connection Optimizer*'; Publisher = '*HP*'; Minutes = 10; Iss = @'
+[InstallShield Silent]
+Version=v7.00
+File=Response File
+[File Transfer]
+OverwrittenReadOnly=NoToAll
+[{6468C4A5-E47E-405F-B675-A70A70983EA6}-DlgOrder]
+Dlg0={6468C4A5-E47E-405F-B675-A70A70983EA6}-MessageBox-0
+Count=2
+Dlg1={6468C4A5-E47E-405F-B675-A70A70983EA6}-SdFinishReboot-0
+[{6468C4A5-E47E-405F-B675-A70A70983EA6}-MessageBox-0]
+Result=6
+[{6468C4A5-E47E-405F-B675-A70A70983EA6}-SdFinishReboot-0]
+Result=1
+BootOption=0
+'@ }
             @{ Name = 'HP Documentation*'; Publisher = '*HP*' }
             @{ Name = 'HP Notifications*'; Publisher = '*HP*' }
             @{ Name = 'HP Insights*'; Publisher = '*HP*' }

@@ -1214,3 +1214,105 @@ function Global:Update-WebOlderGroups {
     }
     return $out.ToArray()
 }
+
+function Global:Get-WebGroupReach {
+    <#
+      2.67.0: the catalog's groups (Required, Available, Uninstall) - which aren't in Entra ID and which have no members,
+      so the Apps list can say an app reaches nobody. Read with $batch (20 groups a request), kept 10 minutes unless
+      -Data.fresh. @{ ok; checked; missing; empty; at }.
+    #>
+    param($Data)
+    if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $true; checked = $false; missing = @(); empty = @() } }
+    $apps = @((Read-WebCatalogRecords).Apps)
+    $names = @($apps | ForEach-Object { @($_.requiredFor) + @($_.availableFor) + @($_.uninstallFor) } | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and -not (Get-AllTargetInfo $_) } | Sort-Object -Unique)
+    $key = (($names | ForEach-Object { $_.ToLowerInvariant() }) -join "`n")
+    $c = $Global:App.GroupReachCache
+    if ($c -and -not ($Data -and $Data.fresh) -and $c.Key -eq $key -and $c.Tenant -eq [string]$Global:App.GraphTenantId -and ((Get-Date) - $c.At).TotalMinutes -lt 10) { return $c.Value }
+    if (-not $names.Count) { return @{ ok = $true; checked = $true; missing = @(); empty = @(); at = (Get-Date).ToString('o') } }
+    $read = Invoke-WebGraph -Permission 'Group.Read.All' -Action {
+        param($Graph)
+        $ids = @{}
+        foreach ($uri in @(Get-GroupLookupUris -Names $names)) { foreach ($g in @((& $Graph $uri).value)) { $ids[([string]$g.displayName).ToLowerInvariant()] = [string]$g.id } }
+        $empty = New-Object System.Collections.Generic.List[string]
+        $found = @($names | Where-Object { $ids.ContainsKey($_.ToLowerInvariant()) })
+        for ($i = 0; $i -lt $found.Count; $i += 20) {
+            $chunk = @($found[$i..([Math]::Min($i + 20, $found.Count) - 1)]); $k = 0
+            $body = @{ requests = @($chunk | ForEach-Object { $k++; @{ id = "$k"; method = 'GET'; url = "/groups/$($ids[$_.ToLowerInvariant()])/members?`$select=id&`$top=1" } }) }
+            $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+            foreach ($x in @($res.responses)) {
+                $n = $chunk[[int]$x.id - 1]
+                # Only an answer that says so counts as empty - one that failed isn't a finding.
+                if ([int]$x.status -eq 200 -and -not @($x.body.value).Count) { $empty.Add($n) }
+            }
+        }
+        @{ Missing = @($names | Where-Object { -not $ids.ContainsKey($_.ToLowerInvariant()) }); Empty = $empty.ToArray() }
+    }.GetNewClosure()
+    if (-not $read.ok) { return @{ ok = $true; checked = $false; missing = @(); empty = @(); note = [string]$read.error } }
+    $v = @{ ok = $true; checked = $true; missing = @($read.value.Missing); empty = @($read.value.Empty); at = (Get-Date).ToString('o') }
+    $Global:App.GroupReachCache = @{ Key = $key; Tenant = [string]$Global:App.GraphTenantId; At = (Get-Date); Value = $v }
+    return $v
+}
+
+function Global:Get-WebUserApps {
+    <#
+      2.67.0: what one user gets - the catalog apps assigned to their groups (direct or nested) or to [All users], by
+      role, and their devices in Intune (each opens on the Devices page). -Data.q: a sign-in name, or the start of a
+      display name (several matches: the list to choose from). @{ ok; users | user, groups, assigned, devices }.
+    #>
+    param($Data)
+    $q = ([string]$Data.q).Trim()
+    if ($q.Length -lt 2 -or $q.Length -gt 120) { return @{ ok = $false; error = 'Type a sign-in name, or at least two letters of a name.' } }
+    if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection to Intune first.' } }
+    $read = Invoke-WebGraph -Permission 'User.Read.All' -Action {
+        param($Graph)
+        $e = $q.Replace("'", "''")
+        $sel = '&$select=id,displayName,userPrincipalName,mail&$top=10'
+        $hits = @((& $Graph ("https://graph.microsoft.com/v1.0/users?`$filter=" + [Uri]::EscapeDataString("userPrincipalName eq '$e' or mail eq '$e'") + $sel)).value)
+        if (-not $hits.Count) { $hits = @((& $Graph ("https://graph.microsoft.com/v1.0/users?`$filter=" + [Uri]::EscapeDataString("startswith(displayName,'$e') or startswith(userPrincipalName,'$e')") + $sel)).value) }
+        if ($hits.Count -ne 1) { return @{ Users = @($hits | ForEach-Object { [ordered]@{ name = [string]$_.displayName; upn = [string]$_.userPrincipalName } }) } }
+        $u = $hits[0]
+        $gl = New-Object System.Collections.Generic.List[string]
+        $gu = "https://graph.microsoft.com/v1.0/users/$($u.id)/transitiveMemberOf?`$select=id,displayName&`$top=999"
+        for ($p = 0; $gu -and $p -lt 5; $p++) { $gp = & $Graph $gu; foreach ($g in @($gp.value)) { if ($g -and [string]$g.displayName -and ([string]$g.'@odata.type' -in '', '#microsoft.graph.group')) { $gl.Add([string]$g.displayName) } }; $gu = [string]$gp.'@odata.nextLink' }
+        $devs = @()
+        try { $devs = @((& $Graph "https://graph.microsoft.com/v1.0/users/$($u.id)/managedDevices?`$select=id,deviceName,operatingSystem,lastSyncDateTime").value) } catch { $devs = $null }
+        @{ User = $u; Groups = $gl.ToArray(); Devices = $devs }
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $v = $read.value
+    if ($v.Users) { if (-not @($v.Users).Count) { return @{ ok = $false; error = "No user found for '$q'." } }; return @{ ok = $true; users = @($v.Users) } }
+    $mine = @{}; foreach ($g in @($v.Groups)) { $mine[$g.ToLowerInvariant()] = $g }
+    $assigned = New-Object System.Collections.Generic.List[object]
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Sort-Object { [string]$_.appName })) {
+        $out = @(@($a.excludeFor) | Where-Object { $_ -and $mine.ContainsKey(([string]$_).Trim().ToLowerInvariant()) } | ForEach-Object { ([string]$_).Trim() })
+        foreach ($role in @(@('requiredFor', 'Required'), @('availableFor', 'Available'), @('uninstallFor', 'Uninstall'))) {
+            # [All users] reaches every user; [All devices] the devices, not a user - said on the device's page.
+            $via = @(@($a.($role[0])) | Where-Object { $_ -and ($mine.ContainsKey(([string]$_).Trim().ToLowerInvariant()) -or ([string]$_).Trim() -ieq '[All users]') } | ForEach-Object { ([string]$_).Trim() })
+            if (-not $via.Count) { continue }
+            $assigned.Add([ordered]@{ app = [string]$a.appName; role = $role[1]; via = $via; excludedBy = $out; inIntune = [bool]$a.appId })
+        }
+    }
+    $devices = if ($null -eq $v.Devices) { $null } else { @(@($v.Devices) | Sort-Object { [string]$_.deviceName } | ForEach-Object {
+                $ls = $_.lastSyncDateTime; $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
+                [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; os = [string]$_.operatingSystem; lastSync = $ls } }) }
+    return @{ ok = $true; user = [ordered]@{ name = [string]$v.User.displayName; upn = [string]$v.User.userPrincipalName }; groups = @($v.Groups | Sort-Object); assigned = $assigned.ToArray(); devices = $devices; devicesRead = ($null -ne $devices) }
+}
+
+function Global:Invoke-WebSyncDevice {
+    # 2.67.0: one device (Intune's managed device ID) asked to check in now - from an app's Devices tab, beside a failed
+    # install: Intune tries it again at the check-in. Needs DeviceManagementManagedDevices.PrivilegedOperations.All.
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+        param($Graph)
+        $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' @{ requests = @(@{ id = '1'; method = 'POST'; url = "/deviceManagement/managedDevices/$id/syncDevice" }) }
+        $x = @($res.responses)[0]
+        if ([int]$x.status -in 401, 403) { throw '403 Forbidden: the sync needs DeviceManagementManagedDevices.PrivilegedOperations.All' }
+        if ([int]$x.status -ge 300) { throw "Intune answered $([int]$x.status)." }
+        $true
+    }.GetNewClosure()
+    if (-not $r.ok) { return @{ ok = $false; error = "The device couldn't be synced: $($r.error)" } }
+    Write-Log "[OK] Asked device $id to check in with Intune now."
+    return @{ ok = $true }
+}

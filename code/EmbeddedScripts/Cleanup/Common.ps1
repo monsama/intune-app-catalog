@@ -52,6 +52,7 @@ function Get-CleanupPrograms($Entries) {
             $e | Add-Member -NotePropertyName Force -NotePropertyValue ([bool]$t.Force) -Force
             # Its own quiet switch, when the usual ones don't work (2.38.91: WebAdvisor's uninstaller takes /s, not /S).
             $e | Add-Member -NotePropertyName Switches -NotePropertyValue ([string]$t.Switches) -Force
+            $e | Add-Member -NotePropertyName Iss -NotePropertyValue ([string]$t.Iss) -Force
             $found.Add($e)
         }
     }
@@ -113,6 +114,20 @@ function Remove-CleanupProgram($Entry) {
     # a survey ("we would miss you") that, as SYSTEM, nobody can answer; /s removes it without a window.
     # Its own command, not the quiet one, and without the quiet switches it may already have (2.38.96): WebAdvisor with
     # "/S /s" could show its survey again.
+    # An InstallShield uninstaller (2.67.0: HP Connection Optimizer) is quiet only with a response file - the list gives its
+    # text; written to a folder only SYSTEM and Administrators can change, and passed with -s -f1.
+    if ($Entry.Iss) {
+        $own = Split-CleanupCommand $(if ([string]$Entry.Uninstall) { [string]$Entry.Uninstall } else { $line })
+        $issDir = New-CleanupPrivateFolder $(if ($env:ProgramData) { $env:ProgramData } else { [System.IO.Path]::GetTempPath() }) 'IntuneAppCatalog-Iss-'
+        $iss = Join-Path $issDir 'uninstall.iss'
+        try {
+            Set-Content -LiteralPath $iss -Value ([string]$Entry.Iss) -Encoding ASCII
+            $plain = ([string]$own[1] -replace '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(?=\s|$)', ' ').Trim()
+            $logIss = Join-Path $issDir 'uninstall.log'
+            return (Invoke-CleanupProcess $own[0] "$plain -s -f1`"$iss`" -f2`"$logIss`"".Trim() $(if ($Entry.Minutes) { [int]$Entry.Minutes } else { 10 }))
+        }
+        finally { Remove-Item -LiteralPath $issDir -Recurse -Force -ErrorAction SilentlyContinue }
+    }
     if ($Entry.Switches) {
         $own = Split-CleanupCommand $(if ([string]$Entry.Uninstall) { [string]$Entry.Uninstall } else { $line })
         $plain = ([string]$own[1] -replace '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(?=\s|$)', ' ').Trim()
