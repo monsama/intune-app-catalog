@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.65.4
+
+- Recommended apps' descriptions say what they do: Remove Windows extras names every app it removes (People, Microsoft Family, Power Automate, Cortana, Bing Search, Netflix, Prime Video, ... were missing); Windows desktop defaults also names the Chat and Copilot buttons, the suggestions, welcome pages and apps Windows installs on its own, and Edge not putting its desktop shortcut back; Remove preinstalled vendor apps - HP names the rest of Wolf Security and HP's add-ons it removes; Remove preinstalled Office also names the free OneNote; Windows desktop wallpaper says the lock screen is set on Enterprise and Education only.
+
 ## 2.65.3
 
 ### Improved
