@@ -687,6 +687,10 @@ try {
     Check (-not (Invoke-Api '/api/release-start' @{ name = "$testName renamed"; version = '3.3' }).ok) 'release: refused without a connection'
     Check (-not (Invoke-Api '/api/release-assign' @{ name = "$testName renamed"; step = 'pilot' }).ok) 'release: assigning refused without a connection'
     Check (-not (Invoke-Api '/api/release-promoted' @{ name = "$testName renamed" }).ok) 'release: nothing to promote without a pilot release'
+    # 2.68.0: an MSI rule's advice - the codes seen, and a detection script by name and version instead.
+    $adv = Invoke-Api '/api/msi-detection-advice' @{ name = "$testName renamed"; code = '{C8D05A45-6292-4F7E-B2D6-19862E584E0D}'; make = $true; version = '26.11.16675.2' }
+    Check ($adv.ok -and @($adv.codes) -contains '{C8D05A45-6292-4F7E-B2D6-19862E584E0D}' -and $adv.name -and $adv.script -match "\`$want = '26\.11\.16675\.2'") 'msi detection advice: the codes seen, and a script by name, this version or newer' ($adv | ConvertTo-Json -Compress)
+    Check (-not (Invoke-Api '/api/msi-detection-advice' @{ name = "$testName renamed"; make = $true; version = 'x; rm' }).ok) 'msi detection advice: a version that is not one is refused'
     # 2.38.42: a flow is one call - an unknown one refused, a known one refused without a connection (nothing started).
     Check ((Invoke-Api '/api/release-flow' @{ name = "$testName renamed"; flow = 'bogus' }).error -eq 'Unknown release flow.') 'release flow: an unknown flow is refused'
     Check (-not (Invoke-Api '/api/release-flow' @{ name = "$testName renamed"; flow = 'promote' }).ok) 'release flow: refused without a connection'
