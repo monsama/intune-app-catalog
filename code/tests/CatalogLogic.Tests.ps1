@@ -3843,6 +3843,25 @@ $hpGot = & $cleanTest 'HP' @((& $fake 'HP Support Assistant' 'HP Inc.' 'a'), (& 
 Assert-True (($hpGot -join '|') -eq 'HP Wolf Security|HP Wolf Security - Console|HP Sure Click|HP Connection Optimizer') "Clean-up HP: Wolf Security first, in its order, and the add-ons - Support Assistant, hotkeys and other apps stay" ($hpGot -join '|')
 $lnGot = & $cleanTest 'Lenovo' @((& $fake 'McAfee WebAdvisor' 'McAfee, LLC' 'a'), (& $fake 'Lenovo Vantage Service' 'Lenovo Group Ltd.' 'b'), (& $fake 'Smart Connect' 'Motorola Mobility LLC' 'c'), (& $fake 'Intel(R) Smart Connect Technology' 'Intel Corporation' 'd'), (& $fake 'Lenovo AI Now' 'Lenovo' 'e'), (& $fake 'Lenovo Now' 'Lenovo' 'f'), (& $fake 'Lenovo Smart Meeting Components' 'Lenovo' 'g'))
 Assert-True (($lnGot -join '|') -eq 'McAfee WebAdvisor|Lenovo Now|Lenovo AI Now|Lenovo Smart Meeting Components|Smart Connect') "Clean-up Lenovo: McAfee, Lenovo Now / AI Now / Smart Meeting, Motorola's Smart Connect - not Vantage, not Intel's Smart Connect" ($lnGot -join '|')
+
+# 2.73.0: Remove McAfee leaves the business products alone - not in its list, and seen as business products (no MCPR then);
+# HP's Connection Optimizer goes with its InstallShield response file.
+$mcT = {
+    param($Entries)
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'McAfee.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    return @{ Programs = @(Get-CleanupPrograms -Entries $Entries | ForEach-Object { $_.Name }); Business = @(Get-McAfeeBusinessEntries -Entries $Entries | ForEach-Object { $_.Name }); Suite = @($Entries | Where-Object { Test-McAfeeSuiteName $_.Name } | ForEach-Object { $_.Name }) }
+}
+$mcE = @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'), (& $fake 'McAfee WebAdvisor' 'McAfee, LLC' 'b'), (& $fake 'McAfee Agent' 'McAfee, LLC' 'c'), (& $fake 'McAfee Endpoint Security Platform' 'McAfee, LLC' 'd'), (& $fake 'McAfee Client Proxy' 'McAfee, LLC' 'e'))
+$mcGot = & $mcT $mcE
+Assert-True (($mcGot.Programs -join '|') -eq 'McAfee WebAdvisor|McAfee LiveSafe' -and ($mcGot.Business -join '|') -eq 'McAfee Agent|McAfee Endpoint Security Platform|McAfee Client Proxy' -and ($mcGot.Suite -join '|') -eq 'McAfee LiveSafe') "Clean-up McAfee (2.73.0): the consumer suite and WebAdvisor go - Agent, Endpoint Security and Client Proxy stay and are seen as business products" (($mcGot.Programs + '/' + $mcGot.Business) -join '|')
+$hpIss = {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    @(Get-CleanupPrograms -Entries @((& $fake 'HP Connection Optimizer' 'HP Inc.' 'z'))) | Select-Object -First 1
+}
+$hpCo = & $hpIss
+Assert-True ($hpCo -and [string]$hpCo.Iss -match '\[InstallShield Silent\]' -and [string]$hpCo.Iss -match 'Result=6') "Clean-up HP (2.73.0): Connection Optimizer goes with its InstallShield response file"
 # 2.65.0: McAfee's suite is Remove McAfee's - on any vendor's PC; Lenovo keeps WebAdvisor only, and no longer runs McAfee's tool.
 $mcGot = & $cleanTest 'McAfee' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'), (& $fake 'WebAdvisor by McAfee' 'McAfee, LLC' 'b'), (& $fake 'Lenovo Now' 'Lenovo' 'c'))
 $lnSuite = & $cleanTest 'Lenovo' @((& $fake 'McAfee LiveSafe' 'McAfee, LLC' 'a'))

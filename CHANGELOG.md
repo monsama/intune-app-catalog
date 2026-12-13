@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.73.0
+
+Reliability.
+
+- Release rings are judged by what each ring added: the install counts are kept when a release enters a ring, and a later ring is judged by the installs and failures since - the earlier rings' installs no longer make up its minimum, nor water its failures down. A release that no device tried never goes on (a minimum of 0 let it go to everyone), and one failure of one device no longer holds a release within minutes - from three tries, or once its time is up.
+- Rollback and withdraw of an own MSI package detected by its product code, when the two versions have different codes: the dialog says that the devices with the newer version won't be detected afterwards (Intune would install the older MSI over it and fail), with the way out - detect by name and version first. The nightly run logs it.
+- Version compare: a number is newer than a word ("2.0.5" than "2.0.rc1", "1.0.0.1" than "1.0.0-beta"), and "+build" and a trailing "(x64)" aren't part of the version - on the server and in the detection scripts on devices.
+- Detection scripts this tool wrote are written anew in today's form at the next release - the older version compare (and the one before 2.38.34, with its [version] cast) moves on with the app; a script's own name pattern is kept as it is. Managed winget apps get theirs at their next version too.
+- New name patterns take only what tells builds apart in parentheses - the architecture, an edition, a version - so "Contoso Agent (Remove only)" isn't Contoso Agent.
+- The release dialog checks an own package before it goes out: whether the name its detection looks for is the installer's own, whether the MSI's product code changed (and what that means for a rollback), and whether the uninstall command removes the new MSI.
+- Tests for the clean-up apps' matching: Remove McAfee keeps the business products and sees them as such, HP Connection Optimizer goes with its response file.
+- The sync after a release reads the ring's devices with the read permissions and syncs with the sync permission - a read refused is no longer said to be the sync permission missing.
+- Groups that reach nobody: two or more groups of one name are marked in the assignments card - rename one.
+- The nightly run says when an app's failed installs rose by 5 or more since the last night, at least doubling - so Teams or mail hear it, not only Home.
+
 ## 2.72.0
 
 Full bug sweep.

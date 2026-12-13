@@ -2960,3 +2960,4 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 .pcnote.selfnote { background: var(--accent-soft); color: var(--fg, inherit); }
 .pcnote.selfnote.warn { background: var(--warn-bg); color: var(--warn); }
 .pcnote.selfnote .btn { font-family: inherit; margin-top: 4px; }
+.relpre { margin: 6px 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }

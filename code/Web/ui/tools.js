@@ -429,6 +429,8 @@ async function openRelease(name, opts = {}) {
   $('relVersion').value = suggest && suggest !== r.current ? suggest : '';
   $('relBuildRow').hidden = !pkg; $('relFolder').textContent = pkg ? `(${inst.folder})` : '';
   $('relProblem').textContent = r.detectionProblem || ''; $('relProblem').hidden = !r.detectionProblem;
+  // Checked before it goes out (2.73.0): the name detection looks for, the product code, the uninstall - said, not refused.
+  $('relPreflight').replaceChildren(...(r.preflight || []).map(t => el('li', { text: t }))); $('relPreflight').hidden = !(r.preflight || []).length;
   // No pilot groups (2.38.40): the release goes to everyone straight away - the app's own groups - instead of not at all.
   const noPilot = !r.pilotGroups.length;
   $('relGroups').textContent = noPilot ? 'No pilot groups - it goes to everyone at once. To try new versions on a few devices first, choose pilot groups in Settings > Updates.' : `Pilot groups: ${r.pilotGroups.join(', ')}.${(r.rings || []).length > 1 ? ` Then ${r.rings.slice(1).map(x => x.name).join(', then ')}, then everyone.` : ''}`;

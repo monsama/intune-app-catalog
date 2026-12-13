@@ -187,7 +187,9 @@ function Global:Invoke-WebSyncReleaseDevices {
     # Kept by each name as it is written.
     $gids = @($groups | ForEach-Object { $ids.ids[([string]$_).Trim()] } | Where-Object { $_ })
     if (-not $gids.Count) { return @{ ok = $false; error = "The pilot groups ($($groups -join ', ')) weren't found in Entra ID." } }
-    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+    # The ring's devices read first, under the permissions reading needs (sweep 2.73.0: a read refused for lack of
+    # Device or ManagedDevices read was said to be the sync permission missing) - then the sync alone needs the privileged one.
+    $read = Invoke-WebGraph -Permission 'Group.Read.All and DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
         $managed = New-Object System.Collections.Generic.HashSet[string]
         foreach ($g in $gids) {
@@ -208,7 +210,13 @@ function Global:Invoke-WebSyncReleaseDevices {
                 $uri = [string]$page.'@odata.nextLink'
             }
         }
-        $list = @($managed); $ok = 0; $bad = 0
+        @($managed)
+    }.GetNewClosure()
+    if (-not $read.ok) { return @{ ok = $false; error = "The ring's devices couldn't be read: $($read.error)" } }
+    $list = @($read.value)
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+        param($Graph)
+        $ok = 0; $bad = 0
         # 20 at a time in one $batch request - the sync action has no body and answers 204.
         for ($i = 0; $i -lt $list.Count; $i += 20) {
             $chunk = @($list[$i..([Math]::Min($i + 20, $list.Count) - 1)])

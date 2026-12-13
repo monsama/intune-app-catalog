@@ -67,6 +67,33 @@ function Global:Get-WebReleaseDecision {
     return @{ Action = $d.Action; Reason = ($(if ($prefix.Trim()) { $prefix.Trim() + ' ' }) + $d.Reason); Rule = $rule; Ring = $ring; RingCount = $rings.Count; RingName = [string]$rings[$ring].Name }
 }
 
+function Global:Get-ReleasePreflight {
+    <#
+      Pure (2.73.0): what to check before an own package's release goes to the pilot devices - the name its detection
+      looks for against the installer's own, the product code and the uninstall command. Warnings, not refusals: an
+      installer can name itself differently from what Windows lists. @() when nothing stands out.
+    #>
+    param($App, $Installer)
+    $out = New-Object System.Collections.Generic.List[string]
+    if ($App.wingetId -or -not $App.metadata -or -not $Installer -or -not $Installer.found) { return @() }
+    $m = $App.metadata; $rule = $m.detectionRule
+    $instName = [string]$Installer.name; $instCode = ([string]$Installer.productCode).ToUpperInvariant()
+    if ($rule -and [string]$rule.Type -eq 'Script' -and [string]$rule.Script_Content -match "(?m)^\`$pattern = '((?:[^']|'')*)'; \`$want = ") {
+        $pat = $Matches[1] -replace "''", "'"
+        $base = Get-ListedBaseName $instName
+        $hit = $false; foreach ($n in @($instName, $base) | Where-Object { $_ }) { try { if ($n -match $pat) { $hit = $true } } catch { } }
+        if ($instName -and -not $hit) { $out.Add("Its detection looks for '$(ConvertFrom-InstalledNamePattern $pat)', but the new installer calls itself '$instName' - if Windows lists it under that name, the pilot devices won't detect it (0x87D1041C). Check the name after a test install, or change it in the editor (Detection).") }
+    }
+    if ($rule -and [string]$rule.Type -eq 'Msi' -and $instCode -and [string]$rule.Msi_ProductCode -and $instCode -ne ([string]$rule.Msi_ProductCode).ToUpperInvariant()) {
+        $out.Add("The new MSI has another product code ($instCode, now $(([string]$rule.Msi_ProductCode).ToUpperInvariant())) - the release moves detection and uninstall to it. A rollback or withdraw later leaves the devices with this version undetected; detecting by name and version (editor > Detection) avoids that.")
+    }
+    $un = [string]$m.uninstallCommand
+    if ($instCode -and $un -match '(?i)msiexec(\.exe)?\s+/x\s*"?(\{[0-9A-Fa-f-]{36}\})' -and $Matches[2].ToUpperInvariant() -ne $instCode -and -not ($rule -and [string]$rule.Type -in 'Msi', 'Script')) {
+        $out.Add("Its uninstall command removes $($Matches[2].ToUpperInvariant()), the new MSI is $instCode - update the uninstall command, or it removes nothing.")
+    }
+    return $out.ToArray()
+}
+
 function Global:Get-WebReleaseInfo {
     # What the Release dialog shows for one app.
     param($Data)
@@ -81,6 +108,7 @@ function Global:Get-WebReleaseInfo {
     return @{ ok = $true; name = $a.appName; managed = [bool]$a.managedUpdates; wingetId = [string]$a.wingetId; appId = [string]$a.appId
         kind = $(if ($own) { 'package' } else { 'winget' }); installer = $installer; pilotStatus = $status
         detectionProblem = $(if ($own) { Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule }) } else { '' })
+        preflight = @(Get-ReleasePreflight -App $a -Installer $installer)
         current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); latest = $latest
         pilot = $(if ($pilot) { @{ version = $pilot.version; appId = $pilot.appId; at = $pilot.at; ring = [int]$pilot.ring; fastTrack = [bool]$pilot.fastTrack } } else { $null })
         previous = @(Get-WebPreviousReleases $a | ForEach-Object { @{ version = $_.version; appId = $_.appId; at = $_.at } })

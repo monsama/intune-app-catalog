@@ -1248,10 +1248,11 @@ function Global:Get-WebGroupReach {
                 if ([int]$x.status -eq 200 -and -not @($x.body.value).Count) { $empty.Add($n) }
             }
         }
-        @{ Missing = @($names | Where-Object { -not $ids.ContainsKey($_.ToLowerInvariant()) -and -not $ids.ContainsKey($_.ToLowerInvariant() + '#dup') }); Empty = $empty.ToArray() }
+        @{ Missing = @($names | Where-Object { -not $ids.ContainsKey($_.ToLowerInvariant()) -and -not $ids.ContainsKey($_.ToLowerInvariant() + '#dup') }); Empty = $empty.ToArray()
+            Duplicates = @($names | Where-Object { $ids.ContainsKey($_.ToLowerInvariant() + '#dup') }) }
     }.GetNewClosure()
     if (-not $read.ok) { return @{ ok = $true; checked = $false; missing = @(); empty = @(); note = [string]$read.error } }
-    $v = @{ ok = $true; checked = $true; missing = @($read.value.Missing); empty = @($read.value.Empty); at = (Get-Date).ToString('o') }
+    $v = @{ ok = $true; checked = $true; missing = @($read.value.Missing); empty = @($read.value.Empty); duplicates = @($read.value.Duplicates); at = (Get-Date).ToString('o') }
     $Global:App.GroupReachCache = @{ Key = $key; Tenant = [string]$Global:App.GraphTenantId; At = (Get-Date); Value = $v }
     return $v
 }
