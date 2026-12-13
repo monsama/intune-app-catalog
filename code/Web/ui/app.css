@@ -1693,6 +1693,11 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .gcard .gchip.all { font-family: var(--ui); font-style: italic; }
 .gcard .gchip.upd { border-style: dashed; }
+/* 2.67.0: a group that reaches nobody (not in Entra ID, or empty) - in the card, and the row's count. */
+.gcard .gchip.gmissing, .gcard .gchip.gempty { border-color: var(--warn); color: var(--warn); }
+.gcard .gchip.gmissing::after, .gcard .gchip.gempty::after { content: " ⚠"; }
+.whocell.nobody { color: var(--warn); }
+.whocell.nobody::before { content: "⚠ "; }
 /* 2.66.0: groups are buttons - their members show below in the card. */
 .gcard button.gchip { background: none; color: inherit; cursor: pointer; text-align: left; }
 .gcard button.gchip:hover { border-color: var(--accent); }
@@ -2928,3 +2933,17 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 
 /* 2.65.0: a finished card's "Done" is its close button - in the state's green. */
 .sendcard .sdone { color: var(--ok); font-weight: 600; }
+.apdevs .apsync { margin-left: 6px; padding: 0 8px; }
+/* 2.67.0: A user... on the Devices page. */
+.usrpick, .usrdevs { list-style: none; margin: 6px 0; padding: 0; }
+.usrpick li, .usrdevs li { padding: 3px 0; }
+#viewDevices .toolbar.tight { display: flex; gap: 6px; }
+#viewDevices .toolbar.tight #devFind { flex: 1; min-width: 0; }
+/* 2.67.0: Home's health line. */
+.health { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--bd); border-radius: var(--r-s); font-size: 13px; }
+.health .hl { display: inline-flex; align-items: center; gap: 6px; }
+.health .hl b { font-weight: 600; }
+.health .hdot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; }
+.health .hl.ok .hdot { background: var(--ok); }
+.health .hl.warn .hdot { background: var(--warn); }
+.health .hl.err .hdot { background: var(--err); }

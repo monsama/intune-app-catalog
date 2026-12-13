@@ -523,6 +523,25 @@ try {
       check(mem.allBtn === 'SPAN' && /Click a group for its members/.test(mem.note) && mem.head === '2 members (1 device, 1 user)' && mem.rows === 'PC-1Device|AnnUser · ann@x.test' && mem.dev && mem.open === 'Open in Groups...'
         && /no group with this name/.test(mem.gone) && mem.oneOpen === 'SG-Gone' && mem.folded && mem.calls === 2 && mem.stillOpen,
         `${label}: a group in the assignments card shows its members (devices linked, read once and kept), a missing one says so, Open in Groups...`, JSON.stringify(mem));
+      // 2.67.0: groups that reach nobody - the row's count marked when all of them are; the card marks each; Home's health line.
+      const reach = await page.evaluate(() => {
+        const was = groupReach;
+        groupReach = { missing: new Set(['sg-gone']), empty: new Set(['sg-empty']) };
+        try {
+          const all = whoCell({ name: 'ZZ R1', requiredFor: ['SG-Gone'], availableFor: ['SG-Empty'], uninstallFor: [], excludeFor: [] }).querySelector('.whocell');
+          const some = whoCell({ name: 'ZZ R2', requiredFor: ['SG-Gone', 'SG-Fine'], availableFor: [], uninstallFor: [], excludeFor: [] }).querySelector('.whocell');
+          const everyone = whoCell({ name: 'ZZ R3', requiredFor: ['SG-Gone'], availableFor: ['[All users]'], uninstallFor: [], excludeFor: [] }).querySelector('.whocell');
+          document.body.append(some.closest('td'));
+          whoCard(some, { name: 'ZZ R2', requiredFor: ['SG-Gone', 'SG-Fine'], availableFor: [], uninstallFor: [], excludeFor: [] });
+          const marks = [...document.querySelectorAll('#cmpCard .gchip')].map(x => x.textContent + ':' + (x.classList.contains('gmissing') ? 'missing' : x.classList.contains('gempty') ? 'empty' : '')).join('|');
+          hcClose(); some.closest('td').remove();
+          renderHomeHealth({ connected: true, scheduled: true, nightlyAt: new Date().toISOString(), nightlyFailed: 0, certNotAfter: '', certLevel: '', throttled: 3, groupsMissing: -1, groupsEmpty: -1 });
+          const hl = [...document.querySelectorAll('#homeHealth .hl')].map(x => x.className.replace('hl ', '') + '=' + x.textContent).join('|');
+          return { all: all.classList.contains('nobody') && /reach nobody/.test(all.getAttribute('aria-label')), some: some.classList.contains('nobody'), everyone: everyone.classList.contains('nobody'), marks, hl };
+        } finally { groupReach = was; }
+      });
+      check(reach.all && !reach.some && !reach.everyone && reach.marks === 'SG-Gone:missing|SG-Fine:' && /ok=Nightly run: .* - fine/.test(reach.hl) && /warn=Intune throttling: 3× in 24 hours/.test(reach.hl) && /warn=Groups: 1 not in Entra ID, 1 empty/.test(reach.hl),
+        `${label}: an app whose groups are all missing or empty is marked as reaching nobody (not with one fine group or [All users]); the card marks the groups; Home's health line`, JSON.stringify(reach));
       // The compare card after it is the compare card again (one card, two kinds).
       await page.click('#checkBody .difs'); await page.click('#cmpCard button');
       check(await page.evaluate(() => document.getElementById('dlgCompare').open && document.getElementById('cmpCard').hidden), `${label}: Open full compare opens Compare`);

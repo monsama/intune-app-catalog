@@ -170,6 +170,27 @@ async function loadInstallCounts(force) {
     renderApps();
   } finally { instLoading = false; }
 }
+// 2.67.0: the catalog's groups that aren't in Entra ID or have no members - an app whose groups are all such reaches
+// nobody, and its row says so. Read after the list (the server keeps it 10 minutes); not connected: nothing said.
+let groupReach = null, reachLoading = false, reachAt = 0;
+async function loadGroupReach(force) {
+  if (reachLoading || !(typeof state !== 'undefined' && state && state.configured)) return;
+  if (!force && reachAt && Date.now() - reachAt < 10 * 60000) return;
+  reachLoading = true;
+  try {
+    const r = await api('/api/group-reach', { fresh: !!force });
+    reachAt = Date.now();
+    groupReach = r.ok && r.checked ? { missing: new Set((r.missing || []).map(x => x.toLowerCase())), empty: new Set((r.empty || []).map(x => x.toLowerCase())) } : null;
+    renderApps();
+  } finally { reachLoading = false; }
+}
+// 'missing' / 'empty' for a group the last read found so, else ''.
+function groupReachOf(g) { if (!groupReach) return ''; const k = String(g).toLowerCase(); return groupReach.missing.has(k) ? 'missing' : groupReach.empty.has(k) ? 'empty' : ''; }
+// Nobody gets it through its groups: every Required, Available and Uninstall group is missing or empty (none of Intune's own).
+function reachesNobody(a) {
+  const gs = [...(a.requiredFor || []), ...(a.availableFor || []), ...(a.uninstallFor || [])];
+  return !!groupReach && gs.length > 0 && gs.every(g => !/^\[All (users|devices)\]$/i.test(g) && groupReachOf(g));
+}
 // One way to say install counts everywhere (2.53.0): "61 of 66" - the devices that have it of those that should -
 // with failures after it; the long form also says pending. (The list said "61 · 4 failed", Updates "61 of 66".)
 function installTotal(c) { return c.installed + c.failed + c.pending + c.notInstalled; }
@@ -196,7 +217,9 @@ function whoCell(a) {
   // A dependency (2.38.133): it goes with the apps that need it - not "nobody", which the stage contradicted.
   if (!n && (a.neededBy || []).length) return el('td', { class: 'muted', text: `with ${a.neededBy.length === 1 ? a.neededBy[0] : nWord(a.neededBy.length, 'app')}`, title: `Installed with ${a.neededBy.join(' · ')} - a dependency needs no group of its own` });
   if (!n) return el('td', { class: 'muted', text: '-', title: 'No assignments yet - nobody gets it' });
-  const b = el('span', { class: 'whocell', tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'} - show its assignments`, text: `${n} group${n === 1 ? '' : 's'}` });
+  const nobody = reachesNobody(a);
+  const b = el('span', { class: 'whocell' + (nobody ? ' nobody' : ''), tabindex: '0', role: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-label': `${a.name}: ${n} group${n === 1 ? '' : 's'}${nobody ? ' - they reach nobody' : ''} - show its assignments`, text: `${n} group${n === 1 ? '' : 's'}`,
+    title: nobody ? 'Reaches nobody: its groups are empty or not in Entra ID' : '' });
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
   return el('td', {}, hoverCardOn(b, still => { if (still()) whoCard(b, a); }));
 }
@@ -208,8 +231,9 @@ function whoCard(b, a) {
   const chips = list => list.length ? el('span', { class: 'gchips' }, ...list.map(g => {
     const upd = a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase();
     if (all(g)) return el('span', { class: 'gchip all', text: g, title: /users/i.test(g) ? 'Every user' : 'Every device' });
-    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : ''), text: g, 'aria-expanded': 'false',
-      title: (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + 'Show its members',
+    const reach = groupReachOf(g);
+    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : ''), text: g, 'aria-expanded': 'false',
+      title: (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + (reach === 'missing' ? 'Not in Entra ID - reaches nobody. ' : reach === 'empty' ? 'No members - reaches nobody. ' : '') + 'Show its members',
       onclick: e => { e.stopPropagation(); showGroupMembers(g, c, box, chipBtns); } });
     chipBtns.push(c); return c;
   })) : el('span', { class: 'gmeta', text: '-' });
@@ -1202,6 +1226,7 @@ async function loadApps() {
   renderApps();
   loadIntuneIds(false);
   loadInstallCounts(false);
+  loadGroupReach(false);
   loadUndo();
   if (typeof appPageRefresh === 'function') appPageRefresh();
   // Every change re-reads the catalog: Home follows it.

@@ -716,7 +716,7 @@ function Global:Get-WebInstallStatus {
     $mw = [bool]($a.managedUpdates -and $a.wingetId -and -not (Test-StoreProductId ([string]$a.wingetId)))
     $rows = @($report.Rows | ForEach-Object {
         $why = Get-InstallErrorInfo $_.ErrorCode -ManagedWinget:$mw
-        [ordered]@{ device = [string]$_.DeviceName; user = [string]$_.UserName; state = [string]$_.State; detail = [string]$_.Detail; error = [string]$_.ErrorCode; version = [string]$_.Version; lastSeen = [string]$_.LastSeen
+        [ordered]@{ device = [string]$_.DeviceName; deviceId = $(if ([string]$_.DeviceId -match '^[0-9a-fA-F-]{36}$') { [string]$_.DeviceId } else { '' }); user = [string]$_.UserName; state = [string]$_.State; detail = [string]$_.Detail; error = [string]$_.ErrorCode; version = [string]$_.Version; lastSeen = [string]$_.LastSeen
             meaning = $(if ($why) { [string]$why.meaning } else { '' }); fix = $(if ($why) { [string]$why.fix } else { '' }) } })
     # 2.38.9: who its groups target but the report doesn't list yet - "Waiting for report" rows, so a fresh assignment
     # shows who's coming instead of an empty table. Never fails the report: a group that can't be read is a note.

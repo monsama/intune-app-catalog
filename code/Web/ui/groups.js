@@ -939,6 +939,42 @@ let devAll = null, devAllMore = false, devAllLoading = null, devOnly = '';
 function deviceLink(name) {
   return el('button', { type: 'button', class: 'linkbtn', text: name, title: `Open ${name} on the Devices page`, onclick: e => { e.stopPropagation(); openDeviceByName(name); } });
 }
+// What one user gets (2.67.0): the catalog apps their groups (or [All users]) give them, by role - excluded ones said -
+// and their devices, each opening here. Several users match: the list to pick from.
+let usrSeq = 0;
+async function openUserLookup(q) {
+  if (q === undefined) { q = ((await askText('Which user?\n\nTheir sign-in name, or the start of their name.', '', 'Look up')) || '').trim(); if (!q) return; }
+  showView('devices');
+  const seq = ++usrSeq;
+  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = false;
+  $('usrName').textContent = q; $('usrMeta').textContent = 'Reading from Entra ID and Intune...'; $('usrPick').replaceChildren();
+  for (const id of ['usrApps', 'usrDevices', 'usrGroups']) $(id).replaceChildren(); for (const id of ['usrAppCount', 'usrDevCount', 'usrGroupCount']) $(id).textContent = '';
+  const r = await api('/api/user-apps', { q });
+  if (seq !== usrSeq) return;
+  if (!r.ok) { $('usrMeta').textContent = r.error; return; }
+  if (r.users) {
+    $('usrMeta').textContent = `${nWord(r.users.length, 'user')} match "${q}"${r.users.length >= 10 ? ' (the first 10 - type more of the name)' : ''} - pick one:`;
+    $('usrPick').replaceChildren(el('ul', { class: 'usrpick' }, ...r.users.map(u => el('li', {}, el('button', { type: 'button', class: 'linkbtn', text: `${u.name} (${u.upn})`, onclick: () => openUserLookup(u.upn) })))));
+    return;
+  }
+  $('usrName').textContent = r.user.name || r.user.upn; $('usrMeta').textContent = r.user.upn;
+  const live = r.assigned.filter(x => !x.excludedBy.length);
+  $('usrAppCount').textContent = `(${live.length}${live.length !== r.assigned.length ? `, ${r.assigned.length - live.length} excluded` : ''})`;
+  $('usrApps').replaceChildren(...(r.assigned.length ? r.assigned.map(x => el('tr', { class: x.excludedBy.length ? 'muted' : '' },
+    el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}`, onclick: () => openAppPage(x.app) })),
+    el('td', {}, el('span', { class: 'pill ' + (x.role === 'Required' ? 'ok' : x.role === 'Uninstall' ? 'warn' : 'muted'), text: x.role }), x.excludedBy.length ? el('span', { class: 'why', text: `Excluded by ${x.excludedBy.join(', ')} - they don't get it` }) : ''),
+    el('td', { class: 'wrapany', text: x.via.join(', ') }), el('td', { text: x.inIntune ? 'Yes' : 'Not sent yet' })))
+    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'None of their groups gets a catalog app.' }))]));
+  $('usrDevCount').textContent = r.devicesRead ? `(${r.devices.length})` : '';
+  $('usrDevices').replaceChildren(!r.devicesRead ? el('p', { class: 'muted', text: "Their devices couldn't be read from Intune." })
+    : r.devices.length ? el('ul', { class: 'usrdevs' }, ...r.devices.map(d => el('li', {}, el('button', { type: 'button', class: 'linkbtn', text: d.name, title: `Open ${d.name} here`, onclick: () => openDevicePage(d.id) }), el('span', { class: 'muted', text: ` ${d.os}${d.lastSync ? ` · last sync ${fmtWhen(d.lastSync)}` : ''}` }))))
+    : el('p', { class: 'muted', text: 'No device in Intune for them.' }));
+  $('usrGroupCount').textContent = `(${r.groups.length})`;
+  $('usrGroups').replaceChildren(...r.groups.map(g => el('button', { type: 'button', class: 'chip tag linkchip', text: g, title: `Open ${g} on the Groups page`, onclick: () => { showView('groups'); openGroup(g); } })));
+}
+$('btnUserLookup').addEventListener('click', () => openUserLookup());
+$('btnUserAnother').addEventListener('click', () => openUserLookup());
+
 async function openDeviceByName(name) {
   showView('devices'); $('devFind').value = name; devOnly = '';
   const all = await devLoadAll();
@@ -1007,7 +1043,7 @@ $('devFind').addEventListener('keydown', e => {
 let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
-  $('devEmpty').hidden = true; $('devDetail').hidden = false;
+  $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });

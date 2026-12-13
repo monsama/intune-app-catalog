@@ -152,6 +152,19 @@ function Global:Import-WebGraphModule {
     finally { [System.Threading.Monitor]::Exit($lock) }
 }
 
+function Global:Add-WebThrottleHit {
+    # A throttled request (429) noted with its time - Home's health line counts the last 24 hours (2.67.0).
+    if (-not $Global:App.ThrottleHits) { $Global:App.ThrottleHits = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList)) }
+    $h = $Global:App.ThrottleHits
+    [void]$h.Add([DateTime]::UtcNow)
+    if ($h.Count -gt 500) { $h.RemoveRange(0, $h.Count - 500) }
+}
+function Global:Get-WebThrottleCount {
+    $h = $Global:App.ThrottleHits; if (-not $h) { return 0 }
+    $since = [DateTime]::UtcNow.AddHours(-24)
+    return @(@($h.ToArray()) | Where-Object { $_ -gt $since }).Count
+}
+
 function Global:Invoke-WebGraph {
     <#
       Runs -Action with Graph connected app-only (reusing a matching
@@ -206,6 +219,8 @@ function Global:Invoke-WebGraph {
                 for ($try = 0; ; $try++) {
                     try { $response = Invoke-MgGraphRequest @p; break }
                     catch {
+                        # Counted for Home's health line (2.67.0): how often Intune throttled in the last 24 hours.
+                        if ("$($_.Exception.Message)" -match '429|TooManyRequests|Too many retries') { Add-WebThrottleHit }
                         if ($try -ge $waits.Count -or "$($_.Exception.Message)" -notmatch '429|TooManyRequests|Too many retries') { throw }
                         Write-Log "[INFO] Intune is throttling requests - trying again in $($waits[$try]) s."
                         Start-Sleep -Seconds $waits[$try]
