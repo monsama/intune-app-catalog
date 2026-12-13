@@ -306,6 +306,8 @@ function Global:ConvertTo-AppReleases {
             # Release rings (pilot only): the ring it is in (0 = the pilot groups) and since when; fastTrack: judged in hours, then straight to everyone.
             ring = $(if ([string]$_.ring -match '^[0-5]$') { [int][string]$_.ring } else { 0 }); ringAt = $(if ([string]$_.ringAt -match '^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$') { [string]$_.ringAt } else { '' })
             fastTrack = [bool]$_.fastTrack
+            # 2.73.0: the install counts when it entered its ring - a later ring is judged by what was added since.
+            ringBase = $(if ([string]$_.ringBase -match '^\d{1,7}/\d{1,7}$') { [string]$_.ringBase } else { '' })
             # 2.58.0: sent as a package (its installer in it) - else with winget; a promotion or rollback carries it to the app.
             delivery = $(if ([string]$_.delivery -eq 'package') { 'package' } else { '' })
             # Created in Intune, but its pilot groups not assigned yet (the assignment failed) - the nightly run tries again.
@@ -387,6 +389,7 @@ function Global:ConvertTo-SingleAppJson {
             if ([int]$r.ring) { $line += ', "ring": ' + [int]$r.ring }
             if ($r.ringAt) { $line += ', "ringAt": ' + (ConvertTo-JsonStringLiteral ([string]$r.ringAt)) }
             if ($r.fastTrack) { $line += ', "fastTrack": true' }
+            if ([string]$r.ringBase -match '^\d{1,7}/\d{1,7}$') { $line += ', "ringBase": ' + (ConvertTo-JsonStringLiteral ([string]$r.ringBase)) }
             if ([string]$r.delivery -eq 'package') { $line += ', "delivery": "package"' }
             if ($r.unassigned) { $line += ', "unassigned": true' }
             $line += ' }'

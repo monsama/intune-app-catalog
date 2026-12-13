@@ -1231,7 +1231,8 @@ function Global:Get-InstalledNamePattern {
     # Letters outside ASCII as \uXXXX (2.38.34): the pattern lands in a script Windows PowerShell may read in the ANSI
     # code page, where a letter like N-tilde (UTF-8 C3 91) ends a quoted string.
     $esc = [regex]::Replace([regex]::Escape(([string]$Name).Trim()), '[^\x00-\x7F]', { param($c) '\u{0:X4}' -f [int][char]$c.Value })
-    return '^' + $esc + '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$'
+    # In parentheses only what tells builds apart (2.73.0): the architecture, an edition, a version - not "(Remove only)".
+    return '^' + $esc + '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\((v?\d[^)]*|[^)]*\b(x64|x86|amd64|arm64|64-bit|32-bit|64 bit|32 bit|edition|machine|machine-wide|user|msi)\b[^)]*)\)))*\s*$'
 }
 
 function Global:ConvertTo-PsSingleQuotedContent {
@@ -1654,7 +1655,7 @@ function Global:Get-ManagedWingetDetection {
       while winget isn't there yet. Only when no entry has the version or
       newer does winget get asked (an entry under another name, or none).
     #>
-    param([string]$WingetId, [string]$Version, [string]$NamePattern = '')
+    param([string]$WingetId, [string]$Version, [string]$NamePattern = '', [switch]$CompareV2)
     $id = ConvertTo-PsSingleQuotedContent $WingetId
     $v = ConvertTo-PsSingleQuotedContent $Version
     $np = ConvertTo-PsSingleQuotedContent $NamePattern
@@ -1677,7 +1678,7 @@ Function Get-WingetCmd {
     return `$WingetCmd
 }
 
-$(Get-DeviceVersionCompareScript)
+$(Get-DeviceVersionCompareScript -V2:$CompareV2)
 
 # First the Uninstall entries Windows keeps (64-bit, 32-bit, the user's). The same version there is enough; a newer one
 # only while winget isn't there to say which package it is (2.38.34: "Node.js" 22 counted for an LTS 20 pin).
@@ -1717,7 +1718,9 @@ function Global:Get-DeviceVersionCompareScript {
       pre-release ("1.0-beta") older than its release. Before, any word counted as newer than any number, so an
       older build was reported as installed.
     #>
-    return @'
+    # -V2 (2.73.0): the compare written from 2.38.34 to 2.72 - kept only to recognise scripts already in the catalog.
+    param([switch]$V2)
+    if ($V2) { return @'
 # 1 when $b is newer than $a, 0 the same, -1 older: numbers as numbers, part by part; "1.0-beta" is older than "1.0".
 Function Compare-Version([string]$a, [string]$b) {
     $a = ([string]$a).Trim() -replace '^[^\d]*(?=\d)', ''; $b = ([string]$b).Trim() -replace '^[^\d]*(?=\d)', ''
@@ -1731,6 +1734,28 @@ Function Compare-Version([string]$a, [string]$b) {
             if ($xs.Length -ne $ys.Length) { return [Math]::Sign($ys.Length - $xs.Length) }
             $c = [string]::CompareOrdinal($ys, $xs); if ($c) { return [Math]::Sign($c) }
         }
+        elseif ($x -ne $y) { return [Math]::Sign([string]::CompareOrdinal($y.ToLowerInvariant(), $x.ToLowerInvariant())) }
+    }
+    return 0
+}
+'@ }
+    return @'
+# 1 when $b is newer than $a, 0 the same, -1 older: numbers as numbers, part by part; "1.0-beta" is older than "1.0", a
+# number newer than a word ("2.0.5" than "2.0.rc1"); "+build" and a trailing "(x64)" aren't part of the version.
+Function Compare-Version([string]$a, [string]$b) {
+    $a = ([string]$a).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''; $b = ([string]$b).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''
+    $pa = @($a -split '[.\-+_ ]' | Where-Object { $_ -ne '' }); $pb = @($b -split '[.\-+_ ]' | Where-Object { $_ -ne '' })
+    for ($i = 0; $i -lt [Math]::Max($pa.Count, $pb.Count); $i++) {
+        $x = if ($i -lt $pa.Count) { $pa[$i] } else { $null }; $y = if ($i -lt $pb.Count) { $pb[$i] } else { $null }
+        if ($null -eq $x) { if ($y -match '^\d+$') { if ($y.TrimStart('0')) { return 1 } else { continue } } else { return -1 } }
+        if ($null -eq $y) { if ($x -match '^\d+$') { if ($x.TrimStart('0')) { return -1 } else { continue } } else { return 1 } }
+        if ($x -match '^\d+$' -and $y -match '^\d+$') {
+            $xs = $x.TrimStart('0'); $ys = $y.TrimStart('0')
+            if ($xs.Length -ne $ys.Length) { return [Math]::Sign($ys.Length - $xs.Length) }
+            $c = [string]::CompareOrdinal($ys, $xs); if ($c) { return [Math]::Sign($c) }
+        }
+        elseif ($x -match '^\d+$') { return -1 }
+        elseif ($y -match '^\d+$') { return 1 }
         elseif ($x -ne $y) { return [Math]::Sign([string]::CompareOrdinal($y.ToLowerInvariant(), $x.ToLowerInvariant())) }
     }
     return 0
@@ -1820,6 +1845,13 @@ function Global:Set-DetectionRuleVersion {
         'File' { $r.File_DetectionValue = $Version; if ([string]$r.File_Operator -notin $ops) { $r.File_Operator = 'greaterThanOrEqual' } }
         'Registry' { $r.Reg_DetectionValue = $Version; if ([string]$r.Reg_Operator -notin $ops) { $r.Reg_Operator = 'greaterThanOrEqual' } }
         'Script' {
+            # Written anew in today's form (2.73.0) when it is this tool's "installed" script - an older version compare or the
+            # one before 2.38.34 moves on with the release; its name pattern is kept as it is. An own script: only its version.
+            $sc = [string]$r.Script_Content
+            if ((Get-DetectionBlocks $r).Form -eq 'installed' -and $sc -match "(?m)^\`$pattern = '((?:[^']|'')*)'; \`$want = ") {
+                $r.Script_Content = New-InstalledAppDetectionScript -Pattern ($Matches[1] -replace "''", "'") -Version $Version
+                break
+            }
             $lit = ConvertTo-PsLiteral $Version
             # The first such line only (sweep 2.72.0: a count of 1 there was read as RegexOptions.IgnoreCase).
             $rx = [regex]::new("(?m)^(\`$pattern = '(?:[^']|'')*'; \`$want = )'(?:[^']|'')*'")
@@ -1856,8 +1888,14 @@ function Global:Get-ReleaseDecision {
     $where = if ($RingCount -gt 1) { "ring $($Ring + 1) of $RingCount" } else { 'pilot' }
     $summary = "$installed installed, $failed failed$(if ([int]$Counts.pending) { ", $([int]$Counts.pending) pending" }) on $(if ($RingCount -gt 1) { 'release-ring' } else { 'pilot' }) devices"
     $span = if ($days -lt 1) { Format-ReleaseSpan $age } else { "$([Math]::Floor($age))" }
-    if ($tried -and $pct -gt $max) { return @{ Action = 'hold'; Reason = "$summary - $pct % failed, more than the $max % allowed. Look at Install status, then promote or withdraw it." } }
+    # Held on a few tries too (2.73.0: one failure of one device held it within minutes) - from 3 tries, or once its time is up.
+    if ($tried -and $pct -gt $max -and ($tried -ge 3 -or $age -ge $days)) { return @{ Action = 'hold'; Reason = "$summary - $pct % failed, more than the $max % allowed. Look at Install status, then promote or withdraw it." } }
     if ($age -lt $days) { return @{ Action = 'wait'; Reason = "$summary - in $where for $span of $(Format-ReleaseSpan $days)." } }
+    # Not on without a single device that tried it (2.73.0: a minimum of 0 let an untried release go to everyone).
+    if (-not $tried) {
+        if ($age -ge 2 * [Math]::Max($days, 1)) { return @{ Action = 'hold'; Reason = "$summary - no device has tried it after $(Format-ReleaseSpan $age). Check the groups have devices." } }
+        return @{ Action = 'wait'; Reason = "$summary - waiting for a device to try it." }
+    }
     if ($installed -lt $min) {
         if ($age -ge 2 * [Math]::Max($days, 1)) { return @{ Action = 'hold'; Reason = "$summary - fewer than $min after $(Format-ReleaseSpan $age). Check the groups have devices." } }
         return @{ Action = 'wait'; Reason = "$summary - waiting for at least $min." }
@@ -2262,10 +2300,11 @@ function Global:Get-InstallerProposal {
 
 function Global:New-InstalledAppDetectionScript {
     # Pure: a detection script - the app is installed when Windows lists it (Uninstall keys, both views) by -DisplayName (exactly, or with a version or "(x64)" after it) with -Version or newer.
-    param([string]$DisplayName, [string]$Version)
-    $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName); $v = ConvertTo-PsLiteral $Version
+    # -Pattern (2.73.0): the pattern as it is (a release writes the script anew, keeping it); -CompareV2: the compare before 2.73.0.
+    param([string]$DisplayName, [string]$Version, [string]$Pattern, [switch]$CompareV2)
+    $pat = ConvertTo-PsLiteral $(if ($Pattern) { $Pattern } else { Get-InstalledNamePattern $DisplayName }); $v = ConvertTo-PsLiteral $Version
     return @"
-$(Get-DeviceVersionCompareScript)
+$(Get-DeviceVersionCompareScript -V2:$CompareV2)
 `$pattern = $pat; `$want = $v
 # The user's entries too (2.38.34): an app installed per user, in the user's context, is listed only there.
 `$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -3923,7 +3962,7 @@ function Global:ConvertFrom-InstalledNamePattern {
     param([string]$Pattern)
     if (-not $Pattern) { return '' }
     # Today's ending, and the one before 2.38.18 (scripts already in the catalog and in Intune have it).
-    $tails = @('(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$', '(\s+(v?\d[\w.\-]*|\([^)]*\)))*\s*$')
+    $tails = @('(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\((v?\d[^)]*|[^)]*\b(x64|x86|amd64|arm64|64-bit|32-bit|64 bit|32 bit|edition|machine|machine-wide|user|msi)\b[^)]*)\)))*\s*$', '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$', '(\s+(v?\d[\w.\-]*|\([^)]*\)))*\s*$')
     if (-not $Pattern.StartsWith('^', [StringComparison]::Ordinal)) { return $null }
     foreach ($tail in $tails) {
         if (-not $Pattern.EndsWith($tail, [StringComparison]::Ordinal)) { continue }
@@ -4050,7 +4089,8 @@ function Global:Get-DetectionBlocks {
         # The script before 2.38.34 (another version compare) is this form too - written anew when saved from the blocks.
         # Exactly as written today, or exactly as written before (2.38.34) - an edited script stays an own script.
         $legacyM = ((Get-ManagedWingetDetectionV1 -WingetId $id -Version $ver -NamePattern $pat) -replace "`r`n", "`n") -ceq $s
-        if ($null -ne $name -and ($legacyM -or ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat) -replace "`r`n", "`n") -ceq $s)) {
+        $v2M = ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV2) -replace "`r`n", "`n") -ceq $s
+        if ($null -ne $name -and ($legacyM -or $v2M -or ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat) -replace "`r`n", "`n") -ceq $s)) {
             $blocks = @(
                 (New-CommandBlock -Id 'read' -Kind 'lock' -Label 'First' -Text "Windows' Uninstall entries (64-bit, 32-bit, the user's)" -Part 'detection')
                 (New-CommandBlock -Id 'name' -Kind 'edit' -Label 'Name Windows lists' -Value $name -Part 'detection' -Help 'Exactly, or with a version or "(x64)" after it - looked for first; winget is asked when it isn''t found.')
@@ -4068,7 +4108,9 @@ function Global:Get-DetectionBlocks {
         $pat = & $un $m.Groups[1].Value; $ver = & $un $m.Groups[2].Value
         $name = ConvertFrom-InstalledNamePattern $pat
         $legacy = $m.Index -eq 0 -and ((New-InstalledAppDetectionScriptV1 -Pattern $pat -Version $ver) -replace "`r`n", "`n") -ceq $s
-        if ($name -and ($legacy -or ((New-InstalledAppDetectionScript -DisplayName $name -Version $ver) -replace "`r`n", "`n") -ceq $s)) {
+        # Also with the pattern as it stands (2.73.0: a narrower one is written now - an older is kept by releases) and the compare before 2.73.0.
+        $same = { param($t) ($t -replace "`r`n", "`n") -ceq $s }
+        if ($name -and ($legacy -or (& $same (New-InstalledAppDetectionScript -DisplayName $name -Version $ver)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver -CompareV2)))) {
             $blocks = @(
                 (New-CommandBlock -Id 'read' -Kind 'lock' -Label 'Look in' -Text "Windows' Uninstall entries (64-bit and 32-bit)" -Part 'detection')
                 (New-CommandBlock -Id 'name' -Kind 'edit' -Label 'Name Windows lists' -Value $name -Part 'detection' -Help 'Exactly, or with a version or "(x64)" after it - not another product that starts the same.')

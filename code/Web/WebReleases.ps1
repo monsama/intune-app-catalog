@@ -58,6 +58,10 @@ function Global:Get-WebReleaseDecision {
     }
     # A fast-track release skips the rings: one stage, then everyone.
     $count = if ($rule.FastTrack) { 1 } else { $rings.Count }
+    # A later ring by what it added (2.73.0): the counts it entered with taken off.
+    if (-not $rule.FastTrack -and $ring -gt 0 -and [string]$Pilot.ringBase -match '^(\d+)/(\d+)$') {
+        $Counts = @{ installed = [Math]::Max(0, [int]$Counts.installed - [int]$Matches[1]); failed = [Math]::Max(0, [int]$Counts.failed - [int]$Matches[2]); pending = [int]$Counts.pending; notInstalled = [int]$Counts.notInstalled }
+    }
     $d = Get-ReleaseDecision -ReleasedAt $at -Now (Get-Date) -Counts $Counts -Policy $rule -Ring $(if ($rule.FastTrack) { 0 } else { $ring }) -RingCount $count
     $prefix = @($(if ($rule.FastTrack) { 'Fast track.' }), $(if ($rule.Own) { "This app's own rule." })) -join ' '
     return @{ Action = $d.Action; Reason = ($(if ($prefix.Trim()) { $prefix.Trim() + ' ' }) + $d.Reason); Rule = $rule; Ring = $ring; RingCount = $rings.Count; RingName = [string]$rings[$ring].Name }
@@ -315,6 +319,23 @@ function Global:Get-WebReleaseFlowSteps {
     return @()
 }
 
+function Global:Get-WebMsiFlowRisk {
+    <#
+      2.73.0: withdrawing or rolling back an own MSI package detected by its product code, when the two versions have
+      different codes: the devices with the newer one aren't detected by the older one's rule - still in its groups, Intune
+      installs the older MSI over it and that fails (a downgrade). '' when there is no such risk.
+    #>
+    param($App, [string]$Flow)
+    if ($App.wingetId -or -not $App.metadata -or -not $App.metadata.detectionRule -or [string]$App.metadata.detectionRule.Type -ne 'Msi') { return '' }
+    $rule = ([string]$App.metadata.detectionRule.Msi_ProductCode).ToUpperInvariant()
+    $other = ''
+    if ($Flow -eq 'withdraw') { $p = Get-WebAppRelease $App; if ($p) { $other = ([string]$p.productCode).ToUpperInvariant() } }
+    elseif ($Flow -eq 'rollback') { $prev = @(Get-WebPreviousReleases $App) | Select-Object -Last 1; if ($prev) { $other = ([string]$prev.productCode).ToUpperInvariant() } }
+    if (-not $rule -or -not $other -or $rule -eq $other) { return '' }
+    $what = if ($Flow -eq 'withdraw') { 'the pilot version' } else { 'the version rolled back from' }
+    return "$($App.appName) is detected by its MSI product code, and $what has another one ($other, not $rule): devices that have it aren't detected afterwards - in its groups, Intune installs the older MSI over it, and that fails. Switch its detection to name and version first (editor > Detection > Detect by name and version instead) - then the newer one counts as installed."
+}
+
 function Global:Start-WebReleaseFlow {
     <#
       A release flow as one thing the server runs to the end (2.38.42): its assignment steps one after the other, then
@@ -328,6 +349,7 @@ function Global:Start-WebReleaseFlow {
     if (-not $steps.Count) { return @{ ok = $false; error = 'Unknown release flow.' } }
     $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = "'$($Data.name)' is no longer in the catalog." } }
+    if ($flow -in 'withdraw', 'rollback') { $risk = Get-WebMsiFlowRisk -App $a -Flow $flow; if ($risk) { Write-Log "[WARN] $risk" } }
     return (Start-WebReleaseAssign @{ name = $a.appName; step = $steps[0]; flow = $flow; then = @($steps | Select-Object -Skip 1); expectAppId = [string]$a.appId })
 }
 
@@ -393,6 +415,12 @@ function Global:Complete-WebAdvance {
     $rings = @(Get-WebReleaseRings)
     $next = [Math]::Min([int]$pilot.ring + 1, $rings.Count - 1)
     $pilot.ring = $next; $pilot.ringAt = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+    # The counts it enters the ring with (2.73.0): the new ring is judged by what is added from here - the earlier rings'
+    # installs no longer make up its minimum, nor water its failures down. Not read: judged on the totals, as before.
+    $id = [string]$pilot.appId; $base = ''
+    try { $sum = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id/installSummary" }.GetNewClosure()
+        if ($sum.ok) { $base = "$([int]$sum.value.installedDeviceCount)/$([int]$sum.value.failedDeviceCount)" } } catch { $base = '' }
+    $pilot | Add-Member -NotePropertyName ringBase -NotePropertyValue $base -Force
     Write-WebAppFile -App $a
     Write-Log "[OK] $($a.appName) $($pilot.version) is in ring $($next + 1) of $($rings.Count) ($($rings[$next].Name)) now."
     return @{ ok = $true; ring = $next; ringName = [string]$rings[$next].Name; version = [string]$pilot.version }

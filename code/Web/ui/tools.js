@@ -518,7 +518,9 @@ async function promoteRelease(name) {
 }
 async function withdrawRelease(name) {
   const a = apps.find(x => x.name === name);
-  if (!(await ask(`Withdraw ${name} ${a.pilotVersion}?\n\nIts app is deleted from Intune. Pilot devices that installed it keep ${a.pilotVersion} (an uninstall isn't sent); everyone else stays on ${a.version || 'the current version'}.`, { ok: 'Withdraw', danger: true }))) return;
+  // 2.73.0: said first when the pilot's MSI has another product code than the rule detects.
+  const wr = await api('/api/msi-flow-risk', { name, flow: 'withdraw' });
+  if (!(await ask(`Withdraw ${name} ${a.pilotVersion}?\n\n${wr.risk ? '⚠ ' + wr.risk + '\n\n' : ''}Its app is deleted from Intune. Pilot devices that installed it keep ${a.pilotVersion} (an uninstall isn't sent); everyone else stays on ${a.version || 'the current version'}.`, { ok: 'Withdraw', danger: true }))) return;
   runDialog(`Withdraw ${name} ${a.pilotVersion}`, '');
   const w = await releaseStep({ name, flow: 'withdraw' }, '/api/release-flow', 'runLog', 'Taking it off the pilot groups, then deleting it...');
   const r = w.after || {};
@@ -529,7 +531,8 @@ async function withdrawRelease(name) {
 
 async function rollbackRelease(name) {
   const a = apps.find(x => x.name === name), back = (a.previousVersions || []).slice(-1)[0];
-  if (!(await ask(`Roll ${name} back to ${back}?\n\nThe catalog's groups (${appGroupsText(a)}) go back to ${back}, and ${a.version || 'the current version'} loses them (it stays in Intune as superseded). Devices that already have ${a.version || 'the newer version'} keep it - nothing is uninstalled; devices that don't have it yet get ${back}.`, { ok: 'Roll back', danger: false }))) return;
+  const rr = await api('/api/msi-flow-risk', { name, flow: 'rollback' });
+  if (!(await ask(`Roll ${name} back to ${back}?\n\n${rr.risk ? '⚠ ' + rr.risk + '\n\n' : ''}The catalog's groups (${appGroupsText(a)}) go back to ${back}, and ${a.version || 'the current version'} loses them (it stays in Intune as superseded). Devices that already have ${a.version || 'the newer version'} keep it - nothing is uninstalled; devices that don't have it yet get ${back}.`, { ok: 'Roll back', danger: false }))) return;
   runDialog(`Roll ${name} back to ${back}`, '');
   const rb = await releaseStep({ name, flow: 'rollback' }, '/api/release-flow', 'runLog', `Rolling ${name} back to ${back}...`);
   const r = rb.after || {};

@@ -219,7 +219,8 @@ function Global:Compare-AppVersionText {
       winget's is empty or either is "Unknown".
     #>
     param([string]$Mine, [string]$Other)
-    $a = ([string]$Mine).Trim() -replace '^[vV](?=\d)', ''; $b = ([string]$Other).Trim() -replace '^[vV](?=\d)', ''
+    # "+build" and a trailing "(x64)" aren't part of the version (2.73.0).
+    $a = ([string]$Mine).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[vV](?=\d)', ''; $b = ([string]$Other).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[vV](?=\d)', ''
     if (-not $b -or $a -eq 'Unknown' -or $b -eq 'Unknown') { return $null }
     if (-not $a) { return 1 }
     $pa = @($a -split '[.\-+_ ]' | Where-Object { $_ -ne '' }); $pb = @($b -split '[.\-+_ ]' | Where-Object { $_ -ne '' })
@@ -237,6 +238,9 @@ function Global:Compare-AppVersionText {
             $c = [string]::CompareOrdinal($ys, $xs)
             if ($c) { return [Math]::Sign($c) }
         }
+        # A number is newer than a word (2.73.0: "2.0.rc1" counted as newer than "2.0.5").
+        elseif ($x -match '^\d+$') { return -1 }
+        elseif ($y -match '^\d+$') { return 1 }
         elseif ($x -ne $y) { return [Math]::Sign([string]::CompareOrdinal($y.ToLowerInvariant(), $x.ToLowerInvariant())) }
     }
     return 0
