@@ -385,7 +385,7 @@
 
   <section class="view" id="viewScripts" hidden>
     <div class="toolbar">
-      <input type="search" id="scriptSearch" placeholder="Search scripts" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
+      <input type="search" id="scriptSearch" placeholder="Search scripts" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Search scripts">
       <span class="count" id="scriptCount"></span>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="The selected script" id="scriptSelGroup" hidden>
@@ -912,8 +912,8 @@
 <footer class="statusbar"><span class="sbright">Intune App Catalog <span id="ver"></span><span id="verMode"></span></span></footer>
 
 <!-- ============ dialogs ============ -->
-<dialog id="dlgPickCert">
-  <h2>Choose a certificate</h2>
+<dialog id="dlgPickCert" aria-labelledby="dlgPickCertTitle">
+  <h2 id="dlgPickCertTitle">Choose a certificate</h2>
   <p class="sub" data-server-text="From the server's store (on its data volume) - those with a private key that haven't expired, because only those can sign in.">From your user store (CurrentUser\My) and the machine store (LocalMachine\My) - those with a private key that haven't expired, because only those can sign in.</p>
   <ul class="picklist" id="certList"></ul>
   <p class="sub" id="certHidden" hidden></p>
@@ -951,21 +951,21 @@
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnDetPasteGo">Use it</button></div>
 </dialog>
 
-<dialog id="dlgNewCert">
-  <h2>Create a certificate</h2>
+<dialog id="dlgNewCert" aria-labelledby="dlgNewCertTitle">
+  <h2 id="dlgNewCertTitle">Create a certificate</h2>
   <label>Subject<input autocomplete="off" id="fSubject" value="Intune Deployment" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
   <p class="sub">Self-signed, 2 years, private key not exportable. Its public .cer is saved to the certificates folder - upload it next.</p>
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnNewCertGo" title="Create the certificate in the chosen store and export its .cer">Create</button></div>
 </dialog>
 
-<dialog id="dlgPerms">
-  <h2>Add required permissions</h2>
+<dialog id="dlgPerms" aria-labelledby="dlgPermsTitle">
+  <h2 id="dlgPermsTitle">Add required permissions</h2>
   <p class="sub">Added to the app registration as Application permissions. Anything already listed is kept. Afterwards Entra opens so an admin can grant consent.</p>
   <ul class="permlist" id="permList"></ul>
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnPermsGo" title="Add the ticked permissions to the app registration, then open Entra for consent">Add and open Entra</button></div>
 </dialog>
 
-<dialog id="dlgHistory" class="wide">
+<dialog id="dlgHistory" class="wide" aria-labelledby="histTitle">
   <h2 id="histTitle">History</h2>
   <h3>Changes</h3>
   <p class="sub">Every change to the app in the catalog - which field, from what to what, and where it came from - and every step that changed it in Intune. Undo puts one change back.</p>
@@ -1050,7 +1050,7 @@
   <input id="askInput" aria-labelledby="askTitle" autocomplete="off" spellcheck="false" hidden autocorrect="off" autocapitalize="off">
   <div class="actions end"><button class="btn" id="askCancel">Cancel</button><button class="btn primary" id="askOk">OK</button></div>
 </dialog>
-<dialog id="dlgApp" class="wide">
+<dialog id="dlgApp" class="wide" aria-labelledby="appTitle">
   <form autocomplete="off" id="appForm" method="dialog">
     <h2 id="appTitle">Edit app</h2>
     <button type="button" class="linkbtn edpagelink" id="btnEdAppPage" hidden title="Its devices, versions, activity and test - the app's page">App page →</button>
@@ -1210,8 +1210,8 @@
   </form>
 </dialog>
 
-<dialog id="dlgDeploy" class="wide">
-  <h2>Send to Intune</h2>
+<dialog id="dlgDeploy" class="wide" aria-labelledby="dlgDeployTitle">
+  <h2 id="dlgDeployTitle">Send to Intune</h2>
   <p class="sub">New apps are created; apps that already have an App ID get their settings updated. In dependency order, one after another. The App ID is saved to the catalog as each one finishes.</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th>Action</th><th>Status</th></tr></thead><tbody id="deployRows"></tbody></table></div>
   <pre class="log reserve" id="deployLog" tabindex="0" role="log" aria-label="Log"></pre>
@@ -1222,8 +1222,8 @@
   </div>
 </dialog>
 
-<dialog id="dlgPush" class="wide">
-  <h2>Send assignments to Intune</h2>
+<dialog id="dlgPush" class="wide" aria-labelledby="dlgPushTitle">
+  <h2 id="dlgPushTitle">Send assignments to Intune</h2>
   <p class="sub">Intune gets exactly the catalog's groups for these apps: what's below is added, assignments not in the catalog are removed. Groups that don't exist yet are created.</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th title="Assignments Intune gets">Added in Intune</th><th title="Assignments Intune has that the catalog doesn't - they are removed">Removed from Intune</th></tr></thead><tbody id="pushRows"></tbody></table></div>
   <pre class="log" id="pushLog" tabindex="0" role="log"></pre>
@@ -1247,15 +1247,15 @@
   <div id="sdFiles" class="sdfiles"></div>
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="sdGo" title="Replace its scripts with these - the old ones go to the Backups folder">Update scripts</button></div>
 </dialog>
-<dialog id="dlgPull" class="wide">
-  <h2>Read from Intune</h2>
+<dialog id="dlgPull" class="wide" aria-labelledby="dlgPullTitle">
+  <h2 id="dlgPullTitle">Read from Intune</h2>
   <p class="sub" id="pullText">Reading the apps from Intune...</p>
   <div id="pullReview"></div>
   <pre class="log reserve" id="pullLog" tabindex="0" role="log" aria-label="Log"></pre>
   <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnPullApply" hidden title="Write the chosen values into the catalog - Intune does not change">Save to catalog</button></div>
 </dialog>
 
-<dialog id="dlgScript" class="wide">
+<dialog id="dlgScript" class="wide" aria-labelledby="scriptTitle">
   <h2 id="scriptTitle">Platform script</h2>
   <p class="sub" id="scriptWhere"></p>
   <div class="formgrid">
@@ -1288,7 +1288,7 @@
   </div>
 </dialog>
 
-<dialog id="dlgScriptStatus" class="wide">
+<dialog id="dlgScriptStatus" class="wide" aria-labelledby="sStatusTitle">
   <h2 id="sStatusTitle">Run status</h2>
   <p class="sub" id="sStatusSummary"></p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>Device</th><th>User</th><th>State</th><th>Output</th><th>Error</th><th>Last run</th></tr></thead><tbody id="sStatusRows"></tbody></table></div>
@@ -1540,15 +1540,15 @@
   <div class="actions end"><button class="btn primary" id="btnNdUse" title="Use the ticked names - the Updates page then finds their versions on devices">Use ticked names</button><button class="btn" data-close>Close</button></div>
 </dialog>
 
-<dialog id="dlgTenantSetup" class="wide">
-  <h2>Set up this tenant</h2>
+<dialog id="dlgTenantSetup" class="wide" aria-labelledby="dlgTenantSetupTitle">
+  <h2 id="dlgTenantSetupTitle">Set up this tenant</h2>
   <p class="sub" id="tsText">What the connected tenant still needs for the catalog, in the order to do it. Each step asks or previews before it changes anything.</p>
   <ol class="tsteps" id="tsSteps"></ol>
   <div class="actions end"><button class="btn" id="btnTsRefresh" title="Read the tenant again">Check again</button><button class="btn" data-close>Close</button></div>
 </dialog>
 
-<dialog id="dlgOverview" class="wide">
-  <h2>Install status of every app</h2>
+<dialog id="dlgOverview" class="wide" aria-labelledby="dlgOverviewTitle">
+  <h2 id="dlgOverviewTitle">Install status of every app</h2>
   <p class="sub" id="ovNote">Devices per deployed app, from Intune's install report.</p>
   <div class="toolbar tight">
     <input type="search" id="ovFilter" placeholder="Filter apps" aria-label="Filter the apps" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
@@ -1559,7 +1559,7 @@
   <div class="actions end"><button class="btn" id="btnOvRefresh" title="Read the report from Intune again">Read again</button><button class="btn" data-close>Close</button></div>
 </dialog>
 
-<dialog id="dlgRelease">
+<dialog id="dlgRelease" aria-labelledby="relTitle">
   <h2 id="relTitle">Release a new version</h2>
   <p class="sub" id="relText"></p>
   <p class="formerror" id="relProblem" hidden></p>
@@ -1572,7 +1572,7 @@
   <div class="actions end"><button class="btn" data-close id="btnRelClose">Cancel</button><button class="btn primary" id="btnRelGo" title="Create the new version in Intune, superseding the current one, and assign it to the pilot groups">Release to pilot</button></div>
 </dialog>
 
-<dialog id="dlgReplace">
+<dialog id="dlgReplace" aria-labelledby="rpTitle">
   <h2 id="rpTitle">Replace a group</h2>
   <p class="sub" id="rpText"></p>
   <label>Replace <select id="rpOld" aria-label="The group to replace"></select></label>
@@ -1583,7 +1583,7 @@
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnReplaceGo" title="Replace the group on these apps in the catalog - Send assignments sends it to Intune">Replace</button></div>
 </dialog>
 
-<dialog id="dlgLibExport">
+<dialog id="dlgLibExport" aria-labelledby="lxTitle">
   <h2 id="lxTitle">Export library</h2>
   <p class="sub">One .zip with each app's settings, groups (by name), icon, commands and detection, and the files in its packages folder - the installer and scripts. The .intunewin isn't in it: the other instance builds it. Import it there with <strong>More &gt; Whole catalog &gt; Import library</strong>.</p>
   <p id="lxSummary" aria-live="polite"></p>
@@ -1592,8 +1592,8 @@
   <div class="actions end"><button class="btn" data-close id="btnLxClose">Cancel</button><button class="btn primary" id="btnLxGo" title="Write the .zip and save it">Export</button></div>
 </dialog>
 
-<dialog id="dlgLibImport" class="wide">
-  <h2>Import library</h2>
+<dialog id="dlgLibImport" class="wide" aria-labelledby="dlgLibImportTitle">
+  <h2 id="dlgLibImportTitle">Import library</h2>
   <p class="sub">Choose a .zip that <strong>Export library</strong> or <strong>More &gt; Export</strong> made. Every app in it is shown first; apps already in the catalog are skipped unless you choose Replace (its file and packages folder go to Backups first). Nothing is sent to Intune - Send does that afterwards.</p>
   <div class="toolbar tight"><input type="file" id="liFile" accept=".zip,application/zip" aria-label="The export .zip to import"></div>
   <div class="progress" id="liProgress" hidden><div class="bar"><span id="liBar"></span></div><span id="liProgressText"></span></div>
@@ -1608,8 +1608,8 @@
   <div class="actions end"><button class="btn" data-close id="btnLiClose">Cancel</button><button class="btn primary" id="btnLiGo" disabled title="Add the apps shown above to the catalog">Import</button></div>
 </dialog>
 
-<dialog id="dlgCsv" class="wide">
-  <h2>Import from CSV</h2>
+<dialog id="dlgCsv" class="wide" aria-labelledby="dlgCsvTitle">
+  <h2 id="dlgCsvTitle">Import from CSV</h2>
   <p class="sub">Start from <strong>Export to CSV</strong>, change cells in Excel, save as CSV, and pick the file here. Rows are matched by the app name. Only cells that differ change; the App ID and Winget ID are never changed, and apps that aren't in the catalog are skipped. Lists are separated with |.</p>
   <div class="toolbar tight"><input type="file" id="csvFile" accept=".csv,text/csv" aria-label="The CSV file to import"><span class="muted" id="csvName"></span></div>
   <div class="preview" id="csvPreview" hidden></div>
@@ -1620,7 +1620,7 @@
   <div class="actions end"><button class="btn" data-close id="btnCsvClose">Cancel</button><button class="btn primary" id="btnCsvGo" disabled title="Apply the changes shown above to the catalog">Apply</button></div>
 </dialog>
 
-<dialog id="dlgGroupAssign" class="wide">
+<dialog id="dlgGroupAssign" class="wide" aria-labelledby="gaTitle">
   <h2 id="gaTitle">Assign apps</h2>
   <p class="sub">Adds the group to the ticked apps in the catalog. Intune changes when you send assignments.</p>
   <label class="inline">Assignment <select id="gaRole"><option value="requiredFor">Required</option><option value="availableFor">Available</option><option value="uninstallFor">Uninstall</option><option value="excludeFor">Excluded</option></select></label>
@@ -1629,7 +1629,7 @@
 </dialog>
 
 
-<dialog id="dlgBatch" class="wide">
+<dialog id="dlgBatch" class="wide" aria-labelledby="batchTitle">
   <h2 id="batchTitle">Batch edit</h2>
   <p class="sub" id="batchText">Tick the fields to change. Everything else stays as each app has it.</p>
   <div class="baddrow"><select id="bAddField" aria-label="Add a field to change" autofocus><option value="">+ Add a field to change...</option></select><span class="muted small" id="bAddNote">Only the fields you add are changed - everything else stays as each app has it.</span></div>
@@ -1672,7 +1672,7 @@
   <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnBatchGo" title="Shows what changes on each app first; a second click applies it">Preview changes</button></div>
 </dialog>
 
-<dialog id="dlgGroupsBatch">
+<dialog id="dlgGroupsBatch" aria-labelledby="gbTitle">
   <h2 id="gbTitle">Add groups</h2>
   <p class="sub" id="gbText"></p>
   <div class="groups4" id="gbRoles"></div>
@@ -1707,16 +1707,16 @@
   <div class="actions end"><span class="cmpnav" id="cmpNav"></span><span class="spacer"></span><span id="cmpFixes" class="fixes"></span><button class="btn" data-close>Close</button></div>
 </dialog>
 
-<dialog id="dlgWinget" class="wide">
-  <h2>Find a Winget package</h2>
-  <div class="toolbar tight"><input type="search" id="wgQuery" placeholder="App or publisher name" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><button class="btn" id="btnWgSearch" title="Search winget's sources (needs winget on this machine)" data-server-title="Search winget's package index">Search</button></div>
+<dialog id="dlgWinget" class="wide" aria-labelledby="dlgWingetTitle">
+  <h2 id="dlgWingetTitle">Find a Winget package</h2>
+  <div class="toolbar tight"><input type="search" id="wgQuery" placeholder="App or publisher name" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Search winget"><button class="btn" id="btnWgSearch" title="Search winget's sources (needs winget on this machine)" data-server-title="Search winget's package index">Search</button></div>
   <p class="sub" id="wgNote">Searches winget's sources. Pick the package to use its ID.</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>Name</th><th>Winget ID</th><th>Version</th><th>Source</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="wgRows"></tbody></table></div>
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 
-<dialog id="dlgCertsLocal" class="wide">
-  <h2 data-server-text="Certificates on the server">Certificates on this machine</h2>
+<dialog id="dlgCertsLocal" class="wide" aria-labelledby="dlgCertsLocalTitle">
+  <h2 id="dlgCertsLocalTitle" data-server-text="Certificates on the server">Certificates on this machine</h2>
   <p class="sub" data-server-text="The server's store (on its data volume). Deleting removes the certificate and its private key from the server only - Entra ID keeps its copy.">CurrentUser\My and LocalMachine\My. Deleting removes the certificate and its private key from this machine only - Entra ID keeps its copy (Check certificates there deletes that).</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>Subject</th><th>Store</th><th>Thumbprint</th><th>Expires</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="certsLocalRows"></tbody></table></div>
   <div class="actions end"><button class="btn" data-close>Close</button></div>

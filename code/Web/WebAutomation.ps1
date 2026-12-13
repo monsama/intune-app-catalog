@@ -73,7 +73,11 @@ function Global:Invoke-ManagedUpdateRun {
     $lockFile = Join-Path $reportDir 'managed-updates.lock'
     if (Test-WebRunLockHeld $lockFile) { Write-Host "Another managed-updates run is going ($(Get-Content -LiteralPath $lockFile -Raw -ErrorAction SilentlyContinue))."; return 1 }
     # The process and when it started: after a crash, Windows can give the number to another process - that one doesn't hold the run.
-    Set-Content -LiteralPath $lockFile -Value "$PID|$((Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o'))"
+    # Taken only when no other run took it at the same moment (sweep 2.65.5: CreateNew - checked and written were two steps).
+    $lockMine = "$PID|$((Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o'))"
+    Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue
+    try { $fs = [System.IO.File]::Open($lockFile, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None); try { $bytes = [System.Text.Encoding]::UTF8.GetBytes($lockMine); $fs.Write($bytes, 0, $bytes.Length) } finally { $fs.Dispose() } }
+    catch { Write-Host 'Another managed-updates run started at the same moment.'; return 1 }
     $failed = 0
     try {
         if (-not (Test-GraphCredentialsConfigured -Quiet)) { & $say '(all)' 'failed' 'The connection isn''t set up (Settings > Connection).'; $failed++ }
@@ -411,7 +415,8 @@ function Global:Invoke-ManagedUpdateRun {
         }
     }
     catch { & $say '(run)' 'failed' "The run stopped: $($_.Exception.Message)"; $failed++ }
-    finally { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
+    # Only its own lock (sweep 2.65.5) - not one another run wrote meanwhile.
+    finally { if ((Get-Content -LiteralPath $lockFile -Raw -ErrorAction SilentlyContinue) -eq $lockMine) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue } }
 
     # A fast-track pass with nothing on the fast track leaves no report (it runs every two hours).
     if ($FastTrackOnly -and -not $items.Count) { Write-Host 'No fast-track release.'; return 0 }
@@ -628,6 +633,16 @@ function Global:Read-WebCatalogFolder {
         })
 }
 
+function Global:Test-WebPublicIPv4Inside([byte[]]$b) {
+    # False for an IPv6 address carrying a non-public IPv4 one (6to4, NAT64, IPv4-compatible) - see Test-WebPublicHost.
+    $v4 = $null
+    if ($b[0] -eq 0x20 -and $b[1] -eq 0x02) { $v4 = [byte[]]@($b[2], $b[3], $b[4], $b[5]) }
+    elseif (-not @($b[0..11] | Where-Object { $_ }).Count -or ($b[0] -eq 0 -and $b[1] -eq 0x64 -and $b[2] -eq 0xFF -and $b[3] -eq 0x9B -and -not @($b[4..11] | Where-Object { $_ }).Count)) { $v4 = [byte[]]@($b[12], $b[13], $b[14], $b[15]) }
+    if (-not $v4) { return $true }
+    $x = $v4[0]; $y = $v4[1]
+    return -not ($x -eq 10 -or $x -eq 0 -or $x -eq 127 -or ($x -eq 172 -and $y -ge 16 -and $y -le 31) -or ($x -eq 192 -and $y -eq 168) -or ($x -eq 169 -and $y -eq 254) -or ($x -eq 100 -and $y -ge 64 -and $y -le 127) -or $x -ge 224 -or ($x -eq 192 -and $y -eq 0 -and $v4[2] -eq 0) -or ($x -eq 198 -and $y -in 18, 19))
+}
+
 function Global:Test-WebPublicHost {
     <#
       Whether every address -HostName resolves to is a public one (2.38.34) - not loopback, private (10/8, 172.16/12,
@@ -643,9 +658,12 @@ function Global:Test-WebPublicHost {
         $b = $ip.GetAddressBytes()
         if ($ip.AddressFamily -eq [System.Net.Sockets.AddressFamily]::InterNetwork) {
             if ($b[0] -eq 10 -or $b[0] -eq 0 -or $b[0] -eq 127 -or ($b[0] -eq 172 -and $b[1] -ge 16 -and $b[1] -le 31) -or ($b[0] -eq 192 -and $b[1] -eq 168) -or ($b[0] -eq 169 -and $b[1] -eq 254) -or ($b[0] -eq 100 -and $b[1] -ge 64 -and $b[1] -le 127) -or $b[0] -ge 224) { return $false }
+            if (($b[0] -eq 192 -and $b[1] -eq 0 -and $b[2] -eq 0) -or ($b[0] -eq 198 -and $b[1] -in 18, 19)) { return $false }
         }
         else {
             if ($ip.IsIPv6LinkLocal -or $ip.IsIPv6SiteLocal -or $ip.IsIPv6Multicast -or (($b[0] -band 0xFE) -eq 0xFC)) { return $false }
+            # An IPv4 address inside (sweep 2.65.5): 6to4 (2002::/16), NAT64 (64:ff9b::/96), IPv4-compatible (::a.b.c.d).
+            if (-not (Test-WebPublicIPv4Inside $b)) { return $false }
         }
     }
     return $true
@@ -678,9 +696,15 @@ public static class IcaPublicHttp {
         byte[] b = ip.GetAddressBytes();
         if (ip.AddressFamily == AddressFamily.InterNetwork) {
             if (b[0] == 10 || b[0] == 0 || b[0] == 127 || (b[0] == 172 && b[1] >= 16 && b[1] <= 31) || (b[0] == 192 && b[1] == 168) || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] >= 64 && b[1] <= 127) || b[0] >= 224) return false;
+            if ((b[0] == 192 && b[1] == 0 && b[2] == 0) || (b[0] == 198 && (b[1] == 18 || b[1] == 19))) return false;
             return true;
         }
         if (ip.IsIPv6LinkLocal || ip.IsIPv6SiteLocal || ip.IsIPv6Multicast || (b[0] & 0xFE) == 0xFC) return false;
+        // An IPv4 address inside (sweep 2.65.5): 6to4 (2002::/16), NAT64 (64:ff9b::/96), IPv4-compatible (::a.b.c.d).
+        if (b[0] == 0x20 && b[1] == 0x02) return IsPublic(new IPAddress(new byte[] { b[2], b[3], b[4], b[5] }));
+        bool zero10 = true; for (int i = 0; i < 12; i++) { if (b[i] != 0) { zero10 = false; break; } }
+        bool nat64 = b[0] == 0 && b[1] == 0x64 && b[2] == 0xFF && b[3] == 0x9B; for (int i = 4; i < 12 && nat64; i++) { if (b[i] != 0) nat64 = false; }
+        if (zero10 || nat64) return IsPublic(new IPAddress(new byte[] { b[12], b[13], b[14], b[15] }));
         return true;
     }
     public static HttpMessageHandler Create() {
@@ -770,7 +794,14 @@ function Global:Save-WebInstallerDownload {
     if (-not (Get-Command Get-AuthenticodeSignature -ErrorAction SilentlyContinue)) { return @{ ok = $false; changed = $false; text = 'Checking an installer''s signature needs Windows.' } }
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)
     if (-not (Test-Path -LiteralPath $folder)) { [void](New-Item -ItemType Directory -Path $folder -Force) }
-    $old = Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -in '.msi', '.exe' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+    # The installer Package and the release read (sweep 2.65.5: Get-WebInstallerInfo) - its setup file, PSADT's Files
+    # folder, never an uninstaller or the toolkit's exe; the newest file in the folder could be a helper beside it.
+    $old = $null
+    $inst = Get-WebInstallerInfo $App.appName -SetupFile ([string]$App.setupFile)
+    if ($inst.found -and (Test-PackageRelativePath ([string]$inst.file))) {
+        $p = Join-Path $folder (([string]$inst.file) -replace '[\\/]+', [System.IO.Path]::DirectorySeparatorChar)
+        if (Test-Path -LiteralPath $p -PathType Leaf) { $old = Get-Item -LiteralPath $p }
+    }
     $urlName = [System.IO.Path]::GetFileName(([Uri]$url).AbsolutePath)
     $ext = if ($old) { $old.Extension } else { [System.IO.Path]::GetExtension($urlName) }
     if ($ext -notin '.msi', '.exe') { return @{ ok = $false; changed = $false; text = "The download address doesn't name an .msi or .exe, and the folder has no installer to take the name from." } }

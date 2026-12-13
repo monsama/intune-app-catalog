@@ -332,7 +332,7 @@ function renderHome() {
     'updates:available': ['Show them', () => { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); }],
     'do:sendall': ['Send all...', sendAllPending],
     // 2.65.0: Add apps on its recommended list (Remove McAfee among them).
-    add: ['Add apps...', () => { openAdd('list'); const b = $('btnAlStarter'); if (b) b.click(); }],
+    add: ['Add apps...', () => { if (openAdd('list')) { const b = $('btnAlStarter'); if (b) b.click(); } }],
     // 2.64.1: managed updates off, the pinned command left - the plain winget one back, then sent.
     'do:unpinfix': ['Fix them...', async x => {
       const n = itemNames(x);

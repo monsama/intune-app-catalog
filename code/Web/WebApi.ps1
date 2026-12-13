@@ -923,6 +923,9 @@ function Global:Invoke-WebApi {
     param([string]$Path, $Data)
     # Where catalog changes made by this request come from, for the change history (per runspace - each request has its own).
     Set-Variable -Name WebChangeSource -Scope Global -Value (Get-WebChangeSource $Path)
+    # The release's last steps by themselves (sweep 2.65.5): only for the tests - the release flow does them, with the
+    # assignments in Intune and the app's hold (Complete-WebReleaseFlow); a direct call skipped both.
+    $flowOnly = @{ ok = $false; error = 'Done by the release flow (release-flow) - not on its own.' }
     switch ($Path) {
         '/api/state'            { return (Get-WebState) }
         '/api/catalog'          { return (Get-WebCatalog) }
@@ -987,10 +990,10 @@ function Global:Invoke-WebApi {
         # "shared" from a request skipped the hold that keeps two changes of one app apart.
         '/api/release-assign'   { return (Start-WebReleaseAssign @{ name = [string]$Data.name; step = [string]$Data.step }) }
         '/api/release-flow'     { return (Start-WebReleaseFlow $Data) }
-        '/api/release-promoted' { return (Invoke-WithCatalogLock { Complete-WebPromotion $Data }) }
-        '/api/release-rolledback' { return (Invoke-WithCatalogLock { Complete-WebRollback $Data }) }
+        '/api/release-promoted' { if (-not $Global:App.TestGraph) { return $flowOnly }; return (Invoke-WithCatalogLock { Complete-WebPromotion $Data }) }
+        '/api/release-rolledback' { if (-not $Global:App.TestGraph) { return $flowOnly }; return (Invoke-WithCatalogLock { Complete-WebRollback $Data }) }
         '/api/release-cleanup'  { return (Remove-WebOldReleases $Data) }
-        '/api/release-advanced' { return (Invoke-WithCatalogLock { Complete-WebAdvance $Data }) }
+        '/api/release-advanced' { if (-not $Global:App.TestGraph) { return $flowOnly }; return (Invoke-WithCatalogLock { Complete-WebAdvance $Data }) }
         '/api/alert-test'       { return (Send-WebTestAlert) }
         '/api/health'           { return (Get-WebHealth) }
         '/api/permission-check' { return (Get-WebPermissionCheck $Data) }
@@ -1048,7 +1051,7 @@ function Global:Invoke-WebApi {
         '/api/weekly-digest'    { return (Send-WebWeeklyDigest) }
         '/api/monthly-report'   { return (Send-WebMonthlyReport -Month $(if ([string]$Data.month -match '^\d{4}-(0[1-9]|1[0-2])$') { [string]$Data.month } else { '' })) }
         '/api/updates-trend'    { return (Get-WebUpdatesTrend) }
-        '/api/release-withdrawn' { return (Invoke-WithCatalogLock { Complete-WebWithdrawal $Data }) }
+        '/api/release-withdrawn' { if (-not $Global:App.TestGraph) { return $flowOnly }; return (Invoke-WithCatalogLock { Complete-WebWithdrawal $Data }) }
         '/api/update-runs'      { return (Get-WebUpdateRuns) }
         '/api/update-run'       { return (Start-WebUpdateRun $Data) }
         '/api/update-schedule'  { return (Set-WebUpdateSchedule $Data) }

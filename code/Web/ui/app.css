@@ -2079,7 +2079,7 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 #liPreview td select { width: 8.5em; }
 #liPreview td:last-child { width: 9em; }
 #liPreview td .why.detail { font-family: var(--mono); font-size: 12px; word-break: break-all; }
-#dlgDeploy .sub + .tablewrap, #dlgDeploy .progress + .tablewrap { margin-top: 10px; }
+#dlgDeploy .sub + .tablewrap { margin-top: 10px; }
 .progress > span:last-child { font-size: 12px; color: var(--muted); }
 /* One width for the stage labels in narrower windows and with the side panel open too (2.38.99, replacing 2.38.66) -
    before, each was as wide as its words; the padding is smaller there so Pin newest still fits beside them. */

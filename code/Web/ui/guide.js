@@ -568,8 +568,7 @@ function runCardSet(cls, text) {
   $('btnRunHide').textContent = live ? 'Hide' : done ? (text || 'Done') : '×'; $('btnRunHide').classList.toggle('stext', live || done);
   $('btnRunHide').classList.toggle('sdone', done);
   $('btnRunHide').title = live ? 'Hide (keeps running) - Working... at the top shows it again' : 'Close';
-  $('btnRunHide').setAttribute('aria-label', live ? 'Hide' : done ? `${text || 'Done'} - close` : 'Close');
-  $('btnRunHide').setAttribute('aria-label', live ? 'Hide (keeps running)' : 'Close');
+  $('btnRunHide').setAttribute('aria-label', live ? 'Hide (keeps running)' : done ? `${text || 'Done'} - close` : 'Close');
   clearTimeout(runCardTimer);
   // Done: folded after a moment, gone a while later - not while the pointer or focus is on it (as a send's card).
   if (cls === 'sent') {
@@ -680,8 +679,10 @@ async function runFlow(title, steps, opts = {}) {
       render();
     }
     flow.running = false; stopBtn.hidden = true; render();
-    const failed = flow.steps.filter(x => x.state === 'failed' || (flow.stop && x.state === 'notrun'));
-    runCardSet(failed.length ? 'failed' : 'sent', failed.length ? 'Failed' : 'Done');
+    // Stopped (sweep 2.65.5): the steps not run are not failures - the card says Stopped, not Failed.
+    const failed = flow.steps.filter(x => x.state === 'failed');
+    const skipped = flow.stop && !failed.length ? flow.steps.filter(x => x.state === 'notrun') : [];
+    runCardSet(failed.length ? 'failed' : 'sent', failed.length ? 'Failed' : skipped.length ? 'Stopped' : 'Done');
     $('btnRunRetry').hidden = !failed.length;
     // Try again waits as a first start does (sweep 2.64.0) - for a step running now, a build, another flow.
     $('btnRunRetry').onclick = async () => {
@@ -694,7 +695,7 @@ async function runFlow(title, steps, opts = {}) {
     // Failed while hidden (sweep 2.64.0): the card comes back - its log and Try again were only reachable from a toast
     // that went in 12 seconds.
     if (failed.length && !$('dlgRun').open) { $('dlgRun').show(); placeRunCard(); }
-    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); } }]);
+    if (!$('dlgRun').open) toast(failed.length ? `${title}: ${failed.map(x => x.label).join(', ')} failed.` : skipped.length ? `${title}: stopped - ${skipped.length} not run.` : `${title}: done.`, !!failed.length, [{ label: 'Show', run: () => { if (!$('dlgRun').open) $('dlgRun').show(); placeRunCard(); } }]);
     runFlowNow = null; if (typeof refreshJobChip === 'function') refreshJobChip();
     if (opts.done) { try { await opts.done(failed.length === 0, flow.steps); } catch (e) { /* a follow-up failing doesn't undo the steps */ } }
     return failed.length === 0;
@@ -721,7 +722,7 @@ $('dlgRun').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preve
 function renderSetup(steps) {
   const left = (steps || []).filter(s => !s.done), go = { 'settings:connection': () => showSettings('connection'), 'settings:packaging': () => showSettings('packaging'), 'settings:updates': () => showSettings('updates'),
     'settings:automation': () => showSettings('automation'), 'settings:permissions': checkPermissionsNow, // The first apps (2.54.0): straight to the recommended ones - not the winget search, two tabs away from them.
-    add: () => { openAdd('list'); if (!apps.length) $('btnAlStarter').click(); }, 'apps:notdeployed': () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); } };
+    add: () => { if (openAdd('list') && !apps.length) $('btnAlStarter').click(); }, 'apps:notdeployed': () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); } };
   // Put away by hand (2.48.2): it stays away in this browser - Ctrl+K "Show Getting started" brings it back.
   let off = false; try { off = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
   $('homeSetup').hidden = !steps || !left.length || off;
@@ -1143,7 +1144,8 @@ function sendChangesNow(names) {
   const s = new Set(), g = new Set();
   for (const n of names) { const a = apps.find(x => x.name === n); const u = (a && a.unsent ? a.unsent.split(',') : ['settings']); if (u.includes('settings')) s.add(n); if (u.includes('groups')) g.add(n); }
   // A changed package goes along (2.64.2): those apps through sendSettingsNow, which sends their package too.
-  if ([...s].some(n => needsPackage(apps.find(a => a.name === n)))) { sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]); return; }
+  // Their groups go with that flow too (sweep 2.65.5) - not a second time on a card of their own.
+  if ([...s].some(n => needsPackage(apps.find(a => a.name === n)))) { const rest = [...g].filter(n => !(s.has(n) && needsPackage(apps.find(a => a.name === n)))); sendSettingsNow([...s]); if (rest.length) sendGroupsNow(rest); return; }
   if (s.size && g.size) { runFlow(`Send changes: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, [flowSendStep('settings', [...s]), flowSendStep('groups', [...g])], { done: () => loadApps() }); return; }
   if (s.size) sendSettingsNow([...s]); if (g.size) sendGroupsNow([...g]);
 }
@@ -1578,7 +1580,7 @@ function errFixes(a, e) {
     { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [a.name] }, `Building ${a.name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
     flowSendStep('package', [a.name])], { done: () => loadApps() })));
   // 2.65.3: winget's "installer hash mismatch" - passes once winget's manifest catches up; Chrome has a download app.
-  if (hashErrors.has(hex) && a.wingetId === 'Google.Chrome') out.push(b("Use Google's Chrome...", "Google replaces Chrome's MSI at the same address before winget's manifest follows - Google Chrome from the recommended apps is downloaded from Google itself", () => { openAdd('list'); const s = $('btnAlStarter'); if (s) s.click(); }));
+  if (hashErrors.has(hex) && a.wingetId === 'Google.Chrome') out.push(b("Use Google's Chrome...", "Google replaces Chrome's MSI at the same address before winget's manifest follows - Google Chrome from the recommended apps is downloaded from Google itself", () => { if (openAdd('list')) { const s = $('btnAlStarter'); if (s) s.click(); } }));
   if (passingErrors.has(hex) || versionGoneErrors.has(hex) || hashErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
     const btn = ev.currentTarget; btn.disabled = true;
     try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - the install is tried again then; the list shows it in a few minutes.` : r.error, !r.ok); }

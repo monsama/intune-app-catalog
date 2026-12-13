@@ -1404,15 +1404,6 @@ function updateTenantBanner() {
     : `${missing.length} app${missing.length === 1 ? ' has an App ID' : 's have App IDs'} this tenant doesn't know - copied from another tenant, or deleted in Intune.`;
 }
 $('btnTenantShow').addEventListener('click', () => { $('filter').value = 'notintenant'; renderApps(); });
-$('btnTenantClear') && $('btnTenantClear').addEventListener('click', async () => {
-  const names = apps.filter(a => tenantState(a) === 'missing').map(a => a.name);
-  if (!names.length) return;
-  // Only the catalog changes, and Undo takes it back (2.54.0): done at once - Undo is in its message, not a question first.
-  const r = await api('/api/clear-appids', { names });
-  toast(r.ok ? `Cleared ${nWord(r.cleared.length, 'App ID')} in the catalog - Send to Intune creates them in this tenant.` : r.error, !r.ok, r.ok ? [undoAction()] : []);
-  if ($('filter').value === 'notintenant') $('filter').value = 'all';
-  await loadApps();
-});
 // Only the Apps list sorts by its headers (2.38.16: a click on a Checks header set the sort to nothing).
 for (const th of document.querySelectorAll('#grid th[data-sort]')) th.addEventListener('click', () => {
   if (sortKey === th.dataset.sort) sortDesc = !sortDesc; else { sortKey = th.dataset.sort; sortDesc = false; }
@@ -1606,14 +1597,14 @@ async function openDeploy(names, opts = {}) {
       a.neededBy ? el('span', { class: 'why', text: `Sent first - ${a.neededBy} depends on it and it isn't in Intune yet.` }) : '',
       // 2.39.0: a new app - what Intune gets, folded, before it is sent.
       !a.update && a.ready && a.summary ? el('div', {}, sendSummary(a.summary, a.name)) : ''),
-    el('td', {}, a.ready ? el('span', { class: 'pill fixw muted', text: 'Waiting' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
+    el('td', {}, a.ready ? el('span', { class: 'pill fixw ok', text: 'Ready' }) : el('span', { class: 'pill fixw warn', text: 'Not ready', title: a.reason }), a.ready ? '' : el('span', { class: 'why', text: a.reason }),
       // 2.36.0: what doesn't fit together in its package - it can be sent, but likely isn't what was meant.
       ...(a.ready ? (a.warnings || []).map(w => el('span', { class: 'why pkgwarn', text: '⚠ ' + w })) : [])))));
   if (r.circular && r.circular.length) toast('These depend on each other in a circle: ' + r.circular.join(', '), true);
   $('deployLog').textContent = r.note ? r.note + '\n' : ''; deployNote = r.note || '';
   const n = deployPlan.filter(a => a.ready).length;
   $('btnDeployGo').textContent = n === 1 ? 'Send 1 app' : `Send ${n} apps`; $('btnDeployGo').title = 'Create or update the ready apps in Intune, in this order';
-  $('btnDeployGo').disabled = n === 0; $('btnDeployClose').hidden = false; $('dpGroups').disabled = false;
+  $('btnDeployGo').disabled = n === 0;
   // From Add and send's summary: the send starts at once (the summary was the review) - straight into the corner card.
   if (opts.autostart && n) { sendPlanAsFlow(deployPlan.filter(a => a.ready).map(a => a.name), $('dpGroups').checked); return true; }
   $('dlgDeploy').showModal();
@@ -1697,7 +1688,6 @@ function sendPlanAsFlow(names, groups) {
   runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '', stoppable: true });
 }
 $('btnDeployGo').addEventListener('click', () => {
-  if ($('btnDeployGo').textContent === 'Done') { $('dlgDeploy').close(); return; }
   const names = deployPlan.filter(a => a.ready).map(a => a.name), groups = $('dpGroups').checked;
   if (!names.length) return;
   $('dlgDeploy').close();

@@ -7,8 +7,9 @@ let addExclude = [];   // a profile's excluded groups (no field of their own in 
 let addSrc = 'winget', awPickedBy = { winget: new Map(), store: new Map() }, awPicked = awPickedBy.winget, awTimer = 0, awSeq = 0, aiUpload = null, aiInfo = null, asTemplates = [];
 const addLines = id => $(id).value.split('\n').map(s => s.trim()).filter(Boolean);
 
+// False when it only brought back a minimized Add as it was left (sweep 2.65.5) - callers then leave its list alone.
 function openAdd(src, file) {
-  if (wcResume('dlgAdd')) return;
+  if (wcResume('dlgAdd')) return false;
   $('addError').hidden = true;
   awPickedBy.winget.clear(); awPickedBy.store.clear(); $('awRows').replaceChildren(); $('awQuery').value = ''; $('awNote').textContent = 'Type to search - results appear as you type.';
   $('awDetail').replaceChildren(el('p', { class: 'muted', text: 'Pick a package to see what winget says about it.' }));
@@ -31,6 +32,7 @@ function openAdd(src, file) {
   let last = ''; try { last = localStorage.getItem('addLastSrc') || ''; } catch (e) { }
   showAddSrc(src || (['winget', 'store', 'installer', 'script', 'psadt', 'list'].includes(last) ? last : 'winget'));
   if (file) startUpload(file);
+  return true;
 }
 // Who gets the new apps, as one line (2.31.0) - Choose brings out the profile, the groups and the favourites.
 // A field of the form (2.44.0): its label, what it is now in a box, and Choose... beside it.
