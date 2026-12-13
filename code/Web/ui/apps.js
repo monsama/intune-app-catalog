@@ -202,9 +202,17 @@ function whoCell(a) {
 }
 function whoCard(b, a) {
   const all = g => /^\[All (users|devices)\]$/i.test(g);
-  const chips = list => list.length ? el('span', { class: 'gchips' }, ...list.map(g => el('span', {
-    class: 'gchip' + (all(g) ? ' all' : '') + (a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase() ? ' upd' : ''), text: g,
-    title: a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase() ? 'Its update group: devices with an older version, kept current by the nightly run' : g }))) : el('span', { class: 'gmeta', text: '-' });
+  // 2.66.0: a group is a button - its members show below, in the card (read when clicked, kept a few minutes).
+  const box = el('div', { class: 'gmembers', hidden: true, 'aria-live': 'polite' });
+  const chipBtns = [];
+  const chips = list => list.length ? el('span', { class: 'gchips' }, ...list.map(g => {
+    const upd = a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase();
+    if (all(g)) return el('span', { class: 'gchip all', text: g, title: /users/i.test(g) ? 'Every user' : 'Every device' });
+    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : ''), text: g, 'aria-expanded': 'false',
+      title: (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + 'Show its members',
+      onclick: e => { e.stopPropagation(); showGroupMembers(g, c, box, chipBtns); } });
+    chipBtns.push(c); return c;
+  })) : el('span', { class: 'gmeta', text: '-' });
   const row = (label, cls, node) => [el('span', { class: 'grole ' + cls, text: label }), node];
   const req = a.requiredFor || [], av = a.availableFor || [], un = a.uninstallFor || [], ex = a.excludeFor || [];
   const filter = a.assignmentFilter ? `${a.assignmentFilter} (${a.assignmentFilterMode === 'exclude' ? 'these don\'t get it' : 'only these get it'})` : '';
@@ -212,10 +220,43 @@ function whoCard(b, a) {
   hcOpenBody(b, { cls: 'gcard', title: `${a.name} - assignments`, sub: parts.join(' · '),
     body: el('div', { class: 'groles' }, ...row('Required', 'req', chips(req)), ...row('Available', 'av', chips(av)), ...row('Uninstall', 'un', chips(un)), ...row('Excluded', 'ex', chips(ex)),
       ...(filter ? row('Filter', '', el('span', { class: 'gmeta', text: filter })) : []),
-      ...(a.notif ? row('Notifications', '', el('span', { class: 'gmeta', text: `${notifWord(a.notif)} ${a.notifOwn ? '(the app\'s own)' : '(from Settings)'}` })) : [])),
-    note: a.updGroup && [...req, ...av].some(g => g.toLowerCase() === a.updGroup.toLowerCase()) ? 'Dashed: its update group · click to keep it open' : 'Click to keep it open · Esc closes',
+      ...(a.notif ? row('Notifications', '', el('span', { class: 'gmeta', text: `${notifWord(a.notif)} ${a.notifOwn ? '(the app\'s own)' : '(from Settings)'}` })) : []), box),
+    note: (a.updGroup && [...req, ...av].some(g => g.toLowerCase() === a.updGroup.toLowerCase()) ? 'Dashed: its update group · ' : '') + 'Click a group for its members · Esc closes',
     buttons: [el('button', { type: 'button', class: 'btn small', text: 'Edit groups', onclick: async () => { hcClose(); await openEditor(a.name); const g = $('gRequired'); if (!g) return; if (typeof edPageFor === 'function') edPageFor(g);
       const box = $('gRequiredChips'), t = (g.hidden && box && (box.querySelector('input') || box)) || g; t.scrollIntoView({ block: 'center' }); t.focus(); } })] });
+}
+// A group's members in the assignments card (2.66.0): read from Entra ID when clicked, kept 3 minutes - hovering
+// along the column reads nothing.
+const groupMembersCache = new Map();
+let groupMembersSeq = 0;
+async function showGroupMembers(name, chip, box, chipBtns) {
+  if (chip.getAttribute('aria-expanded') === 'true') { chip.setAttribute('aria-expanded', 'false'); box.hidden = true; box.replaceChildren(); return; }
+  for (const c of chipBtns) c.setAttribute('aria-expanded', 'false');
+  chip.setAttribute('aria-expanded', 'true'); box.hidden = false;
+  const openIt = el('button', { type: 'button', class: 'linkbtn', text: 'Open in Groups...', title: `${name} on the Groups page: all its members, add or remove them`, onclick: e => { e.stopPropagation(); hcClose(); showView('groups'); openGroup(name); } });
+  const head = (text, cls) => el('div', { class: 'gmhead' }, el('b', { text: name }), el('span', { class: cls || 'gmeta', text }), openIt);
+  const seq = ++groupMembersSeq;
+  let hit = groupMembersCache.get(name.toLowerCase());
+  if (!hit || Date.now() - hit.at > 180000) {
+    box.replaceChildren(head('Reading its members...'));
+    const r = await api('/api/group-get', { name });
+    if (seq !== groupMembersSeq || chip.getAttribute('aria-expanded') !== 'true') return;
+    hit = { at: Date.now(), r }; if (r.ok && r.found) groupMembersCache.set(name.toLowerCase(), hit); else groupMembersCache.delete(name.toLowerCase());
+  }
+  const r = hit.r;
+  if (!r.ok) { box.replaceChildren(head(`Couldn't be read: ${r.error}`, 'gmeta warn')); return; }
+  if (!r.found) { box.replaceChildren(head(r.pending ? 'Just created - Entra ID is still copying it; try again in a moment.' : "Entra ID has no group with this name - it reaches nobody.", 'gmeta warn')); return; }
+  const m = r.members || [];
+  if (!m.length) { box.replaceChildren(head('No members - the app reaches nobody through it.', 'gmeta warn')); return; }
+  const by = t => m.filter(x => x.type === t).length;
+  const parts = [['Device', 'device'], ['User', 'user'], ['Group', 'group']].map(([t, w]) => by(t) ? nWord(by(t), w) : '').filter(Boolean);
+  const other = m.length - by('Device') - by('User') - by('Group');
+  if (other) parts.push(`${other} other`);
+  const shown = m.slice(0, 50);
+  box.replaceChildren(head(`${nWord(m.length, 'member')}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`),
+    el('ul', { class: 'gmlist' }, ...shown.map(x => el('li', {}, x.type === 'Device' ? deviceLink(x.name) : el('span', { text: x.name || x.upn || x.id }),
+      el('span', { class: 'gmeta', text: x.type === 'User' && x.upn && x.upn !== x.name ? `${x.type} · ${x.upn}` : x.type })))),
+    m.length > shown.length ? el('div', { class: 'gmeta', text: `and ${m.length - shown.length} more - Open in Groups... shows them all` }) : '');
 }
 // What the device shows for a Required install (2.38.109), in words.
 const notifWord = v => ({ showAll: 'Show all', showReboot: 'Only restarts', hideAll: 'Hide all' })[v] || 'Show all';

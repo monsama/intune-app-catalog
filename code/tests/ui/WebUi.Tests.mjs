@@ -500,6 +500,29 @@ try {
         hcClose(); td.remove(); return r; });
       check(who.text === '3 groups' && who.open && who.gcard && who.roles === 'Required|Available|Uninstall|Excluded|Filter|Notifications' && who.chips === 'SG-A|zz-who-update*|[All users]~|SG-No' && /3 groups · 1 excluded · filter: Corp laptops/.test(who.sub) && who.btn === 'Edit groups',
         `${label}: Who gets it - a card with the groups by role (its update group marked), the filter and the notifications`, JSON.stringify(who));
+      // 2.66.0: a group in the card shows its members (read once, kept); [All users] isn't a button; a second click folds it.
+      const mem = await page.evaluate(async () => {
+        const was = api; let calls = 0;
+        api = (path, body) => { if (path !== '/api/group-get') return was(path, body); calls++;
+          return Promise.resolve(body.name === 'SG-A' ? { ok: true, found: true, members: [{ id: '1', name: 'PC-1', type: 'Device' }, { id: '2', name: 'Ann', upn: 'ann@x.test', type: 'User' }] } : { ok: true, found: false }); };
+        try {
+          const td = whoCell({ name: 'ZZ Mem', groups: ['SG-A', 'SG-Gone', '[All users]'], required: 2, available: 1, uninstall: 0, requiredFor: ['SG-A', 'SG-Gone'], availableFor: ['[All users]'], uninstallFor: [], excludeFor: [] });
+          document.body.append(td); const b = td.querySelector('.whocell');
+          whoCard(b, { name: 'ZZ Mem', requiredFor: ['SG-A', 'SG-Gone'], availableFor: ['[All users]'], uninstallFor: [], excludeFor: [] });
+          const c = document.getElementById('cmpCard'), chip = t => [...c.querySelectorAll('.gchip')].find(x => x.textContent === t);
+          const r = { allBtn: chip('[All users]').tagName, note: c.querySelector('footer .note').textContent };
+          chip('SG-A').click(); await new Promise(res => setTimeout(res, 30));
+          r.head = c.querySelector('.gmhead span').textContent; r.rows = [...c.querySelectorAll('.gmlist li')].map(li => li.textContent).join('|'); r.dev = !!c.querySelector('.gmlist li button.linkbtn'); r.open = c.querySelector('.gmhead .linkbtn').textContent;
+          chip('SG-Gone').click(); await new Promise(res => setTimeout(res, 30));
+          r.gone = c.querySelector('.gmhead span').textContent; r.oneOpen = [...c.querySelectorAll('.gchip[aria-expanded="true"]')].map(x => x.textContent).join('|');
+          chip('SG-Gone').click(); r.folded = c.querySelector('.gmembers').hidden;
+          chip('SG-A').click(); await new Promise(res => setTimeout(res, 30)); r.calls = calls; r.stillOpen = !c.hidden;
+          hcClose(); td.remove(); return r;
+        } finally { api = was; groupMembersCache.clear(); }
+      });
+      check(mem.allBtn === 'SPAN' && /Click a group for its members/.test(mem.note) && mem.head === '2 members (1 device, 1 user)' && mem.rows === 'PC-1Device|AnnUser · ann@x.test' && mem.dev && mem.open === 'Open in Groups...'
+        && /no group with this name/.test(mem.gone) && mem.oneOpen === 'SG-Gone' && mem.folded && mem.calls === 2 && mem.stillOpen,
+        `${label}: a group in the assignments card shows its members (devices linked, read once and kept), a missing one says so, Open in Groups...`, JSON.stringify(mem));
       // The compare card after it is the compare card again (one card, two kinds).
       await page.click('#checkBody .difs'); await page.click('#cmpCard button');
       check(await page.evaluate(() => document.getElementById('dlgCompare').open && document.getElementById('cmpCard').hidden), `${label}: Open full compare opens Compare`);

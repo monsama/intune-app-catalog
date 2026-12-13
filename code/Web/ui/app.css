@@ -1693,6 +1693,19 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .gcard .gchip { border: 1px solid var(--bd); border-radius: var(--r-s); padding: 1px 7px; font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .gcard .gchip.all { font-family: var(--ui); font-style: italic; }
 .gcard .gchip.upd { border-style: dashed; }
+/* 2.66.0: groups are buttons - their members show below in the card. */
+.gcard button.gchip { background: none; color: inherit; cursor: pointer; text-align: left; }
+.gcard button.gchip:hover { border-color: var(--accent); }
+.gcard button.gchip[aria-expanded="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.gcard .gmembers { grid-column: 1 / -1; border-top: 1px solid var(--bd); margin-top: 6px; padding-top: 6px; }
+.gcard .gmhead { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+.gcard .gmhead b { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.gcard .gmhead .linkbtn { margin-left: auto; }
+.gcard .gmeta.warn { color: var(--warn); }
+.gcard .gmlist { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.gcard .gmlist li { display: flex; gap: 10px; justify-content: space-between; padding: 2px 0; border-bottom: 1px solid color-mix(in srgb, var(--bd) 50%, transparent); }
+.gcard .gmlist li > :first-child { overflow-wrap: anywhere; }
+.gcard .gmlist li .gmeta { white-space: nowrap; }
 .gcard .gmeta { color: var(--muted); padding-top: 3px; }
 /* Notifications on the device (2.38.109), under the assignment filter. */
 .notifrow { margin-top: 12px; align-items: end; }
