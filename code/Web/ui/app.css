@@ -2472,6 +2472,10 @@ td.nowrap { white-space: nowrap; }
 .apppanel .pcard .pnext { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
 .apppanel .pcard .pnext > .btn { width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .apppanel .pcard .timeline { margin: 0; }
+/* 2.71.0: the release stages with a heading and a sentence - which version is where, what comes next. */
+.apppanel .prelease { display: grid; gap: 6px; }
+.apppanel .prelease > h3 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.apppanel .prelease > p { margin: 0; font-size: 12px; }
 .apppanel .pfacts { gap: 14px; }
 .apppanel .psec { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--bd2); }
 .apppanel .psec:first-child { border-top: 0; padding-top: 0; }

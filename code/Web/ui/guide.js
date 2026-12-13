@@ -298,7 +298,7 @@ async function fillPanel(a, into) {
       btn('Retire the MSI app...', 'Delete the old MSI line-of-business app from Intune', () => retireLobApp(a.name))) : '',
     // An MSI line-of-business app in Intune, not moved yet: what to do.
     !a.lobToRetire && a.hasAppId && isLobMsi(a) ? el('div', { class: 'plob' }, el('span', { text: "In Intune it is an MSI line-of-business app - it can't be updated as Win32, and Intune never gives the .msi back. Upload the .msi in the editor (App), Package it, then Send to Intune creates it as a Win32 app with its groups." })) : '',
-    app.managedUpdates ? releaseTimeline(pilot ? pilot.ring : (a.hasAppId ? 99 : -1), !!(pilot && pilot.fastTrack)) : '',
+    app.managedUpdates ? releaseTimeline(pilot ? pilot.ring : (a.hasAppId ? 99 : -1), !!(pilot && pilot.fastTrack), null, pilot ? pilot.version : a.version) : '',
     el('div', { class: 'pfacts' },
       // No version to pick for an app Microsoft or the Store keeps up to date - the row isn't shown at all.
       noVersion ? '' : (() => {
@@ -408,7 +408,8 @@ function panelSections(p, s, into) {
   }
   facts.replaceChildren(...secs.filter(x => x.children.length > 1), ...rest);
 }
-function releaseTimeline(current, fast, rings) {
+// -version (2.71.0, the side panel): said in words under the stages - which version is where, and what comes next.
+function releaseTimeline(current, fast, rings, version) {
   const names = rings || ['Pilot', ...((prefs && prefs.releaseRings) || []).map(r => r.name)];
   // No pilot groups set and nothing in a ring now (sweep 2.48.1): a release goes to everyone at once - no Pilot stage to show.
   const noPilot = !rings && Array.isArray(pilotGroupsKnown) && !pilotGroupsKnown.length && !((prefs && prefs.releaseRings) || []).length && (current < 0 || current >= 99);
@@ -416,7 +417,14 @@ function releaseTimeline(current, fast, rings) {
   const at = noPilot ? (current >= 99 ? 0 : -1) : current >= 99 ? all.length - 1 : fast && current >= 0 ? 0 : current;
   // One stage only (2.71.0: no pilot groups, no rings) - "Everyone" on its own said nothing; no timeline then.
   if (all.length < 2) return '';
-  return el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n })));
+  const ol = el('ol', { class: 'timeline', 'aria-label': 'Release stages' }, ...all.map((n, i) => el('li', { class: i < at ? 'done' : i === at ? 'now' : '', 'aria-current': i === at ? 'step' : null, text: n,
+    title: i < at ? `${n}: has it` : i === at ? `${n}: here now` : `${n}: next` })));
+  if (version === undefined) return ol;
+  const v = version ? `Version ${version}` : 'The current version', last = all.length - 1;
+  const words = at < 0 ? 'Not released yet - a new version starts with the first stage.'
+    : at === last ? `${v} is with everyone.`
+    : `${v} is with ${at === 0 && /^Pilot/.test(all[0]) ? 'the pilot groups' : all[at]} - ${all.slice(at + 1).map(n => n === 'Everyone' ? 'everyone' : n).join(', then ')} next${fast ? ' (fast track)' : ''}.`;
+  return el('div', { class: 'prelease' }, el('h3', { text: 'Release' }), ol, el('p', { class: 'muted', text: words }));
 }
 
 // ---------------------------------------------------------------- "Ready to deploy?" in the editor
