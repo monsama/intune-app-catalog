@@ -394,7 +394,8 @@ function panelSections(p, s, into) {
   for (const n of [...p.children]) if (n.classList && (n.classList.contains('pstage') || n.classList.contains('pnext') || (into && n.tagName === 'P'))) {
     if (words && !n.classList.contains('pnext')) { if (!words.isConnected) card.append(words); words.append(n); } else card.append(n);
   }
-  const tl = p.querySelector(':scope > .timeline'); if (tl) card.append(tl);
+  // The timeline alone (2.71.0: all fine, no stage box) - no card around it, it stays where it is.
+  const tl = p.querySelector(':scope > .timeline'); if (tl && card.children.length) card.append(tl);
   if (card.children.length) { const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card); }
   const facts = p.querySelector(':scope > .pfacts'); if (!facts) return;
   const where = { Version: 0, Updates: 0, Delivery: 0, Source: 0, Package: 0, Notifications: 0, 'In Intune': 1, Devices: 1, 'Sent to Intune': 1, 'Needed by': 1, 'Last check': 1, Required: 2, Available: 2, Uninstall: 2, Excluded: 2, 'Standard groups': 2 };
