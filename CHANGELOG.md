@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.76.1
+
+- IrfanView PlugIns is detected by a file it installs (Avif.dll, at the version or newer): it puts no entry in Apps & Features of its own, so it was never seen as installed (0x87D1041C) - as a package or with winget. Its description no longer promises iPhone photos: IrfanView opens HEIC only with Windows' HEIF and HEVC codecs - for them, ImageGlass.
+- Send as package... switches only when the app is sent: Send to Intune opens with the switch waiting, and Cancel leaves everything as it was (the catalog was switched first - Intune kept winget and the hint was gone). An app whose delivery differs from what Intune has shows Changes to send with Send to Intune.
+
 ## 2.76.0
 
 - Editor > Install & detection: a Winget app with managed updates shows its Delivery under its commands - winget on the device or as a package - with Change... and, when winget can't install it for the whole device, the same note and Send as package... as its side panel. Before, the choice was only in the side panel and the app's page.

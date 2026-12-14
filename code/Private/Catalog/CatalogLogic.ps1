@@ -1644,6 +1644,16 @@ function Global:Clear-ManagedAppPin {
     return $true
 }
 
+function Global:Get-WingetDetectFile {
+    # Pure (2.76.1): a file to detect a winget package by when it puts no entry in Apps & Features - '' for the others.
+    # IrfanView PlugIns copies its plug-ins into IrfanView's folder; Avif.dll carries the plug-ins' version (4.76.0.0).
+    param([string]$WingetId)
+    switch ($WingetId) {
+        'IrfanSkiljan.IrfanView.PlugIns' { return '%ProgramFiles%\IrfanView\Plugins\Avif.dll|%ProgramFiles(x86)%\IrfanView\Plugins\Avif.dll' }
+    }
+    return ''
+}
+
 function Global:Get-ManagedWingetDetection {
     <#
       Pure: the detection script of a managed release - installed when
@@ -1656,10 +1666,23 @@ function Global:Get-ManagedWingetDetection {
       while winget isn't there yet. Only when no entry has the version or
       newer does winget get asked (an entry under another name, or none).
     #>
-    param([string]$WingetId, [string]$Version, [string]$NamePattern = '', [switch]$CompareV2)
+    # -DetectFile (2.76.1): a package that puts no entry in Apps & Features (IrfanView PlugIns only copies its files into
+    # IrfanView's folder) - a file it installs, at -Version or newer, counts as installed; '|' between places to look.
+    param([string]$WingetId, [string]$Version, [string]$NamePattern = '', [switch]$CompareV2, [string]$DetectFile = '')
     $id = ConvertTo-PsSingleQuotedContent $WingetId
     $v = ConvertTo-PsSingleQuotedContent $Version
     $np = ConvertTo-PsSingleQuotedContent $NamePattern
+    $fileCheck = if ($DetectFile) { @"
+
+# No entry in Apps & Features for it (2.76.1): a file it installs, at this version or newer.
+`$FileToDetect = '$(ConvertTo-PsSingleQuotedContent $DetectFile)'
+foreach (`$Place in `$FileToDetect.Split('|')) {
+    `$File = [Environment]::ExpandEnvironmentVariables(`$Place)
+    if (-not (Test-Path -LiteralPath `$File)) { continue }
+    `$FileVersion = [string](Get-Item -LiteralPath `$File).VersionInfo.FileVersion
+    if (`$FileVersion -and (Compare-Version `$Wanted `$FileVersion) -ge 0) { return "Installed!" }
+}
+"@ } else { '' }
     return @"
 `$AppToDetect = '$id'
 `$Wanted = '$v'
@@ -1680,7 +1703,7 @@ Function Get-WingetCmd {
 }
 
 $(Get-DeviceVersionCompareScript -V2:$CompareV2)
-
+$fileCheck
 # First the Uninstall entries Windows keeps (64-bit, 32-bit, the user's). The same version there is enough; a newer one
 # only while winget isn't there to say which package it is (2.38.34: "Node.js" 22 counted for an LTS 20 pin).
 `$RegNewer = `$false
@@ -1808,14 +1831,16 @@ function Global:Set-ManagedAppPin {
     if (-not (Get-AppWingetInstallMethod -WingetId $App.wingetId -InstallCommand $m.installCommand -UninstallCommand $m.uninstallCommand) -and $m.installCommand) { return $false }
     $c = Get-WingetCommandLines -WingetId $App.wingetId -Method "Managed" -InstallContext $m.installContext -Version $version -Options (Get-WingetCommandOptions ([string]$m.installCommand))
     $onDevices = ([string]$(if ([string]$App.detectedName) { $App.detectedName } else { $App.appName })).Trim()
-    $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern $(if ($onDevices) { Get-InstalledNamePattern $onDevices } else { '' })
+    $dFile = Get-WingetDetectFile ([string]$App.wingetId)
+    $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern $(if ($onDevices) { Get-InstalledNamePattern $onDevices } else { '' }) -DetectFile $dFile
     # This tool's script from before (sweep 2.74.0): kept while its version is this one - rewritten only by a release, so
     # an upgrade doesn't make every managed app differ from Intune; written anew it keeps the name pattern it had.
     $old = if ($m.detectionRule -and [string]$m.detectionRule.Type -eq 'Script') { ([string]$m.detectionRule.Script_Content) -replace "`r`n", "`n" } else { '' }
     $om = [regex]::Match($old, "^\`$AppToDetect = '((?:[^']|'')*)'\n\`$Wanted = '((?:[^']|'')*)'\n\`$NamePattern = '((?:[^']|'')*)'\n")
-    if ($om.Success -and (Get-DetectionBlocks $m.detectionRule).Form -eq 'managed' -and ($om.Groups[1].Value -replace "''", "'") -eq [string]$App.wingetId) {
+    $oldFile = [regex]::Match($old, "(?m)^\`$FileToDetect = '((?:[^']|'')*)'").Groups[1].Value -replace "''", "'"
+    if ($om.Success -and (Get-DetectionBlocks $m.detectionRule).Form -eq 'managed' -and ($om.Groups[1].Value -replace "''", "'") -eq [string]$App.wingetId -and $oldFile -eq $dFile) {
         if (($om.Groups[2].Value -replace "''", "'") -eq $version) { $detect = [string]$m.detectionRule.Script_Content }
-        else { $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern ($om.Groups[3].Value -replace "''", "'") }
+        else { $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern ($om.Groups[3].Value -replace "''", "'") -DetectFile $dFile }
     }
     $changed = ($m.installCommand -ne $c.Install) -or ($m.uninstallCommand -ne $c.Uninstall) -or -not ($m.detectionRule -and $m.detectionRule.Type -eq 'Script' -and $m.detectionRule.Script_Content -eq $detect)
     $m.installCommand = $c.Install; $m.uninstallCommand = $c.Uninstall
@@ -3006,9 +3031,9 @@ function Global:Get-StarterAppSet {
         [ordered]@{ id = '9PMMSR1CGPWG'; name = 'HEIF Image Extensions'; category = 'Media and design'; recommended = $true; why = 'Windows'' own HEIF/HEIC support (Microsoft Store, free): iPhone photos in Photos and the Explorer preview on devices that have the HEVC codec - ImageGlass opens them on every device.' },
         [ordered]@{ id = 'Greenshot.Greenshot'; name = 'Greenshot'; category = 'Media and design'; recommended = $false; why = 'Screenshots with arrows and blur - for support tickets and documentation.' },
         [ordered]@{ id = 'IrfanSkiljan.IrfanView'; name = 'IrfanView'; category = 'Media and design'; recommended = $true; why = 'A fast image viewer that opens almost any format.' },
-        # 2.64.3: its plug-ins - more formats, iPhone photos (HEIC) among them. needs: added after IrfanView (which comes along
+        # 2.64.3: its plug-ins - more formats (2.76.1: not HEIC - IrfanView reads that through Windows' codecs only). needs: added after IrfanView (which comes along
         # when it isn't in the catalog) and installed after it - IrfanView is its dependency.
-        [ordered]@{ id = 'IrfanSkiljan.IrfanView.PlugIns'; name = 'IrfanView PlugIns'; category = 'Media and design'; recommended = $true; needs = 'IrfanSkiljan.IrfanView'; why = 'IrfanView''s plug-ins: more formats, iPhone photos (HEIC) among them. IrfanView comes along and is installed first; keep both on the same version.' },
+        [ordered]@{ id = 'IrfanSkiljan.IrfanView.PlugIns'; name = 'IrfanView PlugIns'; category = 'Media and design'; recommended = $true; needs = 'IrfanSkiljan.IrfanView'; why = 'IrfanView''s plug-ins: more formats - camera RAW, JPEG XL, AVIF, PDF and more. Not iPhone photos (HEIC): IrfanView opens those only with Windows'' HEIF and HEVC codecs - for them, ImageGlass. IrfanView comes along and is installed first; keep both on the same version.' },
         [ordered]@{ id = 'dotPDN.PaintDotNet'; name = 'Paint.NET'; category = 'Media and design'; recommended = $false; why = 'Simple image editing beyond Paint.' },
         [ordered]@{ id = 'GIMP.GIMP.3'; name = 'GIMP'; category = 'Media and design'; recommended = $false; why = 'Full image editing, free.' },
         [ordered]@{ id = 'Inkscape.Inkscape'; name = 'Inkscape'; category = 'Media and design'; recommended = $false; why = 'Vector graphics: logos, diagrams, SVG.' },
@@ -4116,8 +4141,9 @@ function Global:Get-DetectionBlocks {
         # The script before 2.38.34 (another version compare) is this form too - written anew when saved from the blocks.
         # Exactly as written today, or exactly as written before (2.38.34) - an edited script stays an own script.
         $legacyM = ((Get-ManagedWingetDetectionV1 -WingetId $id -Version $ver -NamePattern $pat) -replace "`r`n", "`n") -ceq $s
-        $v2M = ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV2) -replace "`r`n", "`n") -ceq $s
-        if ($null -ne $name -and ($legacyM -or $v2M -or ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat) -replace "`r`n", "`n") -ceq $s)) {
+        $df = [regex]::Match($s, "(?m)^\`$FileToDetect = '((?:[^']|'')*)'").Groups[1].Value -replace "''", "'"
+        $v2M = ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV2 -DetectFile $df) -replace "`r`n", "`n") -ceq $s
+        if ($null -ne $name -and ($legacyM -or $v2M -or ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -DetectFile $df) -replace "`r`n", "`n") -ceq $s)) {
             $blocks = @(
                 (New-CommandBlock -Id 'read' -Kind 'lock' -Label 'First' -Text "Windows' Uninstall entries (64-bit, 32-bit, the user's)" -Part 'detection')
                 (New-CommandBlock -Id 'name' -Kind 'edit' -Label 'Name Windows lists' -Value $name -Part 'detection' -Help 'Exactly, or with a version or "(x64)" after it - looked for first; winget is asked when it isn''t found.')

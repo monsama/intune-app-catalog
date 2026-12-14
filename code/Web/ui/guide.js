@@ -63,6 +63,10 @@ function stageOf(a) {
     next: { label: 'Replace package', title: 'Upload the package under the app as it is in Intune', run: () => replacePackageNow(a.name) } };
   if (own && a.hasAppId && a.packageToSend) return { key: 'pkgsend', label: 'New package to send', cls: 'warn', why: `Its package was built again from changed files${a.packageBuilt ? ` (${fmtWhen(a.packageBuilt)})` : ''} - Intune still installs the old one. Send to Intune uploads it.`,
     next: { label: 'Send to Intune', title: 'Send it to Intune with the new package', run: () => onApp(a, 'deploy') } };
+  // Its delivery changed and Intune still has the other (2.76.0): Send to Intune puts it in Intune that way.
+  if (a.managed && a.hasAppId && !a.pilotVersion && (a.delivery || '') !== (a.deliverySent || ''))
+    return { key: 'unsent', label: 'Changes to send', cls: 'warn', why: `Its delivery changed to ${a.delivery === 'package' ? 'a package' : 'winget on the device'} - Intune still has ${a.deliverySent === 'package' ? 'the package' : 'winget'}. Send to Intune puts it there that way (the same version, under the app as it is).`,
+      next: { label: 'Send to Intune', title: 'Send it to Intune as it is delivered now', run: () => openDeploy([a.name]) } };
   // Changed in the catalog since it was last sent: the send it needs is the next step.
   if (a.hasAppId && a.unsent) {
     const s = a.unsent.split(','), what = s.map(x => x === 'settings' ? 'its settings' : 'its groups').join(' and ');
@@ -1715,13 +1719,17 @@ function scopeNote(a) {
   });
   return box;
 }
+// Switched only when it is sent (2.76.0): Send to Intune opens with the switch waiting - Send makes it, Cancel leaves all
+// as it was. Not in Intune yet: switched at once (nothing to send now; its first send goes as a package).
 async function sendAsPackage(name) {
+  const a = apps.find(x => x.name === name);
+  if (a && a.hasAppId) {
+    if (await openDeploy([name], { delivery: 'package' })) toast(`${name} goes as a package when you send it - Cancel changes nothing.`);
+    return;
+  }
   const r = await api('/api/app-delivery', { name, delivery: 'package' });
   if (!r.ok) { toast(r.error, true); return; }
-  await loadApps();
-  const a = apps.find(x => x.name === name);
-  toast(`${name}: as a package now.`);
-  if (a && a.hasAppId) openDeploy([name]);
+  await loadApps(); toast(`${name}: as a package - its first send puts it in Intune that way.`);
   if (typeof edDeliveryShow === 'function' && $('dlgApp').open) edDeliveryShow();
 }
 // The editor too (2.76.0): how a Winget app with managed updates reaches the devices - under its commands, where it

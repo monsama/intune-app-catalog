@@ -209,6 +209,7 @@ $testableFunctionNames = @(
     "ConvertTo-AppReleases",
     "Test-ReleaseVersionText",
     "Get-ManagedWingetDetection",
+    "Get-WingetDetectFile",
     "Set-ManagedAppPin",
     "Test-VersionDetectionRule",
     "Set-DetectionRuleVersion",
@@ -746,6 +747,11 @@ Assert-True ($det -like "*'Vendor.App'*" -and $det -like "*'24.09'*" -and $det -
 $pinApp = [pscustomobject]@{ managedUpdates = $true; wingetId = 'Vendor.App'; metadata = [pscustomobject]@{ appVersion = '5.1'; installCommand = $wingetDefaults.installCommand; uninstallCommand = $wingetDefaults.uninstallCommand; installContext = 'System'; detectionRule = $null } }
 Assert-True ((Set-ManagedAppPin $pinApp) -and $pinApp.metadata.installCommand -like "*--version '5.1'*" -and $pinApp.metadata.detectionRule.Script_Content -like "*'5.1'*") "Set-ManagedAppPin: commands and detection follow the App version"
 Assert-True (-not (Set-ManagedAppPin $pinApp)) "Set-ManagedAppPin: nothing to change the second time"
+# 2.76.1: IrfanView PlugIns puts no entry in Apps & Features - its detection also looks for a file it installs, at the version or newer.
+$pluginApp = [pscustomobject]@{ managedUpdates = $true; wingetId = 'IrfanSkiljan.IrfanView.PlugIns'; appName = 'IrfanView PlugIns'; metadata = [pscustomobject]@{ appVersion = '4.76'; installCommand = ''; uninstallCommand = ''; installContext = 'System'; detectionRule = $null; returnCodes = @() } }
+[void](Set-ManagedAppPin $pluginApp)
+$plS = [string]$pluginApp.metadata.detectionRule.Script_Content
+Assert-True ($plS -match "FileToDetect = '%ProgramFiles%\\IrfanView\\Plugins\\Avif\.dll" -and (Get-DetectionBlocks $pluginApp.metadata.detectionRule).Form -eq 'managed' -and -not (Set-ManagedAppPin $pluginApp)) "Set-ManagedAppPin (2.76.1): a package without an Apps & Features entry is detected by a file it installs; the form is recognised and stays"
 # 2.74.0: a script of the version compare before 2.73.0, at the same version - kept (an upgrade mustn't make every managed app differ); a new version writes today's form with its pattern.
 $v2Pat = [regex]::Match([string]$pinApp.metadata.detectionRule.Script_Content, "\`$NamePattern = '((?:[^']|'')*)'").Groups[1].Value -replace "''", "'"
 $pinApp.metadata.detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (Get-ManagedWingetDetection -WingetId 'Vendor.App' -Version '5.1' -NamePattern $v2Pat -CompareV2) }
