@@ -2331,10 +2331,12 @@ function pullPick(tr, side) {
 function openPull(names) {
   if (wcResume('dlgPull')) return;
   $('pullText').textContent = `Reading ${names.length === 1 ? names[0] : names.length + ' apps'} from Intune... Anything that matches (or the catalog has no value for) is taken at once; whatever differs is shown here to choose.`;
-  $('pullReview').replaceChildren(); $('pullLog').textContent = ''; $('btnPullApply').hidden = true; pullPending = '';
+  $('pullReview').replaceChildren(); $('pullLog').textContent = ''; $('pullLogBox').open = false; $('btnPullApply').hidden = true; pullPending = '';
   $('dlgPull').showModal(); $('dlgPull').querySelector('[data-close]').focus();
   runJob({ names }, (ok, res, after) => {
-    if (!ok || !after) { $('pullText').textContent = 'Reading from Intune failed - the log says why.'; return; }
+    // 2.77.1: the log folded under the choices - opened when it failed or an app couldn't be read.
+    if (!ok || !after) { $('pullText').textContent = 'Reading from Intune failed - the log says why.'; $('pullLogBox').open = true; return; }
+    if (after.failed && after.failed.length) $('pullLogBox').open = true;
     const msg = [];
     if (after.applied && after.applied.length) msg.push(`Taken from Intune: ${after.applied.join(', ')}.`);
     // Applied at once (nothing to choose): Checks asks again about them.
