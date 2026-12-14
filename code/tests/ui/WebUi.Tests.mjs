@@ -712,10 +712,13 @@ try {
         `${label}: logs - headings and rules after a time shaped too, Error lines red, the card's last line without rules; Copy keeps the text as written`, JSON.stringify(lg));
       // 2.74.0: an action's log goes to the corner card - the inline one stays hidden; a result's log (Checks) isn't moved.
       const rc = await page.evaluate(() => {
+        // Nothing else running meanwhile (a step of this test run would put the card's title off for later).
+        const was = { j: jobRunning, b: buildLoopRunning, f: runFlowNow }; jobRunning = false; buildLoopRunning = false; runFlowNow = null; runHead = null;
+        if ($('dlgRun').open) $('dlgRun').close();
         $('groupLog').hidden = false;
         const o = toRunCard({ log: 'groupLog', startText: 'Updating ZZ Group...' }), c = toRunCard({ log: 'checkLog', startText: 'Checking' });
         const r = { log: o.log, inlineHidden: $('groupLog').hidden, title: $('runTitle').textContent, open: $('dlgRun').open, check: c.log };
-        runHead = null; $('dlgRun').close(); return r; });
+        runHead = null; $('dlgRun').close(); jobRunning = was.j; buildLoopRunning = was.b; runFlowNow = was.f; return r; });
       check(rc.log === 'runLog' && rc.inlineHidden && rc.title === 'Updating ZZ Group' && rc.open && rc.check === 'checkLog', `${label}: an action's log goes to the corner card with its title; Checks keeps its own`, JSON.stringify(rc));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
