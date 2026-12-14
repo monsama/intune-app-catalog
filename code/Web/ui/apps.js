@@ -1132,6 +1132,9 @@ async function saveAppForm(opts = {}) {
   // 2.62.3: files in its packages folder changed since its package was built - Save and send builds it and sends it all.
   if (row && row.hasAppId && opts.send && typeof needsPackage === 'function' && needsPackage(row)) { sendWithPackage(r.name); toast(`${r.name} saved - building its package and sending it to Intune.`, false, undo); }
   else if (row && row.hasAppId && row.unsent && opts.send) { sendChangesNow([r.name]); toast(`${r.name} saved - sending its ${row.unsent.split(',').join(' and ')} to Intune.`, false, undo); }
+  // Nothing known as waiting (2.73.1): what Intune has isn't known here (never sent from here, or before this was kept) -
+  // Save and send sends its settings all the same; before, it only saved, and said nothing about it.
+  else if (row && row.hasAppId && opts.send) { sendSettingsNow([r.name]); toast(`${r.name} saved - sending its settings to Intune.`, false, undo); }
   else if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
     // Both kinds waiting: both sent (2.54.0: only the settings were offered, and the groups stayed unsent).
