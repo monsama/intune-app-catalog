@@ -306,6 +306,15 @@ function Global:Get-WebAttention {
             })
     }
     if ($drift.Count) { & $add 'warn' "$(Format-Count ($drift.Count) 'app') differ$(if (($drift.Count) -eq 1) { 's' }) from Intune" ((@($drift | Select-Object -First 5 | ForEach-Object { $_.app }) -join ', ') + ' (last night) - Checks has the details.') 'checks' }
+    # Winget can't install them for the whole device (2.75.0) - from the nightly run's check; gone once sent as a package.
+    try {
+        $nsf = Join-Path (Join-Path (Get-AppFolder -Kind Logs) 'reports') 'noscope.json'
+        if (Test-Path -LiteralPath $nsf) {
+            $nsl = @(@(Get-Content -LiteralPath $nsf -Raw | ConvertFrom-Json) | Where-Object { $_ -and $_.app } | Where-Object { $n = [string]$_.app; @($apps | Where-Object { $_.appName -eq $n -and [string]$_.delivery -ne 'package' }).Count })
+            if ($nsl.Count) { & $add 'warn' "$(Format-Count ($nsl.Count) 'Winget app') winget can't install for the whole device" ((@($nsl | Select-Object -First 3 | ForEach-Object { "$($_.app): $($_.text)" }) -join ' ')) 'do:aspackage' @($nsl | ForEach-Object { [string]$_.app }) }
+        }
+    }
+    catch { $null = $_ }
     $sch = Get-WebUpdateSchedule
     # Scheduled, but no run for a day and a half: the PC was off, the task didn't start, or it can't sign in.
     $lastAt = [DateTimeOffset]::MinValue

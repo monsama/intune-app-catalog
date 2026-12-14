@@ -432,7 +432,7 @@ async function doAdd(send) {
     try { localStorage.setItem('addLastSrc', addSrc); } catch (e) { }   // the next Add apps opens on this kind
     if (addSrc === 'winget' || addSrc === 'store' || addSrc === 'list') {
       const items = addSrc !== 'list' ? [...awPicked.values()].map(x => ({ id: x.id, name: x.name, version: x.version, publisher: x.publisher || '' })) : [...alPicked].map(id => { const x = alItems.find(i => i.id === id) || {}; return x.category === 'Microsoft' || isStoreId(id) ? { id, name: x.name } : { id }; });   // Store apps: winget has no name for them
-      const note = addSrc !== 'list' ? 'awNote' : 'alNote', added = [], skipped = [], noDetails = [];
+      const note = addSrc !== 'list' ? 'awNote' : 'alNote', added = [], skipped = [], noDetails = [], asPackage = [];
       let notAdded = [], batchErr = '';
       // Five at a time: each asks winget for its details, and the page shows how far it got.
       for (let i = 0; i < items.length; i += 5) {
@@ -441,14 +441,16 @@ async function doAdd(send) {
         // A batch that failed (2.38.42): the ones not added are named in the summary - before, the dialog closed on
         // the ones that were, and its error went with it.
         if (!r.ok) { showAddError(r.error); batchErr = r.error; notAdded = items.slice(i).map(x => x.name || x.id); break; }
-        added.push(...r.added); skipped.push(...r.skipped); noDetails.push(...(r.noDetails || []));
+        added.push(...r.added); skipped.push(...r.skipped); noDetails.push(...(r.noDetails || [])); asPackage.push(...(r.asPackage || []));
       }
       if (!added.length && !skipped.length) return;
       $('dlgAdd').close(); await afterAdd(added); done = added;
       // winget didn't give the details for some: said here, with the button that reads them again.
       const lacking = noDetails.length ? ` winget's details (publisher, description, links) couldn't be read for ${noDetails.join(', ')} - Fill in details reads them later.` : '';
       const failedText = notAdded.length ? ` Not added (${batchErr}): ${notAdded.join(', ')}.` : '';
-      toast(`${nWord(added.length, 'app')} added${skipped.length ? ' - skipped: ' + skipped.join('; ') : ''}.${lacking}${failedText}`, !added.length || !!notAdded.length, [
+      // 2.75.0: sent as a package from the start - winget on the device couldn't install them for the whole device.
+      const pkgText = asPackage.length ? ' ' + asPackage.join(' ') : '';
+      toast(`${nWord(added.length, 'app')} added${skipped.length ? ' - skipped: ' + skipped.join('; ') : ''}.${lacking}${pkgText}${failedText}`, !added.length || !!notAdded.length, [
         ...(noDetails.length && typeof fillDetails === 'function' ? [{ label: 'Fill in details', run: () => fillDetails(noDetails) }] : []),
         // Added without a group (2.54.0): Send would put it in Intune for nobody - Prepare deployment gives it its standard groups first.
         ...(added.length && !send && canSendNow() ? (() => { const bare = added.filter(n => { const a = apps.find(x => x.name === n); return a && !ownGets(a).length; });

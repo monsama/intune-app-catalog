@@ -351,7 +351,7 @@ async function fillPanel(a, into) {
       a.managed && a.wingetId && !isStoreId(a.wingetId) ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Delivery' }),
         el('span', {}, a.delivery === 'package' ? 'As a package - its installer in it' : 'winget on the device',
           a.hasAppId && a.delivery !== a.deliverySent ? el('span', { class: 'muted', text: ` (Intune: ${a.deliverySent === 'package' ? 'as a package' : 'winget'} ${a.pilotVersion ? 'until the next release' : 'until it is sent'})` }) : '',
-          ' ', el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'winget on the device, or the installer winget names downloaded here, checked against its SHA256 and put into its Intune package', onclick: () => changeDelivery(a) }))) : '',
+          ' ', el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'winget on the device, or the installer winget names downloaded here, checked against its SHA256 and put into its Intune package', onclick: () => changeDelivery(a) }), scopeNote(a))) : '',
       // Whether its installer is packaged, and when (2.38.53) - only for an app that installs from its own package.
       fact('Package', !a.wingetId && !a.office && !a.msHint ? (a.packageMissing ? 'not built yet' : a.packageBuilt ? `built ${fmtWhen(a.packageBuilt)}${a.packageStale ? ' - files changed since, build it again' : a.packageToSend ? ' - newer than the one in Intune, send it' : a.packageReplace ? ' - newer than the one in Intune: More > Replace package' : ''}` : '') : ''),
       // What the device shows for a Required install (2.38.109).
@@ -1703,6 +1703,26 @@ makeSplitter({ bar: $('appSplitter'), side: () => $('appPanel'), edge: 'right', 
 // ---------------------------------------------------------------- delivery: winget on the device, or as a package (2.58.0)
 // Checked first (the server reads winget's manifest): one that can't go into a package says why and stays with winget.
 let deliveryBusy = false;
+// 2.75.0: winget can't install it for the whole device (its manifest gives no scope) - said under Delivery, with Send as
+// package. Read after the panel is shown (winget's manifest, kept an hour); nothing when it's fine or already a package.
+function scopeNote(a) {
+  const box = el('div', { class: 'scopenote', role: 'status', hidden: true });
+  if (a.delivery === 'package' || !a.managed) return box;
+  api('/api/scope-check', { name: a.name }).then(r => {
+    if (!box.isConnected || !r.ok || !r.problem) return;
+    box.replaceChildren(el('span', { text: r.problem }), ' ', r.can ? el('button', { type: 'button', class: 'btn small', text: 'Send as package...', onclick: () => sendAsPackage(a.name) }) : '');
+    box.hidden = false;
+  });
+  return box;
+}
+async function sendAsPackage(name) {
+  const r = await api('/api/app-delivery', { name, delivery: 'package' });
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps();
+  const a = apps.find(x => x.name === name);
+  toast(`${name}: as a package now.`);
+  if (a && a.hasAppId) openDeploy([name]);
+}
 async function changeDelivery(a) {
   // One at a time: the check reads winget's manifest, which can take a few seconds.
   if (deliveryBusy) return;

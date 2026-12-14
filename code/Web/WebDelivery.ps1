@@ -265,3 +265,38 @@ function Global:Invoke-WebSyncFailedDevices {
     Write-Log "[OK] ${name}: asked $(Format-Count $sync.value.synced 'device') that failed with $code to check in with Intune now$(if ($sync.value.failed) { " ($($sync.value.failed) couldn't be asked)" })."
     return @{ ok = $true; synced = [int]$sync.value.synced; failed = [int]$sync.value.failed }
 }
+
+function Global:Get-WebNoMachineScope {
+    <#
+      2.75.0: why winget on a device can't install -App for the whole device ('' when it can, or it doesn't matter): an
+      install for the device asks winget for --scope machine, and a manifest that gives its installer no scope (or one for a
+      single user) has none winget takes for that - "no applicable installer" (0x8A150010, IrfanView PlugIns). Only for
+      Winget apps installed for the device and not already sent as a package. -Version: winget's version to look at
+      (the pinned one, else winget's newest).
+    #>
+    param($App, [string]$Version)
+    if (-not $App -or -not $App.wingetId -or (Test-StoreProductId ([string]$App.wingetId))) { return '' }
+    if ([string]$App.delivery -eq 'package') { return '' }
+    $m = $App.metadata
+    if ($m -and [string]$m.installContext -eq 'User') { return '' }
+    $v = if ($Version) { $Version } elseif ($m -and (Test-ReleaseVersionText ([string]$m.appVersion))) { [string]$m.appVersion } elseif ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$App.wingetId).ToLowerInvariant()] } else { '' }
+    if (-not (Test-ReleaseVersionText $v)) { return '' }
+    $mf = Get-WebWingetManifest -WingetId ([string]$App.wingetId) -Version $v
+    if (-not $mf.ok) { return '' }
+    $inst = Select-WingetManifestInstaller -Manifest $mf.manifest -Architecture (Get-WebAppDeliveryArchitecture $App)
+    if (-not $inst) { return '' }
+    $scope = ([string]$inst['Scope']).ToLowerInvariant()
+    if ($scope -eq 'machine') { return '' }
+    $what = if ($scope -eq 'user') { 'gives its installer only for one user' } else { 'gives its installer no scope' }
+    return "Its winget manifest ($v) $what - winget on the device finds no installer for an install for the whole device (0x8A150010). As a package it installs: the installer goes into its Intune package."
+}
+
+function Global:Get-WebScopeCheck {
+    # /api/scope-check (2.75.0): Get-WebNoMachineScope for one app, and whether it can go as a package. @{ ok; problem; can }.
+    param($Data)
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    $p = Get-WebNoMachineScope -App $a
+    $can = $false; if ($p) { $chk = Get-WebDeliveryCheck -App $a; $can = [bool]$chk.can }
+    return @{ ok = $true; problem = $p; can = $can }
+}

@@ -2971,3 +2971,5 @@ dialog#dlgRun:has(.slog[open]) .log { max-height: 46vh; }
 /* An action's log shown in the corner card instead (2.74.0) - no "log appears here" box left in its page or dialog. */
 pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .gcard .gchip.gdup { border-color: var(--warn); border-style: dotted; }
+.apppanel .scopenote { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); color: var(--warn); font-size: 12px; line-height: 1.5; }
+.apppanel .scopenote .btn { margin-top: 6px; }

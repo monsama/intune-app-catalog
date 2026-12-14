@@ -116,7 +116,9 @@ function Global:Get-WebReleaseInfo {
         kind = $(if ($own) { 'package' } else { 'winget' }); installer = $installer; pilotStatus = $status
         detectionProblem = $(if ($own) { Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule }) } else { '' })
         # Only with a newer installer in the folder (sweep 2.74.0) - the one released already was checked by the devices.
-        preflight = @($(if ($installer -and $installer.version -and (Compare-AppVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })) ([string]$installer.version)) -eq 1) { Get-ReleasePreflight -App $a -Installer $installer }))
+        preflight = @($(if ($installer -and $installer.version -and (Compare-AppVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })) ([string]$installer.version)) -eq 1) { Get-ReleasePreflight -App $a -Installer $installer })
+            # A Winget app's next version (2.75.0): winget on the device can't install it for the whole device - say so.
+            $(if (-not $own -and $latest) { try { $ns = Get-WebNoMachineScope -App $a -Version $latest; if ($ns) { "$ns Its side panel: Delivery > Send as package." } } catch { } }))
         current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); latest = $latest
         pilot = $(if ($pilot) { @{ version = $pilot.version; appId = $pilot.appId; at = $pilot.at; ring = [int]$pilot.ring; fastTrack = [bool]$pilot.fastTrack } } else { $null })
         previous = @(Get-WebPreviousReleases $a | ForEach-Object { @{ version = $_.version; appId = $_.appId; at = $_.at } })

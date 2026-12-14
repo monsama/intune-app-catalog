@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.75.0
+
+- Winget apps winget can't install for the whole device - their manifest gives the installer no scope (or one for a single user), so winget on the device finds none for --scope machine ("no applicable installer", 0x8A150010; IrfanView PlugIns):
+  - Added with managed updates: delivered as a package from the start - the installer goes into its Intune package - and the add says so.
+  - Already in the catalog: a suggestion, not a change - its side panel says it under Delivery with Send as package..., Home lists them (checked by the nightly run) with the same button, and the release dialog says it for the next version.
+  - Apps installed for the user aren't affected and aren't flagged.
+
 ## 2.74.0
 
 Sweep of 2.73.
