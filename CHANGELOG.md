@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.77.0
+
+- Devices: Sync now on a device's page - asks that device to check in with Intune at once (it installs what it is due and reports its apps again); asked once while the page is open, Reload shows its state after a few minutes.
+- Diagnostics lists the API permissions too: what is missing, and - as a warning - that the Sync buttons need DeviceManagementManagedDevices.PrivilegedOperations.All when it isn't granted (optional, so only a refused Sync said so before). Check permissions says it in its summary as well.
+
 ## 2.76.2
 
 - Checks: an app sent as a package is compared with the install command Intune really has (its package's script) - not reported as differing from the winget command.

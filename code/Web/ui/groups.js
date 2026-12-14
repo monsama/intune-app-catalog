@@ -917,6 +917,7 @@ async function stdGroupsFlowStep(ctx, c) {
 // One PC: its user and last sync, the groups it is in, the catalog apps those groups give it and what Intune's inventory
 // finds of them on it - and the other catalog apps found on it. Searched as you type; Put in a group adds it to one.
 let devSeq = 0, devTimer = 0, devCur = null;
+const devSynced = new Set();   // devices asked to sync (2.77.0)
 function devConnected() { return !!(typeof state !== 'undefined' && state && (state.configured || state.testMode)); }
 // Whether it is connected is asked when searching (2.39.0 sweep: opened as the first page after a reload, the state
 // wasn't read yet, and the search stayed off).
@@ -1044,6 +1045,7 @@ let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
+  setEnabled($('btnDevSync'), false, 'Reading the device...');
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
@@ -1055,6 +1057,7 @@ async function openDevicePage(id) {
   // 2.45.0: what an update needs, on the button - its catalog apps with an older version (Intune's inventory), in one step.
   devOlder = { list: r.older || [], entra: !!d.entraId }; devOlderButton(new Set());
   $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.os, d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
+  setEnabled($('btnDevSync'), !!d.id && !devSynced.has(d.id), devSynced.has(d.id) ? 'Asked already - it checks in within a few minutes; Reload shows its state then.' : 'Not an Intune device.');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
   $('devGroupCount').textContent = r.groupsRead ? `(${(r.groups || []).length})` : '';
   $('devGroups').replaceChildren(...(!r.groupsRead ? [el('span', { class: 'muted', text: d.entraId ? 'Its groups couldn\'t be read (needs Device.Read.All or Directory.Read.All).' : 'Not in Entra ID - no groups.' })]
@@ -1136,6 +1139,15 @@ function devStatesShow(r, part) {
   devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => p.textContent === 'Inventory behind').map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
+// 2.77.0: this device asked to check in with Intune now - once per device while the page is open (Reload shows it then).
+$('btnDevSync').addEventListener('click', async () => {
+  if (!devCur) return;
+  const d = devCur, b = $('btnDevSync'); b.disabled = true;
+  const r = await api('/api/device-sync', { id: d.id });
+  if (r.ok) devSynced.add(d.id);
+  toast(r.ok ? `${d.name} asked to check in now - Reload in a few minutes shows its state.` : r.error, !r.ok);
+  if (devCur && devCur.id === d.id) setEnabled(b, !r.ok, 'Asked already - it checks in within a few minutes; Reload shows its state then.');
+});
 $('btnDevGroup').addEventListener('click', async () => {
   if (!devCur || !devCur.entraId) return;
   const known = [...new Set(apps.flatMap(a => [...(a.requiredFor || []), ...(a.availableFor || [])]))].filter(g => !/^\[All /.test(g)).sort();
