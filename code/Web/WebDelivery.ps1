@@ -56,7 +56,10 @@ function Global:Get-WebDeliveryCheck {
     $mf = Get-WebWingetManifest -WingetId ([string]$App.wingetId) -Version $v
     if (-not $mf.ok) { return @{ ok = $true; can = $false; reason = [string]$mf.error } }
     $inst = Select-WingetManifestInstaller -Manifest $mf.manifest -Architecture (Get-WebAppDeliveryArchitecture $App)
-    $d = Get-WingetPackageDelivery -Installer $inst -WingetId ([string]$App.wingetId) -Version $v
+    # Its dependencies in Intune install first (2.75.1): what they bring isn't needed from winget.
+    $deps = @(@($(if ($App.metadata) { $App.metadata.dependencies })) | ForEach-Object { if ($_ -is [string]) { $_ } elseif ($_.name) { [string]$_.name } elseif ($_.appName) { [string]$_.appName } } | Where-Object { $_ })
+    $covered = @(if ($deps.Count) { @((Read-WebCatalogRecords).Apps | Where-Object { $deps -contains $_.appName -and $_.wingetId } | ForEach-Object { [string]$_.wingetId }) })
+    $d = Get-WingetPackageDelivery -Installer $inst -WingetId ([string]$App.wingetId) -Version $v -Covered $covered
     return @{ ok = $true; can = [bool]$d.ok; reason = [string]$d.reason; version = $v; delivery = $d }
 }
 

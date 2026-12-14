@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.75.1
+
+- Delivery as a package: a winget package that needs another one first (IrfanView PlugIns needs IrfanView) goes as a package when that one is its dependency in the catalog - Intune installs it first, as winget would. Otherwise the message says how: add it as a dependency.
+- Delivery as a package: a manifest that names dependencies but no Windows features was read as needing Windows features (an empty list counted as one) - every such app stayed with winget.
+
 ## 2.75.0
 
 - Winget apps winget can't install for the whole device - their manifest gives the installer no scope (or one for a single user), so winget on the device finds none for --scope machine ("no applicable installer", 0x8A150010; IrfanView PlugIns):

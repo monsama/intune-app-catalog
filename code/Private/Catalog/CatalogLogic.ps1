@@ -4622,7 +4622,9 @@ function Global:Get-WingetPackageDelivery {
       Not: zip, portable, msix/appx, an installer only for one user, one that needs other packages or Windows
       features first, one that may not run elevated, a link that isn't https or a SHA256 that isn't one.
     #>
-    param($Installer, [string]$WingetId, [string]$Version)
+    # -Covered (2.75.1): the winget IDs the app's dependencies in Intune install first - a package that needs one of them
+    # can go as a package all the same (IrfanView PlugIns: IrfanView is its dependency in the catalog).
+    param($Installer, [string]$WingetId, [string]$Version, [string[]]$Covered = @())
     $no = { param([string]$r) return [ordered]@{ ok = $false; reason = $r } }
     if (-not $Installer) { return (& $no "winget's manifest has no installer for this architecture.") }
     $type = ([string]$Installer['InstallerType']).ToLowerInvariant()
@@ -4634,8 +4636,11 @@ function Global:Get-WingetPackageDelivery {
     $dep = $Installer['Dependencies']
     if ($dep -is [System.Collections.IDictionary]) {
         $pk = @(@($dep['PackageDependencies']) | ForEach-Object { if ($_ -is [System.Collections.IDictionary]) { [string]$_['PackageIdentifier'] } else { [string]$_ } } | Where-Object { $_ })
-        if ($pk.Count) { return (& $no "It needs $($pk -join ', ') installed first - winget does that on the device, a package doesn't. It stays with winget.") }
-        if (@($dep['WindowsFeatures']).Count -or @($dep['WindowsLibraries']).Count -or @($dep['ExternalDependencies']).Count) { return (& $no 'It needs Windows features or other software first - it stays with winget.') }
+        $cov = @($Covered | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+        $pk = @($pk | Where-Object { $cov -notcontains $_.ToLowerInvariant() })
+        if ($pk.Count) { return (& $no "It needs $($pk -join ', ') installed first - winget does that on the device, a package doesn't. Add $(if ($pk.Count -eq 1) { 'it' } else { 'them' }) to the catalog as $(if ($pk.Count -eq 1) { 'a dependency' } else { 'dependencies' }) of this app (editor > Dependencies) - then it can go as a package.") }
+        # Counted as items (2.75.1): @($null).Count is 1 - every manifest with a dependency read as needing Windows features.
+        if (@($dep['WindowsFeatures'] | Where-Object { $_ }).Count -or @($dep['WindowsLibraries'] | Where-Object { $_ }).Count -or @($dep['ExternalDependencies'] | Where-Object { $_ }).Count) { return (& $no 'It needs Windows features or other software first - it stays with winget.') }
     }
     $url = [string]$Installer['InstallerUrl']
     if ($url -notmatch '^https://[^\s"''<>]+$') { return (& $no "The manifest's installer link isn't an https address.") }

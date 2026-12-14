@@ -4055,6 +4055,12 @@ $wd = Get-WingetPackageDelivery $wi 'Vendor.App' '2.4'
 # The x64 one for the device (not the user's), with the manifest's success codes; an .msi gets msiexec's own switches
 # and Custom - not the exe's /S it inherits.
 Assert-True ($wd.ok -and $wd.type -eq 'msi' -and $wd.program -eq 'msiexec' -and $wd.arguments -eq '/qn /norestart /NORESTART' -and $wd.file -eq 'installer.msi' -and $wd.sha256 -eq ('A' * 64) -and @($wd.successCodes) -join ',' -eq '1') "Get-WingetPackageDelivery (2.58.0): the device's x64 .msi - msiexec quiet, its Custom switch, the manifest's success codes (not the restart codes, 2.59.2), a file name without spaces"
+
+# 2.75.1: a package dependency its Intune dependencies cover goes as a package (IrfanView PlugIns); a dependency list without Windows features isn't read as needing them.
+$pdI = [ordered]@{ InstallerType = 'exe'; InstallerUrl = 'https://a/b.exe'; InstallerSha256 = ('A' * 64); InstallerSwitches = @{ Silent = '/silent' }; Dependencies = @{ PackageDependencies = @(@{ PackageIdentifier = 'IrfanSkiljan.IrfanView' }) } }
+$pdA = Get-WingetPackageDelivery -Installer $pdI -WingetId 'IrfanSkiljan.IrfanView.PlugIns' -Version '4.76'
+$pdB = Get-WingetPackageDelivery -Installer $pdI -WingetId 'IrfanSkiljan.IrfanView.PlugIns' -Version '4.76' -Covered @('IrfanSkiljan.IrfanView')
+Assert-True (-not $pdA.ok -and $pdA.reason -like '*dependency of this app*' -and $pdB.ok) "Get-WingetPackageDelivery (2.75.1): a dependency in Intune covers winget's package dependency" "$($pdA.reason) / $($pdB.ok) $($pdB.reason)"
 $wx = Get-WingetPackageDelivery (Select-WingetManifestInstaller $wy -Architecture x86) 'Vendor.App' '2.4'
 Assert-True ($wx.ok -and $wx.type -eq 'exe' -and $wx.arguments -eq '/S /NORESTART' -and $wx.file -eq 'app-x86.exe') "Get-WingetPackageDelivery (2.58.0): an .exe with the manifest's Silent switch"
 $mkI = { param($h) $b = [ordered]@{ Architecture = 'x64'; InstallerUrl = 'https://example.com/a.exe'; InstallerSha256 = ('b' * 64) }; foreach ($k in $h.Keys) { $b[$k] = $h[$k] }; $b }
