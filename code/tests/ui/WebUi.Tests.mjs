@@ -695,6 +695,21 @@ try {
         $('devApps').replaceChildren(); $('devAppCount').textContent = ''; return r; });
       check(behind.pills === 'Inventory behind|Older|Up to date' && behind.count === '(3 - 1 inventory behind, 1 older)' && /detection rule found it/.test(behind.title),
         `${label}: device page - installed by Intune but older in the inventory says the inventory is behind; a failed one stays Older`, JSON.stringify(behind));
+      // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
+      const dsync = await page.evaluate(async () => {
+        const keep = api, sent = [];
+        api = (path, body) => { sent.push(path + ':' + (body && body.id)); return path === '/api/device-sync' ? Promise.resolve({ ok: true })
+          : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body); };
+        try {
+          await openDevicePage('m1'); const before = !$('btnDevSync').disabled;
+          $('btnDevSync').click(); await new Promise(r => setTimeout(r, 50));
+          const after = $('btnDevSync').disabled;
+          await openDevicePage('m1'); const again = $('btnDevSync').disabled;
+          await openDevicePage('m2'); const other = !$('btnDevSync').disabled;
+          return { before, after, again, other, sent: sent.filter(x => x.startsWith('/api/device-sync')).join('|') };
+        } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
+      });
+      check(dsync.before && dsync.after && dsync.again && dsync.other && dsync.sent === '/api/device-sync:m1', `${label}: device page - Sync now asks this device by its ID once, the next device can be asked`, JSON.stringify(dsync));
       // 2.71.0: logs - a heading or a rule after a time is shaped too, "Error:" lines are failures, the card's last line has no rules.
       const lg = await page.evaluate(async () => {
         const card = el('div', { class: 'sendcard' }, el('pre', { class: 'log' }), el('span', { class: 'slast' }));
