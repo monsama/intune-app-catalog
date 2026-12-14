@@ -92,6 +92,9 @@ function Global:Get-WebDeployPlan {
         $warnings = if ($unc -and -not $store -and -not $reason) { @(Get-WebPackageWarnings $a) } else { @() }
         # Built as part of the send: "changed after the package was built" no longer applies.
         if ($build) { $warnings = @($warnings | Where-Object { $_ -notlike 'Files in its packages folder changed after the package was built*' }) }
+        # Managed updates (sweep 2.78.0): a send carries its settings only - the package built here goes up with Replace
+        # package (the same version) or Release new version; sent alone, Intune got a detection made for files it hadn't.
+        if ($build -and $a.appId -and $a.managedUpdates -and -not $reason) { $warnings = @($warnings) + "Its package is built, but with managed updates a send doesn't upload it - Replace package puts it under the app (the same version), Release new version a new one; the settings sent now may not fit the package in Intune." }
         [ordered]@{ name = $a.appName; update = ([bool]$a.appId -and -not $lob); ready = (-not $reason); reason = $reason; build = [bool]($build -and -not $reason); deps = @($(if ($a.metadata) { @($a.metadata.dependencies) | Where-Object { $_ } | ForEach-Object { [string]$_ } }))
             replacesLob = [bool]$lob; warnings = @($warnings); neededBy = [string]$neededBy[[string]$a.appName]
             # What Intune gets (2.39.0) - shown under a new app in the Send dialog before anything is sent.
@@ -330,6 +333,9 @@ function Global:Start-WebDeploy {
             $asPackage = $dp
         }
     }
+    # Sent as a package and managed updates off since (sweep 2.78.0): every send now gives Intune the catalog's winget
+    # command - noted as winget, or Checks compared the package script's command with it for good.
+    elseif ($a.appId -and [string]$a.deliverySent -eq 'package') { $useDelivery = 'winget' }
     if ($metadataOnly) {
         if (-not $a.appId) { return @{ ok = $false; error = "$name isn't in Intune yet - Deploy it first." } }
         if (-not $a.metadata) { return @{ ok = $false; error = "$name has no settings of its own yet - Pull them from Intune, or set them in the editor, first." } }
@@ -537,6 +543,11 @@ function Global:Complete-WebPull {
         if ([string]$app.deliverySent -eq 'package' -and $app.metadata -and $r.Metadata -and $r.Metadata.PSObject.Properties['installCommand'] -and
             ([string]$r.Metadata.installCommand).Trim() -ieq ([string](Get-WebSentInstallCommand -App $app -CatalogCommand '')).Trim()) { $r.Metadata.installCommand = [string]$app.metadata.installCommand }
         $fieldDiffs = @(Get-CatalogMetadataFieldDiffs -Local $app.metadata -Remote $r.Metadata -OdataType $r.OdataType)
+        # Its dependencies too (sweep 2.78.0): one added here and not sent yet was replaced by Intune's without a word -
+        # Checks compares them, the field compare doesn't.
+        $depsOf = { param($m) @(@($(if ($m) { $m.dependencies })) | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim() } | Sort-Object -Unique) }
+        $localDeps = & $depsOf $app.metadata; $liveDeps = & $depsOf $r.Metadata
+        if ($app.metadata -and ($localDeps -join "`n") -ne ($liveDeps -join "`n")) { $fieldDiffs += [pscustomobject]@{ Field = 'Dependencies'; Local = ($localDeps -join ', '); Remote = ($liveDeps -join ', ') } }
         # A Store app's or Microsoft 365 Apps' text and links from Microsoft, not changed here (2.38.52): Intune's are
         # simply taken - nothing to ask about (Test-OwnContentField).
         $labelKey = @{ 'Description' = 'description'; 'Publisher' = 'publisher'; 'Information URL' = 'informationUrl'; 'Privacy URL' = 'privacyUrl' }
@@ -873,8 +884,9 @@ function Global:Save-WebPulledStamps {
                     $now = (Get-WebAppSentValues $a).g
                     $st = Get-WebSentStampFor $a $sent
                     $was = if ($st -and $st.gv) { try { $st.gv | ConvertFrom-Json } catch { $null } } else { $null }
-                    $same = if ($was) { (@($was.x) -join "`n") -eq (@($now.x) -join "`n") -and [string]$was.f -eq [string]$now.f -and [string]$was.fm -eq [string]$now.fm }
-                            else { -not @($now.x).Count -and -not [string]$now.f }
+                    # The notifications too (sweep 2.78.0): Pull doesn't read them either - changed here, they stayed unsent.
+                    $same = if ($was) { (@($was.x) -join "`n") -eq (@($now.x) -join "`n") -and [string]$was.f -eq [string]$now.f -and [string]$was.fm -eq [string]$now.fm -and [string]$was.n -eq [string]$now.n }
+                            else { -not @($now.x).Count -and -not [string]$now.f -and -not [string]$now.n }
                     if ($same) { $n }
                 })
             if ($ok.Count) { Set-WebSentStamp -Names $ok -Part 'g' }
