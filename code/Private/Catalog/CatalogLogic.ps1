@@ -451,10 +451,7 @@ function Global:Get-CatalogMetadataFieldDiffs {
             if ($compareLocal -eq "0") { $compareLocal = "" }
             if ($compareRemote -eq "0") { $compareRemote = "" }
         }
-        # Case counts (sweep 2.78.0): /S and /s are other switches to an installer, and Changes to send saw the difference
-        # while Checks and Pull didn't (Pull then took Intune's back without asking) - true/false in any case still match.
-        $isBool = $compareLocal -in 'true', 'false' -and $compareRemote -in 'true', 'false'
-        if ($(if ($isBool) { $compareLocal -ne $compareRemote } else { $compareLocal -cne $compareRemote })) {
+        if ($compareLocal -ne $compareRemote) {
             $diffs.Add([pscustomobject]@{ Field = $f.Label; Local = $localVal; Remote = $remoteVal })
             if ($FirstOnly -and $IgnoreFields -notcontains $f.Label) { return $diffs.ToArray() }
         }
@@ -473,7 +470,7 @@ function Global:Get-CatalogMetadataFieldDiffs {
         # selected detection type does not use.
         $localDetSummary = if ($Local.detectionRule) { ConvertTo-DetectionRuleJson -DetectionRule (Get-ComparableDetectionRule -DetectionRule $Local.detectionRule) -IndentLevel 0 } else { "" }
         $remoteDetSummary = if ($Remote.detectionRule) { ConvertTo-DetectionRuleJson -DetectionRule (Get-ComparableDetectionRule -DetectionRule $Remote.detectionRule) -IndentLevel 0 } else { "" }
-        if ($localDetSummary -cne $remoteDetSummary) {
+        if ($localDetSummary -ne $remoteDetSummary) {
             $diffs.Add([pscustomobject]@{ Field = "Detection rule"; Local = $localDetSummary; Remote = $remoteDetSummary })
             if ($FirstOnly) { return $diffs.ToArray() }
         }
@@ -584,10 +581,6 @@ function Global:Merge-CatalogMetadata {
     }
     if ($KeepLocalFields -contains "Supersedence") {
         $merged | Add-Member -NotePropertyName "supersedes" -NotePropertyValue $Local.supersedes -Force
-    }
-    # Sweep 2.78.0: the catalog's dependencies kept - Pull asks about them now.
-    if ($KeepLocalFields -contains "Dependencies") {
-        $merged | Add-Member -NotePropertyName "dependencies" -NotePropertyValue @($Local.dependencies) -Force
     }
     # A kept field the catalog emptied on purpose stays marked (2.38.34) - else the next send left Intune's value.
     $keptCleared = New-Object System.Collections.Generic.List[string]

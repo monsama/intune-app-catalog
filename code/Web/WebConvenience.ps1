@@ -310,10 +310,7 @@ function Global:Get-WebAttention {
     try {
         $nsf = Join-Path (Join-Path (Get-AppFolder -Kind Logs) 'reports') 'noscope.json'
         if (Test-Path -LiteralPath $nsf) {
-            # Read into a variable first (sweep 2.78.0): Windows PowerShell's ConvertFrom-Json gives the array as one object, and
-            # @() around it kept it so - every entry was the whole list, none matched an app.
-            $nsRaw = Get-Content -LiteralPath $nsf -Raw | ConvertFrom-Json
-            $nsl = @($nsRaw | Where-Object { $_ -and $_.app } | Where-Object { $n = [string]$_.app; @($apps | Where-Object { $_.appName -eq $n -and [string]$_.delivery -ne 'package' }).Count })
+            $nsl = @(@(Get-Content -LiteralPath $nsf -Raw | ConvertFrom-Json) | Where-Object { $_ -and $_.app } | Where-Object { $n = [string]$_.app; @($apps | Where-Object { $_.appName -eq $n -and [string]$_.delivery -ne 'package' }).Count })
             if ($nsl.Count) { & $add 'warn' "$(Format-Count ($nsl.Count) 'Winget app') winget can't install for the whole device" ((@($nsl | Select-Object -First 3 | ForEach-Object { "$($_.app): $($_.text)" }) -join ' ')) 'do:aspackage' @($nsl | ForEach-Object { [string]$_.app }) }
         }
     }

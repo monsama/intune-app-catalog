@@ -534,9 +534,6 @@ $('wgQuery').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preve
   for (const id of ['chkDetails', 'chkWinget']) { const l = $(id).closest('label'); l.classList.remove('inline'); panel.append(l); }
   $('btnRunChecks').after(box);
   document.addEventListener('click', e => { if (box.open && !box.contains(e.target)) box.open = false; });
-  // 2.77.4: it ran off the window's right edge (anchored left at the toolbar's end) - opened leftward, rightward only
-  // when that would run off the left.
-  box.addEventListener('toggle', () => { if (!box.open) return; panel.classList.remove('toright'); if (panel.getBoundingClientRect().left < 0) panel.classList.add('toright'); });
   box.addEventListener('keydown', e => { if (e.key === 'Escape' && box.open) { e.stopPropagation(); box.open = false; box.querySelector('summary').focus(); } });
 }
 

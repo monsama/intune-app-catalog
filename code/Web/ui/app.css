@@ -1659,11 +1659,9 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 /* 2.32.0: Run checks' options as a drop-down */
 .optsdrop { position: relative; }
 .optsdrop > summary { list-style: none; }
-/* 2.77.4: opened toward the side with room - from the button's right edge, unless that runs off the left (.toright). */
-.optsdrop .optspanel.toright { right: auto; left: 0; }
 .optsdrop > summary::-webkit-details-marker { display: none; }
 .optsdrop > summary::after { content: ' \25BE'; }
-.optsdrop .optspanel { position: absolute; z-index: 30; top: calc(100% + 4px); right: 0; display: grid; gap: 8px; min-width: 240px; padding: 10px 12px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow); }
+.optsdrop .optspanel { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; display: grid; gap: 8px; min-width: 240px; padding: 10px 12px; border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); box-shadow: var(--shadow); }
 #viewGroups.noconn .panel.side { display: none; }
 #viewGroups.noconn .gsplit { grid-template-columns: 1fr; }
 #viewGroups.noconn .gsplitter { display: none; }
