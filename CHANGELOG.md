@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.76.0
+
+- Editor > Install & detection: a Winget app with managed updates shows its Delivery under its commands - winget on the device or as a package - with Change... and, when winget can't install it for the whole device, the same note and Send as package... as its side panel. Before, the choice was only in the side panel and the app's page.
+
 ## 2.75.1
 
 - Delivery as a package: a winget package that needs another one first (IrfanView PlugIns needs IrfanView) goes as a package when that one is its dependency in the catalog - Intune installs it first, as winget would. Otherwise the message says how: add it as a dependency.

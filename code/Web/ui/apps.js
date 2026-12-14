@@ -452,6 +452,7 @@ function fillEditor(a) {
   showManagedState(); refreshMethod();
   // The commands as blocks (blocks.js) - for every kind of app.
   if (window.refreshBlocks) refreshBlocks(true);
+  if (typeof edDeliveryShow === 'function') edDeliveryShow();
   $('appError').hidden = true;
   if (typeof updateReady === 'function') setTimeout(updateReady, 0);
 }

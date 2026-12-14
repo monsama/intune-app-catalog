@@ -2973,3 +2973,8 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .gcard .gchip.gdup { border-color: var(--warn); border-style: dotted; }
 .apppanel .scopenote { margin-top: 6px; padding: 8px 10px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); color: var(--warn); font-size: 12px; line-height: 1.5; }
 .apppanel .scopenote .btn { margin-top: 6px; }
+/* 2.76.0: Delivery in the editor, under the commands. */
+.eddeliv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; align-items: baseline; margin: 8px 0; font-size: 13px; }
+.eddeliv > .k { color: var(--muted); }
+.eddeliv .scopenote { grid-column: 1 / -1; padding: 8px 10px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); color: var(--warn); font-size: 12px; line-height: 1.5; }
+.eddeliv .scopenote[hidden] { display: none; }
