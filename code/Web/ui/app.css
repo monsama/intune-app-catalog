@@ -2961,3 +2961,8 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 .pcnote.selfnote.warn { background: var(--warn-bg); color: var(--warn); }
 .pcnote.selfnote .btn { font-family: inherit; margin-top: 4px; }
 .relpre { margin: 6px 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+
+/* 2.74.0: the card's log opened - more room to read it (wider, taller); folded, the card is as small as before. */
+.sendcard:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); }
+dialog#dlgRun.sendcard:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); max-height: 85vh; }
+.sendcard:has(.slog[open]) .log, dialog#dlgRun:has(.slog[open]) .log { max-height: 50vh; }

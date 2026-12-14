@@ -3,6 +3,7 @@
 ## 2.74.0
 
 - Every action shows its progress in the card in the corner, as sending, building and releases already did - saving a group and changing its members (the Groups page), sending a platform script to Intune, the CSV import, a release from its dialog, Bring up to date, sending assignments and reading from Intune. Their log no longer opens in the page or dialog they were started from. What is a result stays where it is: Checks, Diagnostics and Activity.
+- The corner card grows while its log is open - wider (600 px) and its log taller (half the window) - and is as small as before when it is folded; a failure opens it as before.
 
 ## 2.73.1
 
