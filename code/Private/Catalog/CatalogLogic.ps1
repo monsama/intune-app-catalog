@@ -3033,7 +3033,8 @@ function Global:Get-ListedBaseName {
     #>
     param([string]$Name)
     $n = ([string]$Name).Trim(); $before = $null
-    while ($n -ne $before) { $before = $n; $n = ($n -replace '\s+\([^()]*\)\s*$', '' -replace '\s+v?\d+(\.\d+)+[\w\-.]*\s*$', '').Trim() }
+    # A dated build too (2.73.1): "Arctic Wolf Agent 2026-04_96" is "Arctic Wolf Agent" - a year, then month and build.
+    while ($n -ne $before) { $before = $n; $n = ($n -replace '\s+\([^()]*\)\s*$', '' -replace '\s+v?\d+(\.\d+)+[\w\-.]*\s*$', '' -replace '\s+(19|20)\d{2}[-_.]\d{1,2}([-_.]\d+)*\s*$', '').Trim() }
     if (-not $n) { return ([string]$Name).Trim() }
     return $n
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.73.1
+
+- Save and send sends the settings also when what Intune has isn't known here (an app never sent from here, or sent before that was kept) - it only saved, and said nothing.
+- A name with a dated build is read without it - "Arctic Wolf Agent 2026-04_96" is "Arctic Wolf Agent" - so a detection by name and version finds the next build too (Detect by name and version, the installer's name).
+
 ## 2.73.0
 
 Reliability.
