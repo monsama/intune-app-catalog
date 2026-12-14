@@ -75,6 +75,7 @@ function Global:Add-WebWingetApps {
     $skipped = New-Object System.Collections.Generic.List[string]
     # Added without winget's details (winget show didn't answer, twice): said in the result - Fill in details does it later.
     $noDetails = New-Object System.Collections.Generic.List[string]
+    $asPackage = New-Object System.Collections.Generic.List[string]
     # 2.64.3: a starter set app that needs another (IrfanView's plug-ins need IrfanView): the other comes first - added too
     # when it isn't in the catalog or picked - and becomes the app's dependency, so Intune installs it first.
     $needsOf = @{}; foreach ($s in @(Get-StarterAppSet)) { if ($s.needs) { $needsOf[([string]$s.id).ToLowerInvariant()] = [string]$s.needs } }
@@ -140,12 +141,25 @@ function Global:Add-WebWingetApps {
                 $dn = [string]$dep.appName
                 [void](Update-WebCatalogApp -Name $r.name -Change { param($x) if ($x.metadata) { $x.metadata | Add-Member -NotePropertyName dependencies -NotePropertyValue @(@(@($x.metadata.dependencies) | Where-Object { $_ }) + $dn | Select-Object -Unique) -Force } }.GetNewClosure())
             }
+            # No installer winget takes for the whole device (2.75.0: a manifest without a scope) - a new managed app goes
+            # as a package at once: with winget on the device it would fail for sure. Said in the result.
+            if ($managed -and -not $isStore) {
+                try {
+                    $na = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $r.name }) | Select-Object -First 1
+                    $ns = Get-WebNoMachineScope -App $na
+                    if ($ns -and (Get-WebDeliveryCheck -App $na).can) {
+                        [void](Update-WebCatalogApp -Name $r.name -Change { param($x) Set-WebAppField -App $x -Name 'delivery' -Value 'package' }.GetNewClosure())
+                        $asPackage.Add("$($r.name): as a package - its winget manifest gives no scope for an install for the whole device, so winget on the device would find no installer.")
+                        Write-Log "[OK] $($r.name): delivered as a package - $ns"
+                    }
+                } catch { Write-Log "[WARN] $($r.name): its manifest's scope couldn't be checked: $($_.Exception.Message)" }
+            }
             if (-not $det.ok -and -not $isStore) { $noDetails.Add($r.name); Write-Log "[WARN] $($r.name) added without winget's details (publisher, description, links): $($det.error) - Home > Fill them in reads them later." }
         }
         else { $skipped.Add("$id ($($r.error))") }
     }
     Write-Log "[OK] Add apps (winget): $($added.Count) added$(if ($skipped.Count) { ", skipped: $($skipped -join '; ')" })."
-    return @{ ok = $true; added = $added.ToArray(); skipped = $skipped.ToArray(); noDetails = $noDetails.ToArray() }
+    return @{ ok = $true; added = $added.ToArray(); skipped = $skipped.ToArray(); noDetails = $noDetails.ToArray(); asPackage = $asPackage.ToArray() }
 }
 
 function Global:Get-WebCleanupScripts {
