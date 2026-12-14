@@ -220,6 +220,9 @@ function Global:Compare-AppVersionText {
     #>
     param([string]$Mine, [string]$Other)
     # "+build" and a trailing "(x64)" aren't part of the version (2.73.0).
+    # The build ("+5", "(31030)") apart - it decides only when the rest is the same (sweep 2.74.0).
+    $ba = [regex]::Match(([string]$Mine).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$'); $bb = [regex]::Match(([string]$Other).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$')
+    $buildA = ($ba.Groups[1].Value + ' ' + $ba.Groups[2].Value).Trim(); $buildB = ($bb.Groups[1].Value + ' ' + $bb.Groups[2].Value).Trim()
     $a = ([string]$Mine).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[vV](?=\d)', ''; $b = ([string]$Other).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[vV](?=\d)', ''
     if (-not $b -or $a -eq 'Unknown' -or $b -eq 'Unknown') { return $null }
     if (-not $a) { return 1 }
@@ -238,10 +241,18 @@ function Global:Compare-AppVersionText {
             $c = [string]::CompareOrdinal($ys, $xs)
             if ($c) { return [Math]::Sign($c) }
         }
-        # A number is newer than a word (2.73.0: "2.0.rc1" counted as newer than "2.0.5").
-        elseif ($x -match '^\d+$') { return -1 }
-        elseif ($y -match '^\d+$') { return 1 }
+        # Both start with a number ("1w", "02a", sweep 2.74.0): by the number, then a letter after it is later ("1.1.1w"
+        # after "1.1.1"). A number is newer than a word (2.73.0: "2.0.rc1" counted as newer than "2.0.5").
+        elseif ($x -match '^\d' -and $y -match '^\d') {
+            $xn = [regex]::Match($x, '^\d+').Value.TrimStart('0'); $yn = [regex]::Match($y, '^\d+').Value.TrimStart('0')
+            if ($xn.Length -ne $yn.Length) { return [Math]::Sign($yn.Length - $xn.Length) }
+            $c = [string]::CompareOrdinal($yn, $xn); if ($c) { return [Math]::Sign($c) }
+            $c = [string]::CompareOrdinal($y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant(), $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant()); if ($c) { return [Math]::Sign($c) }
+        }
+        elseif ($x -match '^\d') { return -1 }
+        elseif ($y -match '^\d') { return 1 }
         elseif ($x -ne $y) { return [Math]::Sign([string]::CompareOrdinal($y.ToLowerInvariant(), $x.ToLowerInvariant())) }
     }
+    if ($buildA -ne $buildB -and $buildA -match '\d' -and $buildB -match '\d') { return (Compare-AppVersionText $buildA $buildB) }
     return 0
 }

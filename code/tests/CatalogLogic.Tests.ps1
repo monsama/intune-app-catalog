@@ -746,6 +746,12 @@ Assert-True ($det -like "*'Vendor.App'*" -and $det -like "*'24.09'*" -and $det -
 $pinApp = [pscustomobject]@{ managedUpdates = $true; wingetId = 'Vendor.App'; metadata = [pscustomobject]@{ appVersion = '5.1'; installCommand = $wingetDefaults.installCommand; uninstallCommand = $wingetDefaults.uninstallCommand; installContext = 'System'; detectionRule = $null } }
 Assert-True ((Set-ManagedAppPin $pinApp) -and $pinApp.metadata.installCommand -like "*--version '5.1'*" -and $pinApp.metadata.detectionRule.Script_Content -like "*'5.1'*") "Set-ManagedAppPin: commands and detection follow the App version"
 Assert-True (-not (Set-ManagedAppPin $pinApp)) "Set-ManagedAppPin: nothing to change the second time"
+# 2.74.0: a script of the version compare before 2.73.0, at the same version - kept (an upgrade mustn't make every managed app differ); a new version writes today's form with its pattern.
+$v2Pat = [regex]::Match([string]$pinApp.metadata.detectionRule.Script_Content, "\`$NamePattern = '((?:[^']|'')*)'").Groups[1].Value -replace "''", "'"
+$pinApp.metadata.detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (Get-ManagedWingetDetection -WingetId 'Vendor.App' -Version '5.1' -NamePattern $v2Pat -CompareV2) }
+$keptV2 = -not (Set-ManagedAppPin $pinApp)
+$pinApp.metadata.appVersion = '5.2'; [void](Set-ManagedAppPin $pinApp)
+Assert-True ($keptV2 -and $pinApp.metadata.detectionRule.Script_Content -ceq (Get-ManagedWingetDetection -WingetId 'Vendor.App' -Version '5.2' -NamePattern $v2Pat)) "Set-ManagedAppPin (2.74.0): an older script at its version is kept; a new version writes today's form, pattern kept"
 Assert-True ((Get-ListedBaseName 'Arctic Wolf Agent 2026-04_96') -eq 'Arctic Wolf Agent' -and (Get-ListedBaseName 'Office 2019') -eq 'Office 2019' -and (Get-ListedBaseName 'Microsoft 365') -eq 'Microsoft 365') "Get-ListedBaseName (2.73.1): a dated build goes, a year or a product number stays"
 # 2.73.0: versions - a number newer than a word, "+build" and "(x64)" not part of it; a release writes an older "installed"
 # script anew in today's form, keeping its pattern; a narrower pattern for new scripts - "(Remove only)" isn't a build.
@@ -755,7 +761,11 @@ $oldRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (New-InstalledAp
 $newRule = (Set-DetectionRuleVersion -Rule $oldRule -Version '2.0').Rule
 Assert-True ((Get-DetectionBlocks $oldRule).Form -eq 'installed' -and $newRule.Script_Content -ceq (New-InstalledAppDetectionScript -Pattern $oldPat -Version '2.0') -and $newRule.Script_Content -ne $oldRule.Script_Content.Replace("'1.0'", "'2.0'")) "Set-DetectionRuleVersion (2.73.0): an older installed-form script is written anew in today's form, its pattern kept"
 $np = Get-InstalledNamePattern 'ZZ Agent'
-Assert-True ('ZZ Agent (x64)' -match $np -and 'ZZ Agent 2.1' -match $np -and -not ('ZZ Agent (Remove only)' -match $np) -and (ConvertFrom-InstalledNamePattern $np) -eq 'ZZ Agent' -and (ConvertFrom-InstalledNamePattern $oldPat) -eq 'ZZ Old') "Get-InstalledNamePattern (2.73.0): only builds in parentheses; old and new patterns read back"
+$narrow = '^ZZ\ N(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\((v?\d[^)]*|[^)]*\b(x64|x86|amd64|arm64|64-bit|32-bit|64 bit|32 bit|edition|machine|machine-wide|user|msi)\b[^)]*)\)))*\s*$'
+Assert-True ('ZZ Agent (x64)' -match $np -and 'ZZ Agent 2.1' -match $np -and 'ZZ Agent (German)' -match $np -and 'ZZ Agent (en-US)' -match $np -and (ConvertFrom-InstalledNamePattern $np) -eq 'ZZ Agent' -and (ConvertFrom-InstalledNamePattern $oldPat) -eq 'ZZ Old' -and (ConvertFrom-InstalledNamePattern $narrow) -eq 'ZZ N') "Get-InstalledNamePattern (2.74.0): any words in parentheses again; the 2.73 narrow pattern still reads back"
+# 2.74.0: a build decides when the rest is the same, a letter after a number is later, saving with the same version keeps an older script.
+Assert-True ((Compare-AppVersionText '1.2.3+4' '1.2.3+5') -eq 1 -and (Compare-AppVersionText '1.1.1' '1.1.1w') -eq 1 -and (Compare-AppVersionText '1.9' '1.10a') -eq 1 -and (Compare-AppVersionText '5.17.5 (31030)' '5.17.5 (31040)') -eq 1) "Compare-AppVersionText (2.74.0): builds, post-release letters"
+Assert-True (-not (Set-DetectionRuleVersion -Rule $oldRule -Version '1.0').Changed) "Set-DetectionRuleVersion (2.74.0): the same version leaves an older script as it is"
 # 2.72.0: an own MSI detected by name and version - its uninstall's msiexec /x {code} follows the new installer's code.
 $byName = [pscustomobject]@{ appName = 'ZZ ByName'; wingetId = ''; managedUpdates = $true; metadata = [pscustomobject]@{ appVersion = '2.0'; uninstallCommand = 'msiexec /x {11111111-1111-1111-1111-111111111111} /qn /norestart'
     detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (New-InstalledAppDetectionScript -DisplayName 'ZZ ByName' -Version '1.0') } } }

@@ -444,12 +444,15 @@ function Global:Invoke-ManagedUpdateRun {
         try {
             $io = Get-WebInstallOverview $null
             if ($io.ok) {
-                $nowF = @{}; foreach ($x in @($io.rows)) { if ($x.known) { $nowF[[string]$x.name] = [int]$x.failed } }
+                # With how each was counted (sweep 2.74.0): per PC, or Intune's summary (a PC once per device and once per
+                # user) - compared only like with like, so a read that fell back to the summary isn't a doubling.
+                $nowF = @{}; foreach ($x in @($io.rows)) { if ($x.known) { $nowF[[string]$x.name] = "$([int]$x.failed)/$(if ($x.perPc) { 'pc' } else { 'sum' })" } }
                 $ff = Join-Path $reportDir 'failures.json'; $prevF = @{}
-                if (Test-Path -LiteralPath $ff) { try { $j = Get-Content -LiteralPath $ff -Raw | ConvertFrom-Json; foreach ($pp in @($j.PSObject.Properties)) { $prevF[[string]$pp.Name] = [int]$pp.Value } } catch { $prevF = @{} } }
+                if (Test-Path -LiteralPath $ff) { try { $j = Get-Content -LiteralPath $ff -Raw | ConvertFrom-Json; foreach ($pp in @($j.PSObject.Properties)) { $prevF[[string]$pp.Name] = [string]$pp.Value } } catch { $prevF = @{} } }
                 foreach ($k in @($nowF.Keys | Sort-Object)) {
-                    if (-not $prevF.ContainsKey($k)) { continue }
-                    $was = $prevF[$k]; $is = $nowF[$k]
+                    if (-not $prevF.ContainsKey($k) -or $prevF[$k] -notmatch '^(\d+)/(pc|sum)$') { continue }
+                    $was = [int]$Matches[1]; $wasKind = $Matches[2]; [void]($nowF[$k] -match '^(\d+)/(pc|sum)$'); $is = [int]$Matches[1]
+                    if ($wasKind -ne $Matches[2]) { continue }
                     if ($is - $was -ge 5 -and $is -ge 2 * [Math]::Max($was, 1)) { & $say $k 'failed' "Failed installs rose from $was to $is since the last nightly run - the app's page (Devices) shows which devices and why."; $failed++ }
                 }
                 [System.IO.File]::WriteAllText($ff, ($nowF | ConvertTo-Json -Depth 2), (New-Object System.Text.UTF8Encoding($false)))
