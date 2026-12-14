@@ -710,6 +710,13 @@ try {
       });
       check(lg.lines === 'H:12:00:01 Packaging|X:12:00:02 ----------|E:12:00:03 Error: Input folder not found|H:Done|H:Build package' && lg.lastA === 'Done' && lg.lastB === 'Build package' && lg.copy,
         `${label}: logs - headings and rules after a time shaped too, Error lines red, the card's last line without rules; Copy keeps the text as written`, JSON.stringify(lg));
+      // 2.74.0: an action's log goes to the corner card - the inline one stays hidden; a result's log (Checks) isn't moved.
+      const rc = await page.evaluate(() => {
+        $('groupLog').hidden = false;
+        const o = toRunCard({ log: 'groupLog', startText: 'Updating ZZ Group...' }), c = toRunCard({ log: 'checkLog', startText: 'Checking' });
+        const r = { log: o.log, inlineHidden: $('groupLog').hidden, title: $('runTitle').textContent, open: $('dlgRun').open, check: c.log };
+        runHead = null; $('dlgRun').close(); return r; });
+      check(rc.log === 'runLog' && rc.inlineHidden && rc.title === 'Updating ZZ Group' && rc.open && rc.check === 'checkLog', `${label}: an action's log goes to the corner card with its title; Checks keeps its own`, JSON.stringify(rc));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();

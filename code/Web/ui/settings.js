@@ -162,7 +162,19 @@ function jobButtons(on) {
   }
   if (on) { updateActions(); updateCheckActions(); }
 }
+// 2.74.0: an action's log goes to the card in the corner, as every other action's - not into the page or dialog it was
+// started from (it pushed the page down and stayed there). Its title from what it says it does. Results stay where they
+// are: Checks, Diagnostics and Activity aren't in this list.
+const ACTION_LOGS = new Set(['groupLog', 'scriptLog', 'csvLog', 'olLog', 'dvLog', 'relLog', 'pushLog', 'pullLog']);
+function toRunCard(opts) {
+  if (!ACTION_LOGS.has(opts.log) || opts.flow) return opts;
+  const inl = $(opts.log); if (inl) inl.hidden = true;
+  const title = String(opts.title || opts.startText || 'Working').replace(/\s*\.{3}\s*$/, '').trim();
+  if (typeof runDialog === 'function' && !(typeof runHead !== 'undefined' && runHead)) runDialog(title, '');
+  return { ...opts, log: 'runLog' };
+}
 async function runJob(body, onDone, opts = {}) {
+  opts = toRunCard(opts);
   const busy = 'Another action is still running - wait for it to finish.';
   // -wait (2.38.42): a step that follows others (each app of a batch send, a check stage) waits its turn - before,
   // a send running meanwhile made every one of them fail ("sent for 0 of N").
