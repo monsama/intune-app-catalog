@@ -2641,6 +2641,10 @@ function Global:Get-InstallErrorInfo {
         '0x80070113' = @('For a Winget app: winget''s "the installer doesnt support this system" (0x8A150113) as Intune reports it. Otherwise Windows error 275 (or exit code 275 from the installer).', 'The devices Windows version or architecture isnt supported by this version.')
         '0x8A150114' = @('winget: the installer cant upgrade the installed version (0x8A150114).', 'Uninstall the installed version first (supersede it with uninstall).')
         '0x80070114' = @('For a Winget app: winget''s "the installer cant upgrade the installed version" (0x8A150114) as Intune reports it. Otherwise Windows error 276 (or exit code 276 from the installer).', 'Uninstall the installed version first (supersede it with uninstall).')
+        # 2.74.0: winget found no installer for this device - most often the manifest gives no Scope and the command asks
+        # for --scope machine (IrfanView PlugIns), or no installer for the device's architecture.
+        '0x8A150010' = @('winget: no applicable installer for this device (0x8A150010).', 'Most often its manifest gives no scope and the install command asks for --scope machine, or it has no installer for the device''s architecture. Send it as a package (the side panel''s Delivery: Package) - the installer goes in the package, no winget on the device.')
+        '0x80070010' = @('For a Winget app: winget''s "no applicable installer" (0x8A150010) as Intune reports it. Otherwise Windows error 16.', 'Most often its manifest gives no scope and the install command asks for --scope machine, or it has no installer for the device''s architecture. Send it as a package (the side panel''s Delivery: Package) - the installer goes in the package, no winget on the device.')
         '0x80070001' = @('The installer returned 1 (incorrect function / generic failure).', 'Exit code 1 is the installer''s own "failed" - run it by hand as SYSTEM to see why; for scripts, check the script''s errors.')
     }
     if ($ManagedWinget -and $hex -eq '0x87D1041C') {
