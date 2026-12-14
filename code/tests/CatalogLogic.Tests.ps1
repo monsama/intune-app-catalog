@@ -596,6 +596,10 @@ $localMeta = [pscustomobject]@{
 $remoteMetaSame = $localMeta | Select-Object *
 $diffsNone = Get-CatalogMetadataFieldDiffs -Local $localMeta -Remote $remoteMetaSame
 Assert-Equal 0 $diffsNone.Count "Get-CatalogMetadataFieldDiffs: identical local/remote produce zero diffs"
+# Sweep 2.78.0: letter case counts in text (an installer's /S is not /s); true/false match in any case.
+$remoteCase = $localMeta | Select-Object *; $remoteCase.installCommand = "INSTALL.ps1"; $remoteCase.allowAvailableUninstall = "False"
+$diffsCase = @(Get-CatalogMetadataFieldDiffs -Local $localMeta -Remote $remoteCase)
+Assert-Equal "Install command" ((@($diffsCase | ForEach-Object { $_.Field })) -join ",") "Get-CatalogMetadataFieldDiffs: another letter case in a command is a difference, False and false are not"
 
 $remoteMetaDiff = $localMeta | Select-Object *
 $remoteMetaDiff.description = "Remote desc"

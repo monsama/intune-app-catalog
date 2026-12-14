@@ -234,6 +234,15 @@ function Global:Complete-WebCheckDetails {
         # by an earlier version kept the old detection script and return codes, which were never what Intune gets.
         if ($app.managedUpdates -and $app.wingetId -and $app.metadata) {
             $app = $app.PSObject.Copy(); $app.metadata = $app.metadata.PSObject.Copy(); [void](Set-ManagedAppPin $app)
+            # Intune's script in an earlier form of this tool's own, for the same version (sweep 2.78.0: a promotion or
+            # rollback rewrote the catalog's in today's form, Intune kept the one sent then) - what a save keeps too, so
+            # no difference: Set-ManagedAppPin keeps an own older form at its version, and rewrites anything else.
+            $rd = if ($one.Metadata) { $one.Metadata.detectionRule } else { $null }
+            if ($rd -and [string]$rd.Type -eq 'Script') {
+                $try = $app.PSObject.Copy(); $try.metadata = $app.metadata.PSObject.Copy(); $try.metadata.detectionRule = $rd
+                [void](Set-ManagedAppPin $try)
+                if ([string]$try.metadata.detectionRule.Script_Content -ceq [string]$rd.Script_Content) { $app.metadata.detectionRule = $rd }
+            }
         }
         # Sent as a package (2.76.2): Intune runs its package's script, not the winget command - that is no difference.
         # 2.77.1: for every app sent so, not only one with managed updates.

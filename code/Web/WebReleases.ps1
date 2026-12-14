@@ -239,6 +239,9 @@ function Global:Start-WebRelease {
         -After @{ Kind = 'release'; AppName = $a.appName; Version = $version; FastTrack = [bool]$Data.fastTrack
             # The package this release uploads (2.38.66) - once promoted it is the app's; Replace package compares with it.
             PackageStamp = $(if ($own) { Get-WebPackageStamp $pkg.Path } else { '' })
+            # ...and what it was built from (sweep 2.78.0): noted as uploaded, as a send does - else a rebuild of the same
+            # files later counted as a new package (Replace package offered, a withdrawn pilot's files under the app).
+            PackageSource = $(if ($own) { $st = Get-WebPackageStamp $pkg.Path; $sr = (Read-WebPackageSources)[(Get-SafeFileNameForApp -Name $a.appName)]; if ($st -and $sr -and $sr.built -eq $st) { [string]$sr.source } else { '' } } else { '' })
             # What the server does next (2.38.42): the pilot groups - or, with none, everyone (promote and retire).
             Flow = $(if (@(Get-ReleaseRingGroups -Rings @(Get-WebReleaseRings) -Ring 0).Count) { 'pilot' } else { 'promote' })
             # The installer's own code when the rule has none (sweep 2.72.0: detected by name and version) - kept with the release.
@@ -270,7 +273,8 @@ function Global:Complete-WebRelease {
             if ($stampNow) { $app.packageStamp = $stampNow }
         }.GetNewClosure())
     try { Set-WebSentTime -Name ([string]$After.AppName) -Part p } catch { }
-    Write-Log "[OK] $($After.AppName) $version is in Intune as a pilot release (App ID $newId)."
+    if ($After.PackageSource) { try { $ps = Read-WebPackageSources; $pk = Get-SafeFileNameForApp -Name ([string]$After.AppName); if ($ps.ContainsKey($pk)) { $ps[$pk].sent = [string]$After.PackageSource; Save-WebPackageSources $ps } } catch { Write-Log "[WARN] Couldn't note what $($After.AppName)'s package was built from: $($_.Exception.Message)" } }
+    Write-Log "[OK] $($After.AppName) $version is in Intune as a pilot release (App ID $newId).""
     return @{ ok = $true; assignPilot = $true; appId = $newId }
 }
 

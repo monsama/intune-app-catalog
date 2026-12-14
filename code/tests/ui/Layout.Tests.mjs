@@ -334,6 +334,37 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.77.4: every drop-down on every page opens inside the window - Checks' Options ran off the right edge. Generic: each
+  // <details> with a panel positioned over the page (absolute or fixed), and each menu a toolbar button opens.
+  for (const w of [2000, 1440, 1000]) {
+    for (const v of ['apps', 'home', 'updates', 'checks', 'groups', 'devices', 'scripts', 'settings']) {
+      const label = `drop-downs ${v} ${w}px`;
+      const { page, errors, ctx } = await h.open({ browser, view: v, viewport: { width: w, height: 900 } });
+      try {
+        await page.evaluate(x => { showView(x); document.querySelectorAll('.view.noconn').forEach(n => n.classList.remove('noconn')); }, v);
+        await page.waitForTimeout(400);
+        const out = await page.evaluate(async () => {
+          const bad = [], seen = [];
+          const view = document.querySelector('.view:not([hidden])');
+          for (const d of [...view.querySelectorAll('details')].filter(n => n.offsetParent)) {
+            const kids = () => [...d.children].filter(c => c.tagName !== 'SUMMARY' && /^(absolute|fixed)$/.test(getComputedStyle(c).position));
+            const was = d.open; d.open = true; d.dispatchEvent(new Event('toggle'));
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            for (const c of kids()) {
+              const r = c.getBoundingClientRect(), name = (d.querySelector('summary') || d).textContent.trim().slice(0, 30);
+              seen.push(name);
+              if (r.width && (r.left < 0 || r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5)) bad.push(`${name}: ${Math.round(r.left)}..${Math.round(r.right)} of ${innerWidth}, bottom ${Math.round(r.bottom)}`);
+            }
+            d.open = was;
+          }
+          return { bad, seen };
+        });
+        check(!out.bad.length, `${label}: every drop-down opens inside the window`, out.bad.join('; '));
+        if (v === 'checks') check(out.seen.some(x => /Options/.test(x)), `${label}: Checks' Options drop-down is among those checked`, out.seen.join(', '));
+        check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+      } finally { await ctx.close(); }
+    }
+  }
   // 2.55.1: one movable bar between a list and its details - Groups, Devices and the Apps side panel behave the same:
   // the arrow keys and a drag move it, the width is kept after a reload, double-click puts the default back.
   for (const sp of [
