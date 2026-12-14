@@ -1154,6 +1154,8 @@ try {
         // Blocks (2.26): the winget commands as locked and editable blocks; an option added there lands in the command.
         await page.click('.edtab[data-i="4"]');
         await page.waitForSelector('#instBlocks:not([hidden]) .brec', { timeout: 8000 });
+        // 2.77.3: Delivery is on the same part as the commands - it was on Details.
+        check(await page.evaluate(() => { const d = document.getElementById('edDelivery'); const on4 = !d.classList.contains('offpage'); document.querySelector('.edtab[data-i="3"]').click(); const off3 = d.classList.contains('offpage'); document.querySelector('.edtab[data-i="4"]').click(); return on4 && off3; }), `${label}: the editor's Delivery shows with the commands (Install & detection), not on Details`);
         check(await page.evaluate(() => document.getElementById('mInstallCommand').readOnly && document.querySelectorAll('#instBlocks .blk.lock').length >= 3), `${label}: the commands show as blocks, the text read-only`);
         // 2.38.73: the fixed parts always show (greyed), under Install and Uninstall headings; the raw commands stay folded.
         check(await page.evaluate(() => !document.getElementById('instRaw').open && [...document.querySelectorAll('#instBlocks .blk.lock')].every(b => !!b.offsetParent) && !document.querySelector('#instBlocks .bfixed')
