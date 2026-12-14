@@ -234,8 +234,12 @@ function Global:Complete-WebCheckDetails {
         # by an earlier version kept the old detection script and return codes, which were never what Intune gets.
         if ($app.managedUpdates -and $app.wingetId -and $app.metadata) {
             $app = $app.PSObject.Copy(); $app.metadata = $app.metadata.PSObject.Copy(); [void](Set-ManagedAppPin $app)
-            # Sent as a package (2.76.2): Intune runs its package's script, not the winget command - that is no difference.
-            if ([string]$app.deliverySent -eq 'package') { $app.metadata.installCommand = Get-WebSentInstallCommand -App $app -CatalogCommand ([string]$app.metadata.installCommand) }
+        }
+        # Sent as a package (2.76.2): Intune runs its package's script, not the winget command - that is no difference.
+        # 2.77.1: for every app sent so, not only one with managed updates.
+        if ([string]$app.deliverySent -eq 'package' -and $app.metadata) {
+            $app = $app.PSObject.Copy(); $app.metadata = $app.metadata.PSObject.Copy()
+            $app.metadata.installCommand = Get-WebSentInstallCommand -App $app -CatalogCommand ([string]$app.metadata.installCommand)
         }
         # 2.38.34: on the catalog's side too - an earlier Pull may have stored the old release's ID or name there.
         if ($one.Metadata) {

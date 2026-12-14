@@ -204,6 +204,24 @@ try {
     # 2.38.52: the Store's own description and publisher aren't sent on an update unless changed in the catalog.
     Check ($sb -and -not ($sb.PSObject.Properties.Name -contains 'description') -and -not ($sb.PSObject.Properties.Name -contains 'publisher')) 'send: a Store app''s description and publisher stay the Store''s (not changed in the catalog)' ($storePatch.body)
 
+    # 2.77.1: sent as a package - Intune has the package script's command, the catalog keeps winget's: Checks and Pull
+    # find nothing, and the catalog's command stays.
+    $wFile = Join-Path $catDir ($nWinget.Replace(' ', '-') + '.json')
+    $wRec = Get-Content -LiteralPath $wFile -Raw | ConvertFrom-Json
+    $wCmd = [string]$wRec.metadata.installCommand
+    $wRec | Add-Member -NotePropertyName delivery -NotePropertyValue 'package' -Force; $wRec | Add-Member -NotePropertyName deliverySent -NotePropertyValue 'package' -Force
+    [System.IO.File]::WriteAllText($wFile, ($wRec | ConvertTo-Json -Depth 20), (New-Object System.Text.UTF8Encoding($false)))
+    $mem = Get-Content -LiteralPath "$answersFile.memory.json" -Raw | ConvertFrom-Json
+    $mem.$idWinget.app.installCommandLine = '%SystemRoot%\sysnative\WindowsPowerShell\v1.0\powershell.exe -ExecutionPolicy Bypass -NoProfile -File Install-WingetPackage.ps1'
+    [System.IO.File]::WriteAllText("$answersFile.memory.json", ($mem | ConvertTo-Json -Depth 30 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+    $fp = Get-Findings @($nWinget)
+    $fpRows = @($fp.Rows | Where-Object { [string]$_.area -eq 'Metadata' })
+    Check ($fpRows.Count -eq 0) 'sent as a package: Checks finds no install command difference' ($fpRows | ConvertTo-Json -Compress -Depth 5)
+    $pullP = Wait-TestJob (Invoke-Api '/api/pull-start' @{ names = @($nWinget) })
+    $pp = if ($pullP.Poll) { $pullP.Poll.after } else { $null }
+    $wNow = Get-Content -LiteralPath $wFile -Raw | ConvertFrom-Json
+    Check ($pp -and @($pp.review).Count -eq 0 -and $wCmd -and [string]$wNow.metadata.installCommand -eq $wCmd) 'sent as a package: Pull asks nothing and the catalog keeps its winget command' "$($pp | ConvertTo-Json -Compress -Depth 6) $([string]$wNow.metadata.installCommand)"
+
     # Microsoft 365 Apps changed in the portal: Checks sees it, Pull takes it.
     $mem = Get-Content -LiteralPath "$answersFile.memory.json" -Raw | ConvertFrom-Json
     $mem.$idOffice.app.updateChannel = 'monthlyEnterprise'

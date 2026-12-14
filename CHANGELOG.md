@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.77.1
+
+- Read from Intune: an app sent as a package no longer asks about its install command - Intune runs its package's script, and the catalog keeps the winget command (what the package installs, and what a switch back to winget sends). Taking Intune's value had put the package script's command into the catalog.
+- Checks: the same for an app sent as a package without managed updates (2.76.2 covered only those with them).
+- Read from Intune: its log is folded under the choices (Log) - opened by itself when reading failed.
+
 ## 2.77.0
 
 - Devices: Sync now on a device's page - asks that device to check in with Intune at once (it installs what it is due and reports its apps again); asked once while the page is open, Reload shows its state after a few minutes.

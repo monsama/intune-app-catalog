@@ -532,6 +532,10 @@ function Global:Complete-WebPull {
         $noRel = $r.PSObject.Properties['DependenciesFetchOk'] -and -not $r.DependenciesFetchOk
         $r.Metadata = Get-MetadataWithoutOwnReleases -Metadata $r.Metadata -App $app -CatalogNames @($all | ForEach-Object { [string]$_.appName }) -LocalMetadata $app.metadata -NoRelations:$noRel
         if ($noRel) { Write-Log "[WARN] $($r.AppName): Intune's dependencies and supersedence couldn't be read - the catalog's are kept." }
+        # Sent as a package (2.77.1): Intune runs its package's script - the catalog keeps its winget command (what the
+        # package installs, and what a switch back to winget sends); not a difference to choose, nor one taken.
+        if ([string]$app.deliverySent -eq 'package' -and $app.metadata -and $r.Metadata -and $r.Metadata.PSObject.Properties['installCommand'] -and
+            ([string]$r.Metadata.installCommand).Trim() -ieq ([string](Get-WebSentInstallCommand -App $app -CatalogCommand '')).Trim()) { $r.Metadata.installCommand = [string]$app.metadata.installCommand }
         $fieldDiffs = @(Get-CatalogMetadataFieldDiffs -Local $app.metadata -Remote $r.Metadata -OdataType $r.OdataType)
         # A Store app's or Microsoft 365 Apps' text and links from Microsoft, not changed here (2.38.52): Intune's are
         # simply taken - nothing to ask about (Test-OwnContentField).
