@@ -2961,3 +2961,13 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 .pcnote.selfnote.warn { background: var(--warn-bg); color: var(--warn); }
 .pcnote.selfnote .btn { font-family: inherit; margin-top: 4px; }
 .relpre { margin: 6px 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
+
+/* 2.74.0: the card's log opened - more room to read it (wider, taller); folded, the card is as small as before. */
+/* The action card only (sweep 2.74.0: a send card in the stack grew past it and was clipped); still at most 70vh - the
+   minimized windows sit above that. The stack beside it moves over by the wider card. */
+dialog#dlgRun.sendcard:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); }
+dialog#dlgRun:has(.slog[open]) .log { max-height: 46vh; }
+@media (min-width: 1001px) { body:has(> dialog#dlgRun[open] .slog[open]) > .sendstack { right: calc(min(600px, 100vw - 32px) + 32px); } }
+/* An action's log shown in the corner card instead (2.74.0) - no "log appears here" box left in its page or dialog. */
+pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
+.gcard .gchip.gdup { border-color: var(--warn); border-style: dotted; }

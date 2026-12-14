@@ -497,7 +497,7 @@ function olderGo(confirmExisting) {
   const onStartError = s => { if (!s.confirm) return false; ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) olderGo(true); }); return true; };
   // One at a time (2.38.96): off while it waits or runs - a second click queued a second job and a second send.
   $('btnOlderGo').disabled = true;
-  const onWait = () => logAppend($('olLog'), 'Waiting for the action running now - this starts by itself when it is done.\n');
+  const onWait = () => {};   // said by the toast runJob shows (2.74.0: the log moved to the corner card)
   // The devices ticked (2.38.99) - all of them puts the group back to "every device with an older version".
   const ids = [...document.querySelectorAll('#olRows .olpick')].filter(c => c.checked && c.dataset.id).map(c => c.dataset.id);
   // Shared group (2.38.100): stay unless unticked; a group of its own: taken out once up to date.
@@ -636,11 +636,11 @@ $('btnDeviceGo').addEventListener('click', async () => {
   const why = {}, upToDate = [];
   const stepAsk = (body, text) => new Promise(res => runJob(body, (ok, info) => {
     const s = info && info.refused;
-    const say = t => { why[body.name] = t; logAppend($('dvLog'), `${body.name}: ${t}\n`); };
+    const say = t => { why[body.name] = t; logAppend($('runLog'), `${body.name}: ${t}\n`); };
     if (!ok && s && s.confirm) ask(s.error, { ok: 'Use it', danger: false }).then(yes => { if (yes) step({ ...body, confirmExisting: true }, '/api/older-group', text).then(res); else { say('Not done - you chose not to use the existing group.'); res(false); } });
     // A refusal never reached the log; a job that ran wrote its own failure there already (said on the row only).
     // Installed already (2.38.121): not a failure - shown as up to date.
-    else if (!ok && s && s.upToDate) { upToDate.push(body.name); logAppend($('dvLog'), `${body.name}: ${s.error}\n`); res(false); }
+    else if (!ok && s && s.upToDate) { upToDate.push(body.name); logAppend($('runLog'), `${body.name}: ${s.error}\n`); res(false); }
     else { if (!ok && info && info.error) { if (s) say(info.error); else why[body.name] = info.error; } res(!!ok); }
   }, { path: '/api/older-group', log: 'dvLog', startText: text, wait: true, waitNote: false, onStartError: s2 => !!s2.confirm }));
   const done = [], failed = [], toSend = [];
@@ -668,7 +668,7 @@ $('btnDeviceGo').addEventListener('click', async () => {
     const app = c.dataset.app, ok = done.includes(app), cell = tr.querySelector('td:last-child');
     // In its group but the groups not sent (2.38.115): said as that, not as not done.
     const half = !ok && toSend.includes(app) && !failed.includes(app), cur = !ok && upToDate.includes(app);
-    const text = ok ? `In ${tr.querySelector('.dvgroup').value}` : cur ? 'Up to date already' : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log';
+    const text = ok ? `In ${tr.querySelector('.dvgroup').value}` : cur ? 'Up to date already' : half ? `In ${tr.querySelector('.dvgroup').value} - groups not sent` : 'Not done - see the log in the corner card';
     // One width for all (2.38.121): the whole text on hover when it doesn't fit.
     cell.replaceChildren(el('span', { class: `pill fixw dvresult ${ok ? 'ok' : cur ? 'muted' : half ? 'warn' : 'err'}`, title: why[app] ? `${text}: ${why[app]}` : text, text }));
   }

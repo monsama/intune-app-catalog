@@ -1231,8 +1231,9 @@ function Global:Get-InstalledNamePattern {
     # Letters outside ASCII as \uXXXX (2.38.34): the pattern lands in a script Windows PowerShell may read in the ANSI
     # code page, where a letter like N-tilde (UTF-8 C3 91) ends a quoted string.
     $esc = [regex]::Replace([regex]::Escape(([string]$Name).Trim()), '[^\x00-\x7F]', { param($c) '\u{0:X4}' -f [int][char]$c.Value })
-    # In parentheses only what tells builds apart (2.73.0): the architecture, an edition, a version - not "(Remove only)".
-    return '^' + $esc + '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\((v?\d[^)]*|[^)]*\b(x64|x86|amd64|arm64|64-bit|32-bit|64 bit|32 bit|edition|machine|machine-wide|user|msi)\b[^)]*)\)))*\s*$'
+    # Any words in parentheses (sweep 2.74.0: 2.73.0 took only architecture and edition words - "(German)", "(Preview)",
+    # "(en-US)", "(x86_64)" were missed and a device's app not found); scripts written by 2.73.x keep theirs.
+    return '^' + $esc + '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$'
 }
 
 function Global:ConvertTo-PsSingleQuotedContent {
@@ -1743,6 +1744,9 @@ Function Compare-Version([string]$a, [string]$b) {
 # 1 when $b is newer than $a, 0 the same, -1 older: numbers as numbers, part by part; "1.0-beta" is older than "1.0", a
 # number newer than a word ("2.0.5" than "2.0.rc1"); "+build" and a trailing "(x64)" aren't part of the version.
 Function Compare-Version([string]$a, [string]$b) {
+    # The build ("+5", "(31030)") apart - it decides only when the rest is the same.
+    $ba = [regex]::Match(([string]$a).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$'); $bb = [regex]::Match(([string]$b).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$')
+    $buildA = ($ba.Groups[1].Value + ' ' + $ba.Groups[2].Value).Trim(); $buildB = ($bb.Groups[1].Value + ' ' + $bb.Groups[2].Value).Trim()
     $a = ([string]$a).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''; $b = ([string]$b).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''
     $pa = @($a -split '[.\-+_ ]' | Where-Object { $_ -ne '' }); $pb = @($b -split '[.\-+_ ]' | Where-Object { $_ -ne '' })
     for ($i = 0; $i -lt [Math]::Max($pa.Count, $pb.Count); $i++) {
@@ -1754,10 +1758,18 @@ Function Compare-Version([string]$a, [string]$b) {
             if ($xs.Length -ne $ys.Length) { return [Math]::Sign($ys.Length - $xs.Length) }
             $c = [string]::CompareOrdinal($ys, $xs); if ($c) { return [Math]::Sign($c) }
         }
-        elseif ($x -match '^\d+$') { return -1 }
-        elseif ($y -match '^\d+$') { return 1 }
+        elseif ($x -match '^(\d+)(.*)$' -and $y -match '^\d') {
+            # Both start with a number ("1w", "02a"): by the number, then a letter after it is later ("1.1.1w" after "1.1.1").
+            $xn = [regex]::Match($x, '^\d+').Value.TrimStart('0'); $yn = [regex]::Match($y, '^\d+').Value.TrimStart('0')
+            if ($xn.Length -ne $yn.Length) { return [Math]::Sign($yn.Length - $xn.Length) }
+            $c = [string]::CompareOrdinal($yn, $xn); if ($c) { return [Math]::Sign($c) }
+            $c = [string]::CompareOrdinal($y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant(), $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant()); if ($c) { return [Math]::Sign($c) }
+        }
+        elseif ($x -match '^\d') { return -1 }
+        elseif ($y -match '^\d') { return 1 }
         elseif ($x -ne $y) { return [Math]::Sign([string]::CompareOrdinal($y.ToLowerInvariant(), $x.ToLowerInvariant())) }
     }
+    if ($buildA -ne $buildB -and $buildA -match '\d' -and $buildB -match '\d') { return (Compare-Version $buildA $buildB) }
     return 0
 }
 '@
@@ -1797,6 +1809,14 @@ function Global:Set-ManagedAppPin {
     $c = Get-WingetCommandLines -WingetId $App.wingetId -Method "Managed" -InstallContext $m.installContext -Version $version -Options (Get-WingetCommandOptions ([string]$m.installCommand))
     $onDevices = ([string]$(if ([string]$App.detectedName) { $App.detectedName } else { $App.appName })).Trim()
     $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern $(if ($onDevices) { Get-InstalledNamePattern $onDevices } else { '' })
+    # This tool's script from before (sweep 2.74.0): kept while its version is this one - rewritten only by a release, so
+    # an upgrade doesn't make every managed app differ from Intune; written anew it keeps the name pattern it had.
+    $old = if ($m.detectionRule -and [string]$m.detectionRule.Type -eq 'Script') { ([string]$m.detectionRule.Script_Content) -replace "`r`n", "`n" } else { '' }
+    $om = [regex]::Match($old, "^\`$AppToDetect = '((?:[^']|'')*)'\n\`$Wanted = '((?:[^']|'')*)'\n\`$NamePattern = '((?:[^']|'')*)'\n")
+    if ($om.Success -and (Get-DetectionBlocks $m.detectionRule).Form -eq 'managed' -and ($om.Groups[1].Value -replace "''", "'") -eq [string]$App.wingetId) {
+        if (($om.Groups[2].Value -replace "''", "'") -eq $version) { $detect = [string]$m.detectionRule.Script_Content }
+        else { $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern ($om.Groups[3].Value -replace "''", "'") }
+    }
     $changed = ($m.installCommand -ne $c.Install) -or ($m.uninstallCommand -ne $c.Uninstall) -or -not ($m.detectionRule -and $m.detectionRule.Type -eq 'Script' -and $m.detectionRule.Script_Content -eq $detect)
     $m.installCommand = $c.Install; $m.uninstallCommand = $c.Uninstall
     $m.detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = $detect }
@@ -1848,7 +1868,9 @@ function Global:Set-DetectionRuleVersion {
             # Written anew in today's form (2.73.0) when it is this tool's "installed" script - an older version compare or the
             # one before 2.38.34 moves on with the release; its name pattern is kept as it is. An own script: only its version.
             $sc = [string]$r.Script_Content
-            if ((Get-DetectionBlocks $r).Form -eq 'installed' -and $sc -match "(?m)^\`$pattern = '((?:[^']|'')*)'; \`$want = ") {
+            # Only when its version changes (sweep 2.74.0) - a save with the same version leaves it as it is.
+            $curWant = if ($sc -match "(?m)^\`$pattern = '(?:[^']|'')*'; \`$want = '((?:[^']|'')*)'") { $Matches[1] -replace "''", "'" } else { $null }
+            if ($curWant -ne $Version -and (Get-DetectionBlocks $r).Form -eq 'installed' -and $sc -match "(?m)^\`$pattern = '((?:[^']|'')*)'; \`$want = ") {
                 $r.Script_Content = New-InstalledAppDetectionScript -Pattern ($Matches[1] -replace "''", "'") -Version $Version
                 break
             }
@@ -2641,6 +2663,10 @@ function Global:Get-InstallErrorInfo {
         '0x80070113' = @('For a Winget app: winget''s "the installer doesnt support this system" (0x8A150113) as Intune reports it. Otherwise Windows error 275 (or exit code 275 from the installer).', 'The devices Windows version or architecture isnt supported by this version.')
         '0x8A150114' = @('winget: the installer cant upgrade the installed version (0x8A150114).', 'Uninstall the installed version first (supersede it with uninstall).')
         '0x80070114' = @('For a Winget app: winget''s "the installer cant upgrade the installed version" (0x8A150114) as Intune reports it. Otherwise Windows error 276 (or exit code 276 from the installer).', 'Uninstall the installed version first (supersede it with uninstall).')
+        # 2.74.0: winget found no installer for this device - most often the manifest gives no Scope and the command asks
+        # for --scope machine (IrfanView PlugIns), or no installer for the device's architecture.
+        '0x8A150010' = @('winget: no applicable installer for this device (0x8A150010).', 'Most often its manifest gives no scope and the install command asks for --scope machine, or it has no installer for the device''s architecture. Send it as a package (the side panel''s Delivery: Package) - the installer goes in the package, no winget on the device.')
+        '0x80070010' = @('For a Winget app: winget''s "no applicable installer" (0x8A150010) as Intune reports it. Otherwise Windows error 16.', 'Most often its manifest gives no scope and the install command asks for --scope machine, or it has no installer for the device''s architecture. Send it as a package (the side panel''s Delivery: Package) - the installer goes in the package, no winget on the device.')
         '0x80070001' = @('The installer returned 1 (incorrect function / generic failure).', 'Exit code 1 is the installer''s own "failed" - run it by hand as SYSTEM to see why; for scripts, check the script''s errors.')
     }
     if ($ManagedWinget -and $hex -eq '0x87D1041C') {

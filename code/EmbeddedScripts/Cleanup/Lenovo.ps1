@@ -31,7 +31,8 @@ function Get-CleanupTargets {
         # switch for its ImController), and the tasks that show Lenovo Now and Vantage's messages turned off.
         # Vantage, System Update and the drivers' plug-ins keep working.
         # Applied once per version of these settings - raise it when they change (2.65.3).
-        SettingsVersion = '1'
+        # 2 (2.74.0): version 1 removed the two blocks instead of setting them - applied again, right this time.
+        SettingsVersion = '2'
         Policies = @(
             @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\LenovoAppPromotionPlugin'; Name = 'Imc-Block'; Value = 1 }
             @{ Path = 'HKLM:\SOFTWARE\Policies\Lenovo\ImController\Plugins\GenericMessagingPlugin'; Name = 'Imc-Block'; Value = 1 }

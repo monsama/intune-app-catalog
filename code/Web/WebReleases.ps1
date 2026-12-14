@@ -58,11 +58,18 @@ function Global:Get-WebReleaseDecision {
     }
     # A fast-track release skips the rings: one stage, then everyone.
     $count = if ($rule.FastTrack) { 1 } else { $rings.Count }
-    # A later ring by what it added (2.73.0): the counts it entered with taken off.
-    if (-not $rule.FastTrack -and $ring -gt 0 -and [string]$Pilot.ringBase -match '^(\d+)/(\d+)$') {
-        $Counts = @{ installed = [Math]::Max(0, [int]$Counts.installed - [int]$Matches[1]); failed = [Math]::Max(0, [int]$Counts.failed - [int]$Matches[2]); pending = [int]$Counts.pending; notInstalled = [int]$Counts.notInstalled }
+    $rArg = $(if ($rule.FastTrack) { 0 } else { $ring })
+    $d = Get-ReleaseDecision -ReleasedAt $at -Now (Get-Date) -Counts $Counts -Policy $rule -Ring $rArg -RingCount $count
+    # A later ring by what it added (2.73.0): the installs since it started - its minimum isn't made up by the earlier
+    # rings. Failures are judged on both (sweep 2.74.0): earlier failures that recovered mustn't hide this ring's, so a
+    # hold on the totals stands; a ring that added no device (its groups overlap the earlier ones) is judged on the totals.
+    if (-not $rule.FastTrack -and $ring -gt 0 -and [string]$Pilot.ringBase -match '^(\d+)/(\d+)$' -and $d.Action -ne 'hold') {
+        $delta = @{ installed = [Math]::Max(0, [int]$Counts.installed - [int]$Matches[1]); failed = [Math]::Max(0, [int]$Counts.failed - [int]$Matches[2]); pending = [int]$Counts.pending; notInstalled = [int]$Counts.notInstalled }
+        if ($delta.installed + $delta.failed) {
+            $dd = Get-ReleaseDecision -ReleasedAt $at -Now (Get-Date) -Counts $delta -Policy $rule -Ring $rArg -RingCount $count
+            $d = @{ Action = $dd.Action; Reason = "This ring so far: $($dd.Reason)" }
+        }
     }
-    $d = Get-ReleaseDecision -ReleasedAt $at -Now (Get-Date) -Counts $Counts -Policy $rule -Ring $(if ($rule.FastTrack) { 0 } else { $ring }) -RingCount $count
     $prefix = @($(if ($rule.FastTrack) { 'Fast track.' }), $(if ($rule.Own) { "This app's own rule." })) -join ' '
     return @{ Action = $d.Action; Reason = ($(if ($prefix.Trim()) { $prefix.Trim() + ' ' }) + $d.Reason); Rule = $rule; Ring = $ring; RingCount = $rings.Count; RingName = [string]$rings[$ring].Name }
 }
@@ -108,7 +115,8 @@ function Global:Get-WebReleaseInfo {
     return @{ ok = $true; name = $a.appName; managed = [bool]$a.managedUpdates; wingetId = [string]$a.wingetId; appId = [string]$a.appId
         kind = $(if ($own) { 'package' } else { 'winget' }); installer = $installer; pilotStatus = $status
         detectionProblem = $(if ($own) { Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule }) } else { '' })
-        preflight = @(Get-ReleasePreflight -App $a -Installer $installer)
+        # Only with a newer installer in the folder (sweep 2.74.0) - the one released already was checked by the devices.
+        preflight = @($(if ($installer -and $installer.version -and (Compare-AppVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })) ([string]$installer.version)) -eq 1) { Get-ReleasePreflight -App $a -Installer $installer }))
         current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); latest = $latest
         pilot = $(if ($pilot) { @{ version = $pilot.version; appId = $pilot.appId; at = $pilot.at; ring = [int]$pilot.ring; fastTrack = [bool]$pilot.fastTrack } } else { $null })
         previous = @(Get-WebPreviousReleases $a | ForEach-Object { @{ version = $_.version; appId = $_.appId; at = $_.at } })
@@ -360,8 +368,9 @@ function Global:Get-WebMsiFlowRisk {
     if ($Flow -eq 'withdraw') { $p = Get-WebAppRelease $App; if ($p) { $other = ([string]$p.productCode).ToUpperInvariant() } }
     elseif ($Flow -eq 'rollback') { $prev = @(Get-WebPreviousReleases $App) | Select-Object -Last 1; if ($prev) { $other = ([string]$prev.productCode).ToUpperInvariant() } }
     if (-not $rule -or -not $other -or $rule -eq $other) { return '' }
-    $what = if ($Flow -eq 'withdraw') { 'the pilot version' } else { 'the version rolled back from' }
-    return "$($App.appName) is detected by its MSI product code, and $what has another one ($other, not $rule): devices that have it aren't detected afterwards - in its groups, Intune installs the older MSI over it, and that fails. Switch its detection to name and version first (editor > Detection > Detect by name and version instead) - then the newer one counts as installed."
+    # Said the right way round (sweep 2.74.0): the newer version's code is the one devices have.
+    $msg = if ($Flow -eq 'withdraw') { "the pilot version has another one ($other, not $rule)" } else { "the version it goes back to has another one ($other, not $rule) than the version devices have now" }
+    return "$($App.appName) is detected by its MSI product code, and $($msg): devices with the newer version aren't detected afterwards - in its groups, Intune installs the older MSI over it, and that fails. Switch its detection to name and version first (editor > Detection > Detect by name and version instead) - then the newer one counts as installed."
 }
 
 function Global:Start-WebReleaseFlow {

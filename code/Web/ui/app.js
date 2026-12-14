@@ -19,6 +19,7 @@
     runDialog('Still running', `${j.kind} - started before this page was opened. Its output follows; the result is saved when it ends.`);
     followJob(j.job, ok => { toast(ok ? `${j.kind}: finished.` : `${j.kind}: failed - see the log.`, !ok); loadApps(); },
       { log: 'runLog', startText: `Following: ${j.kind}` });
+    runHead = null;   // its title is up - a later action opens its own card (sweep 2.74.0)
     break;   // one at a time, like everything the page starts; the server finishes any others
   }
   // Settings > Automatic checks: Checks runs once when the app opens; the tab
