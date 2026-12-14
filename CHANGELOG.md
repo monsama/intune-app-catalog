@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.76.2
+
+- Checks: an app sent as a package is compared with the install command Intune really has (its package's script) - not reported as differing from the winget command.
+- Checks and saves: detection scripts written by 2.73.x (that version's compare and name pattern) are recognised as this tool's and kept at their version - they were reported as differing from the catalog's.
+
 ## 2.76.1
 
 - IrfanView PlugIns is detected by a file it installs (Avif.dll, at the version or newer): it puts no entry in Apps & Features of its own, so it was never seen as installed (0x87D1041C) - as a package or with winget. Its description no longer promises iPhone photos: IrfanView opens HEIC only with Windows' HEIF and HEVC codecs - for them, ImageGlass.
