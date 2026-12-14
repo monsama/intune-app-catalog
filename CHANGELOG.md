@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.77.3
+
+- Editor: Delivery (winget on the device, or as a package) shows on Install & detection under the commands - it was on the Details tab.
+
 ## 2.77.2
 
 - Delete from Intune: an app that depends on another one itself (IrfanView PlugIns on IrfanView) is deleted - Intune deletes no app with a dependency of its own ("the parent of another app"), so that dependency is removed first (its other relationships kept) and the delete tried again. An app another one depends on still stops with that app's name.

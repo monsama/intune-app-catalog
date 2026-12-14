@@ -926,6 +926,8 @@ function renderWhere() {
   // The install and uninstall commands belong with the detection rule.
   pageOf.set($('instRaw'), 4);
   pageOf.set($('instBlocks'), 4);
+  // 2.77.3: Delivery with them - it sat in Details (its place in the form), not under the commands as meant.
+  pageOf.set($('edDelivery'), 4);
   let cur = 0;
   const bar = el('nav', { class: 'edtabs', 'aria-label': 'Parts of the app' }, ...names.map((name, i) => el('button', { type: 'button', class: 'edtab', 'data-i': i, text: name, onclick: () => {
     setPage(i);
