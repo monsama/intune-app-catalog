@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.77.2
+
+- Delete from Intune: an app that depends on another one itself (IrfanView PlugIns on IrfanView) is deleted - Intune deletes no app with a dependency of its own ("the parent of another app"), so that dependency is removed first (its other relationships kept) and the delete tried again. An app another one depends on still stops with that app's name.
+
 ## 2.77.1
 
 - Read from Intune: an app sent as a package no longer asks about its install command - Intune runs its package's script, and the catalog keeps the winget command (what the package installs, and what a switch back to winget sends). Taking Intune's value had put the package script's command into the catalog.

@@ -25,6 +25,7 @@ $appLinked = 'aaaaaaaa-0000-4000-8000-000000000001'
 $appOnlyIntune = 'aaaaaaaa-0000-4000-8000-000000000002'
 $appSameName = 'aaaaaaaa-0000-4000-8000-000000000003'
 $appBlocked = 'aaaaaaaa-0000-4000-8000-000000000004'
+$appOwnDep = 'aaaaaaaa-0000-4000-8000-0000000000d1'   # 2.77.2: depends on another app itself
 $blockedName = 'ZZ Graph Blocked'
 $groupId = 'bbbbbbbb-0000-4000-8000-000000000001'
 $scriptId = 'cccccccc-0000-4000-8000-000000000001'
@@ -151,6 +152,9 @@ $answers = [ordered]@{
     "DELETE beta/deviceAppManagement/mobileApps/$appLinked" = $null
     "DELETE beta/deviceAppManagement/mobileApps/$appBlocked" = @{ __status = 400; __body = @{ error = @{ code = 'BadRequest'; message = "Unable to delete: this app is the parent of another app: $appSameName" } } }
     "GET beta/deviceAppManagement/mobileApps/$appSameName" = @{ id = $appSameName; displayName = $sameName }
+    "DELETE beta/deviceAppManagement/mobileApps/$appOwnDep" = @{ __status = 400; __body = @{ error = @{ code = 'BadRequest'; message = "Unable to delete: this app is the parent of another app: $appSameName" } } }
+    "GET beta/deviceAppManagement/mobileApps/$appOwnDep/relationships" = @{ value = @(@{ '@odata.type' = '#microsoft.graph.mobileAppDependency'; targetId = $appSameName; targetType = 'child'; dependencyType = 'autoInstall' }) }
+    "POST beta/deviceAppManagement/mobileApps/$appOwnDep/updateRelationships" = $null
     "PATCH v1.0/groups/$groupId" = $null
     # Push groups (Apply): one group exists, one is created, an old assignment goes.
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Exists'&`$select=id,displayName" = @{ value = @(@{ id = $groupId; displayName = 'SG-ZZ-Exists' }) }
@@ -532,6 +536,13 @@ try {
         $blkDone = Wait-TestJob $blk.job
         Check ($blk.ok -and -not $blkDone.Poll.result.success -and ([string]$blkDone.Poll.result.error) -like "*dependency*$sameName*") 'step: a delete blocked by a dependency names the app that depends on it' "$($blkDone.Poll.result | ConvertTo-Json -Compress)"
         Check ((Invoke-Api '/api/app-get' @{ name = $blockedName }).app.appId -eq $appBlocked) 'step: ... and the catalog keeps its App ID'
+        # 2.77.2: the app depends on the blocking one itself (IrfanView PlugIns on IrfanView) - that dependency is removed
+        # (its other relationships kept) and the delete tried once more; the fake Intune refuses again, so it fails after.
+        Check ((Add-TestApp @{ appName = "$blockedName own"; appId = $appOwnDep }).ok) 'an app with a dependency of its own is added'
+        $odDone = Wait-TestJob (Invoke-Api '/api/delete-intune' @{ name = "$blockedName own" }).job
+        $odCalls = @(& $calls | Where-Object { $_.uri -like "*/mobileApps/$appOwnDep*" })
+        $odPost = @($odCalls | Where-Object { $_.method -eq 'POST' -and $_.uri -like '*/updateRelationships' })
+        Check ($odPost.Count -eq 1 -and ([string]$odPost[0].body) -notlike "*$appSameName*" -and @($odCalls | Where-Object { $_.method -eq 'DELETE' }).Count -eq 2 -and -not $odDone.Poll.result.success) 'step (2.77.2): blocked by its own dependency - removed, then deleted again once' "$($odCalls | ConvertTo-Json -Compress -Depth 5)"
 
         $gsv = Invoke-Api '/api/group-job' @{ mode = 'Save'; name = 'SG-ZZ-Exists'; memberIds = @('e1e1e1e1-0000-4000-8000-0000000000aa') }
         $gsvDone = if ($gsv.ok) { Wait-TestJob $gsv.job }

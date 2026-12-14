@@ -134,7 +134,9 @@ try {
     }
     Write-Host "  [OK] Connected." -ForegroundColor Green
 
-    if ($Config.RemoveDependencyFromAppId) {
+    # 2.77.2: a function - run first when asked, and on its own when Intune refuses the delete because this app still
+    # depends on another (Intune deletes no app with a dependency of its own: it says "the parent of another app").
+    function Remove-OwnDependency {
         Write-Step "Removing the blocking dependency first"
         # CORRECTED after being backwards the first time - a real, deeper
         # bug than just the earlier targetType direction fix. The
@@ -212,12 +214,32 @@ try {
         }
     }
 
+    if ($Config.RemoveDependencyFromAppId) { Remove-OwnDependency }
+
     Write-Step "Deleting app from Intune"
+    $retried = $false
+    while ($true) {
     try {
         Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$($Config.AppId)" -Method DELETE -StepDescription "Delete app" | Out-Null
         Write-Host "  [OK] Deleted from Intune." -ForegroundColor Green
+        break
     }
     catch {
+        # 2.77.2: blocked by a dependency of its own (IrfanView PlugIns on IrfanView) - that one removed, then deleted
+        # again, once. The app goes anyway; another app depending on this one is not touched (that stays a failure).
+        if (-not $retried -and $_.Exception.Message -match 'is the parent of another app:\s*([0-9a-fA-F-]{36})') {
+            $ownTarget = $Matches[1]
+            $ownRels = @()
+            try { $ownRels = @((Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$($Config.AppId)/relationships" -Method GET -StepDescription "Read its dependencies").value) } catch { }
+            if (@($ownRels | Where-Object { [string]$_.targetId -eq $ownTarget -and (-not [string]$_.targetType -or [string]$_.targetType -eq 'child') }).Count) {
+                Write-Host "  It depends on $ownTarget itself - Intune deletes no app with a dependency: removing it first." -ForegroundColor Yellow
+                $retried = $true
+                $Config | Add-Member -NotePropertyName RemoveDependencyFromAppId -NotePropertyValue $ownTarget -Force
+                Remove-OwnDependency
+                Write-Step "Deleting app from Intune (again)"
+                continue
+            }
+        }
         # This specific Graph business rule is common enough to deserve a
         # clear, actionable message instead of just the raw JSON - an app
         # can't be deleted while it's set as a dependency for another app.
@@ -249,6 +271,8 @@ try {
         else {
             throw
         }
+        break
+    }
     }
 
     Write-Step "Done"
