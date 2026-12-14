@@ -165,16 +165,26 @@ function jobButtons(on) {
 // 2.74.0: an action's log goes to the card in the corner, as every other action's - not into the page or dialog it was
 // started from (it pushed the page down and stayed there). Its title from what it says it does. Results stay where they
 // are: Checks, Diagnostics and Activity aren't in this list.
-const ACTION_LOGS = new Set(['groupLog', 'scriptLog', 'csvLog', 'olLog', 'dvLog', 'relLog', 'pushLog', 'pullLog']);
-function toRunCard(opts) {
+// Read-only steps stay in their dialog (sweep 2.74.0): Send assignments' preview and Read from Intune - they would wipe
+// the card of what ran before. Their inline logs show; the moved ones are hidden for good (no "log appears here" box).
+const ACTION_LOGS = new Set(['groupLog', 'scriptLog', 'csvLog', 'olLog', 'dvLog', 'relLog', 'pushLog']);
+for (const id of ACTION_LOGS) { if (id !== 'pushLog') { const p = $(id); if (p) p.classList.add('oncard'); } }
+// The steps of one action (sweep 2.74.0: a CSV import's apps, a release's build then its start, Bring up to date's
+// groups then its push) go on in the same card - a separator, not a new card that wiped the step before and its failure.
+let runCardSeq = { log: '', until: 0 };
+function toRunCard(opts, body) {
   if (!ACTION_LOGS.has(opts.log) || opts.flow) return opts;
+  if (opts.log === 'pushLog' && !(body && body.mode === 'Apply')) return opts;
   const inl = $(opts.log); if (inl) inl.hidden = true;
   const title = String(opts.title || opts.startText || 'Working').replace(/\s*\.{3}\s*$/, '').trim();
-  if (typeof runDialog === 'function' && !(typeof runHead !== 'undefined' && runHead)) runDialog(title, '');
-  return { ...opts, log: 'runLog' };
+  const same = $('dlgRun').open && runCardSeq.log === opts.log && Date.now() < runCardSeq.until;
+  if (same) logAppend($('runLog'), `\n---- ${title} ----\n`);
+  // Opened here and now - its title is up already, nothing left for a later step to take (a stale one kept the card shut).
+  else if (typeof runDialog === 'function') { runDialog(title, ''); if (typeof runHead !== 'undefined') runHead = null; }
+  runCardSeq = { log: opts.log, until: Date.now() + 15000 };
+  return { ...opts, log: 'runLog', movedFrom: opts.log, sameCard: same };
 }
 async function runJob(body, onDone, opts = {}) {
-  opts = toRunCard(opts);
   const busy = 'Another action is still running - wait for it to finish.';
   // -wait (2.38.42): a step that follows others (each app of a batch send, a check stage) waits its turn - before,
   // a send running meanwhile made every one of them fail ("sent for 0 of N").
@@ -190,6 +200,8 @@ async function runJob(body, onDone, opts = {}) {
   if (opts.onWait && busyNow()) opts.onWait();
   if (opts.wait) while (busyNow()) await new Promise(r => setTimeout(r, 1000));
   if (busyNow()) { toast(busy, true); if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false); if (onDone) onDone(false, { error: busy }); return false; }
+  // Into the corner card only once it really starts (sweep 2.74.0): a refused one didn't mark the running action Failed.
+  opts = toRunCard(opts, body);
   if (opts.onStart) opts.onStart();
   if (head && head.deferred) {
     $('runTitle').textContent = head.title; $('runText').textContent = head.text;
@@ -203,9 +215,12 @@ async function runJob(body, onDone, opts = {}) {
   if (!start.ok) {
     jobRunning = false;
     // -onStartError (2.38.85): the caller handles a refusal itself (a question to confirm) - true means no toast.
-    if (!(opts.onStartError && opts.onStartError(start))) toast(start.error, true);
-    // Refused before it started (2.55.0): the run card doesn't stay at Running.
-    if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false);
+    const handled = !!(opts.onStartError && opts.onStartError(start));
+    if (!handled) toast(start.error, true);
+    // Refused before it started (2.55.0): the run card doesn't stay at Running. A refusal the caller handles (a question
+    // to confirm, sweep 2.74.0) isn't a failure: a card opened for it closes again.
+    if (handled && opts.movedFrom && !opts.sameCard) { $('dlgRun').close(); if (typeof runCardJobs !== 'undefined') runCardJobs = 0; }
+    else if (opts.log === 'runLog' && typeof runCardJob === 'function') runCardJob('end', false);
     if (onDone) onDone(false, { error: start.error, refused: start }); return false;
   }
   return followJob(start.job, onDone, opts);

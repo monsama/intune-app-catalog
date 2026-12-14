@@ -4,8 +4,8 @@
 
 - Remove preinstalled vendor apps - Lenovo: Lenovo's app promotion and messaging plug-ins are blocked as meant - the script removed all three of its policies instead (a hashtable's .Remove read as its own Remove method, true for every one). Its settings version is 2: PCs that got version 1 have the blocks set at the app's next run.
 - Install errors: winget's "no applicable installer" (0x8A150010, as Intune reports it 0x80070010) explained - most often a manifest without a scope (IrfanView PlugIns), with the way out: Delivery: Package.
-- Every action shows its progress in the card in the corner, as sending, building and releases already did - saving a group and changing its members (the Groups page), sending a platform script to Intune, the CSV import, a release from its dialog, Bring up to date, sending assignments and reading from Intune. Their log no longer opens in the page or dialog they were started from. What is a result stays where it is: Checks, Diagnostics and Activity.
-- The corner card grows while its log is open - wider (600 px) and its log taller (half the window) - and is as small as before when it is folded; a failure opens it as before.
+- Every action shows its progress in the card in the corner, as sending, building and releases already did - saving a group and changing its members (the Groups page), sending a platform script to Intune, the CSV import, a release from its dialog, Bring up to date, sending assignments and reading from Intune. Their log no longer opens in the page or dialog they were started from. What is a result stays where it is: Checks, Diagnostics, Activity, Send assignments' preview and Read from Intune. The steps of one action (a CSV import's apps, a release's build and start, Bring up to date's groups and push) go on in one card, failures kept; an action refused because another runs doesn't touch that one's card; a question asked before it starts doesn't leave a Failed card.
+- The corner card grows while its log is open - wider (600 px) and its log taller - and is as small as before when it is folded; a failure opens it as before. The send cards beside it move over.
 
 ## 2.73.1
 

@@ -236,7 +236,7 @@ function whoCard(b, a) {
     const upd = a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase();
     if (all(g)) return el('span', { class: 'gchip all', text: g, title: /users/i.test(g) ? 'Every user' : 'Every device' });
     const reach = groupReachOf(g), dup = !!groupReach && !!groupReach.dup && groupReach.dup.has(String(g).toLowerCase());
-    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : '') + (dup ? ' gempty' : ''), text: g, 'aria-expanded': 'false',
+    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : '') + (dup ? ' gdup' : ''), text: g, 'aria-expanded': 'false',
       title: (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + (reach === 'missing' ? 'Not in Entra ID - reaches nobody. ' : reach === 'empty' ? 'No members - reaches nobody. ' : '') + (dup ? 'Two or more groups in Entra ID have this name - which one Intune uses is not clear; rename one. ' : '') + 'Show its members',
       onclick: e => { e.stopPropagation(); showGroupMembers(g, c, box, chipBtns); } });
     chipBtns.push(c); return c;
