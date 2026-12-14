@@ -1653,9 +1653,13 @@ function sendSummary(s, name) {
       part('Dependencies', chips('Installed first', s.dependencies))),
     note: 'Click to keep it open · Esc closes' }));
 }
+// A delivery to switch to when Send is clicked (2.76.0: Send as package... switched first - a Cancel left the catalog on
+// package and Intune on winget, the hint gone). Cancel changes nothing now.
+let deployDelivery = null;
 async function openDeploy(names, opts = {}) {
   // Whether it opened (2.40.1): Test on a device says it was sent only when it was.
   if (wcResume('dlgDeploy')) return false;
+  deployDelivery = opts.delivery ? { names: [...names], delivery: opts.delivery } : null;
   // A send of the same app waiting or running in the corner card (sweep 2.64.0): not a second one beside it.
   const busy = names.filter(n => sendingNow.has(n));
   if (busy.length) { toast(`${busy.join(', ')} ${busy.length === 1 ? 'is' : 'are'} being sent already - see the card at the bottom right.`, true); return false; }
@@ -1763,9 +1767,17 @@ function sendPlanAsFlow(names, groups) {
   for (const n of names) sendingNow.add(n);
   runFlow(`Send to Intune: ${names.length === 1 ? names[0] : nWord(names.length, 'app')}`, steps, { done: () => { for (const n of names) sendingNow.delete(n); loadApps(); }, text: deployNote || '', stoppable: true });
 }
-$('btnDeployGo').addEventListener('click', () => {
+$('btnDeployGo').addEventListener('click', async () => {
   const names = deployPlan.filter(a => a.ready).map(a => a.name), groups = $('dpGroups').checked;
   if (!names.length) return;
+  // Switched to the delivery asked for only now, as it is sent (2.76.0) - refused: said, nothing sent.
+  if (deployDelivery) {
+    for (const n of deployDelivery.names.filter(x => names.includes(x))) {
+      const r = await api('/api/app-delivery', { name: n, delivery: deployDelivery.delivery });
+      if (!r.ok) { toast(r.error, true); return; }
+    }
+    deployDelivery = null; await loadApps();
+  }
   $('dlgDeploy').close();
   sendPlanAsFlow(names, groups);
 });
