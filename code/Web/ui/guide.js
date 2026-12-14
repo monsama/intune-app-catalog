@@ -1722,6 +1722,20 @@ async function sendAsPackage(name) {
   const a = apps.find(x => x.name === name);
   toast(`${name}: as a package now.`);
   if (a && a.hasAppId) openDeploy([name]);
+  if (typeof edDeliveryShow === 'function' && $('dlgApp').open) edDeliveryShow();
+}
+// The editor too (2.76.0): how a Winget app with managed updates reaches the devices - under its commands, where it
+// was looked for; the same Change... and the same note as in the side panel. Changed at once (its own setting, not Save).
+function edDeliveryShow() {
+  const box = $('edDelivery'); if (!box) return;
+  const a = apps.find(x => x.name === editingName);
+  if (!a || !a.managed || !a.wingetId || isStoreId(a.wingetId)) { box.hidden = true; box.replaceChildren(); return; }
+  box.replaceChildren(el('span', { class: 'k', text: 'Delivery' }),
+    el('span', {}, a.delivery === 'package' ? 'As a package - its installer in it' : 'winget on the device',
+      a.hasAppId && a.delivery !== a.deliverySent ? el('span', { class: 'muted', text: ` (Intune: ${a.deliverySent === 'package' ? 'as a package' : 'winget'} until it is sent)` }) : '',
+      ' ', el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'winget on the device, or the installer winget names downloaded here, checked against its SHA256 and put into its Intune package', onclick: async () => { await changeDelivery(a); edDeliveryShow(); } })),
+    scopeNote(a));
+  box.hidden = false;
 }
 async function changeDelivery(a) {
   // One at a time: the check reads winget's manifest, which can take a few seconds.
