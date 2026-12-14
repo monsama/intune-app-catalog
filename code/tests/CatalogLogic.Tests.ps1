@@ -4114,6 +4114,22 @@ $e17 = Get-InstallErrorInfo '0x8A150017'; $e17b = Get-InstallErrorInfo '-2147024
 Assert-True ($e17 -and $e17.meaning -match 'pinned version' -and $e17b.meaning -match 'no manifest found') "0x8A150017 (2.62.0): winget has no manifest for the pinned version - pin the newest" ([string]$e17)
 Assert-True ((Get-WingetPackageInstallCommand) -match '-File Install-WingetPackage\.ps1$' -and (Get-WingetPackageInstallCommand).Length -lt 200) "Get-WingetPackageInstallCommand (2.58.0): the package's script, the same for every version"
 
+
+# 2.78.0: every "function" line at the start of a line in the code is a function to PowerShell - a stray quote before it
+# (a log line ending ."") made the rest of WebReleases.ps1 one long string: it parsed, and its functions were gone.
+$swallowed = @(foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'code') -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })) {
+    $src = [System.IO.File]::ReadAllText($f.FullName)
+    $fe = $null; $ft = $null; $fa = [System.Management.Automation.Language.Parser]::ParseInput($src, [ref]$ft, [ref]$fe)
+    $parsed = @($fa.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { ($_.Name -replace '^(?i)Global:', '').ToLowerInvariant() })
+    # A script the code writes (a here-string) has functions of its own - text on purpose.
+    $here = @($ft | Where-Object { [string]$_.Kind -like 'HereString*' } | ForEach-Object { , @($_.Extent.StartOffset, $_.Extent.EndOffset) })
+    foreach ($m in [regex]::Matches($src, '(?mi)^function\s+(?:Global:)?([\w-]+)')) {
+        if (@($here | Where-Object { $m.Index -ge $_[0] -and $m.Index -lt $_[1] }).Count) { continue }
+        if ($parsed -notcontains $m.Groups[1].Value.ToLowerInvariant()) { "$($f.Name): $($m.Groups[1].Value)" }
+    }
+})
+Assert-True (-not $swallowed.Count) "Code files (2.78.0): every function line is a function PowerShell sees - none swallowed by a stray quote" ($swallowed -join ', ')
+
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green
     exit 0

@@ -274,7 +274,7 @@ function Global:Complete-WebRelease {
         }.GetNewClosure())
     try { Set-WebSentTime -Name ([string]$After.AppName) -Part p } catch { }
     if ($After.PackageSource) { try { $ps = Read-WebPackageSources; $pk = Get-SafeFileNameForApp -Name ([string]$After.AppName); if ($ps.ContainsKey($pk)) { $ps[$pk].sent = [string]$After.PackageSource; Save-WebPackageSources $ps } } catch { Write-Log "[WARN] Couldn't note what $($After.AppName)'s package was built from: $($_.Exception.Message)" } }
-    Write-Log "[OK] $($After.AppName) $version is in Intune as a pilot release (App ID $newId).""
+    Write-Log "[OK] $($After.AppName) $version is in Intune as a pilot release (App ID $newId)."
     return @{ ok = $true; assignPilot = $true; appId = $newId }
 }
 

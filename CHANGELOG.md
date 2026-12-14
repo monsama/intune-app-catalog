@@ -13,6 +13,7 @@ Sweep: the states in Intune and the catalog, and what has to be packaged.
 - Send to Intune: an own package with managed updates that is built as part of the send warns that the send doesn't upload it (Replace package, or Release new version).
 - Releases: what the uploaded package was built from is noted - a later rebuild of the same files no longer counts as a new package to send.
 - Home: the "winget can't install for the whole device" item shows on Windows PowerShell 5.1 with more than one app (the report was read as one entry).
+- A test reads every code file for functions PowerShell doesn't see (a stray quote can turn the rest of a file into one string that still parses).
 - Checks: the Options drop-down opens inside the window (it ran off the right edge). A layout test now opens every drop-down on every page and checks it stays inside the window.
 
 ## 2.77.3
