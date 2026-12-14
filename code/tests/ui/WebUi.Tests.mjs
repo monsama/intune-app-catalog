@@ -710,6 +710,16 @@ try {
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       });
       check(dsync.before && dsync.after && dsync.again && dsync.other && dsync.sent === '/api/device-sync:m1', `${label}: device page - Sync now asks this device by its ID once, the next device can be asked`, JSON.stringify(dsync));
+      // Sweep 2.78.0: a delivery to switch goes with a full send in Send all waiting (Send settings never switched it), and
+      // the list's Changes to send view has it.
+      const dsw = await page.evaluate(() => {
+        const keep = apps.slice();
+        const base = { hasAppId: true, managed: true, wingetId: 'Zz.Deliv', unsent: '', requiredFor: [], availableFor: [] };
+        apps.length = 0; apps.push({ ...keep[0], ...base, name: 'ZZ Deliv', delivery: 'package', deliverySent: '' }, { ...keep[0], ...base, name: 'ZZ Same', delivery: 'package', deliverySent: 'package', unsent: 'settings' });
+        try { const p = pendingSends(); return { deploy: p.deploy.join(','), settings: p.settings.join(','), view: apps.filter(filters.unsent).map(a => a.name).join(',') }; }
+        finally { apps.length = 0; apps.push(...keep); }
+      }).catch(e => ({ error: String(e) }));
+      check(dsw.deploy === 'ZZ Deliv' && dsw.settings === 'ZZ Same' && dsw.view === 'ZZ Deliv,ZZ Same', `${label}: Send all waiting sends a delivery switch in full; the Changes to send view lists it`, JSON.stringify(dsw));
       // 2.71.0: logs - a heading or a rule after a time is shaped too, "Error:" lines are failures, the card's last line has no rules.
       const lg = await page.evaluate(async () => {
         const card = el('div', { class: 'sendcard' }, el('pre', { class: 'log' }), el('span', { class: 'slast' }));
