@@ -154,7 +154,8 @@ function Global:Set-WebAppDelivery {
         elseif (Get-WebAppRelease $a) { 'A version is in pilot: the next release (or Send to Intune once it is promoted) puts it in Intune that way.' }
         else { 'Send to Intune puts it in Intune that way - the same version, under the app as it is (devices that have it keep it) - or the next release does.' }
     Write-Log "[OK] $name's delivery: $want. $note"
-    return @{ ok = $true; delivery = $want; note = $note }
+    # The file's new version (2.79.8): an editor open on the app takes it - its Save was refused as "changed since you opened it".
+    return @{ ok = $true; delivery = $want; note = $note; version = (Get-WebAppFileVersion $name) }
 }
 
 function Global:Set-WebAppField {

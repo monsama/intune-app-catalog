@@ -1788,7 +1788,7 @@ $('btnDeployGo').addEventListener('click', async () => {
     // Switched to the delivery asked for only now, as it is sent (2.76.0) - refused: said, nothing sent.
     if (deployDelivery) {
       for (const n of deployDelivery.names.filter(x => names.includes(x))) {
-        const r = await api('/api/app-delivery', { name: n, delivery: deployDelivery.delivery });
+        const r = await api('/api/app-delivery', { name: n, delivery: deployDelivery.delivery }); if (typeof deliveryTaken === 'function') deliveryTaken(n, r);
         if (!r.ok) { toast(r.error, true); return; }
       }
       deployDelivery = null; await loadApps();

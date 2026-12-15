@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.79.8
+
+- An app's Devices: a dependency needed by one app (SonicWall NetExtender for its Config) showed "Method invocation failed ... ToArray" instead of its devices - the one app came back as text, not a list (2.79.4).
+- Editor: Delivery's Change... (winget / as a package) is saved at once - the open editor now takes the file's new version, so its Save isn't refused as "changed since you opened it".
+
 ## 2.79.7
 
 - Microsoft 365 Apps: an Edition to choose - Apps for enterprise (E3/E5, as before) or Apps for business (Business Standard/Premium, without Access). Sent as that product; another edition than the one on the PCs made Intune try to change Office on every PC, and that failed whenever Office was open (0x0000426E / 17006). Read from Intune and Checks see it too.

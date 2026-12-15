@@ -771,8 +771,8 @@ function Global:Get-WebInstallStatus {
             }
             foreach ($row in $rows) {
                 $k1 = if ($row.deviceId) { 'id:' + ([string]$row.deviceId).ToLowerInvariant() } else { '' }; $k2 = if ($row.device) { 'name:' + ([string]$row.device).ToLowerInvariant() } else { '' }
-                $hit = if ($k1 -and $withParent.ContainsKey($k1)) { $withParent[$k1] } elseif ($k2 -and $withParent.ContainsKey($k2)) { $withParent[$k2] } else { $null }
-                $row['withApps'] = @($(if ($hit) { $hit.ToArray() }))
+                # Kept a list (2.79.8): through "if" one app came back as a string - .ToArray() on it failed the whole Devices part.
+                $row['withApps'] = [string[]]@($(if ($k1 -and $withParent.ContainsKey($k1)) { $withParent[$k1] } elseif ($k2 -and $withParent.ContainsKey($k2)) { $withParent[$k2] }))
             }
         }
     }
