@@ -1374,7 +1374,9 @@ function Global:Get-WebDeviceLogCollections {
     $iso = { param($t) if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t } }
     $rows = @(@($r.value) | Where-Object { $_ } | ForEach-Object {
             [ordered]@{ id = [string]$_.id; status = [string]$_.status; requested = (& $iso $_.requestedDateTimeUTC); received = (& $iso $_.receivedDateTimeUTC)
-                expires = (& $iso $_.expirationDateTimeUTC); size = [double]$(if ($_.size) { $_.size } else { 0 }); by = [string]$_.initiatedByUserPrincipalName }
+                expires = (& $iso $_.expirationDateTimeUTC)
+                # In bytes (2.80.1): Graph gives sizeInKB - its size field isn't clearly bytes.
+                size = [double]$(if ($_.sizeInKB) { [double]$_.sizeInKB * 1024 } elseif ($_.size) { $_.size } else { 0 }); by = [string]$_.initiatedByUserPrincipalName }
         } | Sort-Object { [string]$_.requested } -Descending)
     return @{ ok = $true; rows = $rows }
 }

@@ -1144,6 +1144,8 @@ $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(d
 // 2.80.0: the device's log collections (Intune's diagnostics) - asked for with Collect logs, listed with Download.
 let devLogsSeq = 0;
 async function loadDevLogs(id) {
+  // Only for the device shown (2.80.1): a load for one left meanwhile stopped the shown one's at "Reading...".
+  if (!devCur || devCur.id !== id) return;
   const seq = ++devLogsSeq, box = $('devLogs');
   box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
   const r = await api('/api/device-logs', { id });
@@ -1153,7 +1155,9 @@ async function loadDevLogs(id) {
   if (!rows.length) { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Collect logs asks Intune for them; they come when the device checks in (usually within 30 minutes).' })); return; }
   const mb = n => n ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB` : '';
   box.replaceChildren(...rows.map(x => {
-    const done = /^completed$/i.test(x.status), failed = /fail/i.test(x.status);
+    // Kept 28 days (2.80.1): an expired one says so, without a Download that would fail.
+    const expired = x.expires && Date.parse(x.expires) < Date.now();
+    const done = /^completed$/i.test(x.status) && !expired, failed = /fail/i.test(x.status);
     const st = failed ? 'err' : done ? 'ok' : 'info';
     const dl = done ? el('button', { type: 'button', class: 'btn small', text: 'Download', title: 'The ZIP from Microsoft - all the logs Intune collected', onclick: async e => {
       const b = e.currentTarget; b.disabled = true;
@@ -1163,14 +1167,14 @@ async function loadDevLogs(id) {
     } }) : '';
     return el('div', { class: 'runrow ' + st + ' devlog' },
       el('span', { class: 'runwhen' }, fmtWhen(x.requested), x.by ? el('span', { class: 'runkind', text: x.by }) : ''),
-      el('span', { class: 'runstate' }, el('span', { class: 'rundot', 'aria-hidden': 'true' }), failed ? 'Failed' : done ? `Collected ${x.received ? fmtWhen(x.received) : ''}${x.size ? ' · ' + mb(x.size) : ''}` : 'Waiting for the device to check in', dl));
+      el('span', { class: 'runstate' }, el('span', { class: 'rundot', 'aria-hidden': 'true' }), failed ? 'Failed' : expired ? 'Expired - Microsoft keeps them 28 days' : done ? `Collected ${x.received ? fmtWhen(x.received) : ''}${x.size ? ' · ' + mb(x.size) : ''}` : 'Waiting for the device to check in', dl));
   }));
 }
 $('btnDevLogs').addEventListener('click', async () => {
   if (!devCur) return;
   const d = devCur, b = $('btnDevLogs'); b.disabled = true;
   const r = await api('/api/device-logs-start', { id: d.id });
-  b.disabled = false;
+  if (devCur && devCur.id === d.id) b.disabled = false;
   toast(r.ok ? `${d.name}: Intune collects its logs when it checks in - usually within 30 minutes; they show under Logs collected.` : r.error, !r.ok);
   if (r.ok) loadDevLogs(d.id);
 });

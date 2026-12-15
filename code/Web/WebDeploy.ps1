@@ -753,16 +753,23 @@ function Global:Get-WebInstallStatus {
     $parents = @($catalog.Apps | Where-Object { $_.appId -and $_.metadata -and @(@($_.metadata.dependencies) | Where-Object { ([string]$_).Trim() -ieq $name }).Count })
     $withParent = @{}
     if ($parents.Count) {
-        $pIds = @($parents | ForEach-Object { @{ Name = [string]$_.appName; Id = [string]$_.appId } })
-        $pr2 = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+        # Read once in 5 minutes per app that needs it (2.80.1): every Devices open read each one's whole report again.
+        if (-not $Global:App.ParentRowsCache) { $Global:App.ParentRowsCache = [hashtable]::Synchronized(@{}) }
+        $pc = $Global:App.ParentRowsCache
+        $pIds = @($parents | ForEach-Object { @{ Name = [string]$_.appName; Id = [string]$_.appId } } | Where-Object { -not ($pc[$_.Id] -and ((Get-Date) - $pc[$_.Id].At).TotalMinutes -lt 5 -and -not $Data.fresh) })
+        $pr2 = if ($pIds.Count) { Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
             param($Graph)
             $got = @{}
-            foreach ($p in $pIds) { try { $got[$p.Name] = @((Get-AppInstallStatusRows -AppId $p.Id -Invoke $Graph).Rows) } catch { } }
+            foreach ($p in $pIds) { try { $rep = Get-AppInstallStatusRows -AppId $p.Id -Invoke $Graph; $got[$p.Id] = @{ Rows = @($rep.Rows); Truncated = [bool]$rep.Truncated } } catch { } }
             $got
-        }.GetNewClosure()
+        }.GetNewClosure() } else { @{ ok = $true; value = @{} } }
+        if ($pr2.ok) { foreach ($k in @($pr2.value.Keys)) { $pc[$k] = @{ At = (Get-Date); Rows = $pr2.value[$k].Rows; Truncated = $pr2.value[$k].Truncated } } }
         if ($pr2.ok) {
-            foreach ($pn in @($pr2.value.Keys)) {
-                foreach ($r in @($pr2.value[$pn])) {
+            foreach ($pa in $parents) {
+                $pn = [string]$pa.appName; $cached = $pc[[string]$pa.appId]; if (-not $cached) { continue }
+                if ($cached.Truncated) { $exp.Notes = @(@($exp.Notes) + "$pn has more devices than its report gives - PCs past them aren't marked as having it.") }
+                # Only the PCs it comes to (2.80.1): Not applicable / Not installed there - it didn't come with it.
+                foreach ($r in @($cached.Rows | Where-Object { [string]$_.State -notmatch '(?i)not applicable|not installed' })) {
                     $k = if ([string]$r.DeviceId -match '^[0-9a-fA-F-]{36}$') { 'id:' + ([string]$r.DeviceId).ToLowerInvariant() } elseif ([string]$r.DeviceName) { 'name:' + ([string]$r.DeviceName).ToLowerInvariant() } else { '' }
                     if (-not $k) { continue }
                     if (-not $withParent.ContainsKey($k)) { $withParent[$k] = New-Object System.Collections.Generic.List[string] }
