@@ -46,6 +46,7 @@ $relPrevB = 'cccccccc-1111-4000-8000-00000000000b'
 $scriptText = "Write-Output 'hi'"
 $oldDev1 = 'f0f0f0f0-0000-4000-8000-000000000001'; $oldDev3 = 'f0f0f0f0-0000-4000-8000-000000000003'
 $oldEntra1 = 'e1e1e1e1-0000-4000-8000-000000000001'; $oldEntra3 = 'e1e1e1e1-0000-4000-8000-000000000003'; $oldEntraDone = 'e1e1e1e1-0000-4000-8000-000000000009'
+$md7 = 'abab0000-0000-4000-8000-000000000007'; $appSum = 'aaaaaaaa-0000-4000-8000-0000000000aa'; $sumScript = 'ffff0000-0000-4000-8000-0000000000f1'; $sumGroup = $newGroupId
 $md8 = 'abab0000-0000-4000-8000-000000000008'; $md9 = 'abab0000-0000-4000-8000-000000000009'
 $md1 = 'abab0000-0000-4000-8000-000000000001'; $md2 = 'abab0000-0000-4000-8000-000000000002'; $md3 = 'abab0000-0000-4000-8000-000000000003'
 $olderGroup = 'zz-graph-managed-old-update'; $olderGroupId = 'bbbbbbbb-0000-4000-8000-0000000000d1'
@@ -94,6 +95,14 @@ $answers = [ordered]@{
     'GET beta/deviceManagement/detectedApps/da-10/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1' }, @{ id = $md3; deviceName = 'PC-OLD-3' }) }
     # 2.80.4: watched after Collect logs and Sync now - a collection done since, a check-in since (far ahead: always "since").
     "POST beta/deviceManagement/managedDevices/$md8/createDeviceLogCollectionRequest" = @{ id = 'lc-1' }
+    # 2.80.5: Get error summary - the device's Entra object, a temporary group and script, the script's output, both removed.
+    "GET beta/deviceManagement/managedDevices/$($md7)?`$select=id,deviceName,azureADDeviceId" = @{ id = $md7; deviceName = 'PC-ZZ-SUM'; azureADDeviceId = 'cccc0000-0000-4000-8000-0000000000c1' }
+    "GET v1.0/devices?`$filter=deviceId eq 'cccc0000-0000-4000-8000-0000000000c1'&`$select=id" = @{ value = @(@{ id = 'dddd0000-0000-4000-8000-0000000000d1' }) }
+    'POST beta/deviceManagement/deviceManagementScripts' = @{ id = $sumScript }
+    "POST beta/deviceManagement/deviceManagementScripts/$sumScript/assign" = $null
+    "GET beta/deviceManagement/deviceManagementScripts/$sumScript/deviceRunStates" = @{ value = @(@{ runState = 'success'; resultMessage = "PC: PC-ZZ-SUM - restart pending: no`nFailed installs Intune knows of: 1`n  APP $appLinked error 0x87D1041C (-2016345060)`n  APP $appSum error 0x87D1041C (-2016345060)`nOffice programs running: OUTLOOK" }) }
+    "DELETE beta/deviceManagement/deviceManagementScripts/$sumScript" = $null
+    "DELETE v1.0/groups/$sumGroup" = $null
     "GET beta/deviceManagement/managedDevices/$md8/logCollectionRequests" = @{ value = @(@{ id = 'lc-1'; status = 'completed'; requestedDateTimeUTC = '2099-01-01T00:00:00Z'; receivedDateTimeUTC = '2099-01-01T00:10:00Z'; sizeInKB = 2048 }) }
     "POST v1.0/deviceManagement/managedDevices/$md9/syncDevice" = $null
     "GET v1.0/deviceManagement/managedDevices/$($md9)?`$select=id,deviceName,lastSyncDateTime" = @{ id = $md9; deviceName = 'PC-ZZ-WATCH'; lastSyncDateTime = '2099-01-01T00:00:00Z' }
@@ -724,6 +733,14 @@ try {
     do { Start-Sleep -Milliseconds 700; $wText = (@((Invoke-Api '/api/log' @{ from = $logFrom }).lines) | ForEach-Object { $_.Text }) -join "`n" }
     while ((Get-Date) -lt $wDeadline -and -not ($wText -match 'Logs of PC-ZZ-LOGS are collected' -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync'))
     Check ($wl.ok -and $ws.ok -and $wText -match 'Logs of PC-ZZ-LOGS are collected' -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync') 'Collect logs and Sync now: the server says when the logs are collected and the device checked in' "$($wl | ConvertTo-Json -Compress) $($ws | ConvertTo-Json -Compress) $wText"
+    # 2.80.5: Get error summary - asked, a second ask refused while it waits, then read back with the app named by the catalog.
+    $sumFrom = [int](Invoke-Api '/api/log' @{ from = 0 }).next
+    $sa = Invoke-Api '/api/device-summary-start' @{ id = $md7; name = 'PC-ZZ-SUM' }
+    $sb = Invoke-Api '/api/device-summary-start' @{ id = $md7; name = 'PC-ZZ-SUM' }
+    $sDeadline = (Get-Date).AddSeconds(40); $sg = $null
+    do { Start-Sleep -Milliseconds 700; $sg = Invoke-Api '/api/device-summary' @{ id = $md7 } } while ((Get-Date) -lt $sDeadline -and $sg.state -ne 'ready')
+    $sLog = (@((Invoke-Api '/api/log' @{ from = $sumFrom }).lines) | ForEach-Object { $_.Text }) -join "`n"
+    Check ($sa.ok -and -not $sb.ok -and $sg.state -eq 'ready' -and $sg.text -match [regex]::Escape("App $appSum (not in the catalog): 0x87D1041C - The installer finished") -and $sg.text -match 'Office programs running: OUTLOOK' -and $sLog -match 'Error summary of PC-ZZ-SUM is ready') 'Get error summary: asked once, read back from the script''s output with the error in words, the bell told' "$($sa | ConvertTo-Json -Compress) $($sb | ConvertTo-Json -Compress) $($sg | ConvertTo-Json -Compress) $sLog"
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
     $dvAdd = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; addIds = @($oldEntra3); confirmExisting = $true }

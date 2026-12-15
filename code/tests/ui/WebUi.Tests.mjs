@@ -743,6 +743,21 @@ try {
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       }).catch(e => ({ error: String(e) }));
       check(/refused this app/.test(dport.text) && !/Not read/.test(dport.text) && dport.href === 'https://intune.microsoft.com/#view/x/mdmDeviceId/m4' && dport.target === '_blank', `${label}: device page - diagnostics Intune refuses this app: said so, with the device's page in Intune`, JSON.stringify(dport));
+      // 2.80.5: the device's error summary - waiting (button off), then the text as read, with Copy.
+      const dsum = await page.evaluate(async () => {
+        const keep = api; let state = 'pending';
+        api = (path, body) => path === '/api/device-summary' ? Promise.resolve(state === 'pending' ? { ok: true, state, at: '2026-12-15T19:00:00Z' } : { ok: true, state: 'ready', at: '2026-12-15T19:30:00Z', text: 'PC: PC-m5\nFailed installs Intune knows of: 1\n  ZZ App: 0x87D1041C' })
+          : path === '/api/device-logs' ? Promise.resolve({ ok: true, rows: [] })
+          : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body);
+        try {
+          await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50));
+          const a = { text: $('devSummary').textContent, off: $('btnDevSummary').disabled };
+          state = 'ready'; await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50));
+          const pre = document.querySelector('#devSummary pre');
+          return { a, pre: pre && pre.textContent, copy: !!document.querySelector('#devSummary button'), off: $('btnDevSummary').disabled };
+        } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
+      }).catch(e => ({ error: String(e) }));
+      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy`, JSON.stringify(dsum));
       // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
       const mre = await page.evaluate(() => {
         const keep = sgAdd; sgAdd = new Map();

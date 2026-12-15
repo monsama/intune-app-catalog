@@ -1130,6 +1130,8 @@ function Global:Invoke-WebApi {
         '/api/device-logs-start' { return (Start-WebDeviceLogCollection $Data) }
         '/api/device-logs'      { return (Get-WebDeviceLogCollections $Data) }
         '/api/device-logs-url'  { return (Get-WebDeviceLogDownloadUrl $Data) }
+        '/api/device-summary-start' { return (Start-WebDeviceLogSummary $Data) }
+        '/api/device-summary'   { return (Get-WebDeviceLogSummary $Data) }
         '/api/group-reach'      { return (Get-WebGroupReach $Data) }
         '/api/user-apps'        { return (Get-WebUserApps $Data) }
         '/api/sync-devices'     { return (Invoke-WebSyncReleaseDevices -Name ([string]$Data.name)) }

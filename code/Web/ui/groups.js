@@ -1061,6 +1061,7 @@ async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
   setEnabled($('btnDevSync'), false, 'Reading the device...'); setEnabled($('btnDevLogs'), false, 'Reading the device...'); $('devLogs').replaceChildren();
+  setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('devSummary').replaceChildren();
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
@@ -1073,6 +1074,7 @@ async function openDevicePage(id) {
   devOlder = { list: r.older || [], entra: !!d.entraId }; devOlderButton(new Set());
   $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.os, d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
   setEnabled($('btnDevLogs'), !!d.id, 'Not an Intune device.'); if (d.id) loadDevLogs(d.id);
+  setEnabled($('btnDevSummary'), !!d.id, 'Not an Intune device.'); if (d.id) loadDevSummary(d.id);
   setEnabled($('btnDevSync'), !!d.id && !devSynced.has(d.id), devSynced.has(d.id) ? 'Asked already - it checks in within a few minutes; Reload shows its state then.' : 'Not an Intune device.');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
   $('devGroupCount').textContent = r.groupsRead ? `(${(r.groups || []).length})` : '';
@@ -1155,6 +1157,30 @@ function devStatesShow(r, part) {
   devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => p.textContent === 'Inventory behind').map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
+// 2.80.5: the device's error summary - read on the PC by a temporary platform script (Intune refuses its diagnostics to this app).
+let devSumSeq = 0;
+async function loadDevSummary(id) {
+  if (!devCur || devCur.id !== id) return;
+  const seq = ++devSumSeq, box = $('devSummary');
+  const r = await api('/api/device-summary', { id });
+  if (seq !== devSumSeq || !devCur || devCur.id !== id) return;
+  const b = $('btnDevSummary');
+  if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: `Not read: ${r.error}` })); return; }
+  setEnabled(b, r.state !== 'pending', 'Asked already - it comes when the PC runs the script.');
+  const when = r.at ? fmtWhen(r.at) : '';
+  if (r.state === 'none') { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Get error summary reads the PC at its next check-in (usually within an hour); the bell says when it is there.' })); return; }
+  if (r.state === 'pending') { box.replaceChildren(el('p', { class: 'muted', text: `Asked ${when} - waiting for the PC to run the script (usually within an hour); the bell says when it is there.` })); return; }
+  if (r.state === 'timeout') { box.replaceChildren(el('p', { class: 'muted', text: `Asked, but the PC didn't run it within 8 hours (${when}) - it may be off. Ask again when it is on.` })); return; }
+  const copy = el('button', { type: 'button', class: 'btn small', text: 'Copy', onclick: () => { try { navigator.clipboard.writeText(r.text || ''); toast('Copied.'); } catch (e) { toast('Not copied.', true); } } });
+  box.replaceChildren(el('div', { class: 'hrow' }, el('span', { class: 'muted small', text: `${r.state === 'failed' ? 'Failed' : 'Read'} ${when}` }), el('span', { class: 'spacer' }), copy), el('pre', { class: 'log devsumtext', text: r.text || '' }));
+}
+$('btnDevSummary').addEventListener('click', async () => {
+  if (!devCur) return;
+  const d = devCur, b = $('btnDevSummary'); b.disabled = true;
+  const r = await api('/api/device-summary-start', { id: d.id, name: d.name });
+  toast(r.ok ? `${d.name}: a temporary script reads it at its next check-in (usually within an hour) - the bell says when the summary is there.` : r.error, !r.ok);
+  if (devCur && devCur.id === d.id) { b.disabled = false; loadDevSummary(d.id); }
+});
 // 2.80.4: the device's page in the Intune admin center - where Collect diagnostics works when Intune refuses it this app.
 const devPortalLink = url => el('a', { href: url, target: '_blank', rel: 'noopener', text: 'Open it in Intune' });
 // 2.80.0: the device's log collections (Intune's diagnostics) - asked for with Collect logs, listed with Download.
