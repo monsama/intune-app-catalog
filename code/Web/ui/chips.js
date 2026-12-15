@@ -54,6 +54,9 @@ function chipify(id, opts = {}) {
   if (!opts.what) { input.dataset.kind = 'group'; if (typeof gpAttach === 'function') gpAttach(input); }
   return input;
 }
+// A name typed but not yet a chip counts (sweep 2.79.0): Save read the boxes at once - the group was lost, then added to
+// the editor after it had closed. -root: the dialog being saved.
+function chipsFlush(root) { for (const i of (root || document).querySelectorAll('.chipinput')) if (i.value.trim() && i._addChip) i._addChip(i.value); }
 for (const id of chipBoxes) chipify(id);
 chipify('alTo', { what: 'an address', check: t => /^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(t) ? '' : `'${t}' isn't an email address.` });
 chipify('dDeps', { what: 'an app', list: () => apps.map(a => a.name) });

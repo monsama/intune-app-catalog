@@ -223,6 +223,8 @@ function Global:Compare-AppVersionText {
     # The build ("+5", "(31030)") apart - it decides only when the rest is the same (sweep 2.74.0).
     $ba = [regex]::Match(([string]$Mine).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$'); $bb = [regex]::Match(([string]$Other).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$')
     $buildA = ($ba.Groups[1].Value + ' ' + $ba.Groups[2].Value).Trim(); $buildB = ($bb.Groups[1].Value + ' ' + $bb.Groups[2].Value).Trim()
+    # "4, 75, 0, 0" is 4.75.0.0 (sweep 2.79.0).
+    $Mine = ([string]$Mine) -replace ',\s*', '.'; $Other = ([string]$Other) -replace ',\s*', '.'
     $a = ([string]$Mine).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[vV](?=\d)', ''; $b = ([string]$Other).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[vV](?=\d)', ''
     if (-not $b -or $a -eq 'Unknown' -or $b -eq 'Unknown') { return $null }
     if (-not $a) { return 1 }
@@ -247,7 +249,12 @@ function Global:Compare-AppVersionText {
             $xn = [regex]::Match($x, '^\d+').Value.TrimStart('0'); $yn = [regex]::Match($y, '^\d+').Value.TrimStart('0')
             if ($xn.Length -ne $yn.Length) { return [Math]::Sign($yn.Length - $xn.Length) }
             $c = [string]::CompareOrdinal($yn, $xn); if ($c) { return [Math]::Sign($c) }
-            $c = [string]::CompareOrdinal($y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant(), $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant()); if ($c) { return [Math]::Sign($c) }
+            # A pre-release written onto the number ("0b5", "0rc1", sweep 2.79.0) is older than the number alone.
+            $sx = $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant(); $sy = $y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant()
+            $isPre = { param($t) $t -match '^(alpha|beta|rc|pre|preview|dev)\d*$|^[ab]\d+$' }
+            if (-not $sx -and (& $isPre $sy)) { return -1 }
+            if (-not $sy -and (& $isPre $sx)) { return 1 }
+            $c = [string]::CompareOrdinal($sy, $sx); if ($c) { return [Math]::Sign($c) }
         }
         elseif ($x -match '^\d') { return -1 }
         elseif ($y -match '^\d') { return 1 }

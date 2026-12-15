@@ -113,7 +113,7 @@ function Invoke-GraphRequestDetailed {
                 continue
             }
             $detail = Get-HttpErrorDetail -ErrorRecord $_
-            if ($NotFoundExpected -and $_.Exception.Message -match 'NotFound|404') { throw "$StepDescription : not found yet" }
+            if ($NotFoundExpected -and $_.Exception.Message -match 'NotFound|\b404\b') { throw "$StepDescription : not found yet" }
             if (Get-Command Write-GraphRequestLog -ErrorAction SilentlyContinue) { Write-GraphRequestLog -Method $Method -Uri $Uri -Milliseconds $graphTimer.ElapsedMilliseconds -ErrorText $_.Exception.Message -Detail $detail }
             $msg = "$StepDescription failed [$Method $Uri]: $($_.Exception.Message)"
             if ($detail) { $msg += "`nResponse body: $detail" }
@@ -294,6 +294,15 @@ try {
             try { $newGroup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups" -Method POST -Body ($withMembers | ConvertTo-Json -Depth 5) -StepDescription "Create group with its members" }
             catch { Write-Host "  ... the group couldn't be made with its members ($($_.Exception.Message)) - made first, then they are added." -ForegroundColor DarkGray; $bindIds = @() }
         }
+        # The first try may have made it before failing (a timeout, a 503 - sweep 2.79.0): none had this name before it,
+        # so one found by it now is that one - not a second group of the same name. Its members are added below.
+        if (-not $newGroup -and @($Config.MemberIds).Count) {
+            Start-Sleep -Seconds 5
+            try {
+                $again = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups?`$filter=$encodedFilter&`$select=id,displayName,description" -Method GET -StepDescription "Look for the group just tried"
+                if (@($again.value).Count -eq 1) { $newGroup = @($again.value)[0]; Write-Host "  ... it was made all the same - its members are added below." -ForegroundColor DarkGray }
+            } catch { }
+        }
         if (-not $newGroup) { $newGroup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/groups" -Method POST -Body ($groupBody | ConvertTo-Json -Depth 5) -StepDescription "Create group" }
         $groupId = $newGroup.id
         Write-Host "  [+] Created new group: $($Config.GroupName)$(if ($bindIds.Count) { " with $($bindIds.Count) member(s)" })" -ForegroundColor Green
@@ -379,7 +388,7 @@ try {
                 Write-Host "  [-] Removed: $memberId" -ForegroundColor Green
             }
             catch {
-                if ($_.Exception.Message -match 'does not exist|not found|404') { Write-Host "  [=] Not a member any more: $memberId" -ForegroundColor Gray }
+                if ($_.Exception.Message -match 'does not exist|not found|\b404\b') { Write-Host "  [=] Not a member any more: $memberId" -ForegroundColor Gray }
                 else { Write-Host "  [WARN] Could not remove $memberId : $($_.Exception.Message)" -ForegroundColor Yellow; $removeFailed++ }
             }
         }

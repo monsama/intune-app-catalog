@@ -710,6 +710,8 @@ function Global:Get-WebJobPoll {
                 # What was just sent becomes the "sent" fingerprint (settings, or groups) - a later catalog change shows as Changes to send.
                 if ($response.result -and $response.result.success -and [string]$job.Mode -notmatch '^(Release|Promote|Advance|Withdraw|Retire|Finish|Delete|Roll|Assign .+ to pilot$|Give )') {
                     $part = switch ([string]$job.Step) { 'createapp' { 's' } 'createstoreapp' { 's' } 'createofficeapp' { 's' } 'targetedassign' { 'g' } 'batchassign' { 'g' } default { '' } }
+                    # Its dependencies or supersedence weren't set (sweep 2.79.0): the settings aren't what Intune has.
+                    if ($part -eq 's' -and $response.result.PSObject.Properties['relationsFailed'] -and $response.result.relationsFailed) { $part = ''; Write-Log "[WARN] $(@($job.HistoryApps) -join ', '): sent, but its dependencies or supersedence weren't set - it stays under Changes to send." }
                     if ($part) { try { Set-WebSentStamp -Names @($job.HistoryApps) -Part $part -Snapshots $job.SentSnap } catch { Write-Log "[WARN] Couldn't note what was sent: $($_.Exception.Message)" } }
                 }
                 # Send assignments' comparison found nothing to change for an app (2.48.5): Intune has what the catalog says, so

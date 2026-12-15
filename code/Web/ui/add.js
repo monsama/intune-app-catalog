@@ -425,6 +425,7 @@ $('btnAddGo').addEventListener('click', () => doAdd(false));
 $('btnAddSend').addEventListener('click', () => doAdd(true));
 async function doAdd(send) {
   const b = $('btnAddGo'); b.disabled = true; $('btnAddSend').disabled = true; $('addError').hidden = true;
+  if (typeof chipsFlush === 'function') chipsFlush($('dlgAdd'));
   const groups = { requiredFor: addLines('adRequired'), availableFor: addLines('adAvailable'), excludeFor: addExclude };
   const publish = send;
   let done = [];

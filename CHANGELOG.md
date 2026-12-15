@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.79.0
+
+Sweep over everything: releases, sends, the server, the pages, the catalog.
+
+- Server: a folder (Settings > Folders) can't be pointed at /app/data itself or its home, tmp or hidden folders - the home holds .NET's certificate store (the connection's key without a password), and a packages folder pointed there could be exported from the page.
+- Send to Intune: an app with one return code is sent (it went as an object, not a list, and Intune refused every send).
+- Send to Intune: a large package gets longer to be committed by Intune (up to 30 minutes, by its size) - a new app whose upload had gone through was deleted after 2 minutes.
+- Send to Intune: dependencies or supersedence that couldn't be set leave the app under Changes to send (it was noted as sent).
+- Delete from Intune: only a real "not found" counts as already deleted - a 404 inside an ID in the message made a refused delete look done (and the App ID was forgotten).
+- Groups: a group whose creation answered with an error but was made all the same isn't made a second time.
+- Versions: a pre-release written onto the number (126.0b5, 3.13.0rc1, 1.0beta) is older than its release, on devices and here - a beta counted as the final version installed. A file version written with commas ("4, 75, 0, 0") is read as 4.75.0.0. Detection scripts sent by 2.74-2.78 are recognised and kept at their version.
+- Editor: a group typed but not yet turned into a chip is saved (it was lost); Escape on a "?" help closes the help, not the editor.
+- Send assignments: Apply can be clicked again after a failure. Send to Intune: a double click while the delivery is switched sends once.
+- Browser Back closes the window on top (History over the editor closed the editor; the corner card took it from an app's page).
+- Apps list: the Winget apps / Custom package views match the Source column (Store apps, Microsoft 365 and Microsoft's apps were counted in).
+- Scripts: a platform script with an exclusion or All devices / All users isn't sent back from the page - its assignments were replaced by plain groups (an excluded group got it).
+- Home: the last nightly run is found while a fast-track pilot reports every 2 hours (its problems, drift and "hasn't run lately" disappeared).
+- Throttling by Intune is recognised everywhere: the last install counts are shown instead of "couldn't be read", and the nightly older-version groups wait and retry instead of failing.
+- Device page: an app's state is folded as on the app's page (the device's row and its user's), and Up to date is judged by the same version as Updates.
+- Groups: a rename by case only keeps the group's kept ID.
+- Releases: rollback puts back the old version's MSI product code when its detection is by name and version (the newer one's stayed in the uninstall command); a release needs a valid current App version (else the rollback target was lost); cleanup drops from the catalog only the releases actually deleted (two of one version took both); retire and the cleanup of old releases wait for a release, promotion or send of the app.
+- Editor: renamed and given a new version in one save, an own package's scripts get the new version (they kept the old one).
+- Checks: only the apps in a dependency circle are called circular; an app name with [ ] is text, not a wildcard (one unclosed bracket stopped the Intune link check).
+
 ## 2.78.0
 
 Sweep: the states in Intune and the catalog, and what has to be packaged.

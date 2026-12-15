@@ -80,7 +80,7 @@ function fillScript(s) {
   // Groups that couldn't be read must not be sent as "none" - that would remove every assignment.
   $('sAssign').checked = s.groupsKnown !== false && !!(s.groups && s.groups.length);
   $('sAssign').disabled = s.groupsKnown === false;
-  $('sAssignNote').textContent = s.groupsKnown === false ? "The script's groups couldn't be read, so they can't be sent - fix the Group.Read.All permission, then reopen." : "Replaces the script's assignments in Intune - an empty list removes them all.";
+  $('sAssignNote').textContent = s.groupsKnown === false ? (s.groupsWhy ? `Its groups aren't sent from here: ${s.groupsWhy}.` : "The script's groups couldn't be read, so they can't be sent - fix the Group.Read.All permission, then reopen.") : "Replaces the script's assignments in Intune - an empty list removes them all.";
 }
 async function openScript(row) {
   if (wcResume('dlgScript')) return;

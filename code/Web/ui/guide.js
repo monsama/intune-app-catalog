@@ -563,7 +563,8 @@ document.addEventListener('click', e => {
   helpPop.style.top = (r.bottom - hr.top + 6 + (host === document.body ? scrollY : host.scrollTop)) + 'px';
   helpPop.hidden = false; if (helpFor) helpFor.setAttribute('aria-expanded', 'false'); helpFor = b; b.setAttribute('aria-expanded', 'true');
 }, true);
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !helpPop.hidden) { helpPop.hidden = true; if (helpFor) { helpFor.setAttribute('aria-expanded', 'false'); helpFor.focus(); } helpFor = null; e.stopPropagation(); } }, true);
+// preventDefault too (sweep 2.79.0): Escape on a help in the editor closed the editor as well.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !helpPop.hidden) { e.preventDefault(); helpPop.hidden = true; if (helpFor) { helpFor.setAttribute('aria-expanded', 'false'); helpFor.focus(); } helpFor = null; e.stopPropagation(); } }, true);
 for (const b of document.querySelectorAll('button.help')) b.setAttribute('aria-expanded', 'false');
 
 // ---------------------------------------------------------------- the job tray: a card like the sends (2.55.0)

@@ -923,7 +923,7 @@ function Global:Remove-WebReplacedLobApp {
     $ty = Get-WebIntuneAppODataType -AppId $old
     if (-not $ty.ok) {
         # Already gone from Intune (deleted there): nothing left to do but forget it.
-        if ([string]$ty.error -match '(?i)not ?found|404|does not exist') { [void](Update-WebCatalogApp -Name $name -Change { param($x) $x.lobToRetire = '' }); return @{ ok = $true; gone = $true } }
+        if ([string]$ty.error -match '(?i)not ?found|\b404\b|does not exist') { [void](Update-WebCatalogApp -Name $name -Change { param($x) $x.lobToRetire = '' }); return @{ ok = $true; gone = $true } }
         return @{ ok = $false; error = "Intune couldn't be asked about the MSI app: $($ty.error)" }
     }
     if (-not (Test-IntuneLobMsiType $ty.type)) { return @{ ok = $false; error = "The app $old is a $($ty.type) in Intune, not an MSI line-of-business app - not deleted. Clear it in Intune yourself if it should go." } }
@@ -979,7 +979,10 @@ function Global:Start-WebRetire {
             RequiredGroups = @(); AvailableGroups = @(); UninstallGroups = $groups; ExcludeGroups = @($a.excludeFor); FilterName = [string]$a.assignmentFilter; FilterMode = [string]$a.assignmentFilterMode } })
     }
     $gid = Add-WebGroupIdsToConfig $config; if ($gid) { return @{ ok = $false; error = $gid } }
-    $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedBatchAssignScript -Name 'batchassign' -ConfigJson ($config | ConvertTo-Json -Depth 8) -ResultPath $resultPath `
+    # Not while a release, promotion or send of it runs (sweep 2.79.0): its pilot, recorded after, got Required while the
+    # rest was being uninstalled.
+    $busy = Enter-WebAppBusy -Name $a.appName -What 'retiring it'; if ($busy) { return @{ ok = $false; error = $busy } }
+    $started = Start-WebStepJob -BusyApp $a.appName -ScriptContent $Global:App.EmbeddedBatchAssignScript -Name 'batchassign' -ConfigJson ($config | ConvertTo-Json -Depth 8) -ResultPath $resultPath `
         -Kind "Retire $name - uninstall from $(Format-Count ($groups.Count) 'group')$(if ($ids.Count -gt 1) { ", $($ids.Count) versions in Intune" })" -After @{ Kind = 'retire'; AppName = $a.appName; Groups = $groups } -Apps @([string]$a.appName)
     if ($started.ok) { Write-Log "[INFO] Retiring $name - uninstalling it from: $($groups -join ', ')..." }
     return $started
