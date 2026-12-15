@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.79.4
+
+- Apps list, Installed: an app that comes only as another app's dependency (no group of its own) shows how many PCs have it - read from its device report, where Intune lists the PCs it went to with the app that needs it (its summary counts by assignments, so it showed nothing). The same for one that has groups of its own as well: the PCs of both ways, each once. The tooltip says which app it came with; a click lists the PCs.
+- An app's Devices: for a dependency, each PC that has the app needing it is marked "with <app>" - the way it most likely came there (Intune reports no reason per device). With groups of its own as well, the list splits: With <app> / By its groups.
+
 ## 2.79.3
 
 - Script editor: changed, then another file's tab (Install.ps1 -> Uninstall.ps1) or Close - Save is offered beside Discard and Cancel (only Discard was); the commands and the detection script offer Apply.

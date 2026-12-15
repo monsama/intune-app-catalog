@@ -748,6 +748,34 @@ function Global:Get-WebInstallStatus {
         $pr = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $prevId -Invoke $Graph }.GetNewClosure()
         if ($pr.ok) { foreach ($r in @($pr.value.Rows)) { if ($r.DeviceName -and [string]$r.State -eq 'Installed') { $before[([string]$r.DeviceName).ToLowerInvariant()] = $true } } }
     }
+    # A dependency (2.79.4): the PCs that have an app needing it - the way it most likely came there (Intune reports no
+    # reason per device). Each such PC's row says which; the others came by its own groups.
+    $parents = @($catalog.Apps | Where-Object { $_.appId -and $_.metadata -and @(@($_.metadata.dependencies) | Where-Object { ([string]$_).Trim() -ieq $name }).Count })
+    $withParent = @{}
+    if ($parents.Count) {
+        $pIds = @($parents | ForEach-Object { @{ Name = [string]$_.appName; Id = [string]$_.appId } })
+        $pr2 = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+            param($Graph)
+            $got = @{}
+            foreach ($p in $pIds) { try { $got[$p.Name] = @((Get-AppInstallStatusRows -AppId $p.Id -Invoke $Graph).Rows) } catch { } }
+            $got
+        }.GetNewClosure()
+        if ($pr2.ok) {
+            foreach ($pn in @($pr2.value.Keys)) {
+                foreach ($r in @($pr2.value[$pn])) {
+                    $k = if ([string]$r.DeviceId -match '^[0-9a-fA-F-]{36}$') { 'id:' + ([string]$r.DeviceId).ToLowerInvariant() } elseif ([string]$r.DeviceName) { 'name:' + ([string]$r.DeviceName).ToLowerInvariant() } else { '' }
+                    if (-not $k) { continue }
+                    if (-not $withParent.ContainsKey($k)) { $withParent[$k] = New-Object System.Collections.Generic.List[string] }
+                    if (-not $withParent[$k].Contains($pn)) { $withParent[$k].Add($pn) }
+                }
+            }
+            foreach ($row in $rows) {
+                $k1 = if ($row.deviceId) { 'id:' + ([string]$row.deviceId).ToLowerInvariant() } else { '' }; $k2 = if ($row.device) { 'name:' + ([string]$row.device).ToLowerInvariant() } else { '' }
+                $hit = if ($k1 -and $withParent.ContainsKey($k1)) { $withParent[$k1] } elseif ($k2 -and $withParent.ContainsKey($k2)) { $withParent[$k2] } else { $null }
+                $row['withApps'] = @($(if ($hit) { $hit.ToArray() }))
+            }
+        }
+    }
     $waiting = @(Get-ExpectedInstallRows -ReportRows @($report.Rows) -Members @($exp.Members) | ForEach-Object {
         $dev = if ($_.Kind -eq 'device') { [string]$_.Name } else { '' }
         $old = $dev -and $before.ContainsKey($dev.ToLowerInvariant())
@@ -757,6 +785,8 @@ function Global:Get-WebInstallStatus {
             error = ''; version = $(if ($old) { $beforeVersion } else { '' }); lastSeen = ''; meaning = ''; fix = ''; waiting = $true; previous = [bool]$old } })
     return @{ ok = $true; app = $name; rows = @($rows) + @($waiting); waiting = $waiting.Count; onPrevious = @($waiting | Where-Object { $_.previous }).Count; previousVersion = $beforeVersion; truncated = [bool]$report.Truncated; summary = (Format-InstallStatusSummary @($report.Rows))
         targetNotes = @($exp.Notes)
+        # 2.79.4: the apps that need it (its rows say which PCs have them) - '' when it isn't a dependency.
+        neededBy = @($parents | ForEach-Object { [string]$_.appName })
         # The most common errors, explained - what to fix first.
         topErrors = @(Get-InstallErrorTop -Rows @($report.Rows) -Top 5 -ManagedWinget:$mw) }
 }
