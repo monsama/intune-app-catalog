@@ -133,7 +133,7 @@ const filters = {
   managed: a => !!a.managed,
   pilot: a => !!a.pilotVersion,
   // 2.49.1: the views most work starts with.
-  unsent: a => !!a.hasAppId && !!a.unsent,
+  unsent: a => !!a.hasAppId && (!!a.unsent || (typeof deliveryToSend === 'function' && deliveryToSend(a))),
   failedinst: a => !!(instCounts && instCounts[a.name] && instCounts[a.name].failed),
 };
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.

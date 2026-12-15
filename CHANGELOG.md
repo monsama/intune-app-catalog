@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.78.0
+
+Sweep: the states in Intune and the catalog, and what has to be packaged.
+
+- Send all waiting: an app whose delivery changed (winget / as a package) is sent in full - a settings-only send never switches it, so the stage stayed "Changes to send" for good. The list's Changes to send view counts these apps too.
+- Managed updates turned off on an app sent as a package: the next send notes Intune's delivery as winget again (its winget command goes) - Checks compared the package script's command with it for good.
+- Read from Intune: groups are noted as sent only when the app's notifications are as last sent too (Pull doesn't read them - a change there disappeared from Changes to send).
+- Checks and Read from Intune: letter case counts in commands and texts (/S is not /s) and in detection scripts - Changes to send saw it, Checks didn't, and Read from Intune took Intune's value back without asking. true/false still match in any case.
+- Read from Intune: the dependencies are compared and asked about (they were replaced by Intune's without a word), and can be kept.
+- Checks: a managed app's detection script sent by an earlier version of this tool for the same version (kept in Intune after a promotion or rollback rewrote the catalog's) is no difference.
+- Send to Intune: an own package with managed updates that is built as part of the send warns that the send doesn't upload it (Replace package, or Release new version).
+- Releases: what the uploaded package was built from is noted - a later rebuild of the same files no longer counts as a new package to send.
+- Home: the "winget can't install for the whole device" item shows on Windows PowerShell 5.1 with more than one app (the report was read as one entry).
+- A test reads every code file for functions PowerShell doesn't see (a stray quote can turn the rest of a file into one string that still parses).
+- Checks: the Options drop-down opens inside the window (it ran off the right edge). A layout test now opens every drop-down on every page and checks it stays inside the window.
+
 ## 2.77.3
 
 - Editor: Delivery (winget on the device, or as a package) shows on Install & detection under the commands - it was on the Details tab.

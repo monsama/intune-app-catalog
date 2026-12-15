@@ -38,6 +38,8 @@ function updatesText(a, managed) {
   if (!a.wingetId) return 'a custom installer - the version you package';
   return "winget's newest at install time, not updated afterwards";
 }
+// Its delivery changed and Intune still has the other (2.76.0) - the stage, Send all waiting and the list's view agree.
+function deliveryToSend(a) { return !!(a.managed && a.hasAppId && !a.pilotVersion && (a.delivery || '') !== (a.deliverySent || '')); }
 function stageOf(a) {
   // Microsoft 365 Apps (2.38.21): no installer, command or detection of its own - like a Store app.
   const own = !a.wingetId && !a.office;
@@ -64,7 +66,7 @@ function stageOf(a) {
   if (own && a.hasAppId && a.packageToSend) return { key: 'pkgsend', label: 'New package to send', cls: 'warn', why: `Its package was built again from changed files${a.packageBuilt ? ` (${fmtWhen(a.packageBuilt)})` : ''} - Intune still installs the old one. Send to Intune uploads it.`,
     next: { label: 'Send to Intune', title: 'Send it to Intune with the new package', run: () => onApp(a, 'deploy') } };
   // Its delivery changed and Intune still has the other (2.76.0): Send to Intune puts it in Intune that way.
-  if (a.managed && a.hasAppId && !a.pilotVersion && (a.delivery || '') !== (a.deliverySent || ''))
+  if (deliveryToSend(a))
     return { key: 'unsent', label: 'Changes to send', cls: 'warn', why: `Its delivery changed to ${a.delivery === 'package' ? 'a package' : 'winget on the device'} - Intune still has ${a.deliverySent === 'package' ? 'the package' : 'winget'}. Send to Intune puts it there that way (the same version, under the app as it is).`,
       next: { label: 'Send to Intune', title: 'Send it to Intune as it is delivered now', run: () => openDeploy([a.name]) } };
   // Changed in the catalog since it was last sent: the send it needs is the next step.
@@ -1177,7 +1179,10 @@ function pendingSends() {
     if (!a.hasAppId || a.busy || tenantState(a) === 'missing') continue;
     const k = stageOf(a).key;
     const unsent = () => { const u = (a.unsent || '').split(',').filter(Boolean); if (u.includes('settings')) out.settings.push(a.name); if (u.includes('groups')) out.groups.push(a.name); };
-    if (k === 'unsent') { if (!a.unsent) out.settings.push(a.name); else unsent(); }
+    // Its delivery to switch (sweep 2.78.0): only a send with its content does it - Send settings kept Intune's, and the
+    // stage stayed for good. Its changed settings and groups go with that send.
+    if (k === 'unsent' && deliveryToSend(a)) out.deploy.push(a.name);
+    else if (k === 'unsent') { if (!a.unsent) out.settings.push(a.name); else unsent(); }
     // A package to replace (managed) and changed settings or groups too: both (sweep 2.64.0).
     else if (k === 'pkgsend' && a.packageReplace) { out.replace.push(a.name); unsent(); }
     else if (k === 'pkgsend' || (k === 'rebuild' && !a.managed)) out.deploy.push(a.name);
