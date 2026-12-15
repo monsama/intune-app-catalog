@@ -256,9 +256,6 @@ function Global:Get-WebPermissionChoice {
     # devices to check in, which only the Sync buttons and the sync after a release need.
     $sync = 'DeviceManagementManagedDevices.PrivilegedOperations.All'
     if ($required -notcontains $sync -and $optional -notcontains $sync) { $optional += $sync; $purpose[$sync] = 'ask devices to check in now: Sync now on a device''s page, Sync beside a failed install, Sync the devices of an error, after a release' }
-    # 2.80.2: Collect logs on a device's page - Graph takes ReadWrite.All for it (PrivilegedOperations.All alone is refused).
-    $logs = 'DeviceManagementManagedDevices.ReadWrite.All'
-    if ($required -notcontains $logs -and $optional -notcontains $logs) { $optional += $logs; $purpose[$logs] = 'collect a device''s logs: Collect logs on a device''s page' }
     return @{
         ok       = $true
         required = @($required | ForEach-Object { [ordered]@{ name = $_; purpose = $purpose[$_] } })

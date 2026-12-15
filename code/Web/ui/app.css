@@ -3029,9 +3029,6 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 @media (max-width: 760px) { .policy:has(#oSuite), .policy:has(#aoSuite) { grid-template-columns: 1fr; } }
 
 /* 2.80.0: a device's log collections - the quiet run rows, without a fold mark; Download at the row's end. */
-.devlogs .runrow { padding-left: 8px; border-bottom: 1px solid var(--bd); }
-.devlogs .runrow::before { content: none; }
-.devlogs .runstate .btn { margin-left: 10px; }
 /* 2.80.5: the device's error summary - a heading with its button, and the text as written on the PC. */
 .hrow { display: flex; align-items: center; gap: 8px; }
 .hrow h3 { margin-right: auto; }

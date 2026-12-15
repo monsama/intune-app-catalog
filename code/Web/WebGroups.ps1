@@ -1345,18 +1345,18 @@ function Global:Get-WebUserApps {
 
 function Global:Add-WebDeviceWatch {
     <#
-      2.80.4: what Collect logs and the Sync buttons asked for, watched until it happens - a notification once the logs
-      are collected or the devices checked in, also when nobody has the page open (Watch-WebDevices, every 2 minutes
+      2.80.4: what the Sync buttons (and 2.80.5 Get error summary) asked for, watched until it happens - a notification once
+      the devices checked in (or the summary is there), also when nobody has the page open (Watch-WebDevices, every 2 minutes
       from the server's loop). -Devices: Intune device ID -> name ('' when not known yet). Kept in memory: a restart
       forgets them (the device page still lists the logs).
     #>
-    param([ValidateSet('logs', 'sync', 'summary')][string]$Kind, [hashtable]$Devices, [string]$Label)
+    param([ValidateSet('sync', 'summary')][string]$Kind, [hashtable]$Devices, [string]$Label)
     if (-not $Devices -or -not $Devices.Count) { return }
     if (-not $Global:App.DeviceWatches) { $Global:App.DeviceWatches = [hashtable]::Synchronized(@{}) }
     $now = [DateTime]::UtcNow
     $key = "$Kind|$Label|$((@($Devices.Keys) | Sort-Object) -join ',')"
     $Global:App.DeviceWatches[$key] = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
-        Until = $now.AddHours($(if ($Kind -eq 'summary') { 8 } elseif ($Kind -eq 'logs') { 3 } else { 2 })); Done = @{} }
+        Until = $now.AddHours($(if ($Kind -eq 'summary') { 8 } else { 2 })); Done = @{} }
 }
 
 function Global:ConvertTo-WebUtcTime {
@@ -1403,20 +1403,6 @@ function Global:Watch-WebDevices {
             }
             continue
         }
-        if ($x.Kind -eq 'logs') {
-            $id = [string]@($x.Devices.Keys)[0]; $name = [string]$x.Devices[$id]; if (-not $name) { $name = 'The device' }
-            $r = Get-WebDeviceLogCollections @{ id = $id }
-            if ($r.ok) {
-                $mine = @(@($r.rows) | Where-Object { $t = ConvertTo-WebUtcTime $_.requested; $t -and $t -ge $x.Since.AddMinutes(-2) })
-                $ok = @($mine | Where-Object { [string]$_.status -match '^completed$' })
-                $bad = @($mine | Where-Object { [string]$_.status -match 'fail' })
-                if ($ok.Count) { Write-Log "[OK] Logs of $name are collected - its device page (Devices) has them to download."; $w.Remove($key); continue }
-                if ($bad.Count) { Write-Log "[FAILED] Intune couldn't collect the logs of $name ($([string]$bad[0].status)) - Collect logs on its device page asks again."; $w.Remove($key); continue }
-            }
-            elseif ($r.portal) { $w.Remove($key); continue }
-            if ($now -gt $x.Until) { Write-Log "[WARN] The logs of $name haven't come in 3 hours - it may be off; they come when it checks in, listed on its device page."; $w.Remove($key) }
-            continue
-        }
         # Sync: each device's last check-in, read again for those that haven't yet.
         $pending = @(@($x.Devices.Keys) | Where-Object { -not $x.Done.ContainsKey($_) } | Select-Object -First 200)
         if ($pending.Count) {
@@ -1455,20 +1441,6 @@ function Global:Watch-WebDevices {
             $w.Remove($key)
         }
     }
-}
-
-function Global:Get-WebDeviceDiagnosticsFallback {
-    <#
-      2.80.4: Intune refusing this app's sign-in the device diagnostics although the permission is granted (it does them
-      for an admin in the Intune admin center, not always for an app): @{ portal; note } - the device's page in Intune,
-      where Collect diagnostics works - or $null when the permission really is missing (or can't be told).
-    #>
-    param([string]$Id, [string]$Permission)
-    if ($Global:App.TestGraph) { $roles = @($Global:App.TestGraph.Answers.'TOKEN roles') }
-    else { $roles = @(try { @((Get-MgContext -ErrorAction Stop).Scopes) } catch { }) }
-    if (-not $roles.Count -or (Test-GraphTokenRefreshDue -Permission $Permission -Roles $roles -Last $null)) { return $null }
-    return @{ portal = "https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/$Id"
-        note = "Intune refused this app the device's diagnostics although $Permission is granted - it does them in the Intune admin center: the device's page there, Collect diagnostics (and Device diagnostics to download them)." }
 }
 
 function Global:Get-WebLogSummaryScript {
@@ -1653,70 +1625,6 @@ function Global:Get-WebDeviceLogSummary {
         Add-WebDeviceWatch -Kind summary -Devices @{ $id = [string]$s.name }
     }
     return @{ ok = $true; state = [string]$s.state; at = [string]$s.at; text = [string]$s.text }
-}
-
-function Global:Start-WebDeviceLogCollection {
-    <#
-      2.80.0: Intune collects this device's logs (its own diagnostics - Intune's and this app's logs under
-      IntuneManagementExtension\Logs, event logs, registry): kept by Microsoft for 28 days, listed by
-      Get-WebDeviceLogCollections. Needs DeviceManagementManagedDevices.ReadWrite.All (2.80.2 - not
-      PrivilegedOperations.All, which Sync needs: Graph refuses the request with that one alone).
-    #>
-    param($Data)
-    $id = [string]$Data.id
-    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
-    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.ReadWrite.All' -Action {
-        param($Graph)
-        & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/createDeviceLogCollectionRequest" 'POST' @{ templateType = @{ templateType = 'predefined' } }
-    }.GetNewClosure()
-    if (-not $r.ok) {
-        $fb = if ($r.permission -or "$($r.error)" -match '\b403\b') { Get-WebDeviceDiagnosticsFallback -Id $id -Permission 'DeviceManagementManagedDevices.ReadWrite.All' }
-        if ($fb) { return @{ ok = $false; error = $fb.note; portal = $fb.portal } }
-        return @{ ok = $false; error = "The logs couldn't be asked for: $($r.error)" }
-    }
-    $dn = ([string]$Data.name).Trim(); if ($dn.Length -gt 80) { $dn = $dn.Substring(0, 80) }
-    Write-Log "[OK] Asked $(if ($dn) { $dn } else { "device $id" }) for its logs (Intune collects them when it checks in)."
-    Add-WebDeviceWatch -Kind logs -Devices @{ $id = $dn }
-    return @{ ok = $true }
-}
-
-function Global:Get-WebDeviceLogCollections {
-    # 2.80.0: the device's log collections, newest first - @{ id; status; requested; received; expires; size; by }.
-    param($Data)
-    $id = [string]$Data.id
-    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
-    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
-        param($Graph)
-        @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/logCollectionRequests").value)
-    }.GetNewClosure()
-    if (-not $r.ok) {
-        $fb = if ($r.permission -or "$($r.error)" -match '\b403\b') { Get-WebDeviceDiagnosticsFallback -Id $id -Permission 'DeviceManagementManagedDevices.Read.All' }
-        if ($fb) { return @{ ok = $false; error = $fb.note; portal = $fb.portal } }
-        return @{ ok = $false; error = $r.error }
-    }
-    $iso = { param($t) if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t } }
-    $rows = @(@($r.value) | Where-Object { $_ } | ForEach-Object {
-            [ordered]@{ id = [string]$_.id; status = [string]$_.status; requested = (& $iso $_.requestedDateTimeUTC); received = (& $iso $_.receivedDateTimeUTC)
-                expires = (& $iso $_.expirationDateTimeUTC)
-                # In bytes (2.80.1): Graph gives sizeInKB - its size field isn't clearly bytes.
-                size = [double]$(if ($_.sizeInKB) { [double]$_.sizeInKB * 1024 } elseif ($_.size) { $_.size } else { 0 }); by = [string]$_.initiatedByUserPrincipalName }
-        } | Sort-Object { [string]$_.requested } -Descending)
-    return @{ ok = $true; rows = $rows }
-}
-
-function Global:Get-WebDeviceLogDownloadUrl {
-    # 2.80.0: a short-lived download address for one collection's ZIP - the browser fetches it from Microsoft directly.
-    param($Data)
-    $id = [string]$Data.id; $req = [string]$Data.request
-    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' -or $req -notmatch '^[0-9a-zA-Z_-]{1,120}$') { return @{ ok = $false; error = 'Which collection?' } }
-    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
-        param($Graph)
-        & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/logCollectionRequests/$req/createDownloadUrl" 'POST' @{}
-    }.GetNewClosure()
-    if (-not $r.ok) { return @{ ok = $false; error = "No download address: $($r.error)" } }
-    $url = [string]$(if ($r.value -is [string]) { $r.value } elseif ($r.value) { $r.value.value } else { '' })
-    if ($url -notmatch '^https://') { return @{ ok = $false; error = "Intune gave no download address for it." } }
-    return @{ ok = $true; url = $url }
 }
 
 function Global:Invoke-WebSyncDevice {

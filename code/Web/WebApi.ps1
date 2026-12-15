@@ -1127,9 +1127,6 @@ function Global:Invoke-WebApi {
         '/api/delivery-check'   { $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1; if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }; $c = Get-WebDeliveryCheck -App $a; return @{ ok = $true; can = [bool]$c.can; reason = [string]$c.reason; version = [string]$c.version; type = $(if ($c.delivery) { [string]$c.delivery.type } else { '' }); file = $(if ($c.delivery) { [string]$c.delivery.file } else { '' }); arguments = $(if ($c.delivery) { [string]$c.delivery.arguments } else { '' }); url = $(if ($c.delivery) { [string]$c.delivery.url } else { '' }); delivery = $(if ([string]$a.delivery -eq 'package') { 'package' } else { 'winget' }); sent = $(if ([string]$a.deliverySent -eq 'package') { 'package' } else { 'winget' }) } }
         '/api/sync-failed'      { return (Invoke-WebSyncFailedDevices $Data) }
         '/api/device-sync'      { return (Invoke-WebSyncDevice $Data) }
-        '/api/device-logs-start' { return (Start-WebDeviceLogCollection $Data) }
-        '/api/device-logs'      { return (Get-WebDeviceLogCollections $Data) }
-        '/api/device-logs-url'  { return (Get-WebDeviceLogDownloadUrl $Data) }
         '/api/device-summary-start' { return (Start-WebDeviceLogSummary $Data) }
         '/api/device-summary'   { return (Get-WebDeviceLogSummary $Data) }
         '/api/group-reach'      { return (Get-WebGroupReach $Data) }
