@@ -1133,7 +1133,9 @@ async function saveAppForm(opts = {}) {
   const undo = savedFrom && savedFrom === r.name ? [{ label: 'Undo', run: () => undoAppSave(r.name) }] : [];
   // Save and send (2.54.0): what it has waiting goes to Intune at once - settings and groups alike.
   // 2.62.3: files in its packages folder changed since its package was built - Save and send builds it and sends it all.
-  if (row && row.hasAppId && opts.send && typeof needsPackage === 'function' && needsPackage(row)) { sendWithPackage(r.name); toast(`${r.name} saved - building its package and sending it to Intune.`, false, undo); }
+  // 2.79.4: its dependencies not in Intune yet - Send to Intune sends them first (packages built), then this app's settings.
+  if (row && row.hasAppId && opts.withDeps) { openDeploy([r.name]); toast(`${r.name} saved - Send to Intune sends what it depends on first, then its settings.`, false, undo); }
+  else if (row && row.hasAppId && opts.send && typeof needsPackage === 'function' && needsPackage(row)) { sendWithPackage(r.name); toast(`${r.name} saved - building its package and sending it to Intune.`, false, undo); }
   else if (row && row.hasAppId && row.unsent && opts.send) { sendChangesNow([r.name]); toast(`${r.name} saved - sending its ${row.unsent.split(',').join(' and ')} to Intune.`, false, undo); }
   // Nothing known as waiting (2.73.1): what Intune has isn't known here (never sent from here, or before this was kept) -
   // Save and send sends its settings all the same; before, it only saved, and said nothing about it.
@@ -1610,9 +1612,11 @@ function depsNote() {
   p.hidden = !missing.length;
   if (!missing.length) return;
   const list = missing.join(', '), one = missing.length === 1;
-  p.textContent = $('aAppId').value.trim()
-    ? `${list} ${one ? "isn't" : "aren't"} in Intune yet - send ${one ? 'it' : 'them'} first, then send this app's settings again: Intune links a dependency only once it has it.`
-    : `${list} ${one ? "isn't" : "aren't"} in Intune yet - Send to Intune sends ${one ? 'it' : 'them'} first, with this app.`;
+  // 2.79.4: in Intune already - a button does it: saved, then Send to Intune with the dependencies first (built if needed).
+  if ($('aAppId').value.trim()) p.replaceChildren(`${list} ${one ? "isn't" : "aren't"} in Intune yet - Intune links a dependency only once it has it. `,
+    el('button', { type: 'button', class: 'linkbtn', text: `Save and send ${one ? 'it' : 'them'} first...`, title: `Save this app, then Send to Intune: ${list} first (${one ? 'its package' : 'their packages'} built if needed), then this app's settings`,
+      onclick: () => { if ($('appForm').reportValidity()) saveAppForm({ withDeps: true }); } }));
+  else p.textContent = `${list} ${one ? "isn't" : "aren't"} in Intune yet - Send to Intune sends ${one ? 'it' : 'them'} first, with this app.`;
 }
 $('xDeps').addEventListener('change', e => { if (e.target.matches('[data-dep]')) depsNote(); });
 $('deploySec').addEventListener('input', () => { deployTouched = true; });
