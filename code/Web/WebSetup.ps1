@@ -54,7 +54,9 @@ function Global:Get-WebDiagnostics {
                 $miss = @($perm.rows | Where-Object { $_.status -in 'missing', 'partly' } | ForEach-Object { [string]$_.name })
                 $live.Add((& $line $(if ($miss.Count) { 'failed' } else { 'ok' }) $(if ($miss.Count) { "$(Format-Count ($miss.Count) 'API permission') to add - Check permissions above shows what for" } else { 'API permissions: everything in use is there' }) $miss))
                 $syncRow = @($perm.rows | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All' })[0]
-                if ($syncRow -and $syncRow.status -eq 'notset') { $live.Add((& $line 'warn' 'The Sync buttons and Collect logs (a device, a failed install, a release ring) need DeviceManagementManagedDevices.PrivilegedOperations.All - not granted: In Entra ID, Add required permissions... offers it' @())) }
+                if ($syncRow -and $syncRow.status -eq 'notset') { $live.Add((& $line 'warn' 'The Sync buttons (a device, a failed install, a release ring) need DeviceManagementManagedDevices.PrivilegedOperations.All - not granted: In Entra ID, Add required permissions... offers it' @())) }
+                $logRow = @($perm.rows | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.ReadWrite.All' })[0]
+                if ($logRow -and $logRow.status -eq 'notset') { $live.Add((& $line 'warn' 'Collect logs (a device''s page) needs DeviceManagementManagedDevices.ReadWrite.All - not granted: In Entra ID, Add required permissions... offers it' @())) }
             }
             $f = @(Get-IntuneLinkFindings -Apps $apps -IntuneApps $intune)
             $by = { param($a) @($f | Where-Object { @($_.Actions) -contains $a }) }

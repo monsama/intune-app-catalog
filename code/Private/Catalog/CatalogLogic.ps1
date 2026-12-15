@@ -2614,7 +2614,9 @@ function Global:Get-PermissionReport {
         @('Mail.Send', [bool]$Usage.Mail, 'Email alerts from the nightly run, sent from the mailbox set under Alerts (limit it to that mailbox with an application access policy)', 'Email alerts are set up.'),
         @('User.Read.All', [bool]$Usage.GroupsPage, 'Users, read only: the Groups page searches users to add as members and shows the members'' names', 'The Groups page adds users to groups.'),
         @('DeviceManagementConfiguration.Read.All', [bool]$Usage.Filters, 'Assignment filters, read only: the editor lists them, and each send looks the app''s filter up by its name', 'Apps have an assignment filter - it is looked up by name.'),
-        @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices and collect their logs: ask devices to check in with Intune now - Sync now and Collect logs on a device''s page, Sync beside a failed install (an app''s Devices tab), Sync the devices of an error (Why installs fail), and right after a release the devices of its ring (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
+        @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices: ask devices to check in with Intune now - Sync now on a device''s page, Sync beside a failed install (an app''s Devices tab), Sync the devices of an error (Why installs fail), and right after a release the devices of its ring (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
+        # 2.80.2: Collect logs - Graph's createDeviceLogCollectionRequest takes ReadWrite.All, not PrivilegedOperations.All.
+        @('DeviceManagementManagedDevices.ReadWrite.All', [bool]$Usage.CollectLogs, 'Collect logs on a device''s page: ask Intune for the device''s diagnostics (its logs, event logs, registry) - this app changes nothing else on devices with it', 'Collect logs is used.'),
         @('Device.Read.All', [bool]$Usage.Devices, 'Devices, read only: install status lists the devices in an app''s groups that haven''t reported yet, and the Groups page shows device members by name', 'Apps are assigned to groups - install status lists their devices that haven''t reported yet; without it Graph gives those devices no name.')
     )
     foreach ($f in $feat) {
@@ -2627,17 +2629,18 @@ function Global:Get-PermissionReport {
         # 2.70.0: the Sync buttons use it whenever someone clicks them - kept, not "remove it".
         elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'optional' $f[2] 'For the Sync buttons (a device''s page, a failed install, an error''s failed devices) - syncing after a release is off (Settings > Updates). It lets this app ask devices to check in, nothing more.' }
         elseif (-not $isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'notset' $f[2] 'Needed for the Sync buttons (a device''s page, beside a failed install, an error''s failed devices) - without it they say it is missing. Add it if you want to sync devices from here.' }
+        elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.ReadWrite.All') { & $row $f[0] 'optional' $f[2] 'For Collect logs on a device''s page. It also covers DeviceManagementManagedDevices.Read.All.' }
+        elseif (-not $isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.ReadWrite.All') { & $row $f[0] 'notset' $f[2] 'Needed for Collect logs on a device''s page - without it the button says it is missing. Add it if you want to collect logs from here.' }
         elseif ($isGranted -and $f[0] -ne 'Mail.Send') { & $row $f[0] 'optional' $f[2] 'Read only - nothing here uses it yet; it is used as soon as you do. Fine to keep.' }
         elseif ($isGranted) { & $row $f[0] 'unused' $f[2] $(if ($f[0] -eq 'Mail.Send') { 'No email alerts are set up - and Mail.Send can send as any mailbox: remove it, or limit it with an application access policy.' } else { 'Nothing here uses it yet.' }) }
         # Not there and not needed yet (2.38.45): its own status - "Optional" alone read the same as one that is there.
         else { & $row $f[0] 'notset' $f[2] 'Not needed yet - add it once you use this.' }
     }
-    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
+    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'DeviceManagementManagedDevices.ReadWrite.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
     # Directory.Read.All covers Device.Read.All and User.Read.All - known (not "remove it") when it stands in for it.
     if (($Usage.Devices -and -not (& $has 'Device.Read.All')) -or ($Usage.GroupsPage -and -not (& $has 'User.Read.All'))) { $known += 'Directory.Read.All' }
     # ReadWrite stands in for Read.All when filters are used; otherwise it's a broad one never needed (below).
     if ($Usage.Filters -and -not (& $has 'DeviceManagementConfiguration.Read.All')) { $known += 'DeviceManagementConfiguration.ReadWrite.All' }
-    if ($Usage.Inventory -and -not (& $has 'DeviceManagementManagedDevices.Read.All')) { $known += 'DeviceManagementManagedDevices.ReadWrite.All' }
     if ((& $has 'Group.Read.All') -and (& $has 'Group.ReadWrite.All')) { & $row 'Group.Read.All' 'unused' 'Reading groups' 'Group.ReadWrite.All covers it.' }
     $broad = '^(Directory\.ReadWrite\.All|Application\.ReadWrite\.All|AppRoleAssignment\.ReadWrite\.All|RoleManagement\.ReadWrite\.Directory|DeviceManagementConfiguration\.ReadWrite\.All|DeviceManagementRBAC\.ReadWrite\.All|Sites\.FullControl\.All|Mail\.ReadWrite|Files\.ReadWrite\.All|User\.ReadWrite\.All)$'
     foreach ($p in @($g | Where-Object { $known -notcontains $_ } | Sort-Object)) {
