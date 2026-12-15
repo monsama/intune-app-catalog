@@ -5,6 +5,10 @@
 - Script editor: changed, then another file's tab (Install.ps1 -> Uninstall.ps1) or Close - Save is offered beside Discard and Cancel (only Discard was); the commands and the detection script offer Apply.
 - Script editor: the hint in its foot sits on the buttons' middle line. A layout test checks every text and button in that row.
 - Editor: Edit Install.ps1 and Edit Uninstall.ps1 are one width.
+- Read from Intune and Checks: a filter on [All devices] / [All users] is read (it counted as no filter - Read from Intune took that, and the next Send assignments dropped it); an app assigned to nobody isn't compared for exclusions or a filter (Intune can't hold them then); taking Intune's exclusions or filter notes the groups as sent.
+- Add to catalog from Intune: an app's exclusions and assignment filter come along (the first Send assignments stripped them).
+- Rename: refused, with why, when the packages folder can't follow the new name (another app's package is in it, or a folder of that name is there) - it stayed behind and the app lost its package and its scripts' version; on Windows a rename by capitals only says nothing (it said "there already").
+- Releases: an app without any App version (it installed winget's newest) can be released again - 2.79.0 refused its first release. The nightly run says when the clean-up of old releases waited for a release or send of the app.
 - Member search (Groups, standard groups, test groups): a user found comes with their devices - the PCs Intune has them as primary user of - set in under them, each to add on its own (the Entra ID device object a group takes).
 - Editor, Dependencies: a dependency not in Intune yet, ticked for an app that is - "Save and send it first..." saves the app and opens Send to Intune: the dependency first (its package built if needed), then the app's settings with the link to it.
 

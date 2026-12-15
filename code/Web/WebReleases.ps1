@@ -190,7 +190,8 @@ function Global:Start-WebRelease {
     if ($version -eq $current) { return @{ ok = $false; error = "$name is at $version already." } }
     # The version in Intune now becomes the rollback target (sweep 2.79.0): one the catalog can't keep as a release (empty,
     # or with a space) was dropped on the next read - no rollback, and cleanup and retire no longer knew that Intune app.
-    if (-not (Test-ReleaseVersionText $current)) { return @{ ok = $false; error = "$name's App version ('$current') isn't one a release can keep - set it to the version in Intune now (the editor, Updates), then release." } }
+    # None at all (2.79.3): an app that installed winget's newest until now - its first release goes on (nothing to roll back to).
+    if ($current -and -not (Test-ReleaseVersionText $current)) { return @{ ok = $false; error = "$name's App version ('$current') isn't one a release can keep - set it to the version in Intune now (the editor, Updates), then release." } }
     # A Winget version whose installer is gone would fail on every pilot device - not released.
     if (-not $own -and -not $Global:App.TestGraph) {
         $dl = Test-WebPinnedDownload -WingetId $a.wingetId -Version $version

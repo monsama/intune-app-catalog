@@ -620,12 +620,15 @@ function Global:Get-GroupFieldDiffs {
         }
     }
     # 2.79.1: the exclusions and the assignment filter, when the reading step brought them (older ones didn't).
-    if ($RemoteResult.PSObject.Properties['ExcludeGroupNames']) {
+    # Only where either side assigns it at all (2.79.3): without an inclusion Intune holds neither - not a difference.
+    $incl = { param($x) @(@($x) | Where-Object { $_ }).Count }
+    $anyIncl = (& $incl $LocalApp.requiredFor) + (& $incl $LocalApp.availableFor) + (& $incl $LocalApp.uninstallFor) + (& $incl $RemoteResult.RequiredGroupNames) + (& $incl $RemoteResult.AvailableGroupNames) + (& $incl $RemoteResult.UninstallGroupNames)
+    if ($anyIncl -and $RemoteResult.PSObject.Properties['ExcludeGroupNames']) {
         $localStr = (@(@($LocalApp.excludeFor) | Where-Object { $_ }) | Sort-Object) -join ", "
         $remoteStr = (@(@($RemoteResult.ExcludeGroupNames) | Where-Object { $_ }) | Sort-Object) -join ", "
         if ($localStr -ne $remoteStr) { $diffs.Add([pscustomobject]@{ Field = 'Excluded'; Local = $localStr; Remote = $remoteStr }) }
     }
-    if ($RemoteResult.PSObject.Properties['FilterFetchOk'] -and $RemoteResult.FilterFetchOk) {
+    if ($anyIncl -and $RemoteResult.PSObject.Properties['FilterFetchOk'] -and $RemoteResult.FilterFetchOk) {
         $fText = { param($n, $m) $n = ([string]$n).Trim(); if (-not $n) { '' } else { "$n ($(if ([string]$m -eq 'exclude') { 'exclude' } else { 'include' }))" } }
         $localStr = & $fText $LocalApp.assignmentFilter $LocalApp.assignmentFilterMode
         $remoteStr = & $fText $RemoteResult.FilterName $RemoteResult.FilterMode

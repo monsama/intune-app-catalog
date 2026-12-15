@@ -4146,6 +4146,9 @@ $gdOld = [pscustomobject]@{ RequiredGroupNames = @('SG-A'); AvailableGroupNames 
 $gdNew = [pscustomobject]@{ RequiredGroupNames = @('SG-A'); AvailableGroupNames = @(); UninstallGroupNames = @(); ExcludeGroupNames = @('SG-Y'); FilterName = 'Corp PCs'; FilterMode = 'exclude'; FilterFetchOk = $true }
 Assert-Equal 0 @(Get-GroupFieldDiffs -LocalApp $gdLocal -RemoteResult $gdOld).Count "Get-GroupFieldDiffs (2.79.1): an older reading step without exclusions compares as before"
 Assert-Equal "Excluded,Assignment filter" ((@(Get-GroupFieldDiffs -LocalApp $gdLocal -RemoteResult $gdNew) | ForEach-Object { $_.Field }) -join ',') "Get-GroupFieldDiffs (2.79.1): another exclusion and another filter mode are differences"
+$gdNone = [pscustomobject]@{ requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @('SG-X'); assignmentFilter = 'Corp PCs'; assignmentFilterMode = 'include' }
+$gdEmpty = [pscustomobject]@{ RequiredGroupNames = @(); AvailableGroupNames = @(); UninstallGroupNames = @(); ExcludeGroupNames = @(); FilterName = ''; FilterMode = ''; FilterFetchOk = $true }
+Assert-Equal 0 @(Get-GroupFieldDiffs -LocalApp $gdNone -RemoteResult $gdEmpty).Count "Get-GroupFieldDiffs (2.79.3): no inclusion on either side - Intune holds no exclusion or filter, not a difference"
 
 # 2.78.0: every "function" line at the start of a line in the code is a function to PowerShell - a stray quote before it
 # (a log line ending ."") made the rest of WebReleases.ps1 one long string: it parsed, and its functions were gone.
