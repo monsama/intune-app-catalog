@@ -275,6 +275,21 @@ try {
       await page.click('#seSave'); await page.waitForTimeout(400);
       check(saved.length === 1 && saved[0].file === 'Install.ps1' && /SettingsVersion = '2'/.test(saved[0].text) && saved[0].hash === 'h1' && /^Saved/.test(await page.textContent('#seStatus')),
         `${label}: the Save button saves the script`, JSON.stringify({ saved: saved.length, status: await page.textContent('#seStatus') }));
+      // 2.79.3: a footer's text sits on the buttons' middle line - every visible text and button in the dialog's action row.
+      const mid = await page.evaluate(() => {
+        const row = document.querySelector('#dlgCode .actions'), c = r => (r.top + r.bottom) / 2;
+        const btn = c(document.getElementById('seSave').getBoundingClientRect());
+        return [...row.querySelectorAll('span, button')].filter(x => x.offsetParent && x.textContent.trim()).map(x => ({ t: x.textContent.trim().slice(0, 20), off: Math.round(Math.abs(c(x.getBoundingClientRect()) - btn)) })).filter(x => x.off > 2);
+      });
+      check(!mid.length, `${label}: the hint and the buttons share one middle line`, JSON.stringify(mid));
+      // 2.79.3: changed, then another file's tab: Save is offered beside Discard - and saves before moving on.
+      await page.evaluate(() => { const t = document.getElementById('seText'); t.value = t.value.replace("'2'", "'3'"); t.dispatchEvent(new Event('input')); });
+      await page.waitForTimeout(300);
+      await page.evaluate(() => { const b = [...document.querySelectorAll('#seTabs .setab')].find(x => x.textContent === 'Uninstall.ps1'); b.click(); });
+      await page.waitForSelector('#dlgAsk[open]', { timeout: 3000 }).catch(() => {});
+      const askState = await page.evaluate(() => ({ ok: document.getElementById('askOk').textContent, alt: document.getElementById('askAlt').hidden ? '' : document.getElementById('askAlt').textContent }));
+      await page.click('#askOk'); await page.waitForTimeout(600);
+      check(askState.ok === 'Save' && askState.alt === 'Discard' && saved.length === 2 && /SettingsVersion = '3'/.test(saved[1].text), `${label}: switching files with changes offers Save (and Discard) - Save saves first`, JSON.stringify({ askState, saved: saved.length }));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

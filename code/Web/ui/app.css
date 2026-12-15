@@ -1249,6 +1249,8 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 .blk.lock .bval { color: var(--muted); }
 /* Read-only values start where an input's text does (its 1px border + 8px padding) - one straight column (2.38.48). */
 .blk.lock .bval, .blk.link .bval, .blk.action .bval { padding-left: 11px; }
+/* 2.79.3: Edit Install.ps1 and Edit Uninstall.ps1 one width, one under the other - the text centred. */
+.blk.action > .btn { min-width: 12.5em; justify-content: center; text-align: center; }
 .blk.edit, .blk.list { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .blk.edit .blab, .blk.list .blab { color: var(--accent); }
 .blk.edit .bval { grid-column: 2 / 4; }
@@ -1303,6 +1305,8 @@ input.preview, textarea.preview { background: var(--bd2); color: var(--muted); c
 .brec .blk .bchip:focus-within { box-shadow: var(--ring, 0 0 0 2px var(--accent-soft)); }
 .blockbar .bnote { color: var(--warn); }
 .blockbar .bfoot { padding: 8px 12px; border-top: 1px solid var(--bd2); }
+/* 2.79.3: the hint on the buttons' middle line, not at their foot. */
+.scriptdlg .actions.split > div { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .scriptdlg .sehint { font-size: 11px; margin-right: 6px; }
 @media (max-width: 760px) { .scriptdlg .sehint { display: none; } }
 .scriptdlg .sehead { padding-right: 112px; }

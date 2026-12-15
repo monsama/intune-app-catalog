@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.79.3
+
+- Script editor: changed, then another file's tab (Install.ps1 -> Uninstall.ps1) or Close - Save is offered beside Discard and Cancel (only Discard was); the commands and the detection script offer Apply.
+- Script editor: the hint in its foot sits on the buttons' middle line. A layout test checks every text and button in that row.
+- Editor: Edit Install.ps1 and Edit Uninstall.ps1 are one width.
+
 ## 2.79.2
 
 - Send as package: Windows' own app frameworks (Microsoft.VCLibs.14 and its desktop form) a manifest names as package dependencies don't keep an app with winget - they are on every Windows 10/11 PC (HP Support Assistant from the recommended apps couldn't go as a package).

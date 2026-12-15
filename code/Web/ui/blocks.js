@@ -467,9 +467,19 @@ function showCommand(which) {
   paintScript();
   $('seText').focus(); $('seText').setSelectionRange(0, 0); $('seText').scrollLeft = 0;
 }
+// Unsaved changes (2.79.3): Save offered too, not only Discard - switching to Uninstall.ps1 after editing Install.ps1
+// lost the edit or meant going back to save it. True when the editor may move on (saved or discarded).
 async function leaveScript() {
-  if (se.command) return (se.cmds.install === se.cmdOrig.install && se.cmds.uninstall === se.cmdOrig.uninstall) || ask('Discard your changes to the commands?', { ok: 'Discard', danger: true });
-  return $('seText').value === se.original || ask(`Discard your changes to ${se.detection ? 'the detection script' : se.file}?`, { ok: 'Discard', danger: true });
+  const same = se.command ? (se.cmds.install === se.cmdOrig.install && se.cmds.uninstall === se.cmdOrig.uninstall) : $('seText').value === se.original;
+  if (same) return true;
+  const what = se.command ? 'the commands' : se.detection ? 'the detection script' : se.file;
+  const r = await ask(`Save your changes to ${what}?\n\nDiscard drops them.`, { ok: se.command || se.detection ? 'Apply' : 'Save', alt: 'Discard', danger: false });
+  if (r === 'alt') return true;
+  if (!r) return false;
+  await saveCodeEditor();
+  // The commands and the detection script close the editor once applied; a file is saved when what is shown is what was saved.
+  if (!$('dlgCode').open) return false;
+  return $('seText').value === se.original;
 }
 async function closeScript() { if (await leaveScript()) $('dlgCode').close(); }
 // Renamed (2.39.0 sweep): scripts.js has a saveScript too - Ctrl+S here ran the Platform scripts page's save.
