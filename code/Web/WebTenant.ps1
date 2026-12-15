@@ -127,7 +127,8 @@ function Global:Get-WebInstallOverview {
     # 2.79.4: an app that comes only as another app's dependency (no group of its own): Intune's summary counts it by its
     # assignments, so it showed nothing - its device report lists the PCs it went to with the app that needs it.
     $needed = @{}; foreach ($x in $apps) { if ($x.metadata) { foreach ($dn in @($x.metadata.dependencies)) { if ($dn) { $needed[([string]$dn).ToLowerInvariant()] = $true } } } }
-    $depOnly = @($apps | Where-Object { $needed.ContainsKey(([string]$_.appName).ToLowerInvariant()) -and -not @(@($_.requiredFor) + @($_.availableFor) | Where-Object { $_ }).Count } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() })
+    # Also with groups of its own (both ways): the device report holds the PCs of both, each once - the summary maybe not.
+    $depOnly = @($apps | Where-Object { $needed.ContainsKey(([string]$_.appName).ToLowerInvariant()) } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() })
     foreach ($r in $rows) { if ($depOnly -contains [string]$r.appId) { $r['viaDependency'] = $true } }
     $withFail = @(@($rows | Where-Object { $_.failed -gt 0 }) + @($rows | Where-Object { $_.viaDependency -and -not $_.failed }) | Select-Object -First 20)
     if ($withFail.Count) {

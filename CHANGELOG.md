@@ -2,7 +2,7 @@
 
 ## 2.79.4
 
-- Apps list, Installed: an app that comes only as another app's dependency (no group of its own) shows how many PCs have it - read from its device report, where Intune lists the PCs it went to with the app that needs it (its summary counts by assignments, so it showed nothing). The tooltip says which app it came with; a click lists the PCs.
+- Apps list, Installed: an app that comes only as another app's dependency (no group of its own) shows how many PCs have it - read from its device report, where Intune lists the PCs it went to with the app that needs it (its summary counts by assignments, so it showed nothing). The same for one that has groups of its own as well: the PCs of both ways, each once. The tooltip says which app it came with; a click lists the PCs.
 
 ## 2.79.3
 
