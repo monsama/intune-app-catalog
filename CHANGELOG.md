@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.2
+
+- Editor: Save and send for an app not in Intune yet opens Send to Intune at once - its plan (the package built, what it depends on sent first), sent with one more click. It only saved and offered the button before.
+
 ## 2.80.1
 
 Sweep over 2.79.6-2.80.0.

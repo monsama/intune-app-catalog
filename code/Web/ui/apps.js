@@ -1159,7 +1159,9 @@ async function saveAppForm(opts = {}) {
     toast(`${r.name} saved in the catalog - Intune still has the old ${s.join(' and ')}.`, false,
       [{ label: s.length > 1 ? 'Send changes now' : s.includes('settings') ? 'Send settings now' : 'Send assignments now', run: () => sendChangesNow([r.name]) }, ...undo]);
   }
-  else if (opts.send && row && !row.hasAppId) toast(`${r.name} saved - it isn't in Intune yet: Send to Intune creates it.`, false, [{ label: 'Send to Intune', run: () => openDeploy([r.name]) }, ...undo]);
+  // Not in Intune yet (2.80.2): Save and send goes on to Send to Intune at once - its plan (the package built, what it
+  // depends on sent first) shown to send with one more click; it only offered the button before.
+  else if (opts.send && row && !row.hasAppId) { openDeploy([r.name]); toast(`${r.name} saved - Send to Intune creates it (and what it depends on first).`, false, undo); }
   else if (!opts.quiet && undo.length) toast(`${r.name} saved.`, false, undo);
   return r.name;
 }
