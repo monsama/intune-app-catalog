@@ -1350,13 +1350,13 @@ function Global:Add-WebDeviceWatch {
       from the server's loop). -Devices: Intune device ID -> name ('' when not known yet). Kept in memory: a restart
       forgets them (the device page still lists the logs).
     #>
-    param([ValidateSet('logs', 'sync')][string]$Kind, [hashtable]$Devices, [string]$Label)
+    param([ValidateSet('logs', 'sync', 'summary')][string]$Kind, [hashtable]$Devices, [string]$Label)
     if (-not $Devices -or -not $Devices.Count) { return }
     if (-not $Global:App.DeviceWatches) { $Global:App.DeviceWatches = [hashtable]::Synchronized(@{}) }
     $now = [DateTime]::UtcNow
     $key = "$Kind|$Label|$((@($Devices.Keys) | Sort-Object) -join ',')"
     $Global:App.DeviceWatches[$key] = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
-        Until = $now.AddHours($(if ($Kind -eq 'logs') { 3 } else { 2 })); Done = @{} }
+        Until = $now.AddHours($(if ($Kind -eq 'summary') { 8 } elseif ($Kind -eq 'logs') { 3 } else { 2 })); Done = @{} }
 }
 
 function Global:ConvertTo-WebUtcTime {
@@ -1379,6 +1379,30 @@ function Global:Watch-WebDevices {
     $now = [DateTime]::UtcNow
     foreach ($key in @($w.Keys)) {
         $x = $w[$key]; if (-not $x) { continue }
+        if ($x.Kind -eq 'summary') {
+            # 2.80.5: the error summary's script - its run on the device, with its output.
+            $id = [string]@($x.Devices.Keys)[0]; $all = Read-WebLogSummaries; $s = $all[$id]
+            if (-not $s -or [string]$s.state -ne 'pending') { $w.Remove($key); continue }
+            $name = $(if ($s.name) { [string]$s.name } else { 'The device' }); $sid = [string]$s.script
+            $st = Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All' -Action {
+                param($Graph) @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid/deviceRunStates").value)
+            }.GetNewClosure()
+            $run = if ($st.ok) { @($st.value | Where-Object { [string]$_.runState -match '^(success|fail)' }) | Select-Object -First 1 }
+            $started = ConvertTo-WebUtcTime $s.at
+            if ($run) {
+                $ok = [string]$run.runState -eq 'success' -and [string]$run.resultMessage
+                $s.text = $(if ($ok) { Format-WebLogSummaryText ([string]$run.resultMessage) } else { "The script failed on the device: $([string]$run.errorDescription) $([string]$run.resultMessage)".Trim() })
+                $s.state = $(if ($ok) { 'ready' } else { 'failed' }); $s.at = [DateTime]::UtcNow.ToString('o')
+                Save-WebLogSummaries; Remove-WebLogSummaryParts -ScriptId $sid -GroupId ([string]$s.group); $w.Remove($key)
+                Write-Log $(if ($ok) { "[OK] Error summary of $name is ready - its device page (Devices) shows it." } else { "[FAILED] The error summary of $name couldn't be read: $($s.text)" })
+            }
+            elseif ($started -and ($now - $started).TotalHours -ge 8) {
+                $s.state = 'timeout'; $s.at = [DateTime]::UtcNow.ToString('o')
+                Save-WebLogSummaries; Remove-WebLogSummaryParts -ScriptId $sid -GroupId ([string]$s.group); $w.Remove($key)
+                Write-Log "[WARN] $name hasn't run the error summary in 8 hours - it may be off; the temporary script and group are removed. Ask again when it is on."
+            }
+            continue
+        }
         if ($x.Kind -eq 'logs') {
             $id = [string]@($x.Devices.Keys)[0]; $name = [string]$x.Devices[$id]; if (-not $name) { $name = 'The device' }
             $r = Get-WebDeviceLogCollections @{ id = $id }
@@ -1445,6 +1469,190 @@ function Global:Get-WebDeviceDiagnosticsFallback {
     if (-not $roles.Count -or (Test-GraphTokenRefreshDue -Permission $Permission -Roles $roles -Last $null)) { return $null }
     return @{ portal = "https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/$Id"
         note = "Intune refused this app the device's diagnostics although $Permission is granted - it does them in the Intune admin center: the device's page there, Collect diagnostics (and Device diagnostics to download them)." }
+}
+
+function Global:Get-WebLogSummaryScript {
+    # 2.80.5: the device side of Get error summary - reads, changes nothing (see Start-WebDeviceLogSummary).
+    return @'
+# Intune App Catalog - error summary of this PC. Reads only: it changes nothing here.
+# What Intune's own diagnostics would show first, in a few lines: restart pending, apps Intune failed to install,
+# the last errors of the Intune Management Extension, this catalog's install logs and Office.
+$ErrorActionPreference = 'SilentlyContinue'
+$out = New-Object System.Collections.Generic.List[string]
+$cut = { param($t, $n) $t = ([string]$t -replace '\s+', ' ').Trim(); if ($t.Length -gt $n) { $t.Substring(0, $n) + '...' } else { $t } }
+$os = Get-CimInstance Win32_OperatingSystem
+$disk = Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='C:'"
+$pend = @()
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending') { $pend += 'servicing' }
+if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $pend += 'Windows Update' }
+if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations).PendingFileRenameOperations) { $pend += 'file renames' }
+$out.Add("PC: $env:COMPUTERNAME - Windows $($os.Version) - up since $(if ($os.LastBootUpTime) { $os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm') }) - C: $(if ($disk) { [math]::Round($disk.FreeSpace / 1GB, 1) }) GB free - restart pending: $(if ($pend.Count) { $pend -join ', ' } else { 'no' })")
+# Apps Intune tried and failed (its own record of each app on this PC).
+$fails = @()
+foreach ($u in @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps')) {
+    foreach ($a in @(Get-ChildItem -LiteralPath $u.PSPath)) {
+        if ($a.PSChildName -notmatch '^([0-9a-fA-F-]{36})_\d+$') { continue }
+        $app = $Matches[1]
+        $msg = (Get-ItemProperty -LiteralPath $a.PSPath).EnforcementStateMessage
+        if (-not $msg) { $msg = (Get-ItemProperty -LiteralPath (Join-Path $a.PSPath 'EnforcementStateMessage')).EnforcementStateMessage }
+        if (-not $msg) { continue }
+        try { $j = $msg | ConvertFrom-Json } catch { continue }
+        $code = [long]$j.ErrorCode
+        if ($code -ne 0 -or [int]$j.EnforcementState -ge 5000) { $fails += "APP $app error $('0x{0:X8}' -f ([long]$code -band 4294967295)) ($code)" }
+    }
+}
+$fails = @($fails | Select-Object -Unique)
+$out.Add("Failed installs Intune knows of: $($fails.Count)")
+foreach ($f in @($fails | Select-Object -First 10)) { $out.Add("  $f") }
+# The last errors of the Intune Management Extension (its app log), newest last.
+$ime = Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs'
+$errs = @()
+foreach ($f in @('AppWorkload.log', 'IntuneManagementExtension.log')) {
+    $p = Join-Path $ime $f
+    if (-not (Test-Path -LiteralPath $p)) { continue }
+    foreach ($l in @(Get-Content -LiteralPath $p -Tail 3000)) {
+        if ($l -match '^<!\[LOG\[(.*?)\]LOG\]!><time="(\d\d:\d\d):\d\d[^"]*" date="(\d+)-(\d+)-\d+".*type="3"') { $errs += "$($Matches[3]).$($Matches[4]) $($Matches[2]) $(& $cut $Matches[1] 170)" }
+    }
+}
+$errs = @($errs | Select-Object -Unique | Select-Object -Last 6)
+if ($errs.Count) { $out.Add('Last errors of the Intune Management Extension:'); foreach ($e in $errs) { $out.Add("  $e") } }
+# This catalog's install logs touched in the last 7 days: the last line of each.
+$own = @(Get-ChildItem (Join-Path $ime 'IntuneAppCatalog-*.log') | Where-Object { $_.LastWriteTime -gt (Get-Date).AddDays(-7) } | Sort-Object LastWriteTime -Descending | Select-Object -First 6)
+if ($own.Count) {
+    $out.Add('Catalog install logs (last line):')
+    foreach ($f in $own) { $last = @(Get-Content -LiteralPath $f.FullName -Tail 40 | Where-Object { $_.Trim() }) | Select-Object -Last 1; $out.Add("  $($f.BaseName -replace '^IntuneAppCatalog-', '') $($f.LastWriteTime.ToString('dd.MM HH:mm')): $(& $cut $last 150)") }
+}
+# Office: its version and channel, and the Office programs running now (they hold an Office install or update back).
+$c2r = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration'
+if ($c2r) { $out.Add("Office: $($c2r.ProductReleaseIds) $($c2r.VersionToReport)") }
+$run = @(Get-Process -Name WINWORD, EXCEL, OUTLOOK, POWERPNT, ONENOTE, MSACCESS, MSPUB, VISIO, WINPROJ, lync, Teams, OfficeClickToRun | ForEach-Object { $_.ProcessName } | Select-Object -Unique)
+$out.Add("Office programs running: $(if ($run.Count) { $run -join ', ' } else { 'none' })")
+$text = $out -join "`n"
+if ($text.Length -gt 3500) { $text = $text.Substring(0, 3500) + '...' }
+Write-Output $text
+'@
+}
+
+function Global:Read-WebLogSummaries {
+    # 2.80.5: the error summaries asked for and got, by Intune device ID - data\log-summaries.json (kept 14 days).
+    if ($Global:App.LogSummaries) { return $Global:App.LogSummaries }
+    $all = [hashtable]::Synchronized(@{})
+    $file = Join-Path $Global:App.RootPath 'data\log-summaries.json'
+    try {
+        $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+        foreach ($p in $j.PSObject.Properties) { $all[$p.Name] = $p.Value }
+    }
+    catch { }
+    $Global:App.LogSummaries = $all
+    return $all
+}
+
+function Global:Save-WebLogSummaries {
+    $all = Read-WebLogSummaries
+    $cut = (Get-Date).ToUniversalTime().AddDays(-14).ToString('o')
+    foreach ($k in @($all.Keys)) { if ([string]$all[$k].at -lt $cut -and [string]$all[$k].state -ne 'pending') { $all.Remove($k) } }
+    $file = Join-Path $Global:App.RootPath 'data\log-summaries.json'
+    try { [System.IO.File]::WriteAllText($file, (ConvertTo-Json -InputObject $all -Depth 5)) } catch { Write-Log "[WARN] The error summaries couldn't be saved: $($_.Exception.Message)" }
+}
+
+function Global:Format-WebLogSummaryText {
+    # 2.80.5: an app's Intune ID in the summary named by the catalog ("APP <id>" -> "Notepad++"), the error in words.
+    param([string]$Text)
+    $names = @{}
+    foreach ($a in @((Read-WebCatalogRecords).Apps)) { if ($a.appId) { $names[([string]$a.appId).ToLowerInvariant()] = [string]$a.appName } }
+    $lines = foreach ($l in ($Text -split "`r?`n")) {
+        if ($l -match '^\s*APP ([0-9a-fA-F-]{36}) error (0x[0-9A-Fa-f]{8}) \((-?\d+)\)') {
+            $n = $names[$Matches[1].ToLowerInvariant()]; $hex = $Matches[2]
+            $why = try { $i = Get-InstallErrorInfo $hex; if ($i -and $i.meaning) { " - $($i.meaning)" } else { '' } } catch { '' }
+            "  $(if ($n) { $n } else { "App $($Matches[1]) (not in the catalog)" }): $hex$why"
+        }
+        else { $l }
+    }
+    return ($lines -join "`n")
+}
+
+function Global:Remove-WebLogSummaryParts {
+    # The temporary platform script and its group, removed (the summary is read, or it took too long).
+    param([string]$ScriptId, [string]$GroupId)
+    [void](Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All' -Action {
+            param($Graph)
+            if ($ScriptId) { try { [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$ScriptId" 'DELETE') } catch { } }
+            if ($GroupId) { try { [void](& $Graph "https://graph.microsoft.com/v1.0/groups/$GroupId" 'DELETE') } catch { } }
+        }.GetNewClosure())
+}
+
+function Global:Start-WebDeviceLogSummary {
+    <#
+      2.80.5: Get error summary - Intune's device diagnostics refuse this app's sign-in, so a platform script reads the
+      device instead: a temporary group with only this device, a script that reads (restart pending, the apps Intune
+      failed to install with their errors, the Intune Management Extension's last errors, this catalog's install logs,
+      Office and the Office programs running) and writes it as its output, which Intune reports back. Watch-WebDevices
+      takes it (the bell says so) and removes the script and the group. Runs at the device's next check-in of the
+      Intune Management Extension (usually within an hour).
+    #>
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
+    $all = Read-WebLogSummaries
+    if ($all[$id] -and [string]$all[$id].state -eq 'pending') { return @{ ok = $false; error = 'Asked already - the summary comes when the device runs the script (usually within an hour).' } }
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmm')
+    $script = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-WebLogSummaryScript)))
+    $r = Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All' -Action {
+        param($Graph)
+        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$($id)?`$select=id,deviceName,azureADDeviceId"
+        $aad = [string]$d.azureADDeviceId
+        if ($aad -notmatch '^[0-9a-fA-F-]{36}$' -or $aad -eq '00000000-0000-0000-0000-000000000000') { throw "NOENTRA" }
+        $f = [Uri]::EscapeDataString("deviceId eq '$aad'")
+        $obj = @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id").value) | Select-Object -First 1
+        if (-not $obj) { throw "NOENTRA" }
+        $name = [string]$d.deviceName
+        $g = & $Graph 'https://graph.microsoft.com/v1.0/groups' 'POST' @{
+            displayName = "ICA error summary - $name - $stamp"; mailEnabled = $false; securityEnabled = $true
+            mailNickname = "ica-errsum-$([guid]::NewGuid().ToString('N').Substring(0, 10))"
+            description = 'Temporary - Intune App Catalog reads one device''s error summary with it, and removes it when done.'
+            'members@odata.bind' = @("https://graph.microsoft.com/v1.0/directoryObjects/$([string]$obj.id)")
+        }
+        $gid = [string]$g.id
+        try {
+            $s = & $Graph 'https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts' 'POST' @{
+                displayName = "ICA error summary - $name - $stamp"; description = 'Temporary - reads this device''s error summary for Intune App Catalog (changes nothing). Removed when done.'
+                scriptContent = $script; runAsAccount = 'system'; enforceSignatureCheck = $false; fileName = 'ica-error-summary.ps1'; runAs32Bit = $false
+            }
+            $sid = [string]$s.id
+            [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid/assign" 'POST' @{
+                    deviceManagementScriptAssignments = @(@{ target = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = $gid } }) })
+        }
+        catch {
+            if ($sid) { try { [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid" 'DELETE') } catch { } }
+            try { [void](& $Graph "https://graph.microsoft.com/v1.0/groups/$gid" 'DELETE') } catch { }
+            throw
+        }
+        @{ name = $name; script = $sid; group = $gid }
+    }.GetNewClosure()
+    if (-not $r.ok) {
+        if ("$($r.error)" -match 'NOENTRA') { return @{ ok = $false; error = 'This device has no device object in Entra ID - a group can''t hold it, so the script can''t reach it.' } }
+        return @{ ok = $false; error = "The summary couldn't be asked for: $($r.error)" }
+    }
+    $v = $r.value
+    $all[$id] = [pscustomobject]@{ state = 'pending'; name = [string]$v.name; at = (Get-Date).ToUniversalTime().ToString('o'); script = [string]$v.script; group = [string]$v.group; text = '' }
+    Save-WebLogSummaries
+    Add-WebDeviceWatch -Kind summary -Devices @{ $id = [string]$v.name }
+    Write-Log "[OK] Asked $($v.name) for an error summary (a temporary platform script - it runs at the device's next check-in)."
+    return @{ ok = $true }
+}
+
+function Global:Get-WebDeviceLogSummary {
+    # 2.80.5: the device's last error summary - @{ state = none | pending | ready | failed | timeout; at; text }.
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F-]{36}$') { return @{ ok = $false; error = 'Which device?' } }
+    $s = (Read-WebLogSummaries)[$id]
+    if (-not $s) { return @{ ok = $true; state = 'none' } }
+    # Still being waited for, but nobody watches it (the server restarted): watched again.
+    if ([string]$s.state -eq 'pending' -and -not ($Global:App.DeviceWatches -and @($Global:App.DeviceWatches.Keys | Where-Object { $_ -like "summary|*$id*" }).Count)) {
+        Add-WebDeviceWatch -Kind summary -Devices @{ $id = [string]$s.name }
+    }
+    return @{ ok = $true; state = [string]$s.state; at = [string]$s.at; text = [string]$s.text }
 }
 
 function Global:Start-WebDeviceLogCollection {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.5
+
+- Devices: Get error summary - Intune's device diagnostics refuse an app's own sign-in, so a temporary platform script (in a temporary group with only that PC) reads it instead: restart pending, free space, the apps Intune failed to install with their errors (named by the catalog), the last errors of the Intune Management Extension, this catalog's install logs, Office and the Office programs running. Intune brings the script's output back at the PC's next check-in; the bell says when it is there, the device page shows it, and the script and the group are removed. It changes nothing on the PC. Needs DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All.
+
 ## 2.80.4
 
 - Notifications for what was asked of devices: logs asked for with Collect logs - the bell says when they are collected (a click opens the device page to download them), when Intune couldn't collect them, or when they haven't come in 3 hours. Devices asked to sync (Sync now, Sync beside a failed install, Sync the devices of an error, a release ring) - the bell says when they checked in with Intune, or which hadn't within 2 hours. The server looks every 2 minutes, also with no page open; a restart forgets what it was watching.

@@ -364,6 +364,8 @@
           <div class="chipbox ro" id="devGroups"></div>
           <h3>Catalog apps for it <span class="muted" id="devAppCount"></span></h3>
           <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th title="What Intune's inventory finds on the device, compared with the catalog's version">Inventory</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody></table></div>
+          <div class="hrow"><h3>Error summary <span class="muted small">(read on the PC by a temporary script)</span></h3><span class="spacer"></span><button type="button" class="btn small" id="btnDevSummary" title="A temporary platform script reads this PC - restart pending, the apps Intune failed to install, the last errors of the Intune Management Extension, this catalog's install logs, Office and the Office programs running - and Intune brings it back; the script and its group are removed then. It changes nothing on the PC. Runs at its next check-in, usually within an hour.">Get error summary</button></div>
+          <div id="devSummary" class="devsummary"><p class="muted">Not read yet.</p></div>
           <h3>Logs collected <span class="muted small">(by Intune, kept 28 days)</span></h3>
           <div id="devLogs" class="runlist devlogs"><p class="muted">Not read yet.</p></div>
           <h3>Other catalog apps found on it</h3>
