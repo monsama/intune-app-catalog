@@ -210,6 +210,12 @@ $answers = [ordered]@{
     "POST v1.0/deviceManagement/managedDevices/md-2/syncDevice" = @{ __status = 204 }
     # 2.38.132: the device's primary user in Intune (read through `$batch - answered request by request).
     "GET beta/deviceManagement/managedDevices?`$filter=azureADDeviceId eq '$oldDev1'&`$select=userPrincipalName,userDisplayName,lastSyncDateTime" = @{ value = @(@{ userPrincipalName = 'anna@contoso.com'; userDisplayName = 'Anna Example'; lastSyncDateTime = '2026-12-01T09:00:00Z' }) }
+    # 2.79.3: a person found - their PCs in Intune under them (the Entra ID device object is what a group takes).
+    "GET v1.0/groups?`$filter=startswith(displayName,'Bea')&`$select=id,displayName&`$top=25" = @{ value = @() }
+    "GET v1.0/users?`$filter=startswith(displayName,'Bea') or startswith(userPrincipalName,'Bea') or startswith(mail,'Bea') or startswith(givenName,'Bea') or startswith(surname,'Bea')&`$select=id,displayName,userPrincipalName&`$top=25" = @{ value = @(@{ id = 'u-bea'; displayName = 'Bea Example'; userPrincipalName = 'bea@contoso.com' }) }
+    "GET v1.0/devices?`$filter=startswith(displayName,'Bea')&`$select=id,displayName,operatingSystem,deviceId,approximateLastSignInDateTime&`$top=25" = @{ value = @() }
+    "GET beta/deviceManagement/managedDevices?`$filter=userPrincipalName eq 'bea@contoso.com'&`$select=deviceName,azureADDeviceId,operatingSystem,lastSyncDateTime,userPrincipalName,userDisplayName&`$top=10" = @{ value = @(@{ deviceName = 'PC-BEA'; azureADDeviceId = 'aaaaaaaa-bbbb-4ccc-8ddd-000000000b0a'; operatingSystem = 'Windows'; lastSyncDateTime = '2026-12-10T09:00:00Z'; userPrincipalName = 'bea@contoso.com'; userDisplayName = 'Bea Example' }) }
+    "GET v1.0/devices?`$filter=deviceId eq 'aaaaaaaa-bbbb-4ccc-8ddd-000000000b0a'&`$select=id,displayName,operatingSystem" = @{ value = @(@{ id = 'e-bea-pc'; displayName = 'PC-BEA'; operatingSystem = 'Windows' }) }
 }
 $answersFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::NewGuid().ToString('N') + ".json")
 # The other pages read the app list without publishingState (2.38.106: Checks asks for it) - the same answer.
@@ -420,6 +426,8 @@ try {
     $search = Invoke-Api '/api/directory-search' @{ q = 'ZZ' }
     Check ($search.ok -and @($search.hits).Count -eq 2 -and (@($search.notes) -join ' ') -like '*Users couldn''t be searched*') 'directory search: groups found, users refused with a note' ($search | ConvertTo-Json -Compress -Depth 4)
     Check (@($search.hits)[0].type -eq 'Device' -and @($search.hits)[0].name -eq 'ZZ-PC1' -and @($search.hits)[1].type -eq 'Group') 'directory search (2.38.131): devices found too, before groups' ($search | ConvertTo-Json -Compress -Depth 4)
+    $sb = Invoke-Api '/api/directory-search' @{ q = 'Bea' }
+    Check ($sb.ok -and @($sb.hits).Count -eq 2 -and @($sb.hits)[0].type -eq 'User' -and @($sb.hits)[1].type -eq 'Device' -and @($sb.hits)[1].id -eq 'e-bea-pc' -and @($sb.hits)[1].ofUser -and @($sb.hits)[1].userUpn -eq 'bea@contoso.com') 'directory search (2.79.3): a user comes with their devices in Intune under them - by the Entra ID object' ($sb | ConvertTo-Json -Compress -Depth 4)
     Check (@($search.hits)[0].user -eq 'Anna Example' -and @($search.hits)[0].userUpn -eq 'anna@contoso.com' -and @($search.hits)[0].os -eq 'Windows' -and ([datetime]@($search.hits)[0].seen).ToUniversalTime().ToString('yyyy-MM-dd') -eq '2026-12-01') 'directory search (2.38.132): a device comes with its primary user in Intune and when it was last seen' ($search | ConvertTo-Json -Compress -Depth 4)
 
     # The steps that change Intune, against the same stored answers - they run

@@ -5,6 +5,7 @@
 - Script editor: changed, then another file's tab (Install.ps1 -> Uninstall.ps1) or Close - Save is offered beside Discard and Cancel (only Discard was); the commands and the detection script offer Apply.
 - Script editor: the hint in its foot sits on the buttons' middle line. A layout test checks every text and button in that row.
 - Editor: Edit Install.ps1 and Edit Uninstall.ps1 are one width.
+- Member search (Groups, standard groups, test groups): a user found comes with their devices - the PCs Intune has them as primary user of - set in under them, each to add on its own (the Entra ID device object a group takes).
 - Editor, Dependencies: a dependency not in Intune yet, ticked for an app that is - "Save and send it first..." saves the app and opens Send to Intune: the dependency first (its package built if needed), then the app's settings with the link to it.
 
 ## 2.79.2
