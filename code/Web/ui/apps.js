@@ -498,7 +498,9 @@ const officeChannels = [['monthlyEnterprise', 'Monthly Enterprise Channel - once
 const officeApps = [['word', 'Word'], ['excel', 'Excel'], ['powerPoint', 'PowerPoint'], ['outlook', 'Outlook'], ['oneNote', 'OneNote'], ['teams', 'Teams'], ['oneDrive', 'OneDrive'],
   ['access', 'Access'], ['publisher', 'Publisher (retired)'], ['groove', 'OneDrive for Business (Groove, old)'], ['lync', 'Skype for Business (retired)'],
   ['infoPath', 'InfoPath (retired)'], ['sharePointDesigner', 'SharePoint Designer (retired)'], ['bing', 'Bing search in the browser']];
-const officeDefaults = () => ({ channel: 'monthlyEnterprise', architecture: 'x64', locales: [], excluded: ['bing', 'groove', 'infoPath', 'lync', 'publisher', 'sharePointDesigner'], products: [], sharedActivation: false, removeOlder: true });
+const officeDefaults = () => ({ channel: 'monthlyEnterprise', architecture: 'x64', locales: [], excluded: ['bing', 'groove', 'infoPath', 'lync', 'publisher', 'sharePointDesigner'], products: [], sharedActivation: false, removeOlder: true, suite: 'enterprise' })
+// 2.79.7: Apps for business has no Access - its box off and locked while it is chosen.
+function officeSuiteLock(suiteSel, attr) { const biz = $(suiteSel).value === 'business'; const c = document.querySelector(`[${attr}="access"]`); if (!c) return; if (biz) c.checked = false; c.disabled = biz; c.closest('label').title = biz ? 'Not part of Microsoft 365 Apps for business' : ''; };
 // Visio and Project (2.38.81): products of their own, each with its own licence - not apps of the suite (Get-OfficeProducts).
 const officeProducts = [['visio', 'Visio'], ['project', 'Project']];
 $('oChannel').replaceChildren(...officeChannels.map(([v, t]) => el('option', { value: v, text: t })));
@@ -510,14 +512,16 @@ $('oApps').replaceChildren(...officeApps.filter(([k]) => !officeOld.includes(k))
 $('oProducts').replaceChildren(...officeProducts.map(([k, t]) => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-oprod': k }), t)));
 function fillOffice(o) {
   const s = { ...officeDefaults(), ...(o || {}) };
-  $('oChannel').value = s.channel; $('oArch').value = s.architecture === 'x86' ? 'x86' : 'x64';
+  $('oChannel').value = s.channel; $('oArch').value = s.architecture === 'x86' ? 'x86' : 'x64'; $('oSuite').value = s.suite === 'business' ? 'business' : 'enterprise';
   $('oLocales').value = (s.locales || []).join(', ');
   for (const c of document.querySelectorAll('[data-oapp]')) c.checked = !(s.excluded || []).includes(c.dataset.oapp);
   // A retired app that is installed is never out of sight (sweep 2.44.0): its group opens.
   { const d = $('oApps').querySelector('details.oldapps'); if (d) d.open = officeOld.some(k => { const c = document.querySelector(`#oApps [data-oapp="${k}"]`); return c && c.checked; }); }
   for (const c of document.querySelectorAll('[data-oprod]')) c.checked = (s.products || []).includes(c.dataset.oprod);
   $('oShared').checked = !!s.sharedActivation; $('oRemoveOlder').checked = s.removeOlder !== false;
+  officeSuiteLock('oSuite', 'data-oapp');
 }
+$('oSuite').addEventListener('change', () => officeSuiteLock('oSuite', 'data-oapp'));
 // Linked to Intune's own Microsoft 365 Apps but without its settings here (2.38.23): they are read from Intune, so the
 // next send keeps the tenant's channel, languages and apps instead of overwriting them with the defaults.
 async function officeFromIntune() {
@@ -535,7 +539,7 @@ const localeHelp = bad => `Not a language Office knows: ${bad.join(', ')} - use 
 function readOffice() {
   return { channel: $('oChannel').value, architecture: $('oArch').value, locales: $('oLocales').value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
     excluded: [...document.querySelectorAll('[data-oapp]')].filter(c => !c.checked).map(c => c.dataset.oapp),
-    products: [...document.querySelectorAll('[data-oprod]')].filter(c => c.checked).map(c => c.dataset.oprod), sharedActivation: $('oShared').checked, removeOlder: $('oRemoveOlder').checked };
+    products: [...document.querySelectorAll('[data-oprod]')].filter(c => c.checked).map(c => c.dataset.oprod), sharedActivation: $('oShared').checked, removeOlder: $('oRemoveOlder').checked, suite: $('oSuite').value };
 }
 function showSrc() {
   for (const b of document.querySelectorAll('.srcpick [data-src]')) {

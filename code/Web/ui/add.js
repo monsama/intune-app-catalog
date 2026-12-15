@@ -403,7 +403,9 @@ function aoReset() {
   for (const c of document.querySelectorAll('[data-aoapp]')) c.checked = !d.excluded.includes(c.dataset.aoapp);
   for (const c of document.querySelectorAll('[data-aoprod]')) c.checked = d.products.includes(c.dataset.aoprod);
   $('aoRemoveOlder').checked = d.removeOlder; $('aoShared').checked = d.sharedActivation;
+  $('aoSuite').value = d.suite; officeSuiteLock('aoSuite', 'data-aoapp');
 }
+$('aoSuite').addEventListener('change', () => officeSuiteLock('aoSuite', 'data-aoapp'));
 aoReset();
 function aoShow() {
   const have = apps.find(a => a.office && !a.wingetId);
@@ -414,7 +416,7 @@ function aoShow() {
 }
 const aoRead = () => ({ channel: $('aoChannel').value, architecture: $('aoArch').value, locales: $('aoLocales').value.split(/[\s,;]+/).map(x => x.trim().toLowerCase()).filter(Boolean),
   excluded: [...document.querySelectorAll('[data-aoapp]')].filter(c => !c.checked).map(c => c.dataset.aoapp),
-  products: [...document.querySelectorAll('[data-aoprod]')].filter(c => c.checked).map(c => c.dataset.aoprod), sharedActivation: $('aoShared').checked, removeOlder: $('aoRemoveOlder').checked });
+  products: [...document.querySelectorAll('[data-aoprod]')].filter(c => c.checked).map(c => c.dataset.aoprod), sharedActivation: $('aoShared').checked, removeOlder: $('aoRemoveOlder').checked, suite: $('aoSuite').value });
 $('aoName').addEventListener('input', updateAddButton);
 $('aoApps').addEventListener('change', updateAddButton);
 

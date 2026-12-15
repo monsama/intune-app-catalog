@@ -4464,7 +4464,7 @@ function Global:Get-OfficeDefaultSettings {
       no Visio or Project, which need licences of their own (2.38.23, 2.38.81).
     #>
     return [ordered]@{ channel = 'monthlyEnterprise'; architecture = 'x64'; locales = @(); excluded = @('bing', 'groove', 'infoPath', 'lync', 'publisher', 'sharePointDesigner')
-        products = @(); sharedActivation = $false; removeOlder = $true }
+        products = @(); sharedActivation = $false; removeOlder = $true; suite = 'enterprise' }
 }
 
 function Global:ConvertTo-OfficeSettings {
@@ -4489,8 +4489,12 @@ function Global:ConvertTo-OfficeSettings {
     $pRaw = @(@(& $get 'products') | ForEach-Object { [string]$_ })
     [string[]]$products = @(@((Get-OfficeProducts).Keys) | Where-Object { $k = $_; @($pRaw | Where-Object { $_ -ieq $k }).Count })
     $sa = & $get 'sharedActivation'; $ro = & $get 'removeOlder'
+    # 2.79.7: Apps for business (Business Standard/Premium) or Apps for enterprise (E3/E5) - Office as the licence has it;
+    # Access isn't part of Apps for business. Enterprise when not said (every catalog before).
+    $suite = if ([string](& $get 'suite') -eq 'business') { 'business' } else { 'enterprise' }
+    if ($suite -eq 'business' -and $excluded -notcontains 'access') { [string[]]$excluded = @(@($excluded) + 'access') }
     return [ordered]@{ channel = $ch; architecture = $arch; locales = $locales; excluded = $excluded; products = $products
-        sharedActivation = [bool]$sa; removeOlder = $(if ($null -eq $ro) { $true } else { [bool]$ro }) }
+        sharedActivation = [bool]$sa; removeOlder = $(if ($null -eq $ro) { $true } else { [bool]$ro }); suite = $suite }
 }
 
 function Global:ConvertFrom-OfficeSuiteApp {
@@ -4503,7 +4507,7 @@ function Global:ConvertFrom-OfficeSuiteApp {
     $prods = @(foreach ($k in $op.Keys) { if (@($pids | Where-Object { $_ -ieq $op[$k].id }).Count) { $k } })
     return (ConvertTo-OfficeSettings ([ordered]@{ channel = [string]$App.updateChannel; architecture = [string]$App.officePlatformArchitecture
                 locales = @($App.localesToInstall); excluded = $left; products = $prods; sharedActivation = [bool]$App.useSharedComputerActivation
-                removeOlder = [bool]$App.shouldUninstallOlderVersionsOfOffice }))
+                removeOlder = [bool]$App.shouldUninstallOlderVersionsOfOffice; suite = $(if (@($pids | Where-Object { $_ -ieq 'o365BusinessRetail' }).Count) { 'business' } else { 'enterprise' }) }))
 }
 
 function Global:ConvertTo-OfficeSuiteBody {
@@ -4519,7 +4523,7 @@ function Global:ConvertTo-OfficeSuiteBody {
     # Visio with its product only (2.38.81) - Intune's excludedApps has it too.
     $excluded['visio'] = -not (@($s.products) -contains 'visio')
     $op = Get-OfficeProducts
-    $productIds = @('o365ProPlusRetail') + @(foreach ($k in $op.Keys) { if (@($s.products) -contains $k) { $op[$k].id } })
+    $productIds = @($(if ($s.suite -eq 'business') { 'o365BusinessRetail' } else { 'o365ProPlusRetail' })) + @(foreach ($k in $op.Keys) { if (@($s.products) -contains $k) { $op[$k].id } })
     return [ordered]@{
         '@odata.type' = '#microsoft.graph.officeSuiteApp'
         displayName = $(if ($Name) { $Name } else { 'Microsoft 365 Apps' })
@@ -4551,6 +4555,8 @@ function Global:Get-OfficeSettingsDiff {
     if (-not $l -or -not $r) { return $null }
     $loc = New-Object System.Collections.Generic.List[string]; $rem = New-Object System.Collections.Generic.List[string]
     $ch = Get-OfficeChannels
+    $suiteName = { param($x) if ($x.suite -eq 'business') { 'Apps for business' } else { 'Apps for enterprise' } }
+    if ($l.suite -ne $r.suite) { $loc.Add((& $suiteName $l)); $rem.Add((& $suiteName $r)) }
     if ($l.channel -ne $r.channel) { $loc.Add($ch[$l.channel]); $rem.Add($ch[$r.channel]) }
     if ($l.architecture -ne $r.architecture) { $loc.Add($(if ($l.architecture -eq 'x86') { '32-bit' } else { '64-bit' })); $rem.Add($(if ($r.architecture -eq 'x86') { '32-bit' } else { '64-bit' })) }
     $lang = { param($s) if (@($s.locales).Count) { 'languages ' + (@($s.locales) -join ', ') } else { "Windows' language" } }
@@ -4576,7 +4582,8 @@ function Global:Get-OfficeSettingsSummary {
     $s = ConvertTo-OfficeSettings $Settings; if (-not $s) { return '' }
     $names = Get-OfficeAppKeys
     $lang = if (@($s.locales).Count) { (@($s.locales) -join ', ') } else { "Windows' language" }
-    $parts = @((Get-OfficeChannels)[$s.channel], $(if ($s.architecture -eq 'x86') { '32-bit' } else { '64-bit' }), $lang)
+    # Apps for business said (2.79.7); enterprise, as every catalog had it before, not - its summary (what was sent) stays the same.
+    $parts = @(@($(if ($s.suite -eq 'business') { 'Apps for business' })) + @((Get-OfficeChannels)[$s.channel], $(if ($s.architecture -eq 'x86') { '32-bit' } else { '64-bit' }), $lang) | Where-Object { $_ })
     if ($s.sharedActivation) { $parts += 'shared computer activation' }
     $txt = $parts -join ', '
     # In one order (2.38.54) - the same apps picked in another order, or read from Intune, read the same.
