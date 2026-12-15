@@ -61,7 +61,8 @@ function Global:Find-IntuneNameMatches {
     foreach ($candidate in @($IntuneApps)) {
         if (-not $candidate -or -not $candidate.displayName) { continue }
         $normDisplay = ([string]$candidate.displayName).Trim() -replace '\s+', ' '
-        if ($normDisplay -ne $normalizedName -and ($normDisplay -like "*$normalizedName*" -or $normalizedName -like "*$normDisplay*")) {
+        # Not -like (sweep 2.79.0): a [ in a name was a wildcard - one unclosed stopped the whole check.
+        if ($normDisplay -ne $normalizedName -and ($normDisplay.IndexOf($normalizedName, [StringComparison]::OrdinalIgnoreCase) -ge 0 -or $normalizedName.IndexOf($normDisplay, [StringComparison]::OrdinalIgnoreCase) -ge 0)) {
             $results.Add($candidate)
         }
     }
@@ -331,7 +332,17 @@ function Global:Get-DependencyFindings {
     $allApps = @(@($Apps) | Where-Object { $_ })
     $names = @{}
     foreach ($a in $allApps) { $names[[string]$a.appName] = $true }
-    $circular = @((Get-DependencyOrderedApps -Apps $allApps).CircularNames)
+    $left = @((Get-DependencyOrderedApps -Apps $allApps).CircularNames)
+    # Only the apps in a circle (sweep 2.79.0): "left over" also holds the ones that merely depend on a circle - they were
+    # called circular, and their own missing dependency went unsaid.
+    $depsOf = @{}; foreach ($a in $allApps) { $depsOf[([string]$a.appName).ToLowerInvariant()] = @(@($a.metadata.dependencies) | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() }) }
+    $circular = @(foreach ($n in $left) {
+            $start = ([string]$n).ToLowerInvariant(); $seen = @{}; $todo = New-Object System.Collections.Generic.Queue[string]
+            foreach ($d in @($depsOf[$start])) { $todo.Enqueue($d) }
+            $hit = $false
+            while ($todo.Count -and -not $hit) { $c = $todo.Dequeue(); if ($c -eq $start) { $hit = $true; break }; if ($seen.ContainsKey($c)) { continue }; $seen[$c] = $true; foreach ($d in @($depsOf[$c])) { $todo.Enqueue($d) } }
+            if ($hit) { $n }
+        })
     foreach ($a in @($allApps | Sort-Object appName)) {
         $name = [string]$a.appName
         if ($OnlyNames -and $OnlyNames -notcontains $name) { continue }

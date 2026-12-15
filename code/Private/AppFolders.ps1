@@ -90,6 +90,10 @@ function Global:Test-AppFolderPath {
         if ($p -match '(^|/)\.\.(/|$)') { return 'A folder path cannot contain "..".' }
         # The server version (2.38.34): only the data volume outlives a restart or an update, and only it is backed up.
         if ([string]$env:ICA_SERVER -match '^(1|true|yes|on)$' -and $p -notmatch '^/app/data(/|$)') { return 'On the server, folders must be inside /app/data - the only place kept across restarts and updates, and backed up.' }
+        # Not the volume's top or the server's own folders (sweep 2.79.0): HOME holds .NET's certificate store (the
+        # connection's key, as a .pfx without a password) and the top the settings file - a folder pointed there could be
+        # exported, emptied or overwritten from the page by anyone signed in.
+        if ([string]$env:ICA_SERVER -match '^(1|true|yes|on)$' -and ($p.TrimEnd('/') -eq '/app/data' -or $p -match '^/app/data/(home|tmp|\.[^/]*)(/|$)')) { return 'On the server, choose a folder of its own inside /app/data - not /app/data itself, nor its home, tmp or hidden folders (the server''s own files are there).' }
         return ''
     }
     if ($p -notmatch '^[A-Za-z]:\\' -and $p -notmatch '^\\\\[^\\/]+\\[^\\/]+') { return 'Use a full path: a drive (C:\...) or a share (\\server\share\...).' }

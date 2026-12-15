@@ -221,7 +221,10 @@ function Global:Get-WebDeviceAppStates {
         $d = $null; try { $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName" } catch { $d = $null }
         $out = @{}
         # This device's row only (2.40.0 sweep): by its Intune ID - by name only when the report has no ID (names repeat).
-        $mine = { param($rows) @($rows | Where-Object { [string]$_.DeviceId -eq $id }) + @($rows | Where-Object { $d -and -not [string]$_.DeviceId -and [string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName }) | Select-Object -First 1 }
+        # Folded as the app's Devices tab does (sweep 2.79.0): the device's row and its user's are one PC - the newer report's
+        # state wins; it took either one before, and the two pages disagreed.
+        $mine0b = { param($rows) @($rows | Where-Object { [string]$_.DeviceId -eq $id }) + @($rows | Where-Object { $d -and -not [string]$_.DeviceId -and [string]$_.DeviceName -and [string]$_.DeviceName -eq [string]$d.deviceName }) }
+        $mine = { param($rows) @(Merge-InstallStatusDeviceRows -Rows @(& $mine0b $rows) | Sort-Object { [string]$_.LastSeen } -Descending) | Select-Object -First 1 }
         foreach ($a in $want) {
             $appId = [string]$a.appId
             if ($appId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { continue }
@@ -495,7 +498,8 @@ function Global:Complete-WebGroupRename {
     $old = [string]$After.OldName; $new = [string]$After.NewName
     # The kept object ID follows the new name (the old name may be taken by another group later).
     $ids = Read-WebGroupIdStore; $oldKey = $old.Trim().ToLowerInvariant()
-    if ($ids.ContainsKey($oldKey)) { Save-WebGroupIdStore -Map @{ ($new.Trim().ToLowerInvariant()) = $ids[$oldKey] } -Remove @($old) }
+    # Renamed by case only (sweep 2.79.0): the same key - removing the old one took the new one's ID with it.
+    if ($ids.ContainsKey($oldKey) -and $new.Trim().ToLowerInvariant() -ne $oldKey) { Save-WebGroupIdStore -Map @{ ($new.Trim().ToLowerInvariant()) = $ids[$oldKey] } -Remove @($old) }
     # An app's group for its older-version devices follows too (2.38.85).
     try { Rename-WebOlderGroupLinks -OldGroup $old -NewGroup $new } catch { Write-Log "[WARN] The older-version group link still names $($old): $($_.Exception.Message)" }
     $swap = { param($List) @(@($List) | ForEach-Object { if ([string]$_ -ieq $old) { $new } else { [string]$_ } } | Where-Object { $_ } | Select-Object -Unique) }
@@ -1096,7 +1100,7 @@ function Global:Get-WebDeviceApps {
                 if (-not $via.Count) { continue }
                 $same = Get-InstalledNamePattern $(if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })
                 $seen = @(@($read.value.Apps) | Where-Object { [string]$_.displayName -match $same -and ([string]$_.version).Trim() } | ForEach-Object { ([string]$_.version).Trim() } | Select-Object -Unique)
-                $assigned.Add([ordered]@{ app = [string]$a.appName; role = $role[1]; via = $via; found = ($seen -join ', '); current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); inIntune = [bool]$a.appId })
+                $assigned.Add([ordered]@{ app = [string]$a.appName; role = $role[1]; via = $via; found = ($seen -join ', '); current = [string](Get-WebAppReference $a).Version; inIntune = [bool]$a.appId })   # the reference as Updates has it (sweep 2.79.0)
             }
         }
     }
@@ -1163,7 +1167,7 @@ function Global:Update-WebOlderGroups {
         # A few seconds between apps, and Intune's throttling (429) waited out once (2.38.116): the inventory reads of
         # one app after the other ran into it, and the group stayed as it was.
         Start-Sleep -Seconds 3
-        $throttled = { param($t) [string]$t -match '429|TooManyRequests|Too many retries' }
+        $throttled = { param($t) [string]$t -match '429|TooManyRequests|Too many re(tries|quests)' }
         $started = Start-WebOlderGroup @{ name = $app; group = $g }
         if (-not $started.ok -and (& $throttled $started.error)) { Start-Sleep -Seconds 45; $started = Start-WebOlderGroup @{ name = $app; group = $g } }
         if (-not $started.ok -and (& $throttled $started.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune asked to slow down (too many requests) - left as it is; the next run tries again." }); continue }

@@ -179,7 +179,7 @@ function Global:Get-WebUpdatesOverview {
             $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-WebInstallCounts -Graph $Graph -Ids $ids }
             if ($read.ok) { $counts = $read.value.Counts; $note = [string]$read.value.Note; $Global:App.LastCounts = @{ At = (Get-Date); Counts = $counts } }
             # Throttled (2.38.116): the counts read last, said as such - not an empty page.
-            elseif ([string]$read.error -match '429|TooManyRequests|Too many retries' -and $Global:App.LastCounts) { $counts = $Global:App.LastCounts.Counts; $countsAt = $Global:App.LastCounts.At; $note = "Intune is throttling requests right now (too many) - these counts are from $($Global:App.LastCounts.At.ToString('HH:mm')). Reload in a few minutes." }
+            elseif ([string]$read.error -match '429|TooManyRequests|Too many re(tries|quests)' -and $Global:App.LastCounts) { $counts = $Global:App.LastCounts.Counts; $countsAt = $Global:App.LastCounts.At; $note = "Intune is throttling requests right now (too many) - these counts are from $($Global:App.LastCounts.At.ToString('HH:mm')). Reload in a few minutes." }
             else { $note = "Install counts couldn't be read: $($read.error)" }
         }
         if (-not $NoInventory) {
@@ -187,7 +187,7 @@ function Global:Get-WebUpdatesOverview {
             if ($deployed.Count) {
                 $inv = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebOlderOnDevices -Graph $Graph -Apps $deployed -Newer $newer }
                 if ($inv.ok) { if ($inv.value -is [hashtable]) { $older = $inv.value; $Global:App.LastOlder = @{ At = (Get-Date); Value = $older } } }
-                elseif ([string]$inv.error -match '429|TooManyRequests|Too many retries' -and $Global:App.LastOlder) { $older = $Global:App.LastOlder.Value; $invNote = "Intune is throttling its inventory right now - the older versions are from $($Global:App.LastOlder.At.ToString('HH:mm'))." }
+                elseif ([string]$inv.error -match '429|TooManyRequests|Too many re(tries|quests)' -and $Global:App.LastOlder) { $older = $Global:App.LastOlder.Value; $invNote = "Intune is throttling its inventory right now - the older versions are from $($Global:App.LastOlder.At.ToString('HH:mm'))." }
                 else { $invNote = "Older versions on devices couldn't be read: $($inv.error)" }
             }
         }

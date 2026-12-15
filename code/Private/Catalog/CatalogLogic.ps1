@@ -1675,7 +1675,7 @@ function Global:Get-ManagedWingetDetection {
     #>
     # -DetectFile (2.76.1): a package that puts no entry in Apps & Features (IrfanView PlugIns only copies its files into
     # IrfanView's folder) - a file it installs, at -Version or newer, counts as installed; '|' between places to look.
-    param([string]$WingetId, [string]$Version, [string]$NamePattern = '', [switch]$CompareV2, [string]$DetectFile = '', [switch]$CompareV3)
+    param([string]$WingetId, [string]$Version, [string]$NamePattern = '', [switch]$CompareV2, [string]$DetectFile = '', [switch]$CompareV3, [switch]$CompareV4)
     $id = ConvertTo-PsSingleQuotedContent $WingetId
     $v = ConvertTo-PsSingleQuotedContent $Version
     $np = ConvertTo-PsSingleQuotedContent $NamePattern
@@ -1709,7 +1709,7 @@ Function Get-WingetCmd {
     return `$WingetCmd
 }
 
-$(Get-DeviceVersionCompareScript -V2:$CompareV2 -V3:$CompareV3)
+$(Get-DeviceVersionCompareScript -V2:$CompareV2 -V3:$CompareV3 -V4:$CompareV4)
 $fileCheck
 # First the Uninstall entries Windows keeps (64-bit, 32-bit, the user's). The same version there is enough; a newer one
 # only while winget isn't there to say which package it is (2.38.34: "Node.js" 22 counted for an LTS 20 pin).
@@ -1751,7 +1751,41 @@ function Global:Get-DeviceVersionCompareScript {
     #>
     # -V2 (2.73.0): the compare written from 2.38.34 to 2.72 - kept only to recognise scripts already in the catalog.
     # -V3 (2.74.0): the compare written by 2.73.x - kept the same way, scripts sent then are recognised too.
-    param([switch]$V2, [switch]$V3)
+    # -V4 (2.79.0): the compare written from 2.74.0 to 2.78.x - kept the same way.
+    param([switch]$V2, [switch]$V3, [switch]$V4)
+    if ($V4) { return @'
+# 1 when $b is newer than $a, 0 the same, -1 older: numbers as numbers, part by part; "1.0-beta" is older than "1.0", a
+# number newer than a word ("2.0.5" than "2.0.rc1"); "+build" and a trailing "(x64)" aren't part of the version.
+Function Compare-Version([string]$a, [string]$b) {
+    # The build ("+5", "(31030)") apart - it decides only when the rest is the same.
+    $ba = [regex]::Match(([string]$a).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$'); $bb = [regex]::Match(([string]$b).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$')
+    $buildA = ($ba.Groups[1].Value + ' ' + $ba.Groups[2].Value).Trim(); $buildB = ($bb.Groups[1].Value + ' ' + $bb.Groups[2].Value).Trim()
+    $a = ([string]$a).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''; $b = ([string]$b).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''
+    $pa = @($a -split '[.\-+_ ]' | Where-Object { $_ -ne '' }); $pb = @($b -split '[.\-+_ ]' | Where-Object { $_ -ne '' })
+    for ($i = 0; $i -lt [Math]::Max($pa.Count, $pb.Count); $i++) {
+        $x = if ($i -lt $pa.Count) { $pa[$i] } else { $null }; $y = if ($i -lt $pb.Count) { $pb[$i] } else { $null }
+        if ($null -eq $x) { if ($y -match '^\d+$') { if ($y.TrimStart('0')) { return 1 } else { continue } } else { return -1 } }
+        if ($null -eq $y) { if ($x -match '^\d+$') { if ($x.TrimStart('0')) { return -1 } else { continue } } else { return 1 } }
+        if ($x -match '^\d+$' -and $y -match '^\d+$') {
+            $xs = $x.TrimStart('0'); $ys = $y.TrimStart('0')
+            if ($xs.Length -ne $ys.Length) { return [Math]::Sign($ys.Length - $xs.Length) }
+            $c = [string]::CompareOrdinal($ys, $xs); if ($c) { return [Math]::Sign($c) }
+        }
+        elseif ($x -match '^(\d+)(.*)$' -and $y -match '^\d') {
+            # Both start with a number ("1w", "02a"): by the number, then a letter after it is later ("1.1.1w" after "1.1.1").
+            $xn = [regex]::Match($x, '^\d+').Value.TrimStart('0'); $yn = [regex]::Match($y, '^\d+').Value.TrimStart('0')
+            if ($xn.Length -ne $yn.Length) { return [Math]::Sign($yn.Length - $xn.Length) }
+            $c = [string]::CompareOrdinal($yn, $xn); if ($c) { return [Math]::Sign($c) }
+            $c = [string]::CompareOrdinal($y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant(), $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant()); if ($c) { return [Math]::Sign($c) }
+        }
+        elseif ($x -match '^\d') { return -1 }
+        elseif ($y -match '^\d') { return 1 }
+        elseif ($x -ne $y) { return [Math]::Sign([string]::CompareOrdinal($y.ToLowerInvariant(), $x.ToLowerInvariant())) }
+    }
+    if ($buildA -ne $buildB -and $buildA -match '\d' -and $buildB -match '\d') { return (Compare-Version $buildA $buildB) }
+    return 0
+}
+'@ }
     if ($V3) { return @'
 # 1 when $b is newer than $a, 0 the same, -1 older: numbers as numbers, part by part; "1.0-beta" is older than "1.0", a
 # number newer than a word ("2.0.5" than "2.0.rc1"); "+build" and a trailing "(x64)" aren't part of the version.
@@ -1800,6 +1834,8 @@ Function Compare-Version([string]$a, [string]$b) {
     # The build ("+5", "(31030)") apart - it decides only when the rest is the same.
     $ba = [regex]::Match(([string]$a).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$'); $bb = [regex]::Match(([string]$b).Trim(), '(?:\+([^\s(]+))?\s*(?:\(([^)]*)\))?\s*$')
     $buildA = ($ba.Groups[1].Value + ' ' + $ba.Groups[2].Value).Trim(); $buildB = ($bb.Groups[1].Value + ' ' + $bb.Groups[2].Value).Trim()
+    # "4, 75, 0, 0" (a file's version in C++ style) is 4.75.0.0.
+    $a = ([string]$a).Trim() -replace ',\s*', '.'; $b = ([string]$b).Trim() -replace ',\s*', '.'
     $a = ([string]$a).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''; $b = ([string]$b).Trim() -replace '\s*\([^)]*\)\s*$', '' -replace '\+.*$', '' -replace '^[^\d]*(?=\d)', ''
     $pa = @($a -split '[.\-+_ ]' | Where-Object { $_ -ne '' }); $pb = @($b -split '[.\-+_ ]' | Where-Object { $_ -ne '' })
     for ($i = 0; $i -lt [Math]::Max($pa.Count, $pb.Count); $i++) {
@@ -1816,6 +1852,12 @@ Function Compare-Version([string]$a, [string]$b) {
             $xn = [regex]::Match($x, '^\d+').Value.TrimStart('0'); $yn = [regex]::Match($y, '^\d+').Value.TrimStart('0')
             if ($xn.Length -ne $yn.Length) { return [Math]::Sign($yn.Length - $xn.Length) }
             $c = [string]::CompareOrdinal($yn, $xn); if ($c) { return [Math]::Sign($c) }
+            # A pre-release written onto the number ("0b5", "0rc1", "0beta") is older than the number alone - a single letter
+            # ("1.1.1w") stays later.
+            $sx = $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant(); $sy = $y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant()
+            $isPre = { param($t) $t -match '^(alpha|beta|rc|pre|preview|dev)\d*$|^[ab]\d+$' }
+            if (-not $sx -and (& $isPre $sy)) { return -1 }
+            if (-not $sy -and (& $isPre $sx)) { return 1 }
             $c = [string]::CompareOrdinal($y.Substring([regex]::Match($y, '^\d+').Length).ToLowerInvariant(), $x.Substring([regex]::Match($x, '^\d+').Length).ToLowerInvariant()); if ($c) { return [Math]::Sign($c) }
         }
         elseif ($x -match '^\d') { return -1 }
@@ -2378,10 +2420,10 @@ function Global:Get-InstallerProposal {
 function Global:New-InstalledAppDetectionScript {
     # Pure: a detection script - the app is installed when Windows lists it (Uninstall keys, both views) by -DisplayName (exactly, or with a version or "(x64)" after it) with -Version or newer.
     # -Pattern (2.73.0): the pattern as it is (a release writes the script anew, keeping it); -CompareV2: the compare before 2.73.0.
-    param([string]$DisplayName, [string]$Version, [string]$Pattern, [switch]$CompareV2, [switch]$CompareV3)
+    param([string]$DisplayName, [string]$Version, [string]$Pattern, [switch]$CompareV2, [switch]$CompareV3, [switch]$CompareV4)
     $pat = ConvertTo-PsLiteral $(if ($Pattern) { $Pattern } else { Get-InstalledNamePattern $DisplayName }); $v = ConvertTo-PsLiteral $Version
     return @"
-$(Get-DeviceVersionCompareScript -V2:$CompareV2 -V3:$CompareV3)
+$(Get-DeviceVersionCompareScript -V2:$CompareV2 -V3:$CompareV3 -V4:$CompareV4)
 `$pattern = $pat; `$want = $v
 # The user's entries too (2.38.34): an app installed per user, in the user's context, is listed only there.
 `$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
@@ -4172,7 +4214,7 @@ function Global:Get-DetectionBlocks {
         # Exactly as written today, or exactly as written before (2.38.34) - an edited script stays an own script.
         $legacyM = ((Get-ManagedWingetDetectionV1 -WingetId $id -Version $ver -NamePattern $pat) -replace "`r`n", "`n") -ceq $s
         $df = [regex]::Match($s, "(?m)^\`$FileToDetect = '((?:[^']|'')*)'").Groups[1].Value -replace "''", "'"
-        $v2M = (((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV2 -DetectFile $df) -replace "`r`n", "`n") -ceq $s) -or (((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV3 -DetectFile $df) -replace "`r`n", "`n") -ceq $s)
+        $v2M = (((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV2 -DetectFile $df) -replace "`r`n", "`n") -ceq $s) -or (((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV3 -DetectFile $df) -replace "`r`n", "`n") -ceq $s) -or (((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -CompareV4 -DetectFile $df) -replace "`r`n", "`n") -ceq $s)
         if ($null -ne $name -and ($legacyM -or $v2M -or ((Get-ManagedWingetDetection -WingetId $id -Version $ver -NamePattern $pat -DetectFile $df) -replace "`r`n", "`n") -ceq $s)) {
             $blocks = @(
                 (New-CommandBlock -Id 'read' -Kind 'lock' -Label 'First' -Text "Windows' Uninstall entries (64-bit, 32-bit, the user's)" -Part 'detection')
@@ -4193,7 +4235,7 @@ function Global:Get-DetectionBlocks {
         $legacy = $m.Index -eq 0 -and ((New-InstalledAppDetectionScriptV1 -Pattern $pat -Version $ver) -replace "`r`n", "`n") -ceq $s
         # Also with the pattern as it stands (2.73.0: a narrower one is written now - an older is kept by releases) and the compare before 2.73.0.
         $same = { param($t) ($t -replace "`r`n", "`n") -ceq $s }
-        if ($name -and ($legacy -or (& $same (New-InstalledAppDetectionScript -DisplayName $name -Version $ver)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver -CompareV2)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver -CompareV3)))) {
+        if ($name -and ($legacy -or (& $same (New-InstalledAppDetectionScript -DisplayName $name -Version $ver)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver -CompareV2)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver -CompareV3)) -or (& $same (New-InstalledAppDetectionScript -Pattern $pat -Version $ver -CompareV4)))) {
             $blocks = @(
                 (New-CommandBlock -Id 'read' -Kind 'lock' -Label 'Look in' -Text "Windows' Uninstall entries (64-bit and 32-bit)" -Part 'detection')
                 (New-CommandBlock -Id 'name' -Kind 'edit' -Label 'Name Windows lists' -Value $name -Part 'detection' -Help 'Exactly, or with a version or "(x64)" after it - not another product that starts the same.')

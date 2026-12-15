@@ -90,19 +90,23 @@ function Global:Get-WebScriptDetail {
         $read = Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All' -Action {
             param($Graph)
             $s = & $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$id"
-            $groupNames = @(); $groupsKnown = $true
+            $groupNames = @(); $groupsKnown = $true; $groupsWhy = ''
             try {
                 $assignments = @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$id/assignments").value)
                 $namesById = @{}
                 foreach ($a in $assignments) {
                     $gid = [string]$a.target.groupId
                     if (-not $gid -or $namesById.Contains($gid)) { continue }
-                    try { $namesById[$gid] = [string](& $Graph "https://graph.microsoft.com/v1.0/groups/$gid`?`$select=displayName").displayName } catch { }
+                    try { $namesById[$gid] = [string](& $Graph "https://graph.microsoft.com/v1.0/groups/$gid`?`$select=displayName").displayName } catch { $groupsKnown = $false; $groupsWhy = "a group's name couldn't be read" }
                 }
                 $groupNames = @(Get-PlatformScriptGroupNames -Assignments $assignments -GroupNamesById $namesById)
+                # Sweep 2.79.0: only plain group assignments can be sent back from here - an exclusion came back as a group
+                # assigned, All devices / All users were dropped (assign replaces the whole list). Not sent then.
+                $odd = @($assignments | Where-Object { [string]$_.target.'@odata.type' -ne '#microsoft.graph.groupAssignmentTarget' })
+                if ($odd.Count) { $groupsKnown = $false; $groupsWhy = 'it has assignments this page can''t send back (an exclusion, All devices or All users) - change them in Intune' }
             }
-            catch { $groupsKnown = $false }
-            @{ Script = $s; GroupNames = $groupNames; GroupsKnown = $groupsKnown }
+            catch { $groupsKnown = $false; $groupsWhy = '' }
+            @{ Script = $s; GroupNames = $groupNames; GroupsKnown = $groupsKnown; GroupsWhy = $groupsWhy }
         }
         if (-not $read.ok) { return $read }
         $s = $read.value.Script
@@ -110,7 +114,7 @@ function Global:Get-WebScriptDetail {
                 id = $id; displayName = [string]$s.displayName; description = [string]$s.description; fileName = [string]$s.fileName
                 runAsAccount = $(if ([string]$s.runAsAccount -eq 'user') { 'user' } else { 'system' }); runAs32Bit = [bool]$s.runAs32Bit
                 enforceSignatureCheck = [bool]$s.enforceSignatureCheck; scriptContent = (ConvertFrom-PlatformScriptBase64 ([string]$s.scriptContent))
-                groups = @($read.value.GroupNames); groupsKnown = [bool]$read.value.GroupsKnown; inIntune = $true } }
+                groups = @($read.value.GroupNames); groupsKnown = [bool]$read.value.GroupsKnown; groupsWhy = [string]$read.value.GroupsWhy; inIntune = $true } }
     }
     $name = [string]$Data.name
     $local = @((Import-ScriptsFromFolder -Path (Get-WebScriptsFolder)).Scripts) | Where-Object { $_.displayName -eq $name } | Select-Object -First 1

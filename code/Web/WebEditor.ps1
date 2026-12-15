@@ -424,9 +424,9 @@ function Global:Save-WebAppHeld {
         if ($record.metadata.PSObject.Properties['returnCodes']) { $record.metadata.returnCodes = $codes } else { $record.metadata | Add-Member -NotePropertyName returnCodes -NotePropertyValue $codes }
     }
     # An own package's scripts write the version marker its detection rule checks - they follow a new version.
-    if (-not $record.wingetId -and $record.metadata -and $existing -and $existing.metadata -and [string]$existing.metadata.appVersion -ne [string]$record.metadata.appVersion) {
-        [void](Update-WebMarkerVersion -Name $record.appName -Version ([string]$record.metadata.appVersion))
-    }
+    # After a rename's folder move (sweep 2.79.0): renamed and given a new version in one save, the scripts were looked for in
+    # the new folder before it was there - they kept the old version, and every device failed detection.
+    $markerTo = if (-not $record.wingetId -and $record.metadata -and $existing -and $existing.metadata -and [string]$existing.metadata.appVersion -ne [string]$record.metadata.appVersion) { [string]$record.metadata.appVersion } else { $null }
 
     $folder = Get-AppFolder -Kind Catalog -Create
     $newFile = Join-Path $folder ((Get-SafeFileNameForApp -Name $record.appName) + '.json')
@@ -453,6 +453,7 @@ function Global:Save-WebAppHeld {
         }
     }
     if ($existing -and $existing.appName -cne $record.appName) { Rename-WebAppReferences -Old $existing.appName -New $record.appName -Record $record -Before $existing }
+    if ($null -ne $markerTo) { [void](Update-WebMarkerVersion -Name $record.appName -Version $markerTo) }
     Write-Log "[OK] $(if ($existing) { 'Saved' } else { 'Added' }): $($record.appName)$(if ($existing -and $existing.appName -ne $record.appName) { " (was $($existing.appName))" })."
     return @{ ok = $true; name = $record.appName }
 }

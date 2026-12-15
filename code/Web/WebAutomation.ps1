@@ -1108,7 +1108,12 @@ function Global:Get-WebUpdateRuns {
     $dir = Join-Path (Get-AppFolder -Kind Logs) 'reports'
     $runs = @()
     if (Test-Path -LiteralPath $dir) {
-        $runs = @(Get-ChildItem -LiteralPath $dir -Filter 'managed-updates-*.json' -File | Sort-Object LastWriteTime -Descending | Select-Object -First 10 | ForEach-Object {
+        # The newest 10 - and the newest nightly ones besides (sweep 2.79.0): a fast-track pilot reports every 2 hours, and
+        # after a day Home had no nightly run to read (its problems, drift, "hasn't run lately" all went).
+        $files = @(Get-ChildItem -LiteralPath $dir -Filter 'managed-updates-*.json' -File | Sort-Object LastWriteTime -Descending)
+        $pick = @($files | Select-Object -First 10)
+        $pick = @($pick) + @($files | Where-Object { $_.BaseName -notlike 'managed-updates-ft-*' -and $pick -notcontains $_ } | Select-Object -First 3)
+        $runs = @($pick | Sort-Object LastWriteTime -Descending | ForEach-Object {
                 try {
                     $r = Get-Content -LiteralPath $_.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
                     [ordered]@{ id = $_.BaseName; started = (ConvertTo-WebIsoTime ([string]$r.started)); planOnly = [bool]$r.planOnly; fastTrack = ($_.BaseName -like 'managed-updates-ft-*'); failed = [int]$r.failed; items = @($r.items) }

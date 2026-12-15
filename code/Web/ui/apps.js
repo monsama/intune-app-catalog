@@ -122,8 +122,9 @@ const filters = {
   pkgmissing: a => a.packageMissing,
   pkgstale: a => !!a.packageStale && !a.packageMissing,
   pkgsend: a => !!a.packageToSend || !!a.packageReplace,
-  winget: a => !!a.wingetId,
-  custom: a => !a.wingetId,
+  // As the Source column says (sweep 2.79.0): a Store app isn't a Winget app, Microsoft 365 and Microsoft's own apps no custom package.
+  winget: a => !!a.wingetId && !isStoreId(a.wingetId),
+  custom: a => !a.wingetId && !a.office && !a.msHint,
   // Only where a newer version is something to do (2.45.2): an app with managed updates, or an own package watching
   // winget - without managed updates a Winget app installs winget's newest version anyway.
   newer: a => !!a.newerOnWinget && (!!a.managed || !a.wingetId),
@@ -1092,6 +1093,7 @@ async function undoAppSave(name) {
 async function saveAppForm(opts = {}) {
   // A block still being typed in (Save clicked, Ctrl+S) is written into the commands first.
   if (window.blocksFlush) await blocksFlush();
+  if (typeof chipsFlush === 'function') chipsFlush($('dlgApp'));
   const app = {
     appName: $('aName').value, wingetId: $('aWinget').value, appId: $('aAppId').value,
     requiredFor: lines('gRequired'), availableFor: lines('gAvailable'), uninstallFor: lines('gUninstall'), excludeFor: lines('gExclude'),
@@ -1770,14 +1772,19 @@ function sendPlanAsFlow(names, groups) {
 $('btnDeployGo').addEventListener('click', async () => {
   const names = deployPlan.filter(a => a.ready).map(a => a.name), groups = $('dpGroups').checked;
   if (!names.length) return;
-  // Switched to the delivery asked for only now, as it is sent (2.76.0) - refused: said, nothing sent.
-  if (deployDelivery) {
-    for (const n of deployDelivery.names.filter(x => names.includes(x))) {
-      const r = await api('/api/app-delivery', { name: n, delivery: deployDelivery.delivery });
-      if (!r.ok) { toast(r.error, true); return; }
+  // One click (sweep 2.79.0): a second while the delivery was switched sent every app twice.
+  const go = $('btnDeployGo'); if (go.dataset.going) return; go.dataset.going = '1';
+  try {
+    // Switched to the delivery asked for only now, as it is sent (2.76.0) - refused: said, nothing sent.
+    if (deployDelivery) {
+      for (const n of deployDelivery.names.filter(x => names.includes(x))) {
+        const r = await api('/api/app-delivery', { name: n, delivery: deployDelivery.delivery });
+        if (!r.ok) { toast(r.error, true); return; }
+      }
+      deployDelivery = null; await loadApps();
     }
-    deployDelivery = null; await loadApps();
-  }
+  } finally { delete go.dataset.going; }
+  if (!$('dlgDeploy').open) return;
   $('dlgDeploy').close();
   sendPlanAsFlow(names, groups);
 });
@@ -1815,6 +1822,8 @@ $('btnPushGo').addEventListener('click', async () => {
   $('btnPushGo').disabled = true;
   await runJob({ names: pushNames, mode: 'Apply' }, ok => {
     toast(ok ? 'Assignments sent to Intune.' : 'Send assignments failed - see the log.', !ok);
+    // Failed or refused (sweep 2.79.0): Apply again - it stayed greyed out (disabled before the job, restored so).
+    if (!ok) { const b = $('btnPushGo'); delete b.dataset.jobWas; setTimeout(() => { b.disabled = false; }, 0); }
     if (ok) { const done = () => { const b = $('btnPushGo'); keepWidth(b); b.textContent = 'Done'; delete b.dataset.jobWas; b.disabled = false; }; done(); setTimeout(done, 0); $('btnPushClose').hidden = true; $('btnPushGo').focus(); loadApps(); if (typeof checksRefresh === 'function') checksRefresh(pushNames); }
   }, { path: '/api/push-start', log: 'pushLog', startText: 'Applying...' });
 });

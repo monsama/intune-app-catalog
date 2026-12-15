@@ -521,7 +521,10 @@ addEventListener('popstate', e => {
   // The step that undid a step taken with a dialog open: nothing more to do.
   if (navRestoring) { navRestoring = false; return; }
   // A dialog open: back (or forward) closes it (as Escape would - it may ask first), and the page stays where it is.
-  const open = [...document.querySelectorAll('dialog[open]')].pop();
+  // The top modal window (sweep 2.79.0), not the last in the page: History under the editor's page order closed the
+  // editor, and the corner card (not modal) took Back from an app's page.
+  const open = (typeof wcStack !== 'undefined' ? wcStack : []).filter(d => d.open && d.matches(':modal') && !d.classList.contains('minimized')).pop()
+    || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal')).pop();
   if (open) {
     if (navCurrent && typeof st.n === 'number' && typeof navCurrent.n === 'number' && st.n !== navCurrent.n) { navRestoring = true; history.go(navCurrent.n - st.n); }
     const c = new Event('cancel', { cancelable: true }); open.dispatchEvent(c); if (!c.defaultPrevented) open.close();

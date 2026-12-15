@@ -188,6 +188,9 @@ function Global:Start-WebRelease {
     if (Test-WebReleaseHasNoGroups $a) { return @{ ok = $false; error = (Get-WebReleaseNoGroupsText -App $a -Catalog $catalog) } }
     $current = [string]$(if ($a.metadata) { $a.metadata.appVersion })
     if ($version -eq $current) { return @{ ok = $false; error = "$name is at $version already." } }
+    # The version in Intune now becomes the rollback target (sweep 2.79.0): one the catalog can't keep as a release (empty,
+    # or with a space) was dropped on the next read - no rollback, and cleanup and retire no longer knew that Intune app.
+    if (-not (Test-ReleaseVersionText $current)) { return @{ ok = $false; error = "$name's App version ('$current') isn't one a release can keep - set it to the version in Intune now (the editor, Updates), then release." } }
     # A Winget version whose installer is gone would fail on every pilot device - not released.
     if (-not $own -and -not $Global:App.TestGraph) {
         $dl = Test-WebPinnedDownload -WingetId $a.wingetId -Version $version
@@ -505,6 +508,9 @@ function Global:Complete-WebPromotion {
     $undo = New-WebUndo "Promote $($a.appName) $($pilot.version)"
     if (-not $a.metadata) { $a.metadata = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon $false }
     $oldCode = [string]$(if ($a.metadata.detectionRule) { $a.metadata.detectionRule.Msi_ProductCode })
+    # Detected by name and version (no product code in the rule - sweep 2.79.0): the code from its uninstall command, or a
+    # rollback had none to put back and kept the newer MSI's /x {code} for the old version.
+    if (-not $oldCode -and [string]$a.metadata.uninstallCommand -match '(?i)msiexec(?:\.exe)?"?\s+/x\s*"?(\{[0-9A-F-]{36}\})') { $oldCode = $Matches[1] }
     $a.metadata.appVersion = [string]$pilot.version
     [void](Set-ManagedAppPin $a -ProductCode ([string]$pilot.productCode))
     $kept = @(@($a.releases) | Where-Object { $_.state -ne 'pilot' })
@@ -721,6 +727,7 @@ function Global:Complete-WebRollback {
     $undo = New-WebUndo "Roll $($a.appName) back to $($prev.version)"
     if (-not $a.metadata) { $a.metadata = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon (-not $a.wingetId) }
     $leftCodeBefore = [string]$(if ($a.metadata.detectionRule) { $a.metadata.detectionRule.Msi_ProductCode })
+    if (-not $leftCodeBefore -and [string]$a.metadata.uninstallCommand -match '(?i)msiexec(?:\.exe)?"?\s+/x\s*"?(\{[0-9A-F-]{36}\})') { $leftCodeBefore = $Matches[1] }   # as at promotion (sweep 2.79.0)
     $a.metadata.appVersion = [string]$prev.version
     [void](Set-ManagedAppPin $a -ProductCode ([string]$prev.productCode))
     $leftCode = $leftCodeBefore
@@ -741,6 +748,16 @@ function Global:Complete-WebRollback {
 }
 
 function Global:Remove-WebOldReleases {
+    # Held while it deletes (sweep 2.79.0): a release, promotion, rollback or delete of the app running meanwhile - its
+    # rollback target could be deleted under it. -planOnly only reads.
+    param($Data)
+    if ($Data.planOnly) { return (Remove-WebOldReleasesNow $Data) }
+    $name = [string]$Data.name
+    $busy = Enter-WebAppBusy -Name $name -What 'cleaning up its old releases'; if ($busy) { return @{ ok = $false; error = $busy } }
+    try { return (Remove-WebOldReleasesNow $Data) } finally { Exit-WebAppBusy $name }
+}
+
+function Global:Remove-WebOldReleasesNow {
     <#
       Deletes an app's superseded releases from Intune except the newest one
       (kept for rollback), oldest first. Intune won't delete an app another
@@ -765,6 +782,7 @@ function Global:Remove-WebOldReleases {
     if (-not $old.Count) { return @{ ok = $true; removed = @(); failed = @(); kept = $keptVersions } }
     if ($Data.planOnly) { return @{ ok = $true; plan = @($old | ForEach-Object { $_.version }); removed = @(); failed = @(); kept = $keptVersions } }
     $removed = New-Object System.Collections.Generic.List[string]
+    $removedIds = New-Object System.Collections.Generic.List[string]
     $failed = New-Object System.Collections.Generic.List[string]
     # Whichever of the app's own Intune apps supersedes (or depends on) the one deleted is found by its relationships -
     # after a rollback that isn't the next newer version.
@@ -797,13 +815,14 @@ function Global:Remove-WebOldReleases {
             [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$target" 'DELETE')
             $true
         }.GetNewClosure()
-        if ($res.ok) { $removed.Add([string]$o.version) } else { $failed.Add("$($o.version): $($res.error)") }
+        # By App ID too (sweep 2.79.0): two releases of one version (one left over from a withdrawal) - one deleted took both out.
+        if ($res.ok) { $removed.Add([string]$o.version); $removedIds.Add(([string]$o.appId).ToLowerInvariant()) } else { $failed.Add("$($o.version): $($res.error)") }
     }
     if ($removed.Count) {
         $lockRes = @(Invoke-WithCatalogLock {
             $fresh = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $a.appName } | Select-Object -First 1
             if ($fresh) {
-                $gone = @($old | Where-Object { $removed -contains [string]$_.version } | ForEach-Object { [string]$_.appId })
+                $gone = @($old | Where-Object { $removedIds -contains ([string]$_.appId).ToLowerInvariant() } | ForEach-Object { [string]$_.appId })
 
                 $fresh.releases = @(@($fresh.releases) | Where-Object { $gone -notcontains [string]$_.appId })
                 # Out of the catalog's supersedence too (2.38.42): an earlier Pull may have stored them there - a deleted app

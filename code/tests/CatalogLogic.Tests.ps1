@@ -4115,6 +4115,27 @@ Assert-True ($e17 -and $e17.meaning -match 'pinned version' -and $e17b.meaning -
 Assert-True ((Get-WingetPackageInstallCommand) -match '-File Install-WingetPackage\.ps1$' -and (Get-WingetPackageInstallCommand).Length -lt 200) "Get-WingetPackageInstallCommand (2.58.0): the package's script, the same for every version"
 
 
+
+# Sweep 2.79.0: versions - a pre-release written onto the number is older, a single letter later, commas are dots; on
+# the device (the compare the scripts carry) as here.
+Invoke-Expression (Get-DeviceVersionCompareScript)
+$vcases = @(@('126.0', '126.0b5', -1), @('3.13.0', '3.13.0rc1', -1), @('1.0', '1.0beta', -1), @('1.1.1', '1.1.1w', 1), @('4.76', '4, 75, 0, 0', -1), @('4.75', '4,76,0,0', 1), @('2.0', '2.1', 1))
+$vbad = @(foreach ($c in $vcases) { if ((Compare-Version $c[0] $c[1]) -ne $c[2] -or (Compare-AppVersionText $c[0] $c[1]) -ne $c[2]) { "$($c[0]) vs $($c[1])" } })
+Assert-True (-not $vbad.Count) "Compare (sweep 2.79.0): 126.0b5 and 3.13.0rc1 are older than their release, 1.1.1w later, '4, 75, 0, 0' is 4.75 - on devices and here" ($vbad -join '; ')
+# Scripts sent by 2.74-2.78 (that compare) are this tool's own still: kept at their version, not reported as differing.
+$v4App = [pscustomobject]@{ appName = 'ZZ V4'; wingetId = 'Zz.Vfour'; managedUpdates = $true; detectedName = ''
+    metadata = [pscustomobject]@{ appVersion = '2.0'; installContext = 'System'; installCommand = ''; uninstallCommand = ''; returnCodes = @()
+        detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = (Get-ManagedWingetDetection -WingetId 'Zz.Vfour' -Version '2.0' -NamePattern (Get-InstalledNamePattern 'ZZ V4') -CompareV4) } } }
+$v4Before = [string]$v4App.metadata.detectionRule.Script_Content
+[void](Set-ManagedAppPin $v4App)
+Assert-True ((Get-DetectionBlocks $v4App.metadata.detectionRule).Form -eq 'managed' -and [string]$v4App.metadata.detectionRule.Script_Content -ceq $v4Before) "Detection (sweep 2.79.0): a script with the 2.74-2.78 compare is recognised and kept at its version"
+# Dependencies: only the apps in a circle are circular; one depending on a circle still has its own missing dependency said.
+$depMk = { param($n, $d) [pscustomobject]@{ appName = $n; appId = ''; metadata = [pscustomobject]@{ dependencies = @($d) } } }
+$depF = @(Get-DependencyFindings -Apps @((& $depMk 'A' @('B')), (& $depMk 'B' @('A')), (& $depMk 'C' @('A', 'Zed'))) | ForEach-Object { "$($_.App):$($_.Problem)" })
+Assert-True (($depF -join '|') -eq "A:Circular dependency|B:Circular dependency|C:Depends on an app that isn't in the catalog") "Get-DependencyFindings (sweep 2.79.0): an app depending on a circle isn't in it" ($depF -join '|')
+# A name with [ is text, not a wildcard (one unclosed stopped the whole check).
+Assert-Equal 1 @(Find-IntuneNameMatches -Name 'Foo [x64' -IntuneApps @([pscustomobject]@{ displayName = 'Foo [x64 Pro' })).Count "Find-IntuneNameMatches (sweep 2.79.0): a [ in a name is text"
+
 # 2.78.0: every "function" line at the start of a line in the code is a function to PowerShell - a stray quote before it
 # (a log line ending ."") made the rest of WebReleases.ps1 one long string: it parsed, and its functions were gone.
 $swallowed = @(foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'code') -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })) {

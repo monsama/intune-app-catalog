@@ -265,7 +265,7 @@ try {
         # into the same after-delete steps below, rather than surfacing a
         # 404 as a scary [FAILED] for an outcome that was already achieved
         # before this run even started.
-        if ($_.Exception.Message -match 'NotFound|404') {
+        if ($_.Exception.Message -match 'NotFound|\b404\b') {
             Write-Host "  [OK] Already not in Intune (App ID not found) - nothing to delete, treating as success." -ForegroundColor Yellow
         }
         else {

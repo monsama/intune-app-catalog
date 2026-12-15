@@ -52,6 +52,8 @@ function Write-Result {
         success = $Success
         appId   = $AppId
         error   = $ErrorMessage
+        # Sweep 2.79.0: the app went, its dependencies/supersedence didn't - not noted as sent, so Changes to send stays.
+        relationsFailed = [bool]$script:RelationsFailed
     }
     $result | ConvertTo-Json | Set-Content -LiteralPath $Config.OutputResultPath -Encoding UTF8
 }
@@ -515,8 +517,12 @@ function Invoke-Win32AppContentUpload {
 
     $attempts = 0
     $committed = $false
-    while ($attempts -lt 60) {
-        Start-Sleep -Seconds 2
+    # Sweep 2.79.0: up to 2 minutes and 1 more per 100 MB (at most 30) - a package of a few GB takes Intune longer to
+    # commit, and a timeout here deleted a new app whose upload had gone through.
+    $maxWait = [int][Math]::Min(1800, 120 + 60 * [Math]::Ceiling([double]$PackageInfo.EncryptedSize / 100MB))
+    $deadline = (Get-Date).AddSeconds($maxWait)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Seconds $(if ($attempts -lt 30) { 2 } else { 10 })
         $attempts++
         $fileStatus = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$AppId/microsoft.graph.win32LobApp/contentVersions/$cvId/files/$fileId" -Method GET -StepDescription "Poll for file commit"
         if ($fileStatus.uploadState -eq "commitFileSuccess") { $committed = $true; break }
@@ -675,7 +681,7 @@ try {
             uninstallCommandLine      = $Config.UninstallCommand
             detectionRules            = @($detectionRule)
             installExperience         = $installExperiencePatch
-            returnCodes               = $returnCodesPatch
+            returnCodes               = @($returnCodesPatch)   # @() (sweep 2.79.0): one code was unrolled to an object - Graph refused it
             minimumFreeDiskSpaceInMB  = if ($Config.MinDiskSpaceMB) { [int]$Config.MinDiskSpaceMB } else { 0 }
             minimumMemoryInMB         = if ($Config.MinMemoryMB) { [int]$Config.MinMemoryMB } else { 0 }
             minimumNumberOfProcessors = if ($Config.MinProcessors) { [int]$Config.MinProcessors } else { 0 }
@@ -772,6 +778,7 @@ try {
             Write-Host "  [OK] Set $(@($Config.DependencyAppIds).Count) dependency/dependencies." -ForegroundColor Green
         }
         catch {
+            $script:RelationsFailed = $true
             Write-Host "  [WARN] Could not set dependencies: $($_.Exception.Message)" -ForegroundColor Yellow
             Write-Host "  The app was still updated successfully, and its existing dependencies and supersedence were left as they were - set dependencies manually in the Intune portal if needed." -ForegroundColor Yellow
             }
@@ -831,7 +838,7 @@ try {
         setupFilePath                     = $packageInfo.SetupFile
         fileName                          = $packageInfo.OriginalFileName
         detectionRules                    = @($detectionRule)
-        returnCodes                       = $returnCodesPayload
+        returnCodes                       = @($returnCodesPayload)   # @() (sweep 2.79.0): one code was unrolled to an object
         # Confirmed directly against Microsoft's own win32LobApp docs - all
         # four are top-level Int32 fields, 0 meaning "not required" (matches
         # the portal's own "No X required" wording for an unset value), and
@@ -904,6 +911,7 @@ try {
             Write-Host "  [OK] Set $(@($Config.DependencyAppIds).Count) dependency/dependencies and $($newSupersedence.Count) supersedence." -ForegroundColor Green
         }
         catch {
+            $script:RelationsFailed = $true
             Write-Host "  [WARN] Could not set dependencies/supersedence: $($_.Exception.Message)" -ForegroundColor Yellow
             Write-Host "  The app and its content uploaded successfully - set them manually in the Intune portal if needed." -ForegroundColor Yellow
         }
