@@ -731,6 +731,19 @@ try {
       });
       check(dlogs.rows.length === 2 && /Waiting for the device/.test(dlogs.rows[0]) && /Collected .*3\.0 MB/.test(dlogs.rows[1]) && dlogs.dls === 1 && dlogs.asked === '/api/device-logs-start:m3',
         `${label}: device page - its log collections listed, Download on the collected one, Collect logs asks by its ID`, JSON.stringify(dlogs));
+      // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
+      const mre = await page.evaluate(() => {
+        const keep = sgAdd; sgAdd = new Map();
+        try {
+          memberDrop('std').show({ hits: [{ id: 'zz-d1', type: 'Device', name: 'ZZ-PC1', os: 'Windows' }] }, h => sgAdd.has(h.id) ? 'Added' : '', h => { sgAdd.set(h.id, h); sgRenderAdd(); });
+          const btn = () => document.querySelector('#stdHits li button').textContent;
+          document.querySelector('#stdHits li').click(); const a = btn();
+          document.querySelector('#stdAdd li button').click(); const b = btn();
+          document.querySelector('#stdHits li').click(); const c = btn() + ':' + sgAdd.size;
+          return { a, b, c };
+        } finally { sgAdd = keep; sgRenderAdd(); memberDrop('std').close(); }
+      }).catch(e => ({ error: String(e) }));
+      check(mre.a === 'Added' && mre.b === 'Add' && mre.c === 'Added:1', `${label}: member search - a hit added and removed again says Add again, and can be added`, JSON.stringify(mre));
       // Sweep 2.78.0: a delivery to switch goes with a full send in Send all waiting (Send settings never switched it), and
       // the list's Changes to send view has it.
       const dsw = await page.evaluate(() => {

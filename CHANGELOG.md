@@ -3,6 +3,7 @@
 ## 2.80.2
 
 - Editor: Save and send for an app not in Intune yet opens Send to Intune at once - its plan (the package built, what it depends on sent first), sent with one more click. It only saved and offered the button before.
+- Member search: a member added and removed again can be added again from the results - they still said "Added" until the next search.
 
 ## 2.80.1
 

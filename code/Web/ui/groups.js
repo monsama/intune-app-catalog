@@ -415,6 +415,7 @@ function renderAdd() {
     const b = el('button', { class: 'btn small', text: 'Remove' }); b.addEventListener('click', () => { toAdd.delete(m.id); renderAdd(); });
     return el('li', {}, el('span', { class: 'n', text: m.name + (m.upn ? ` (${m.upn})` : '') }), el('span', { class: 'muted', text: m.type }), b);
   }) : [el('li', { class: 'muted', text: 'Nobody yet - search above and Add.' })]));
+  if (memberDrops.g) memberDrops.g.refresh();
 }
 let findSeq = 0;
 // The member search's results (2.38.132): a list that drops down under the search, over the page - it moved what's below
@@ -448,11 +449,22 @@ function memberDrop(p) {
     }
     return ['Group - its members become members'];
   };
+  // What a row says is asked again when the list to add changes (2.80.2): removed from it, a hit could be added again -
+  // it still said "Added" until the next search.
+  let stateOf = null;
+  const paint = (li, b, h) => {
+    const st = stateOf ? stateOf(h) : '';
+    li.classList.toggle('done', !!st); li.setAttribute('aria-disabled', String(!!st));
+    li.title = st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}`;
+    b.textContent = st || 'Add'; b.disabled = !!st;
+  };
   const api_ = {
+    refresh() { for (const li of list.children) if (li._hit) paint(li, li._btn, li._hit); },
     note(t) { noteEl.textContent = t; if (t === 'Searching...' && !list.children.length) list.replaceChildren(); open(true); },
     close() { list.replaceChildren(); noteEl.textContent = ''; open(false); },
     show(r, state, add) {
       noteEl.textContent = (r.hits.length ? `${r.hits.length} found${r.hits.length >= 25 ? ' - type more to narrow it down' : ''}.` : 'Nothing found - a user is found by the start of their name, first or last name, sign-in name or mail; a device by the start of its name.') + ((r.notes || []).length ? ' ' + r.notes.join(' ') : '');
+      stateOf = state;
       list.replaceChildren(...r.hits.map(h => {
         const st = state(h);
         // The row is the option (click, Enter); its button only shows it - hidden from screen readers (no control in a control).
@@ -461,7 +473,8 @@ function memberDrop(p) {
         const li = el('li', { class: [st ? 'done' : '', h.ofUser ? 'ofuser' : ''].filter(Boolean).join(' '), role: 'option', tabindex: '-1', 'aria-disabled': String(!!st), title: st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}` },
           el('span', { class: 'pill fixw mtype ' + (h.type === 'User' ? 'info' : h.type === 'Device' ? 'ok' : 'muted'), text: h.type }),
           el('span', { class: 'mmain' }, el('span', { class: 'mname', text: h.name }), el('span', { class: 'msub' }, ...sub(h))), b);
-        const pick = () => { if (li.classList.contains('done')) return; add(h); li.classList.add('done'); b.textContent = 'Added'; b.disabled = true; li.setAttribute('aria-disabled', 'true'); };
+        li._hit = h; li._btn = b;
+        const pick = () => { if (li.classList.contains('done')) return; add(h); paint(li, b, h); };
         li.addEventListener('click', pick);
         li.addEventListener('keydown', e => {
           const all = rows(), i = all.indexOf(li);
@@ -608,6 +621,7 @@ function sgRenderAdd() {
     const b = el('button', { type: 'button', class: 'btn small', text: 'Remove', 'aria-label': `Remove ${m.name}` }); b.addEventListener('click', () => { sgAdd.delete(m.id); sgRenderAdd(); });
     return el('li', {}, el('span', { class: 'n', text: m.name + (m.upn ? ` (${m.upn})` : '') }), el('span', { class: 'muted', text: m.type }), b);
   }) : [el('li', { class: 'muted', text: 'Nobody yet - the group can also be filled later on the Groups page.' })]));
+  if (memberDrops.std) memberDrops.std.refresh();
 }
 async function sgFind() {
   const q = $('stdFind').value.trim(), seq = ++sgSeq;
