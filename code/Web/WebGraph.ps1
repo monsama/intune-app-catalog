@@ -139,17 +139,25 @@ function Global:Import-WebGraphModule {
         try { $lock = $domain.GetData('IntuneAppCatalog.GraphImportLock'); if ($null -eq $lock) { $lock = New-Object object; $domain.SetData('IntuneAppCatalog.GraphImportLock', $lock) } }
         finally { [System.Threading.Monitor]::Exit($domain) }
     }
-    [System.Threading.Monitor]::Enter($lock)
+    # A time limit (2.79.5): one load that never ended held every other request waiting for ever - every page reading
+    # Intune stayed "loading", nothing in the log. After 60 s it is said, and this request loads it without waiting.
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $held = [System.Threading.Monitor]::TryEnter($lock, 60000)
+    if (-not $held) { Write-Log "[WARN] Loading the Graph module waited 60 s for another request's load - loading it here without waiting." }
     try {
         for ($try = 0; ; $try++) {
-            try { Import-Module Microsoft.Graph.Authentication -ErrorAction Stop; return }
+            try {
+                Import-Module Microsoft.Graph.Authentication -ErrorAction Stop
+                if ($clock.Elapsed.TotalSeconds -gt 15) { Write-Log "[WARN] Loading the Graph module took $([int]$clock.Elapsed.TotalSeconds) s." }
+                return
+            }
             catch {
                 if ($try -ge 2 -or "$($_.Exception.Message)" -notmatch 'same key has already been added') { throw }
                 Start-Sleep -Milliseconds 300
             }
         }
     }
-    finally { [System.Threading.Monitor]::Exit($lock) }
+    finally { if ($held) { [System.Threading.Monitor]::Exit($lock) } }
 }
 
 function Global:Get-WebThrottleFile { try { Join-Path (Get-AppFolder -Kind Logs -Create) 'throttled.txt' } catch { '' } }
@@ -211,7 +219,10 @@ function Global:Invoke-WebGraph {
             $ctx = Get-MgContext -ErrorAction SilentlyContinue
             $thumb = $Global:App.GraphCertificateThumbprint
             if ($null -eq $ctx -or $ctx.AuthType -ne 'AppOnly' -or $ctx.ClientId -ne $Global:App.GraphClientId -or ($thumb -and $ctx.CertificateThumbprint -and $ctx.CertificateThumbprint -ne $thumb)) {
+                # Said when slow (2.79.5): a sign-in that hangs left pages loading with nothing in the log.
+                $cw = [System.Diagnostics.Stopwatch]::StartNew()
                 Connect-MgGraph -TenantId $Global:App.GraphTenantId -ClientId $Global:App.GraphClientId -CertificateThumbprint $thumb -NoWelcome -ErrorAction Stop
+                if ($cw.Elapsed.TotalSeconds -gt 15) { Write-Log "[WARN] Signing in to Microsoft Graph took $([int]$cw.Elapsed.TotalSeconds) s." }
             }
             $call = {
                 param([string]$Uri, [string]$Method = 'GET', $Body = $null)

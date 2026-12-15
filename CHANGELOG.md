@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.79.5
+
+- Server: loading the Graph module waits at most 60 s for another request's load (it waited for ever - one load that never ended left every page that reads Intune loading, with nothing in the log); a slow load or sign-in to Graph is said in the log.
+
 ## 2.79.4
 
 - Apps list, Installed: an app that comes only as another app's dependency (no group of its own) shows how many PCs have it - read from its device report, where Intune lists the PCs it went to with the app that needs it (its summary counts by assignments, so it showed nothing). The same for one that has groups of its own as well: the PCs of both ways, each once. The tooltip says which app it came with; a click lists the PCs.
