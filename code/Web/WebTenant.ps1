@@ -124,7 +124,12 @@ function Global:Get-WebInstallOverview {
     # whose device said installed and whose user said failed. For the apps with failures (at most 15), what matters, the
     # counts come from their install report, one row per PC as the app's page shows it (newest state of the two).
     $rows = @($rows)
-    $withFail = @($rows | Where-Object { $_.failed -gt 0 } | Select-Object -First 15)
+    # 2.79.4: an app that comes only as another app's dependency (no group of its own): Intune's summary counts it by its
+    # assignments, so it showed nothing - its device report lists the PCs it went to with the app that needs it.
+    $needed = @{}; foreach ($x in $apps) { if ($x.metadata) { foreach ($dn in @($x.metadata.dependencies)) { if ($dn) { $needed[([string]$dn).ToLowerInvariant()] = $true } } } }
+    $depOnly = @($apps | Where-Object { $needed.ContainsKey(([string]$_.appName).ToLowerInvariant()) -and -not @(@($_.requiredFor) + @($_.availableFor) | Where-Object { $_ }).Count } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() })
+    foreach ($r in $rows) { if ($depOnly -contains [string]$r.appId) { $r['viaDependency'] = $true } }
+    $withFail = @(@($rows | Where-Object { $_.failed -gt 0 }) + @($rows | Where-Object { $_.viaDependency -and -not $_.failed }) | Select-Object -First 20)
     if ($withFail.Count) {
         $ids = @($withFail | ForEach-Object { $_.appId })
         $per = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
@@ -146,7 +151,7 @@ function Global:Get-WebInstallOverview {
             $out
         }.GetNewClosure()
         if ($per.ok -and $per.value) {
-            foreach ($r in $rows) { $c = $per.value[[string]$r.appId]; if ($c) { $r.installed = $c.installed; $r.failed = $c.failed; $r.pending = $c.pending; $r.notInstalled = $c.notInstalled; $r.notApplicable = $c.notApplicable; $r.perPc = $true } }
+            foreach ($r in $rows) { $c = $per.value[[string]$r.appId]; if ($c) { $r.installed = $c.installed; $r.failed = $c.failed; $r.pending = $c.pending; $r.notInstalled = $c.notInstalled; $r.notApplicable = $c.notApplicable; $r.perPc = $true; $r.known = $true } }
         }
     }
     $result = @{ ok = $true; rows = @($rows); note = [string]$read.value.Note; at = (Get-Date).ToString('HH:mm') }
