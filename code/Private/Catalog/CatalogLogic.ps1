@@ -3096,6 +3096,8 @@ function Global:Get-StarterAppSet {
         [ordered]@{ id = 'Jabra.Direct'; name = 'Jabra Direct'; category = 'Communication'; recommended = $false; why = 'For Jabra headsets: firmware updates and settings, and call control in Teams and softphones.' },
         [ordered]@{ id = 'SlackTechnologies.Slack'; name = 'Slack'; category = 'Communication'; recommended = $false; why = 'Where teams or partners chat on Slack.' },
         [ordered]@{ languages = $true; id = 'Mozilla.Thunderbird'; name = 'Thunderbird'; category = 'Communication'; recommended = $false; why = 'A mail client where Outlook is not used.' },
+        # 2.79.6: with its .NET 10 runtime (needs) - added first and made its dependency, so it can go as a package too.
+        [ordered]@{ id = 'Devolutions.RemoteDesktopManager'; name = 'Remote Desktop Manager'; category = 'Remote access'; recommended = $true; needs = 'Microsoft.DotNet.DesktopRuntime.10'; why = 'For IT: every remote connection (RDP, SSH, VNC, web) in one place, with shared credentials. Comes with the .NET 10 Desktop Runtime it needs - added too, as its dependency, so Intune installs it first.' },
         [ordered]@{ id = 'Citrix.Workspace'; name = 'Citrix Workspace'; category = 'Remote access'; recommended = $false; why = 'For Citrix virtual apps and desktops.' },
         [ordered]@{ id = 'OpenVPNTechnologies.OpenVPNConnect'; name = 'OpenVPN Connect'; category = 'Remote access'; recommended = $false; why = 'For an OpenVPN-based company VPN.' },
         [ordered]@{ id = 'WireGuard.WireGuard'; name = 'WireGuard'; category = 'Remote access'; recommended = $false; why = 'For a WireGuard-based company VPN.' },
@@ -3146,6 +3148,7 @@ function Global:Get-StarterAppSet {
         [ordered]@{ id = 'Microsoft.VCRedist.2015+.x86'; name = 'Visual C++ Redistributable (x86)'; category = 'Runtimes'; recommended = $false; why = 'The same for 32-bit apps.' },
         [ordered]@{ id = 'Microsoft.DotNet.DesktopRuntime.8'; name = '.NET 8 Desktop Runtime'; category = 'Runtimes'; recommended = $false; why = 'For apps built on .NET 8 that do not bring it themselves.' },
         [ordered]@{ id = 'Microsoft.DotNet.DesktopRuntime.9'; name = '.NET 9 Desktop Runtime'; category = 'Runtimes'; recommended = $false; why = 'For apps built on .NET 9 that do not bring it themselves.' },
+        [ordered]@{ id = 'Microsoft.DotNet.DesktopRuntime.10'; name = '.NET 10 Desktop Runtime'; category = 'Runtimes'; recommended = $false; why = 'For apps built on .NET 10 that do not bring it themselves (Remote Desktop Manager).' },
         [ordered]@{ id = 'Microsoft.PowerShell'; name = 'PowerShell 7'; category = 'IT and developers'; recommended = $false; why = 'The current PowerShell, beside Windows PowerShell 5.1.' },
         [ordered]@{ id = 'Microsoft.PowerToys'; name = 'PowerToys'; category = 'IT and developers'; recommended = $false; why = 'Window layouts, quick launcher, file tools - for power users.' },
         [ordered]@{ id = 'Microsoft.VisualStudioCode'; name = 'Visual Studio Code'; category = 'IT and developers'; recommended = $false; why = 'A code editor - for IT and developers.' },

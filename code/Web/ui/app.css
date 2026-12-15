@@ -567,8 +567,24 @@ label.gdesc > input { display: block; width: 100%; margin-top: 4px; }
 .policy input { display: block; width: 100%; margin-top: 4px; }
 #dlgRelease > label:not(.chk) { display: block; margin-top: 10px; font-size: 12px; color: var(--muted); }
 #dlgRelease > label:not(.chk) input { display: block; width: 100%; margin-top: 4px; }
-.runlist { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.runlist { margin-top: 8px; display: flex; flex-direction: column; gap: 0; font-size: 13px; border-top: 1px solid var(--bd); }
 .runlist details.run summary { cursor: pointer; }
+/* 2.79.6: one quiet row per run - when, and what it says with a small mark; only a failure in colour. */
+.runlist details.run { border-bottom: 1px solid var(--bd); }
+.runlist .runrow { display: grid; grid-template-columns: minmax(190px, max-content) 1fr; align-items: center; gap: 16px; padding: 7px 8px; list-style: none; border-radius: var(--r-s); }
+.runlist .runrow::-webkit-details-marker { display: none; }
+.runlist .runrow::before { content: ''; position: absolute; left: 10px; top: 50%; width: 5px; height: 5px; margin-top: -4px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.runlist .runrow { position: relative; padding-left: 22px; }
+.runlist details[open] > .runrow::before { transform: rotate(45deg); margin-top: -5px; }
+.runlist .runrow:hover { background: var(--hover); }
+.runlist .runwhen { font-variant-numeric: tabular-nums; }
+.runlist .runkind { margin-left: 8px; font-size: 11px; color: var(--muted); }
+.runlist .runstate { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); }
+.runlist .rundot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .5; }
+.runlist .runrow.info .runstate { color: var(--fg); }
+.runlist .runrow.info .rundot { background: var(--accent); opacity: 1; }
+.runlist .runrow.err .runstate { color: var(--err); font-weight: 600; }
+.runlist .runrow.err .rundot { background: var(--err); opacity: 1; }
 .runlist ul { margin: 6px 0 8px; padding-left: 18px; }
 .runlist li { margin: 3px 0; }
 /* Words and their list or field side by side: one space for all of them (2.38.99). */
@@ -2989,3 +3005,19 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 
 /* 2.79.4: a dependency's PC that has the app needing it. */
 .apdevs .withapp { margin-left: 8px; font-size: 11px; }
+
+/* 2.79.6: quiet lists - a small mark and plain words instead of a coloured pill on every row; only a failure in colour. */
+.qmark { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+.qmark::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; opacity: .55; flex: none; }
+.qmark.fixw { min-width: 132px; }
+.qmark.ok::before { background: var(--ok); opacity: 1; }
+.qmark.info { color: var(--fg); } .qmark.info::before { background: var(--accent); opacity: 1; }
+.qmark.warn { color: var(--fg); } .qmark.warn::before { background: var(--warn); opacity: 1; }
+.qmark.err { color: var(--err); font-weight: 600; } .qmark.err::before { background: var(--err); opacity: 1; }
+.rwhat .qmark { margin-left: 8px; font-weight: 400; }
+.runlist .runitems li { display: flex; align-items: baseline; gap: 8px; }
+/* The same fold mark on every such list. */
+.recentlist summary { position: relative; padding-left: 26px; }
+.recentlist summary::before { content: ''; position: absolute; left: 11px; top: 15px; width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
+.recentlist details[open] > summary::before { transform: rotate(45deg); top: 13px; }
+.recentlist .rbody { padding-left: 158px; }

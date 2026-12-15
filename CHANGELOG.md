@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.79.6
+
+- Recommended apps: Remote Desktop Manager (Remote access), with the .NET 10 Desktop Runtime it needs - added with it and made its dependency, so Intune installs it first and it can go as a package. The .NET 10 Desktop Runtime is in Runtimes too.
+- Quieter lists: the nightly runs, Activity and an app's History show a small mark and plain words instead of a coloured pill on every row - only a failure in colour, "Nothing to do" muted; the time and the state in two columns, a thin line between the rows and one fold mark on every such list.
+
 ## 2.79.5
 
 - Server: loading the Graph module waits at most 60 s for another request's load (it waited for ever - one load that never ended left every page that reads Intune loading, with nothing in the log); a slow load or sign-in to Graph is said in the log.

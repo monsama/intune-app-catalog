@@ -608,10 +608,14 @@ async function loadUpdateRuns() {
     ...(r.runs.length ? r.runs.map(run => {
       // What to look at (2.46.2): not what was done or is only said - the backup, a report, a clean-up that is possible, older installs.
       const shown = run.items.filter(i => !['current', 'none', 'wait', 'groups', 'backup', 'report', 'cleanup', 'cleaned', 'older', 'unmanaged', 'raised', 'released', 'promoted', 'advanced'].includes(i.outcome));
-      return el('details', { class: 'run' }, el('summary', {}, `${fmtWhen(run.started)}${run.fastTrack ? ' (fast track)' : ''}${run.planOnly ? ' (plan only)' : ''} - `,
-        el('span', { class: 'pill ' + (run.failed ? 'err' : shown.length ? 'info' : 'ok'), text: run.failed ? `${run.failed} failed` : shown.length ? `${shown.length} to look at` : 'nothing to do' })),
+      // Quieter (2.79.6): a row - when, then what it says in plain words with a small mark; only a failure in colour, and
+      // "nothing to do" muted. The kind of run (fast track, plan only) a small word after the time.
+      const st = run.failed ? 'err' : shown.length ? 'info' : 'ok';
+      return el('details', { class: 'run' }, el('summary', { class: 'runrow ' + st },
+        el('span', { class: 'runwhen' }, fmtWhen(run.started), run.fastTrack ? el('span', { class: 'runkind', text: 'fast track' }) : '', run.planOnly ? el('span', { class: 'runkind', text: 'plan only' }) : ''),
+        el('span', { class: 'runstate' }, el('span', { class: 'rundot', 'aria-hidden': 'true' }), run.failed ? `${run.failed} failed` : shown.length ? `${shown.length} to look at` : 'Nothing to do')),
         // The label first (2.38.124): one width, so they line up down the list - after the app's name each sat elsewhere.
-        el('ul', { class: 'runitems' }, ...run.items.map(i => el('li', {}, el('span', { class: 'pill fixw ' + (cls[i.outcome] || 'muted'), text: runOutcomeLabel[i.outcome] || i.outcome }), ' ', el('b', { text: i.app === '(all)' ? 'All apps' : i.app }), ' ' + i.text))));
+        el('ul', { class: 'runitems' }, ...run.items.map(i => el('li', {}, el('span', { class: 'qmark fixw ' + (cls[i.outcome] || 'muted'), text: runOutcomeLabel[i.outcome] || i.outcome }), ' ', el('b', { text: i.app === '(all)' ? 'All apps' : i.app }), ' ' + i.text))));
     }) : [el('p', { class: 'muted', text: 'No run yet.' })]));
 }
 // The nightly run's outcomes in words (2.38.41), not its keys ("drift", "cleanup").
