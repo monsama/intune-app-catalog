@@ -93,8 +93,7 @@ $answers = [ordered]@{
             @{ id = $md1; deviceName = 'PC-OLD-1'; azureADDeviceId = ''; userPrincipalName = ''; lastSyncDateTime = '0001-01-01T00:00:00Z' },
             @{ id = $md2; deviceName = 'PC-OLD-2' }) }
     'GET beta/deviceManagement/detectedApps/da-10/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1' }, @{ id = $md3; deviceName = 'PC-OLD-3' }) }
-    # 2.80.4: watched after Collect logs and Sync now - a collection done since, a check-in since (far ahead: always "since").
-    "POST beta/deviceManagement/managedDevices/$md8/createDeviceLogCollectionRequest" = @{ id = 'lc-1' }
+    # 2.80.4: watched after Sync now - a check-in since (far ahead: always "since").
     # 2.80.5: Get error summary - the device's Entra object, a temporary group and script, the script's output, both removed.
     "GET beta/deviceManagement/managedDevices/$($md7)?`$select=id,deviceName,azureADDeviceId" = @{ id = $md7; deviceName = 'PC-ZZ-SUM'; azureADDeviceId = 'cccc0000-0000-4000-8000-0000000000c1' }
     "GET v1.0/devices?`$filter=deviceId eq 'cccc0000-0000-4000-8000-0000000000c1'&`$select=id" = @{ value = @(@{ id = 'dddd0000-0000-4000-8000-0000000000d1' }) }
@@ -103,7 +102,6 @@ $answers = [ordered]@{
     "GET beta/deviceManagement/deviceManagementScripts/$sumScript/deviceRunStates" = @{ value = @(@{ runState = 'success'; resultMessage = "PC: PC-ZZ-SUM - restart pending: no`nFailed installs Intune knows of: 1`n  APP $appLinked error 0x87D1041C (-2016345060)`n  APP $appSum error 0x87D1041C (-2016345060)`nOffice programs running: OUTLOOK" }) }
     "DELETE beta/deviceManagement/deviceManagementScripts/$sumScript" = $null
     "DELETE v1.0/groups/$sumGroup" = $null
-    "GET beta/deviceManagement/managedDevices/$md8/logCollectionRequests" = @{ value = @(@{ id = 'lc-1'; status = 'completed'; requestedDateTimeUTC = '2099-01-01T00:00:00Z'; receivedDateTimeUTC = '2099-01-01T00:10:00Z'; sizeInKB = 2048 }) }
     "POST v1.0/deviceManagement/managedDevices/$md9/syncDevice" = $null
     "GET v1.0/deviceManagement/managedDevices/$($md9)?`$select=id,deviceName,lastSyncDateTime" = @{ id = $md9; deviceName = 'PC-ZZ-WATCH'; lastSyncDateTime = '2099-01-01T00:00:00Z' }
     "GET beta/deviceManagement/managedDevices/$md1" = @{ id = $md1; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1; userPrincipalName = 'one@example.test'; lastSyncDateTime = '2026-11-20T10:00:00Z' }
@@ -725,14 +723,13 @@ try {
     $dvUser = Invoke-Api '/api/device-find' @{ query = 'three' }
     Check ($dvUser.ok -and (@($dvUser.devices).name -join ',') -eq 'PC-OLD-3' -and @($dvUser.devices)[0].user -eq 'three@example.test') 'devices (2.45.5): found by the primary user''s sign-in name - filters Intune doesn''t answer are left out' ($dvUser | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
-    # 2.80.4: Collect logs and Sync now watched by the server - the bell's lines once the logs are there and the device checked in.
+    # 2.80.4: Sync now watched by the server - the bell's line once the device checked in.
     $logFrom = [int](Invoke-Api '/api/log' @{ from = 0 }).next
-    $wl = Invoke-Api '/api/device-logs-start' @{ id = $md8; name = 'PC-ZZ-LOGS' }
     $ws = Invoke-Api '/api/device-sync' @{ id = $md9; name = 'PC-ZZ-WATCH' }
     $wDeadline = (Get-Date).AddSeconds(40); $wText = ''
     do { Start-Sleep -Milliseconds 700; $wText = (@((Invoke-Api '/api/log' @{ from = $logFrom }).lines) | ForEach-Object { $_.Text }) -join "`n" }
-    while ((Get-Date) -lt $wDeadline -and -not ($wText -match 'Logs of PC-ZZ-LOGS are collected' -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync'))
-    Check ($wl.ok -and $ws.ok -and $wText -match 'Logs of PC-ZZ-LOGS are collected' -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync') 'Collect logs and Sync now: the server says when the logs are collected and the device checked in' "$($wl | ConvertTo-Json -Compress) $($ws | ConvertTo-Json -Compress) $wText"
+    while ((Get-Date) -lt $wDeadline -and $wText -notmatch 'PC-ZZ-WATCH checked in with Intune after the sync')
+    Check ($ws.ok -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync' -and -not (Invoke-Api '/api/device-logs-start' @{ id = $md8 }).ok) 'Sync now: the server says when the device checked in; Collect logs is gone' "$($ws | ConvertTo-Json -Compress) $wText"
     # 2.80.5: Get error summary - asked, a second ask refused while it waits, then read back with the app named by the catalog.
     $sumFrom = [int](Invoke-Api '/api/log' @{ from = 0 }).next
     $sa = Invoke-Api '/api/device-summary-start' @{ id = $md7; name = 'PC-ZZ-SUM' }

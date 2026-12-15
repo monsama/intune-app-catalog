@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.6
+
+- Devices: Collect logs and its Logs collected list are gone - Intune refuses its device diagnostics to an app's own sign-in (also with every permission granted), so they could never work here. Get error summary replaces them; "Full logs in Intune" beside it opens the device in the Intune admin center, where Collect diagnostics gives all of its logs. DeviceManagementManagedDevices.ReadWrite.All is no longer asked for (Check permissions says it can go, unless it stands in for the inventory's Read.All).
+
 ## 2.80.5
 
 - Devices: Get error summary - Intune's device diagnostics refuse an app's own sign-in, so a temporary platform script (in a temporary group with only that PC) reads it instead: restart pending, free space, the apps Intune failed to install with their errors (named by the catalog), the last errors of the Intune Management Extension, this catalog's install logs, Office and the Office programs running. Intune brings the script's output back at the PC's next check-in; the bell says when it is there, the device page shows it, and the script and the group are removed. It changes nothing on the PC. Needs DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All.
