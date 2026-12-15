@@ -1450,15 +1450,23 @@ async function apRenderPart(a, seq, body, tab) {
     const kindOf = x => /fail|error/i.test(x.state) ? 'failed' : /pend|wait|progress/i.test(x.state) ? 'pending' : /^installed/i.test(x.state) ? 'installed' : 'other';
     const rank = { failed: 0, pending: 1, other: 2, installed: 3 };
     r.rows.sort((p, q) => rank[kindOf(p)] - rank[kindOf(q)] || String(p.device || '').localeCompare(String(q.device || '')));
-    let only = '', limit = 100;
+    let only = '', limit = 100, way = '';
     const startFailed = apStartFailed; apStartFailed = false;
     const counts = { failed: 0, pending: 0, installed: 0, other: 0 }; for (const x of r.rows) counts[kindOf(x)]++;
     if (startFailed && counts.failed) only = 'failed';
     const chips = el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show devices by state' }, ...[['', 'All', r.rows.length], ['failed', 'Failed', counts.failed], ['pending', 'Pending', counts.pending], ['installed', 'Installed', counts.installed], ['other', 'Other', counts.other]]
       .filter(([k, , n]) => !k || n).map(([k, t, n]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n}`, onclick: () => { only = k; limit = 100; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
+    // 2.79.4: a dependency - its PCs with the app that needs it, or by its own groups.
+    const nb = r.neededBy || [];
+    const nDep = r.rows.filter(x => (x.withApps || []).length).length;
+    // Only both ways (groups of its own as well) - a dependency with no group came only with the app.
+    const wayChips = nb.length && ownGets(a).length ? el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show devices by how it came' }, ...[['', 'Any way'], ['dep', `With ${nb.join(', ')} ${nDep}`], ['group', `By its groups ${r.rows.length - nDep}`]]
+      .map(([k, t]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === way), text: t, onclick: () => { way = k; limit = 100; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; })) : '';
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
-      const all = r.rows.filter(x => (!only || kindOf(x) === only) && (!q || [x.device, x.user, x.state, x.error].join(' ').toLowerCase().includes(q)));
+      // 2.79.4: a dependency's PCs by the way it came - with an app that needs it, or by its own groups.
+      const viaOk = x => !way || (way === 'dep' ? (x.withApps || []).length > 0 : !(x.withApps || []).length);
+      const all = r.rows.filter(x => (!only || kindOf(x) === only) && viaOk(x) && (!q || [x.device, x.user, x.state, x.error, ...(x.withApps || [])].join(' ').toLowerCase().includes(q)));
       // The first 100 (2.50.0) - a large tenant's thousands of rows would make the page slow; the rest one click away.
       const rows = all.slice(0, limit);
       more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
@@ -1469,7 +1477,8 @@ async function apRenderPart(a, seq, body, tab) {
         const sync = kindOf(x) === 'failed' && x.deviceId ? el('button', { type: 'button', class: 'btn small apsync', text: asked ? 'Asked' : 'Sync', disabled: asked || null, 'aria-label': `Sync ${x.device || 'this device'}`, title: `Ask ${x.device || 'this device'} to check in with Intune now - the install is tried again then`,
           onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId }); if (s.ok) apSynced.add(x.deviceId);
             toast(s.ok ? `${x.device || 'The device'} asked to check in now - the install is tried again then; its state here follows in a few minutes.` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
-        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-'), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
+        const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen))); })
         : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
@@ -1480,7 +1489,7 @@ async function apRenderPart(a, seq, body, tab) {
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
         ...errFixes(a, e)))))] : [],
-      el('div', { class: 'apfilterrow' }, chips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
+      el('div', { class: 'apfilterrow' }, chips, wayChips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
   if (tab === 'versions') {

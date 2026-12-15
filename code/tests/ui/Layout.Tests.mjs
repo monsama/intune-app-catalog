@@ -380,6 +380,26 @@ try {
       } finally { await ctx.close(); }
     }
   }
+  // 2.79.4: a dependency's devices - each PC that has the app needing it is marked, and with groups of its own as well
+  // the list splits by the way it came.
+  {
+    const label = 'dependency devices';
+    const row = (d, st, w) => ({ device: d, deviceId: '', user: d.toLowerCase() + '@x', state: st, detail: '', error: '', version: '1.0', lastSeen: '2026-12-15T09:00:00Z', withApps: w });
+    const st = { ok: true, app: 'X', waiting: 0, onPrevious: 0, previousVersion: '', truncated: false, targetNotes: [], topErrors: [], neededBy: ['ZZ Parent'],
+      rows: [row('PC-A', 'Installed', ['ZZ Parent']), row('PC-B', 'Installed', []), row('PC-C', 'Failed', ['ZZ Parent'])] };
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: { '/api/install-status': st } });
+    try {
+      const name = await page.evaluate(() => { const a = apps.find(x => x.hasAppId); a.requiredFor = ['SG-ZZ-Own']; a.neededBy = ['ZZ Parent']; return a.name; });
+      await page.evaluate(n => openAppPage(n, 'devices'), name);
+      await page.waitForSelector('.apdevs tbody tr', { timeout: 5000 }).catch(() => {});
+      const r = await page.evaluate(() => ({ tags: [...document.querySelectorAll('.apdevs .withapp')].map(t => t.textContent), chips: [...document.querySelectorAll('[aria-label="Show devices by how it came"] .chip')].map(c => c.textContent) }));
+      await page.evaluate(() => [...document.querySelectorAll('[aria-label="Show devices by how it came"] .chip')][2].click());
+      const groupOnly = await page.evaluate(() => [...document.querySelectorAll('.apdevs tbody tr td:first-child')].map(t => t.textContent.trim()));
+      check(r.tags.join('|') === 'with ZZ Parent|with ZZ Parent' && r.chips.join('|') === 'Any way|With ZZ Parent 2|By its groups 1' && groupOnly.join('|') === 'PC-B',
+        `${label}: the PCs with the app that needs it are marked, and the list splits by the way it came`, JSON.stringify({ r, groupOnly }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.55.1: one movable bar between a list and its details - Groups, Devices and the Apps side panel behave the same:
   // the arrow keys and a drag move it, the width is kept after a reload, double-click puts the default back.
   for (const sp of [

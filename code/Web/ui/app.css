@@ -2986,3 +2986,6 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .eddeliv > .k { color: var(--muted); }
 .eddeliv .scopenote { grid-column: 1 / -1; padding: 8px 10px; border-radius: var(--r-m); border: 1px solid color-mix(in srgb, var(--warn) 40%, transparent); color: var(--warn); font-size: 12px; line-height: 1.5; }
 .eddeliv .scopenote[hidden] { display: none; }
+
+/* 2.79.4: a dependency's PC that has the app needing it. */
+.apdevs .withapp { margin-left: 8px; font-size: 11px; }
