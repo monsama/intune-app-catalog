@@ -1046,7 +1046,7 @@ let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
-  setEnabled($('btnDevSync'), false, 'Reading the device...');
+  setEnabled($('btnDevSync'), false, 'Reading the device...'); setEnabled($('btnDevLogs'), false, 'Reading the device...'); $('devLogs').replaceChildren();
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
@@ -1058,6 +1058,7 @@ async function openDevicePage(id) {
   // 2.45.0: what an update needs, on the button - its catalog apps with an older version (Intune's inventory), in one step.
   devOlder = { list: r.older || [], entra: !!d.entraId }; devOlderButton(new Set());
   $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.os, d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
+  setEnabled($('btnDevLogs'), !!d.id, 'Not an Intune device.'); if (d.id) loadDevLogs(d.id);
   setEnabled($('btnDevSync'), !!d.id && !devSynced.has(d.id), devSynced.has(d.id) ? 'Asked already - it checks in within a few minutes; Reload shows its state then.' : 'Not an Intune device.');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
   $('devGroupCount').textContent = r.groupsRead ? `(${(r.groups || []).length})` : '';
@@ -1140,6 +1141,38 @@ function devStatesShow(r, part) {
   devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => p.textContent === 'Inventory behind').map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
+// 2.80.0: the device's log collections (Intune's diagnostics) - asked for with Collect logs, listed with Download.
+let devLogsSeq = 0;
+async function loadDevLogs(id) {
+  const seq = ++devLogsSeq, box = $('devLogs');
+  box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
+  const r = await api('/api/device-logs', { id });
+  if (seq !== devLogsSeq || !devCur || devCur.id !== id) return;
+  if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: `Not read: ${r.error}` })); return; }
+  if (!r.rows.length) { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Collect logs asks Intune for them; they come when the device checks in (usually within 30 minutes).' })); return; }
+  const mb = n => n ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB` : '';
+  box.replaceChildren(...r.rows.map(x => {
+    const done = /^completed$/i.test(x.status), failed = /fail/i.test(x.status);
+    const st = failed ? 'err' : done ? 'ok' : 'info';
+    const dl = done ? el('button', { type: 'button', class: 'btn small', text: 'Download', title: 'The ZIP from Microsoft - all the logs Intune collected', onclick: async e => {
+      const b = e.currentTarget; b.disabled = true;
+      const u = await api('/api/device-logs-url', { id, request: x.id }); b.disabled = false;
+      if (!u.ok) { toast(u.error, true); return; }
+      const a = el('a', { href: u.url, rel: 'noopener', download: '' }); document.body.append(a); a.click(); a.remove();
+    } }) : '';
+    return el('div', { class: 'runrow ' + st + ' devlog' },
+      el('span', { class: 'runwhen' }, fmtWhen(x.requested), x.by ? el('span', { class: 'runkind', text: x.by }) : ''),
+      el('span', { class: 'runstate' }, el('span', { class: 'rundot', 'aria-hidden': 'true' }), failed ? 'Failed' : done ? `Collected ${x.received ? fmtWhen(x.received) : ''}${x.size ? ' · ' + mb(x.size) : ''}` : 'Waiting for the device to check in', dl));
+  }));
+}
+$('btnDevLogs').addEventListener('click', async () => {
+  if (!devCur) return;
+  const d = devCur, b = $('btnDevLogs'); b.disabled = true;
+  const r = await api('/api/device-logs-start', { id: d.id });
+  b.disabled = false;
+  toast(r.ok ? `${d.name}: Intune collects its logs when it checks in - usually within 30 minutes; they show under Logs collected.` : r.error, !r.ok);
+  if (r.ok) loadDevLogs(d.id);
+});
 // 2.77.0: this device asked to check in with Intune now - once per device while the page is open (Reload shows it then).
 $('btnDevSync').addEventListener('click', async () => {
   if (!devCur) return;

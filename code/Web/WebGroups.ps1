@@ -1343,6 +1343,57 @@ function Global:Get-WebUserApps {
     return @{ ok = $true; user = [ordered]@{ name = [string]$v.User.displayName; upn = [string]$v.User.userPrincipalName }; groups = @($v.Groups | Sort-Object); assigned = $assigned.ToArray(); devices = $devices; devicesRead = ($null -ne $devices) }
 }
 
+function Global:Start-WebDeviceLogCollection {
+    <#
+      2.80.0: Intune collects this device's logs (its own diagnostics - Intune's and this app's logs under
+      IntuneManagementExtension\Logs, event logs, registry): kept by Microsoft for 28 days, listed by
+      Get-WebDeviceLogCollections. Needs DeviceManagementManagedDevices.PrivilegedOperations.All, as Sync does.
+    #>
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+        param($Graph)
+        & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/createDeviceLogCollectionRequest" 'POST' @{ templateType = @{ templateType = 'predefined' } }
+    }.GetNewClosure()
+    if (-not $r.ok) { return @{ ok = $false; error = "The logs couldn't be asked for: $($r.error)" } }
+    Write-Log "[OK] Asked device $id for its logs (Intune collects them when it checks in)."
+    return @{ ok = $true }
+}
+
+function Global:Get-WebDeviceLogCollections {
+    # 2.80.0: the device's log collections, newest first - @{ id; status; requested; received; expires; size; by }.
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/logCollectionRequests").value)
+    }.GetNewClosure()
+    if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
+    $iso = { param($t) if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t } }
+    $rows = @(@($r.value) | Where-Object { $_ } | ForEach-Object {
+            [ordered]@{ id = [string]$_.id; status = [string]$_.status; requested = (& $iso $_.requestedDateTimeUTC); received = (& $iso $_.receivedDateTimeUTC)
+                expires = (& $iso $_.expirationDateTimeUTC); size = [double]$(if ($_.size) { $_.size } else { 0 }); by = [string]$_.initiatedByUserPrincipalName }
+        } | Sort-Object { [string]$_.requested } -Descending)
+    return @{ ok = $true; rows = $rows }
+}
+
+function Global:Get-WebDeviceLogDownloadUrl {
+    # 2.80.0: a short-lived download address for one collection's ZIP - the browser fetches it from Microsoft directly.
+    param($Data)
+    $id = [string]$Data.id; $req = [string]$Data.request
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$' -or $req -notmatch '^[0-9a-zA-Z_-]{1,120}$') { return @{ ok = $false; error = 'Which collection?' } }
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/logCollectionRequests/$req/createDownloadUrl" 'POST' @{}
+    }.GetNewClosure()
+    if (-not $r.ok) { return @{ ok = $false; error = "No download address: $($r.error)" } }
+    $url = [string]$(if ($r.value -is [string]) { $r.value } elseif ($r.value) { $r.value.value } else { '' })
+    if ($url -notmatch '^https://') { return @{ ok = $false; error = "Intune gave no download address for it." } }
+    return @{ ok = $true; url = $url }
+}
+
 function Global:Invoke-WebSyncDevice {
     # 2.67.0: one device (Intune's managed device ID) asked to check in now - from an app's Devices tab, beside a failed
     # install: Intune tries it again at the check-in. Needs DeviceManagementManagedDevices.PrivilegedOperations.All.
