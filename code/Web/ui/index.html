@@ -1075,6 +1075,7 @@
         <fieldset class="ownrule officebox" id="aOfficeBox" hidden>
           <legend>Microsoft 365 Apps <span class="muted">- as Intune's own Office app; Microsoft installs and updates it</span></legend>
           <div class="policy">
+            <label title="The Office your licences have: Apps for business with Microsoft 365 Business Standard or Premium (no Access), Apps for enterprise with E3, E5 or Apps for enterprise - another than the one on the PCs makes Intune change Office on every PC">Edition<select id="oSuite"><option value="enterprise">Microsoft 365 Apps for enterprise</option><option value="business">Microsoft 365 Apps for business</option></select></label>
             <label title="How often Office gets new features - security fixes come every month on each">Update channel<select id="oChannel"></select></label>
             <label title="64-bit unless an old 32-bit add-in needs Office in 32-bit">Architecture<select id="oArch"><option value="x64">64-bit</option><option value="x86">32-bit</option></select></label>
           </div>
@@ -1411,6 +1412,7 @@
     <p class="sub warnline" id="aoHave" hidden></p>
     <div class="formgrid three">
       <label>Name<input id="aoName" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" value="Microsoft 365 Apps"></label>
+      <label title="The Office your licences have: Apps for business with Microsoft 365 Business Standard or Premium (no Access), Apps for enterprise with E3, E5 or Apps for enterprise - another than the one on the PCs makes Intune change Office on every PC">Edition<select id="aoSuite"><option value="enterprise">Microsoft 365 Apps for enterprise</option><option value="business">Microsoft 365 Apps for business</option></select></label>
       <label title="How often Office gets new features - security fixes come every month on each">Update channel<select id="aoChannel"></select></label>
       <label title="64-bit unless an old 32-bit add-in needs Office in 32-bit">Architecture<select id="aoArch"><option value="x64">64-bit</option><option value="x86">32-bit</option></select></label>
     </div>

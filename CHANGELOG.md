@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.79.7
+
+- Microsoft 365 Apps: an Edition to choose - Apps for enterprise (E3/E5, as before) or Apps for business (Business Standard/Premium, without Access). Sent as that product; another edition than the one on the PCs made Intune try to change Office on every PC, and that failed whenever Office was open (0x0000426E / 17006). Read from Intune and Checks see it too.
+
 ## 2.79.6
 
 - Recommended apps: Remote Desktop Manager (Remote access), with the .NET 10 Desktop Runtime it needs - added with it and made its dependency, so Intune installs it first and it can go as a package. The .NET 10 Desktop Runtime is in Runtimes too.

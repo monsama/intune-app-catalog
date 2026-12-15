@@ -4153,6 +4153,14 @@ $gdNone = [pscustomobject]@{ requiredFor = @(); availableFor = @(); uninstallFor
 $gdEmpty = [pscustomobject]@{ RequiredGroupNames = @(); AvailableGroupNames = @(); UninstallGroupNames = @(); ExcludeGroupNames = @(); FilterName = ''; FilterMode = ''; FilterFetchOk = $true }
 Assert-Equal 0 @(Get-GroupFieldDiffs -LocalApp $gdNone -RemoteResult $gdEmpty).Count "Get-GroupFieldDiffs (2.79.3): no inclusion on either side - Intune holds no exclusion or filter, not a difference"
 
+
+# 2.79.7: Microsoft 365 Apps for business (Business Standard/Premium) - its product, without Access; read back the same;
+# enterprise stays as it was (its summary too - what was sent doesn't change).
+$obiz = ConvertTo-OfficeSuiteBody -Name 'M365' -Settings ([ordered]@{ suite = 'business'; channel = 'monthlyEnterprise'; excluded = @('bing') })
+$oent = ConvertTo-OfficeSuiteBody -Name 'M365' -Settings ([ordered]@{ channel = 'monthlyEnterprise'; excluded = @('bing') })
+$oback = ConvertFrom-OfficeSuiteApp ([pscustomobject]@{ productIds = @('o365BusinessRetail'); excludedApps = [pscustomobject]@{ access = $true; bing = $true }; updateChannel = 'monthlyEnterprise'; officePlatformArchitecture = 'x64'; localesToInstall = @() })
+Assert-True (@($obiz.productIds)[0] -eq 'o365BusinessRetail' -and $obiz.excludedApps.access -and @($oent.productIds)[0] -eq 'o365ProPlusRetail' -and -not $oent.excludedApps.access -and $oback.suite -eq 'business' -and -not (Get-OfficeSettingsDiff $oback ([ordered]@{ suite = 'business'; channel = 'monthlyEnterprise'; excluded = @('bing') })) -and (Get-OfficeSettingsSummary ([ordered]@{ channel = 'monthlyEnterprise' })) -notlike '*enterprise,*' -and (Get-OfficeSettingsSummary ([ordered]@{ suite = 'business' })) -like 'Apps for business,*') "Microsoft 365 Apps (2.79.7): Apps for business sent as its product without Access, read back the same; enterprise unchanged"
+
 # 2.78.0: every "function" line at the start of a line in the code is a function to PowerShell - a stray quote before it
 # (a log line ending ."") made the rest of WebReleases.ps1 one long string: it parsed, and its functions were gone.
 $swallowed = @(foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'code') -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })) {
