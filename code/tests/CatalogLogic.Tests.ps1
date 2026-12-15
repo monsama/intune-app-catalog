@@ -4071,6 +4071,9 @@ $pdI = [ordered]@{ InstallerType = 'exe'; InstallerUrl = 'https://a/b.exe'; Inst
 $pdA = Get-WingetPackageDelivery -Installer $pdI -WingetId 'IrfanSkiljan.IrfanView.PlugIns' -Version '4.76'
 $pdB = Get-WingetPackageDelivery -Installer $pdI -WingetId 'IrfanSkiljan.IrfanView.PlugIns' -Version '4.76' -Covered @('IrfanSkiljan.IrfanView')
 Assert-True (-not $pdA.ok -and $pdA.reason -like '*dependency of this app*' -and $pdB.ok) "Get-WingetPackageDelivery (2.75.1): a dependency in Intune covers winget's package dependency" "$($pdA.reason) / $($pdB.ok) $($pdB.reason)"
+$pdV = [ordered]@{ InstallerType = 'exe'; InstallerUrl = 'https://a/b.exe'; InstallerSha256 = ('A' * 64); InstallerSwitches = @{ Silent = '/s' }; Dependencies = @{ PackageDependencies = @(@{ PackageIdentifier = 'Microsoft.VCLibs.14' }) } }
+$pdVr = Get-WingetPackageDelivery -Installer $pdV -WingetId 'HP.SupportAssistant' -Version '9.0'
+Assert-True ($pdVr.ok) "Get-WingetPackageDelivery (2.79.2): Windows' own Microsoft.VCLibs.14 needs no dependency in the catalog (HP Support Assistant)" "$($pdVr.reason)"
 $wx = Get-WingetPackageDelivery (Select-WingetManifestInstaller $wy -Architecture x86) 'Vendor.App' '2.4'
 Assert-True ($wx.ok -and $wx.type -eq 'exe' -and $wx.arguments -eq '/S /NORESTART' -and $wx.file -eq 'app-x86.exe') "Get-WingetPackageDelivery (2.58.0): an .exe with the manifest's Silent switch"
 $mkI = { param($h) $b = [ordered]@{ Architecture = 'x64'; InstallerUrl = 'https://example.com/a.exe'; InstallerSha256 = ('b' * 64) }; foreach ($k in $h.Keys) { $b[$k] = $h[$k] }; $b }

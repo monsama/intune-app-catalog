@@ -1167,7 +1167,9 @@ function Global:Update-WebOlderGroups {
         # A few seconds between apps, and Intune's throttling (429) waited out once (2.38.116): the inventory reads of
         # one app after the other ran into it, and the group stayed as it was.
         Start-Sleep -Seconds 3
-        $throttled = { param($t) [string]$t -match '429|TooManyRequests|Too many re(tries|quests)' }
+        # Intune's own passing errors too (2.79.2: "InternalServerError" for VLC's group one night): waited out once, then
+        # left for the next run - not a failure of the nightly run.
+        $throttled = { param($t) [string]$t -match '429|TooManyRequests|Too many re(tries|quests)|InternalServerError|Internal Server Error|ServiceUnavailable|Service Unavailable|BadGateway|Bad Gateway|GatewayTimeout|Gateway Timeout' }
         $started = Start-WebOlderGroup @{ name = $app; group = $g }
         if (-not $started.ok -and (& $throttled $started.error)) { Start-Sleep -Seconds 45; $started = Start-WebOlderGroup @{ name = $app; group = $g } }
         if (-not $started.ok -and (& $throttled $started.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune asked to slow down (too many requests) - left as it is; the next run tries again." }); continue }
@@ -1179,6 +1181,12 @@ function Global:Update-WebOlderGroups {
             continue
         }
         $done = Wait-WebStepJob $started
+        if (-not $done.ok -and (& $throttled $done.error)) {
+            Start-Sleep -Seconds 45
+            $again = Start-WebOlderGroup @{ name = $app; group = $g }
+            if ($again.ok) { $started = $again; $done = Wait-WebStepJob $again }
+            if (-not $done.ok -and (& $throttled $done.error)) { $out.Add(@{ app = $app; outcome = 'throttled'; text = "$($g): Intune had a passing problem ($($done.error)) - left as it is; the next run tries again." }); continue }
+        }
         if (-not $done.ok) { $out.Add(@{ app = $app; outcome = 'failed'; text = "$g couldn't be updated: $($done.error)" }); continue }
         $text = "$($g): $($started.added) device(s) with an older version in it$(if ($started.removed) { ", $($started.removed) up to date taken out" })$(if ($started.only -and $started.left) { "; $($started.left) other(s) with an older version not added - only the devices chosen go in it" })$(if (-not $started.complete) { " - nothing taken out this time: $($started.note)" })."
         $out.Add(@{ app = $app; outcome = 'groups'; text = $text })
