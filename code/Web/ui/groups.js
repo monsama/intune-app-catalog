@@ -1149,9 +1149,10 @@ async function loadDevLogs(id) {
   const r = await api('/api/device-logs', { id });
   if (seq !== devLogsSeq || !devCur || devCur.id !== id) return;
   if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: `Not read: ${r.error}` })); return; }
-  if (!r.rows.length) { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Collect logs asks Intune for them; they come when the device checks in (usually within 30 minutes).' })); return; }
+  const rows = Array.isArray(r.rows) ? r.rows : [];
+  if (!rows.length) { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Collect logs asks Intune for them; they come when the device checks in (usually within 30 minutes).' })); return; }
   const mb = n => n ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB` : '';
-  box.replaceChildren(...r.rows.map(x => {
+  box.replaceChildren(...rows.map(x => {
     const done = /^completed$/i.test(x.status), failed = /fail/i.test(x.status);
     const st = failed ? 'err' : done ? 'ok' : 'info';
     const dl = done ? el('button', { type: 'button', class: 'btn small', text: 'Download', title: 'The ZIP from Microsoft - all the logs Intune collected', onclick: async e => {
