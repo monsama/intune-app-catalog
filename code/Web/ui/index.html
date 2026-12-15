@@ -358,7 +358,7 @@
           <div class="chipbox ro" id="usrGroups"></div>
         </div>
         <div id="devDetail" hidden>
-          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevLogs" title="Intune collects this device's logs (Intune's and this app's, event logs) when it checks in - listed below to download, kept 28 days. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Collect logs</button><button class="btn" id="btnDevSync" title="Ask this device to check in with Intune now - it installs what it is due and reports its apps again. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync now</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
+          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevLogs" title="Intune collects this device's logs (Intune's and this app's, event logs) when it checks in - listed below to download, kept 28 days. Needs DeviceManagementManagedDevices.ReadWrite.All">Collect logs</button><button class="btn" id="btnDevSync" title="Ask this device to check in with Intune now - it installs what it is due and reports its apps again. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync now</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
@@ -1221,7 +1221,7 @@
       <div class="readypop" id="readyPop" hidden><div class="ready" id="readyBox" aria-live="polite"><h3>Ready to send?</h3><ul id="readyList"></ul></div></div>
       <span class="spacer"></span>
       <button type="button" class="btn" id="btnAppCancel">Cancel</button>
-      <button type="button" class="btn" id="btnSaveSendApp" title="Save, and send what changed to Intune at once - its settings and groups, no package upload (Ctrl+Shift+S)">Save and send</button>
+      <button type="button" class="btn" id="btnSaveSendApp" title="Save, and send what changed to Intune at once - its settings and groups, no package upload; not in Intune yet: Send to Intune creates it (Ctrl+Shift+S)">Save and send</button>
       <button type="submit" class="btn primary" id="btnSaveApp" title="Save to the catalog - Send to Intune sends it there">Save</button>
     </div>
   </form>

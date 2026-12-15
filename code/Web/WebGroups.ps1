@@ -1347,12 +1347,13 @@ function Global:Start-WebDeviceLogCollection {
     <#
       2.80.0: Intune collects this device's logs (its own diagnostics - Intune's and this app's logs under
       IntuneManagementExtension\Logs, event logs, registry): kept by Microsoft for 28 days, listed by
-      Get-WebDeviceLogCollections. Needs DeviceManagementManagedDevices.PrivilegedOperations.All, as Sync does.
+      Get-WebDeviceLogCollections. Needs DeviceManagementManagedDevices.ReadWrite.All (2.80.2 - not
+      PrivilegedOperations.All, which Sync needs: Graph refuses the request with that one alone).
     #>
     param($Data)
     $id = [string]$Data.id
     if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
-    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.PrivilegedOperations.All' -Action {
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.ReadWrite.All' -Action {
         param($Graph)
         & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/createDeviceLogCollectionRequest" 'POST' @{ templateType = @{ templateType = 'predefined' } }
     }.GetNewClosure()
