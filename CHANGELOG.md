@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.79.2
+
+- Send as package: Windows' own app frameworks (Microsoft.VCLibs.14 and its desktop form) a manifest names as package dependencies don't keep an app with winget - they are on every Windows 10/11 PC (HP Support Assistant from the recommended apps couldn't go as a package).
+- Nightly run: a passing error from Intune (Internal Server Error, Service Unavailable, Bad Gateway) on an older-version group is waited out and tried once more, then left for the next run - not reported as a failure of the run (VLC's group).
+
 ## 2.79.1
 
 The points left open by the sweep in 2.79.0.

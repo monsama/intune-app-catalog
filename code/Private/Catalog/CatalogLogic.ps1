@@ -4747,7 +4747,10 @@ function Global:Get-WingetPackageDelivery {
     if ($dep -is [System.Collections.IDictionary]) {
         $pk = @(@($dep['PackageDependencies']) | ForEach-Object { if ($_ -is [System.Collections.IDictionary]) { [string]$_['PackageIdentifier'] } else { [string]$_ } } | Where-Object { $_ })
         $cov = @($Covered | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
-        $pk = @($pk | Where-Object { $cov -notcontains $_.ToLowerInvariant() })
+        # Windows' own app frameworks (2.79.2: HP Support Assistant needs Microsoft.VCLibs.14): on every Windows 10/11 PC
+        # already - Store apps and winget itself use them; not something to add to the catalog first.
+        $builtIn = 'microsoft.vclibs.14', 'microsoft.vclibs.desktop.14', 'microsoft.vclibs.140.00', 'microsoft.vclibs.140.00.uwpdesktop'
+        $pk = @($pk | Where-Object { $cov -notcontains $_.ToLowerInvariant() -and $builtIn -notcontains $_.ToLowerInvariant() })
         if ($pk.Count) { return (& $no "It needs $($pk -join ', ') installed first - winget does that on the device, a package doesn't. Add $(if ($pk.Count -eq 1) { 'it' } else { 'them' }) to the catalog as $(if ($pk.Count -eq 1) { 'a dependency' } else { 'dependencies' }) of this app (editor > Dependencies) - then it can go as a package.") }
         # Counted as items (2.75.1): @($null).Count is 1 - every manifest with a dependency read as needing Windows features.
         if (@($dep['WindowsFeatures'] | Where-Object { $_ }).Count -or @($dep['WindowsLibraries'] | Where-Object { $_ }).Count -or @($dep['ExternalDependencies'] | Where-Object { $_ }).Count) { return (& $no 'It needs Windows features or other software first - it stays with winget.') }
