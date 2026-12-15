@@ -527,7 +527,7 @@ function Global:Complete-WebPull {
     $review = New-Object System.Collections.Generic.List[object]
     $pending = @{}
     # What Intune has now, noted once after the loop (2.38.61: per app it read the whole catalog twice, under the lock).
-    $stampS = New-Object System.Collections.Generic.List[string]; $stampG = New-Object System.Collections.Generic.List[string]
+    $stampS = New-Object System.Collections.Generic.List[string]; $stampG = New-Object System.Collections.Generic.List[string]; $fullG = New-Object System.Collections.Generic.List[string]
     foreach ($r in @($Result.results)) {
         if (-not $r.Success) { $failed.Add("$($r.AppName): $($r.Error)"); continue }
         $all = @((Read-WebCatalogRecords).Apps)
@@ -580,10 +580,10 @@ function Global:Complete-WebPull {
             # The catalog has what Intune has now (2.38.54): nothing to send - "Changes to send" compared with the last
             # send from here, so taking Intune's values left it saying the catalog had changed.
             # Not when part of it wasn't read (relations, Microsoft 365's settings): the catalog's kept values aren't Intune's.
-            if ($app.appId) { if (-not $noRel) { $stampS.Add([string]$r.AppName) }; if ($r.GroupFetchOk) { $stampG.Add([string]$r.AppName) } }
+            if ($app.appId) { if (-not $noRel) { $stampS.Add([string]$r.AppName) }; if ($r.GroupFetchOk) { $stampG.Add([string]$r.AppName); if ($r.PSObject.Properties['ExcludeGroupNames'] -and $r.PSObject.Properties['FilterFetchOk'] -and $r.FilterFetchOk) { $fullG.Add([string]$r.AppName) } } }
         }
     }
-    Save-WebPulledStamps -Settings $stampS.ToArray() -Groups $stampG.ToArray()
+    Save-WebPulledStamps -Settings $stampS.ToArray() -Groups $stampG.ToArray() -GroupsRead $fullG.ToArray()
     $id = [guid]::NewGuid().ToString('N')
     if ($review.Count) {
         # A review left open without applying isn't kept for ever - one older than an hour goes.
@@ -604,7 +604,7 @@ function Global:Invoke-WebPullApply {
     $pending = $Global:App.WebPending[$id]
     $done = New-Object System.Collections.Generic.List[string]
     $skipped = New-Object System.Collections.Generic.List[string]
-    $stampS = New-Object System.Collections.Generic.List[string]; $stampG = New-Object System.Collections.Generic.List[string]
+    $stampS = New-Object System.Collections.Generic.List[string]; $stampG = New-Object System.Collections.Generic.List[string]; $fullG = New-Object System.Collections.Generic.List[string]
     $now = @((Read-WebCatalogRecords).Apps)
     foreach ($name in @($pending.Keys)) {
         $p = $pending[$name]
@@ -635,9 +635,9 @@ function Global:Invoke-WebPullApply {
         # catalog's were kept, for the groups likewise. A kept value still differs from Intune and stays a change to send.
         $groupLabels = @('Required for', 'Available for', 'Uninstall for', 'Excluded', 'Assignment filter')
         if ($cur.appId -and -not $p.NoStampS -and -not @($keep | Where-Object { $groupLabels -notcontains $_ }).Count) { $stampS.Add($name) }
-        if ($cur.appId -and $r.GroupFetchOk -and -not @($keep | Where-Object { $groupLabels -contains $_ }).Count) { $stampG.Add($name) }
+        if ($cur.appId -and $r.GroupFetchOk -and -not @($keep | Where-Object { $groupLabels -contains $_ }).Count) { $stampG.Add($name); if ($r.PSObject.Properties['ExcludeGroupNames'] -and $r.PSObject.Properties['FilterFetchOk'] -and $r.FilterFetchOk) { $fullG.Add($name) } }
     }
-    Save-WebPulledStamps -Settings $stampS.ToArray() -Groups $stampG.ToArray()
+    Save-WebPulledStamps -Settings $stampS.ToArray() -Groups $stampG.ToArray() -GroupsRead $fullG.ToArray()
     [void]$Global:App.WebPending.Remove($id)
     Write-Log "[OK] Applied the pull for: $($done -join ', ')."
     if ($skipped.Count) { Write-Log "[WARN] Not applied - changed in the catalog since the review: $($skipped -join ', '). Pull them again." }
@@ -874,7 +874,9 @@ function Global:Save-WebPulledStamps {
       Groups only where the parts Pull doesn't read (excluded groups, the filter and its mode) are as last sent: Pull
       reads Required/Available/Uninstall only, and an exclusion changed here would otherwise never be sent.
     #>
-    param([string[]]$Settings, [string[]]$Groups)
+    # -GroupsRead (2.79.3): apps whose exclusions and filter were read too (and taken) - only the notifications, which Pull
+    # doesn't read, must be as last sent there.
+    param([string[]]$Settings, [string[]]$Groups, [string[]]$GroupsRead = @())
     try {
         if (@($Settings).Count) { Set-WebSentStamp -Names @($Settings) -Part 's' }
         if (@($Groups).Count) {
@@ -887,7 +889,8 @@ function Global:Save-WebPulledStamps {
                     $st = Get-WebSentStampFor $a $sent
                     $was = if ($st -and $st.gv) { try { $st.gv | ConvertFrom-Json } catch { $null } } else { $null }
                     # The notifications too (sweep 2.78.0): Pull doesn't read them either - changed here, they stayed unsent.
-                    $same = if ($was) { (@($was.x) -join "`n") -eq (@($now.x) -join "`n") -and [string]$was.f -eq [string]$now.f -and [string]$was.fm -eq [string]$now.fm -and [string]$was.n -eq [string]$now.n }
+                    $same = if (@($GroupsRead) -contains $n) { if ($was) { [string]$was.n -eq [string]$now.n } else { -not [string]$now.n } }
+                            elseif ($was) { (@($was.x) -join "`n") -eq (@($now.x) -join "`n") -and [string]$was.f -eq [string]$now.f -and [string]$was.fm -eq [string]$now.fm -and [string]$was.n -eq [string]$now.n }
                             else { -not @($now.x).Count -and -not [string]$now.f -and -not [string]$now.n }
                     if ($same) { $n }
                 })

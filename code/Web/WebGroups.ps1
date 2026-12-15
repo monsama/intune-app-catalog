@@ -370,10 +370,38 @@ function Global:Find-WebDirectory {
             }
         }
         catch { $notes.Add("Devices couldn't be searched (needs Device.Read.All or Directory.Read.All): $(Get-InnermostErrorMessage $_.Exception)") }
-        # Each once (the name searches overlap): users first, then devices and groups, as Graph listed them.
+        # A user's devices too (2.79.3): the PCs Intune has them as primary user of, under the user - a device group is
+        # filled by searching for the person. At most 5 users (a short name finds many), their Entra ID device objects.
+        $byUser = @{}
+        $us = @($hits | Where-Object { $_.type -eq 'User' -and [string]$_.upn } | Group-Object { $_.id } | ForEach-Object { $_.Group[0] } | Select-Object -First 5)
+        if ($us.Count) {
+            try {
+                $ask = @(for ($i = 0; $i -lt $us.Count; $i++) { @{ id = "m$i"; url = '/deviceManagement/managedDevices?$filter=' + [Uri]::EscapeDataString("userPrincipalName eq '$(([string]$us[$i].upn).Replace("'", "''"))'") + '&$select=deviceName,azureADDeviceId,operatingSystem,lastSyncDateTime,userPrincipalName,userDisplayName&$top=10' } })
+                $res = Invoke-WebGraphBatch -Graph $Graph -Requests $ask
+                $mds = New-Object System.Collections.Generic.List[object]
+                for ($i = 0; $i -lt $us.Count; $i++) { $k = "m$i"; if ($res.ContainsKey($k) -and $res[$k].status -eq 200) { foreach ($m in @($res[$k].body.value)) { if ([string]$m.azureADDeviceId -match '^[0-9a-fA-F-]{36}$' -and [string]$m.azureADDeviceId -ne '00000000-0000-0000-0000-000000000000') { $mds.Add(@{ User = $us[$i].id; M = $m }) } } } }
+                # Their Entra ID objects - a group's member is the device object, not Intune's record.
+                $ask2 = @(for ($i = 0; $i -lt $mds.Count; $i++) { @{ id = "d$i"; url = '/devices?$filter=' + [Uri]::EscapeDataString("deviceId eq '$([string]$mds[$i].M.azureADDeviceId)'") + '&$select=id,displayName,operatingSystem' } })
+                $res2 = if ($ask2.Count) { Invoke-WebGraphBatch -Graph $Graph -Requests $ask2 -Version 'v1.0' } else { @{} }
+                for ($i = 0; $i -lt $mds.Count; $i++) {
+                    $k = "d$i"; if (-not ($res2.ContainsKey($k) -and $res2[$k].status -eq 200)) { continue }
+                    $d = @($res2[$k].body.value) | Select-Object -First 1; if (-not $d) { continue }
+                    $m = $mds[$i].M; $t = $m.lastSyncDateTime
+                    $seenAt = if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t }
+                    $h = [ordered]@{ id = [string]$d.id; name = [string]$d.displayName; upn = ''; type = 'Device'; os = [string]$d.operatingSystem
+                        user = [string]$m.userDisplayName; userUpn = [string]$m.userPrincipalName; seen = $seenAt; intune = $true; ofUser = $true }
+                    if (-not $byUser.ContainsKey($mds[$i].User)) { $byUser[$mds[$i].User] = New-Object System.Collections.Generic.List[object] }
+                    $byUser[$mds[$i].User].Add($h)
+                }
+            }
+            catch { $notes.Add("The users' devices couldn't be read from Intune (needs DeviceManagementManagedDevices.Read.All) - shown without them.") }
+        }
+        # Each once (the name searches overlap): users first - each with its devices under it - then devices and groups.
         $seen = @{}
-        $uniq = @($hits | Where-Object { if ($seen.ContainsKey($_.id)) { $false } else { $seen[$_.id] = $true; $true } })
-        @{ Hits = @(@($uniq | Where-Object { $_.type -eq 'User' }) + @($uniq | Where-Object { $_.type -eq 'Device' }) + @($uniq | Where-Object { $_.type -eq 'Group' })); Notes = $notes.ToArray() }
+        $ordered = foreach ($u in @($hits | Where-Object { $_.type -eq 'User' })) { $u; if ($byUser.ContainsKey($u.id)) { $byUser[$u.id] } }
+        $all = @(@($ordered) + @($hits | Where-Object { $_.type -eq 'Device' }) + @($hits | Where-Object { $_.type -eq 'Group' }))
+        $uniq = @($all | Where-Object { if ($seen.ContainsKey($_.id)) { $false } else { $seen[$_.id] = $true; $true } })
+        @{ Hits = $uniq; Notes = $notes.ToArray() }
     }
     if (-not $read.ok) { return $read }
     return @{ ok = $true; hits = @($read.value.Hits); notes = @($read.value.Notes) }

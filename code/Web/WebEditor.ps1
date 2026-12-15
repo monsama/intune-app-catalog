@@ -426,6 +426,19 @@ function Global:Save-WebAppHeld {
     # An own package's scripts write the version marker its detection rule checks - they follow a new version.
     # After a rename's folder move (sweep 2.79.0): renamed and given a new version in one save, the scripts were looked for in
     # the new folder before it was there - they kept the old version, and every device failed detection.
+    # Renamed, its packages folder must follow (2.79.3): refused, not saved, when it can't - another app's package is in
+    # it, or a folder of the new name is there already. Left behind, the app no longer found its package and its scripts.
+    if ($existing -and $existing.appName -cne $record.appName -and -not $record.wingetId) {
+        $pkRoot = Get-AppFolder -Kind Packages
+        $fromF = Join-Path $pkRoot (Get-SafeFileNameForApp -Name $existing.appName); $toF = Join-Path $pkRoot (Get-SafeFileNameForApp -Name $record.appName)
+        $sameFolder = if ($IsLinux -or $IsMacOS) { $fromF -ceq $toF } else { $fromF -ieq $toF }
+        if (-not $sameFolder -and (Test-Path -LiteralPath $fromF -PathType Container)) {
+            if (Test-Path -LiteralPath $toF) { return @{ ok = $false; error = "There is a packages folder named $(Split-Path $toF -Leaf) already - move or remove it first, then rename." } }
+            $inFrom = { param($p) $p = [string]$p; $p -and ($p.StartsWith($fromF + '/', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($fromF + '\', [StringComparison]::OrdinalIgnoreCase)) }
+            $users = @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.appName -ne $existing.appName -and (& $inFrom $_.packagePath) } | ForEach-Object { [string]$_.appName })
+            if ($users.Count) { return @{ ok = $false; error = "$($users -join ', ') use$(if ($users.Count -eq 1) { 's' }) a package in $(Split-Path $fromF -Leaf) - the folder can't follow the new name. Point $(if ($users.Count -eq 1) { 'it' } else { 'them' }) at another package first." } }
+        }
+    }
     $markerTo = if (-not $record.wingetId -and $record.metadata -and $existing -and $existing.metadata -and [string]$existing.metadata.appVersion -ne [string]$record.metadata.appVersion) { [string]$record.metadata.appVersion } else { $null }
 
     $folder = Get-AppFolder -Kind Catalog -Create
@@ -867,10 +880,11 @@ function Global:Rename-WebAppReferences {
     if ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container) -and $usedBy.Count) {
         Write-Log "[WARN] The packages folder $from stays under the old name - $($usedBy -join ', ') use$(if ($usedBy.Count -eq 1) { 's' }) a package in it."
     }
-    elseif ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container) -and (Test-Path -LiteralPath $to)) {
+    # Windows: a new name that differs only in capitals is the same folder - nothing to say (2.79.3: it was "there already").
+    elseif ($from -cne $to -and ($IsLinux -or $IsMacOS -or $from -ine $to) -and (Test-Path -LiteralPath $from -PathType Container) -and (Test-Path -LiteralPath $to)) {
         Write-Log "[WARN] The packages folder $from stays under the old name - $to is there already. Move its files by hand."
     }
-    elseif ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container)) {
+    elseif ($from -cne $to -and ($IsLinux -or $IsMacOS -or $from -ine $to) -and (Test-Path -LiteralPath $from -PathType Container)) {
         # .NET's move, not Move-Item: on Linux Move-Item refuses a name that differs only in capitals ("cannot be a
         # subdirectory of the source or the source itself"). Both folders are in the packages folder - one volume.
         try {

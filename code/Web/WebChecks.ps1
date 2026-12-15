@@ -507,7 +507,10 @@ function Global:ConvertTo-WebCatalogEntryFromSync {
         requiredFor = $(if ($groupsKnown) { @(@($r.RequiredGroupNames) | Where-Object { $_ }) } else { @() })
         availableFor = $(if ($groupsKnown) { @(@($r.AvailableGroupNames) | Where-Object { $_ }) } else { @() })
         uninstallFor = $(if ($groupsKnown) { @(@($r.UninstallGroupNames) | Where-Object { $_ }) } else { @() })
-        excludeFor = @()
+        # Its exclusions and filter too (2.79.3) - the first Send assignments stripped them from Intune.
+        excludeFor = $(if ($groupsKnown -and $r.PSObject.Properties['ExcludeGroupNames']) { @(@($r.ExcludeGroupNames) | Where-Object { $_ }) } else { @() })
+        assignmentFilter = $(if ($r.PSObject.Properties['FilterFetchOk'] -and $r.FilterFetchOk) { [string]$r.FilterName } else { '' })
+        assignmentFilterMode = $(if ($r.PSObject.Properties['FilterFetchOk'] -and $r.FilterFetchOk -and [string]$r.FilterName -and [string]$r.FilterMode -eq 'exclude') { 'exclude' } else { 'include' })
         metadata = $r.Metadata
     }
 }

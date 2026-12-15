@@ -336,6 +336,8 @@ function Global:Invoke-ManagedUpdateRun {
                 $c = Remove-WebOldReleases @{ name = $a.appName }
                 if (@($c.removed).Count) { & $say $a.appName 'cleaned' "Deleted superseded release(s) $(@($c.removed) -join ', ') from Intune; kept $(@($c.kept) -join ', ') for rollback." }
                 if (@($c.failed).Count) { & $say $a.appName 'failed' "Couldn't delete: $(@($c.failed) -join '; ')"; $failed++ }
+                # Being changed right now (2.79.3: a release or send of it) - said, and tried again the next night.
+                if (-not $c.ok -and $c.error) { & $say $a.appName 'skipped' "Old releases not cleaned up: $($c.error) - the next run tries again." }
             }
         }
         # Full nightly runs only: drift (and its fix), the catalog backup, the monthly report on the month's first run.

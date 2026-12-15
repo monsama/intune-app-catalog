@@ -457,7 +457,8 @@ function memberDrop(p) {
         const st = state(h);
         // The row is the option (click, Enter); its button only shows it - hidden from screen readers (no control in a control).
         const b = el('button', { type: 'button', class: 'btn small', text: st || 'Add', tabindex: '-1', 'aria-hidden': 'true' }); b.disabled = !!st;
-        const li = el('li', { class: st ? 'done' : '', role: 'option', tabindex: '-1', 'aria-disabled': String(!!st), title: st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}` },
+        // A user's own device (2.79.3) sits under the user, set in a little.
+        const li = el('li', { class: [st ? 'done' : '', h.ofUser ? 'ofuser' : ''].filter(Boolean).join(' '), role: 'option', tabindex: '-1', 'aria-disabled': String(!!st), title: st ? `${h.name}: ${st.toLowerCase()} already` : `Add ${h.name}` },
           el('span', { class: 'pill fixw mtype ' + (h.type === 'User' ? 'info' : h.type === 'Device' ? 'ok' : 'muted'), text: h.type }),
           el('span', { class: 'mmain' }, el('span', { class: 'mname', text: h.name }), el('span', { class: 'msub' }, ...sub(h))), b);
         const pick = () => { if (li.classList.contains('done')) return; add(h); li.classList.add('done'); b.textContent = 'Added'; b.disabled = true; li.setAttribute('aria-disabled', 'true'); };

@@ -429,10 +429,14 @@ try {
         const was = apps; apps = [{ name: 'ZZ Dep', hasAppId: false }, { name: 'ZZ Dep2', hasAppId: true }];
         $('xDeps').replaceChildren(); appPicker($('xDeps'), ['ZZ Dep', 'ZZ Dep2'], new Set(['ZZ Dep', 'ZZ Dep2']), 'data-dep', 'None');
         $('aAppId').value = ''; depsNote(); const a = $('xDepsNote').hidden ? '' : $('xDepsNote').textContent;
+        // 2.79.4: the app in Intune already - a button saves it and sends the dependency first.
+        $('aAppId').value = '11111111-2222-3333-4444-555555555555'; depsNote(); const btn = $('xDepsNote').querySelector('button'); const c = btn ? btn.textContent : '';
+        $('aAppId').value = '';
         document.querySelector('#xDeps [data-dep="ZZ Dep"]').click(); const b = $('xDepsNote').hidden;
-        apps = was; return { a, b };
+        apps = was; return { a, b, c };
       });
       check(/^ZZ Dep isn't in Intune yet - Send to Intune sends it first/.test(depNote.a) && depNote.b, `${label}: a dependency not in Intune is said under Dependencies, and gone when unticked (2.38.132)`, JSON.stringify(depNote));
+      check(depNote.c === 'Save and send it first...', `${label}: for an app in Intune, a button saves it and sends the dependency first (2.79.4)`, JSON.stringify(depNote));
       // 2.38.132: the bar between the group list and the group widens the list (arrow keys here), double-click resets it.
       // Not connected here, so the page hides the list (noconn) - shown for this check.
       await page.evaluate(() => showView('groups')); await page.waitForTimeout(300);

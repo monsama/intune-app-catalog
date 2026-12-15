@@ -13,7 +13,8 @@ const $ = id => document.getElementById(id);
 // the text is the heading. The button says what happens (taken from the
 // question's first word unless -ok is given); a destructive question gets a
 // red button, and Cancel has the focus.
-function ask(text, { ok = '', danger = null, input = null } = {}) {
+// -alt (2.79.3): a third choice between Cancel and OK ("Discard" beside "Save") - answered as 'alt'.
+function ask(text, { ok = '', danger = null, input = null, alt = '' } = {}) {
   const [head, ...rest] = String(text).split('\n\n');
   const first = (head.match(/^\w+/) || [''])[0];
   const verb = first === 'Permanently' ? 'Delete' : first;
@@ -25,13 +26,15 @@ function ask(text, { ok = '', danger = null, input = null } = {}) {
   okBtn.textContent = ok || (/^(Remove|Delete|Clear|Add|Send|Rename|Create)$/.test(verb) ? verb : 'OK');
   okBtn.classList.toggle('dangerous', isDanger);
   field.hidden = input === null;
+  const altBtn = $('askAlt'); if (altBtn) { altBtn.hidden = !alt; altBtn.textContent = alt || ''; }
   field.value = input === null ? '' : input;
   return new Promise(resolve => {
-    const done = v => { dlg.removeEventListener('close', onClose); okBtn.onclick = null; $('askCancel').onclick = null; field.onkeydown = null; if (dlg.open) dlg.close(); resolve(v); };
+    const done = v => { dlg.removeEventListener('close', onClose); okBtn.onclick = null; $('askCancel').onclick = null; if (altBtn) altBtn.onclick = null; field.onkeydown = null; if (dlg.open) dlg.close(); resolve(v); };
     const onClose = () => done(input === null ? false : null);
     dlg.addEventListener('close', onClose);
     okBtn.onclick = () => done(input === null ? true : field.value);
     $('askCancel').onclick = () => done(input === null ? false : null);
+    if (altBtn && alt) altBtn.onclick = () => done('alt');
     field.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); okBtn.click(); } };
     dlg.showModal();
     (input !== null ? field : isDanger ? $('askCancel') : okBtn).focus();

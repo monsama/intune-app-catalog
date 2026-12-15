@@ -389,6 +389,10 @@ try {
             foreach ($a in @($currentAssignments.value)) {
                 $tt = [string]$a.target.'@odata.type'
                 # Intune's own All users / All devices targets: the catalog holds them as these names.
+                # The filter of any inclusion - [All devices] / [All users] too (2.79.3: read after their branch, it was missed).
+                if ($tt -ne '#microsoft.graph.exclusionGroupAssignmentTarget' -and -not $filterId -and [string]$a.target.deviceAndAppManagementAssignmentFilterId -and [string]$a.target.deviceAndAppManagementAssignmentFilterType -in 'include', 'exclude') {
+                    $filterId = [string]$a.target.deviceAndAppManagementAssignmentFilterId; $filterMode = [string]$a.target.deviceAndAppManagementAssignmentFilterType
+                }
                 $builtIn = switch ($tt) { '#microsoft.graph.allLicensedUsersAssignmentTarget' { '[All users]' } '#microsoft.graph.allDevicesAssignmentTarget' { '[All devices]' } default { '' } }
                 if ($builtIn) {
                     switch ($a.intent) {
@@ -400,9 +404,6 @@ try {
                 }
                 $isExcl = $tt -eq '#microsoft.graph.exclusionGroupAssignmentTarget'
                 if ($tt -ne '#microsoft.graph.groupAssignmentTarget' -and -not $isExcl) { continue }
-                if (-not $isExcl -and -not $filterId -and [string]$a.target.deviceAndAppManagementAssignmentFilterId -and [string]$a.target.deviceAndAppManagementAssignmentFilterType -in 'include', 'exclude') {
-                    $filterId = [string]$a.target.deviceAndAppManagementAssignmentFilterId; $filterMode = [string]$a.target.deviceAndAppManagementAssignmentFilterType
-                }
                 $gid = $a.target.groupId
                 $groupDisplayName = $gid
                 try {
