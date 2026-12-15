@@ -1343,6 +1343,110 @@ function Global:Get-WebUserApps {
     return @{ ok = $true; user = [ordered]@{ name = [string]$v.User.displayName; upn = [string]$v.User.userPrincipalName }; groups = @($v.Groups | Sort-Object); assigned = $assigned.ToArray(); devices = $devices; devicesRead = ($null -ne $devices) }
 }
 
+function Global:Add-WebDeviceWatch {
+    <#
+      2.80.4: what Collect logs and the Sync buttons asked for, watched until it happens - a notification once the logs
+      are collected or the devices checked in, also when nobody has the page open (Watch-WebDevices, every 2 minutes
+      from the server's loop). -Devices: Intune device ID -> name ('' when not known yet). Kept in memory: a restart
+      forgets them (the device page still lists the logs).
+    #>
+    param([ValidateSet('logs', 'sync')][string]$Kind, [hashtable]$Devices, [string]$Label)
+    if (-not $Devices -or -not $Devices.Count) { return }
+    if (-not $Global:App.DeviceWatches) { $Global:App.DeviceWatches = [hashtable]::Synchronized(@{}) }
+    $now = [DateTime]::UtcNow
+    $key = "$Kind|$Label|$((@($Devices.Keys) | Sort-Object) -join ',')"
+    $Global:App.DeviceWatches[$key] = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
+        Until = $now.AddHours($(if ($Kind -eq 'logs') { 3 } else { 2 })); Done = @{} }
+}
+
+function Global:ConvertTo-WebUtcTime {
+    # A Graph time (ISO text or [datetime]) as UTC, or $null.
+    param($Value)
+    if ($Value -is [datetime]) { return $Value.ToUniversalTime() }
+    $t = [DateTimeOffset]::MinValue
+    if ([DateTimeOffset]::TryParse([string]$Value, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$t)) { return $t.UtcDateTime }
+    return $null
+}
+
+function Global:Watch-WebDevices {
+    <#
+      2.80.4: one look at what Add-WebDeviceWatch keeps: a log collection asked for since - collected (a notification to
+      download it), failed, or not come in 3 hours; devices asked to sync - checked in since (their last sync with Intune
+      after the ask), or not all within 2 hours. Each said once, as a log line the bell shows.
+    #>
+    $w = $Global:App.DeviceWatches
+    if (-not $w -or -not $w.Count) { return }
+    $now = [DateTime]::UtcNow
+    foreach ($key in @($w.Keys)) {
+        $x = $w[$key]; if (-not $x) { continue }
+        if ($x.Kind -eq 'logs') {
+            $id = [string]@($x.Devices.Keys)[0]; $name = [string]$x.Devices[$id]; if (-not $name) { $name = 'The device' }
+            $r = Get-WebDeviceLogCollections @{ id = $id }
+            if ($r.ok) {
+                $mine = @(@($r.rows) | Where-Object { $t = ConvertTo-WebUtcTime $_.requested; $t -and $t -ge $x.Since.AddMinutes(-2) })
+                $ok = @($mine | Where-Object { [string]$_.status -match '^completed$' })
+                $bad = @($mine | Where-Object { [string]$_.status -match 'fail' })
+                if ($ok.Count) { Write-Log "[OK] Logs of $name are collected - its device page (Devices) has them to download."; $w.Remove($key); continue }
+                if ($bad.Count) { Write-Log "[FAILED] Intune couldn't collect the logs of $name ($([string]$bad[0].status)) - Collect logs on its device page asks again."; $w.Remove($key); continue }
+            }
+            elseif ($r.portal) { $w.Remove($key); continue }
+            if ($now -gt $x.Until) { Write-Log "[WARN] The logs of $name haven't come in 3 hours - it may be off; they come when it checks in, listed on its device page."; $w.Remove($key) }
+            continue
+        }
+        # Sync: each device's last check-in, read again for those that haven't yet.
+        $pending = @(@($x.Devices.Keys) | Where-Object { -not $x.Done.ContainsKey($_) } | Select-Object -First 200)
+        if ($pending.Count) {
+            $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+                param($Graph)
+                $out = @{}
+                for ($i = 0; $i -lt $pending.Count; $i += 20) {
+                    $chunk = @($pending[$i..([Math]::Min($i + 20, $pending.Count) - 1)]); $k = 0
+                    $body = @{ requests = @($chunk | ForEach-Object { $k++; @{ id = [string]$_; method = 'GET'; url = "/deviceManagement/managedDevices/$($_)?`$select=id,deviceName,lastSyncDateTime" } }) }
+                    $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+                    foreach ($y in @($res.responses)) { if ([int]$y.status -lt 300 -and $y.body) { $out[[string]$y.id] = $y.body } }
+                }
+                $out
+            }.GetNewClosure()
+            if ($read.ok) {
+                foreach ($id in @($read.value.Keys)) {
+                    $d = $read.value[$id]
+                    if ($d.deviceName -and -not $x.Devices[$id]) { $x.Devices[$id] = [string]$d.deviceName }
+                    $t = ConvertTo-WebUtcTime $d.lastSyncDateTime
+                    if ($t -and $t -ge $x.Since.AddMinutes(-1)) { $x.Done[$id] = $true }
+                }
+            }
+        }
+        $n = $x.Devices.Count; $done = $x.Done.Count
+        $one = if ($n -eq 1) { $id1 = [string]@($x.Devices.Keys)[0]; $(if ($x.Devices[$id1]) { [string]$x.Devices[$id1] } else { 'The device' }) }
+        if ($done -ge $n) {
+            Write-Log $(if ($n -eq 1) { "[OK] $one checked in with Intune after the sync$(if ($x.Label) { " ($($x.Label))" })." } else { "[OK] $($x.Label): all $n devices checked in with Intune after the sync." })
+            $w.Remove($key)
+        }
+        elseif ($now -gt $x.Until) {
+            if ($n -eq 1) { Write-Log "[WARN] $one hasn't checked in with Intune within 2 hours of the sync - it may be off; Intune tries again when it is on." }
+            else {
+                $not = @(@($x.Devices.Keys) | Where-Object { -not $x.Done.ContainsKey($_) } | ForEach-Object { $(if ($x.Devices[$_]) { [string]$x.Devices[$_] } else { [string]$_ }) } | Sort-Object)
+                Write-Log "[WARN] $($x.Label): $done of $n devices checked in with Intune within 2 hours of the sync - not yet: $(@($not | Select-Object -First 8) -join ', ')$(if ($not.Count -gt 8) { " and $($not.Count - 8) more" })."
+            }
+            $w.Remove($key)
+        }
+    }
+}
+
+function Global:Get-WebDeviceDiagnosticsFallback {
+    <#
+      2.80.4: Intune refusing this app's sign-in the device diagnostics although the permission is granted (it does them
+      for an admin in the Intune admin center, not always for an app): @{ portal; note } - the device's page in Intune,
+      where Collect diagnostics works - or $null when the permission really is missing (or can't be told).
+    #>
+    param([string]$Id, [string]$Permission)
+    if ($Global:App.TestGraph) { $roles = @($Global:App.TestGraph.Answers.'TOKEN roles') }
+    else { $roles = @(try { @((Get-MgContext -ErrorAction Stop).Scopes) } catch { }) }
+    if (-not $roles.Count -or (Test-GraphTokenRefreshDue -Permission $Permission -Roles $roles -Last $null)) { return $null }
+    return @{ portal = "https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/$Id"
+        note = "Intune refused this app the device's diagnostics although $Permission is granted - it does them in the Intune admin center: the device's page there, Collect diagnostics (and Device diagnostics to download them)." }
+}
+
 function Global:Start-WebDeviceLogCollection {
     <#
       2.80.0: Intune collects this device's logs (its own diagnostics - Intune's and this app's logs under
@@ -1357,8 +1461,14 @@ function Global:Start-WebDeviceLogCollection {
         param($Graph)
         & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/createDeviceLogCollectionRequest" 'POST' @{ templateType = @{ templateType = 'predefined' } }
     }.GetNewClosure()
-    if (-not $r.ok) { return @{ ok = $false; error = "The logs couldn't be asked for: $($r.error)" } }
-    Write-Log "[OK] Asked device $id for its logs (Intune collects them when it checks in)."
+    if (-not $r.ok) {
+        $fb = if ($r.permission -or "$($r.error)" -match '\b403\b') { Get-WebDeviceDiagnosticsFallback -Id $id -Permission 'DeviceManagementManagedDevices.ReadWrite.All' }
+        if ($fb) { return @{ ok = $false; error = $fb.note; portal = $fb.portal } }
+        return @{ ok = $false; error = "The logs couldn't be asked for: $($r.error)" }
+    }
+    $dn = ([string]$Data.name).Trim(); if ($dn.Length -gt 80) { $dn = $dn.Substring(0, 80) }
+    Write-Log "[OK] Asked $(if ($dn) { $dn } else { "device $id" }) for its logs (Intune collects them when it checks in)."
+    Add-WebDeviceWatch -Kind logs -Devices @{ $id = $dn }
     return @{ ok = $true }
 }
 
@@ -1371,7 +1481,11 @@ function Global:Get-WebDeviceLogCollections {
         param($Graph)
         @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/logCollectionRequests").value)
     }.GetNewClosure()
-    if (-not $r.ok) { return @{ ok = $false; error = $r.error } }
+    if (-not $r.ok) {
+        $fb = if ($r.permission -or "$($r.error)" -match '\b403\b') { Get-WebDeviceDiagnosticsFallback -Id $id -Permission 'DeviceManagementManagedDevices.Read.All' }
+        if ($fb) { return @{ ok = $false; error = $fb.note; portal = $fb.portal } }
+        return @{ ok = $false; error = $r.error }
+    }
     $iso = { param($t) if ($t -is [datetime]) { $t.ToUniversalTime().ToString('o') } else { [string]$t } }
     $rows = @(@($r.value) | Where-Object { $_ } | ForEach-Object {
             [ordered]@{ id = [string]$_.id; status = [string]$_.status; requested = (& $iso $_.requestedDateTimeUTC); received = (& $iso $_.receivedDateTimeUTC)
@@ -1412,6 +1526,8 @@ function Global:Invoke-WebSyncDevice {
         $true
     }.GetNewClosure()
     if (-not $r.ok) { return @{ ok = $false; error = "The device couldn't be synced: $($r.error)" } }
-    Write-Log "[OK] Asked device $id to check in with Intune now."
+    $dn = ([string]$Data.name).Trim(); if ($dn.Length -gt 80) { $dn = $dn.Substring(0, 80) }
+    Write-Log "[OK] Asked $(if ($dn) { $dn } else { "device $id" }) to check in with Intune now."
+    Add-WebDeviceWatch -Kind sync -Devices @{ $id = $dn }
     return @{ ok = $true }
 }

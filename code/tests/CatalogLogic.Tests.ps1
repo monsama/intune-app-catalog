@@ -1983,6 +1983,7 @@ Assert-Equal "" (Format-InstallStatusError "") "Format-InstallStatusError: blank
 Assert-Equal "0x87D10324 (-2016345308)" (Format-InstallStatusError -2016345308) `
     "Format-InstallStatusError: a negative code shows the searchable hex form too"
 
+Assert-Equal '' (ConvertTo-InstallStatusRow ([pscustomobject]@{ DeviceName = 'PC-E0'; AppInstallState_loc = 'Installed'; AppInstallStateDetails_loc = 'E0' })).Detail "ConvertTo-InstallStatusRow (2.80.4): Intune's no-detail code E0 isn't shown as a detail"
 $installed = ConvertTo-InstallStatusRow $reportRows[0]
 Assert-Equal "PC-01" $installed.DeviceName "ConvertTo-InstallStatusRow: device name"
 Assert-Equal "Installed" $installed.State "ConvertTo-InstallStatusRow: prefers the report's own state text"
