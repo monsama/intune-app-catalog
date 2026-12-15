@@ -1764,7 +1764,12 @@ function edDeliveryShow() {
 }
 // The delivery is the app's own setting, saved at once (2.79.8): an editor open on that app takes the file's new version -
 // else its Save was refused as "changed since you opened it".
-function deliveryTaken(name, r) { if (r && r.ok && r.version && typeof editingName !== 'undefined' && editingName === name && $('dlgApp').open) editingVersion = r.version; }
+function deliveryTaken(name, r) {
+  if (!(r && r.ok)) return;
+  // The row's delivery at once (2.79.8): the editor's Delivery line kept saying the old one until it was opened again.
+  const row = apps.find(x => x.name === name); if (row) row.delivery = r.delivery === 'package' ? 'package' : '';
+  if (typeof editingName !== 'undefined' && editingName === name && $('dlgApp').open) { if (r.version) editingVersion = r.version; if (typeof edDeliveryShow === 'function') edDeliveryShow(); }
+}
 async function changeDelivery(a) {
   // One at a time: the check reads winget's manifest, which can take a few seconds.
   if (deliveryBusy) return;

@@ -3,7 +3,7 @@
 ## 2.79.8
 
 - An app's Devices: a dependency needed by one app (SonicWall NetExtender for its Config) showed "Method invocation failed ... ToArray" instead of its devices - the one app came back as text, not a list (2.79.4).
-- Editor: Delivery's Change... (winget / as a package) is saved at once - the open editor now takes the file's new version, so its Save isn't refused as "changed since you opened it".
+- Editor: Delivery's Change... (winget / as a package) is saved at once - the open editor now takes the file's new version, so its Save isn't refused as "changed since you opened it". Its Delivery line shows the new delivery at once (it kept the old one until the editor was opened again).
 
 ## 2.79.7
 
