@@ -1197,7 +1197,7 @@ async function loadChanges(name) {
       $('dlgHistory').close(); $('dlgApp').close(); await loadApps(); openEditor(name);
     } }) : '';
     const head = el('summary', {}, el('span', { class: 'rwhen', text: fmtWhen(e.at) }), el('span', { class: 'rsrc', text: e.source }),
-      el('span', { class: 'rwhat' }, what, e.kind === 'intune' ? el('span', { class: 'pill info', text: 'Intune' }) : ''),
+      el('span', { class: 'rwhat' }, what, e.kind === 'intune' ? el('span', { class: 'qmark info', text: 'Intune' }) : ''),
       el('span', { class: 'rapps muted' }, e.app !== name ? `as ${e.app} ` : '', undo));
     const body = el('div', { class: 'rbody' }, el('div', { class: 'ritem' },
       e.changes.length ? el('ul', { class: 'rchanges' }, ...e.changes.map(c => el('li', {}, el('span', { class: 'f', text: histField(c.field) }),
@@ -1364,7 +1364,7 @@ function renderRecent() {
     what = what || [...new Set(g.items.flatMap(i => i.changes.map(c => rField(c.field))))].slice(0, 4).join(', ') || 'Changed';
     const head = el('summary', {}, el('span', { class: 'rwhen', text: whenText(g.at) }), el('span', { class: 'rsrc', text: g.by ? `${g.source} · ${g.by}` : g.source, title: g.by ? `By ${g.by}, from ${g.source}` : g.source }),
       // The Intune mark on the line itself (2.38.40) - it was only inside the opened ones, so most sends lacked it.
-      el('span', { class: 'rwhat' }, what, g.items.some(i => i.kind === 'intune') ? el('span', { class: 'pill info', text: 'Intune' }) : ''),
+      el('span', { class: 'rwhat' }, what, g.items.some(i => i.kind === 'intune') ? el('span', { class: 'qmark info', text: 'Intune' }) : ''),
       el('span', { class: 'rapps muted', text: apps.length === 1 ? apps[0] : `${apps.length} apps: ${apps.slice(0, 3).join(', ')}${apps.length > 3 ? ', ...' : ''}` }));
     const key = g.items[0] && g.items[0].id;
     const d = el('details', { open: recentOpen.has(key) || (!recentOpen.size && g.count === 1 && groups.indexOf(g) < 3) }, head, el('div', { class: 'rbody' }, ...g.items.map(i => item(i, apps.length === 1))));
