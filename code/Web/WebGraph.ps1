@@ -192,7 +192,7 @@ function Global:Invoke-WebGraph {
       after 20, 40 and 60 seconds - for a step someone waits for (By
       device), not for a page loading (that shows what it read last).
     #>
-    param([scriptblock]$Action, [string]$Permission, [switch]$Patient)
+    param([scriptblock]$Action, [string]$Permission, [switch]$Patient, [switch]$NoRefresh)
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection in Settings first.' } }
     try {
         $test = $Global:App.TestGraph
@@ -252,6 +252,36 @@ function Global:Invoke-WebGraph {
     catch {
         $msg = Get-InnermostErrorMessage $_.Exception
         $friendly = ConvertTo-FriendlyGraphError $msg
+        # 2.80.3: refused (403) while the token lacks the permission - perhaps just added and consented in Entra ID, which
+        # a token shows only from the next sign-in: signed in again once and the request tried again. Only when the
+        # token lacked the role, so Graph turned the request down before doing anything - safe to send again.
+        if ($Permission -and -not $NoRefresh -and -not $Global:App.TestGraph -and "$msg" -match '\b403\b|Forbidden|Authorization_RequestDenied') {
+            if (-not $Global:App.TokenRefreshAt) { $Global:App.TokenRefreshAt = [hashtable]::Synchronized(@{}) }
+            $roles = @(try { @((Get-MgContext -ErrorAction Stop).Scopes) } catch { })
+            if (Test-GraphTokenRefreshDue -Permission $Permission -Roles $roles -Last $Global:App.TokenRefreshAt[$Permission]) {
+                $Global:App.TokenRefreshAt[$Permission] = Get-Date
+                $fresh = $false
+                try {
+                    Connect-MgGraph -TenantId $Global:App.GraphTenantId -ClientId $Global:App.GraphClientId -CertificateThumbprint $Global:App.GraphCertificateThumbprint -NoWelcome -ErrorAction Stop
+                    $fresh = -not (Test-GraphTokenRefreshDue -Permission $Permission -Roles @((Get-MgContext).Scopes) -Last $null)
+                }
+                catch { Write-Log "[WARN] Signing in again for $Permission failed: $(Get-InnermostErrorMessage $_.Exception)" }
+                if ($fresh) {
+                    Write-Log "[INFO] $Permission is granted now - signed in again for it and tried once more."
+                    return (Invoke-WebGraph -Action $Action -Permission $Permission -Patient:$Patient -NoRefresh)
+                }
+            }
+        }
+        # 2.80.3: refused although the token holds the permission - something else (the device, Intune) said no: Graph's
+        # own answer, not "the permission is missing".
+        if ($Permission -and -not $Global:App.TestGraph -and "$msg" -match '\b403\b|Forbidden') {
+            $held = @(try { @((Get-MgContext -ErrorAction Stop).Scopes) } catch { })
+            if ($held.Count -and -not (Test-GraphTokenRefreshDue -Permission $Permission -Roles $held -Last $null)) {
+                Write-Log "[WARN] Graph refused a request although $Permission is granted - $(Protect-LogText $msg)"
+                $why = if ("$msg" -match '"message"\s*:\s*"((?:[^"\\]|\\.){1,400})"') { $Matches[1] -replace '\\"', '"' } else { (Protect-LogText $friendly) }
+                return @{ ok = $false; error = "Intune refused it (403) although $Permission is granted: $why" }
+            }
+        }
         if ($Permission -and "$msg" -match '\b40[13]\b|Forbidden|Unauthorized|Authorization_RequestDenied') {
             # One short sentence on the page (the full answer from Graph goes to the log), and Home says so until it works.
             $kind = if ($Permission -match ' and ') { 'application permissions' } else { 'application permission' }

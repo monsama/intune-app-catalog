@@ -360,6 +360,7 @@ $testableFunctionNames = @(
     "ConvertTo-CanonicalLineEndings",
     # Plain-language Graph errors (Helpers.ps1)
     "Get-GraphPermissionHint",
+    "Test-GraphTokenRefreshDue",
     "ConvertTo-FriendlyGraphError",
     # Graph module vs. another module's libraries (GraphModuleConflict.ps1)
     "Test-GraphAssemblyConflictText",
@@ -2361,6 +2362,17 @@ Assert-Equal "DeviceManagementApps.ReadWrite.All (application)" `
 # The whole chain, on the body a tenant actually returned: the refusal must
 # come out naming the two scopes, not "likely missing a required permission".
 $forbiddenBody = '{ "_version": 3, "Message": "Application is not authorized to perform this operation. Application must have one of the following scopes: DeviceManagementScripts.Read.All, DeviceManagementScripts.ReadWrite.All - Operation ID (for customer support): 00000000-0000-0000-0000-000000000000" }'
+# 2.80.3: one new sign-in when Graph refuses for a permission the token lacks - not when it has it, not twice in 5 minutes.
+$now = [datetime]'2026-12-15T18:00:00'
+$tr = @(
+    (Test-GraphTokenRefreshDue -Permission 'X.ReadWrite.All' -Roles @('Y.Read.All') -Last $null -Now $now),
+    (Test-GraphTokenRefreshDue -Permission 'X.ReadWrite.All' -Roles @('X.ReadWrite.All') -Last $null -Now $now),
+    (Test-GraphTokenRefreshDue -Permission 'X.ReadWrite.All' -Roles @() -Last $now.AddMinutes(-2) -Now $now),
+    (Test-GraphTokenRefreshDue -Permission 'X.ReadWrite.All' -Roles @() -Last $now.AddMinutes(-6) -Now $now),
+    (Test-GraphTokenRefreshDue -Permission 'X.Read.All' -Roles @('X.ReadWrite.All') -Last $null -Now $now),
+    (Test-GraphTokenRefreshDue -Permission 'A.Read.All and B.Read.All' -Roles @('A.Read.All') -Last $null -Now $now),
+    (Test-GraphTokenRefreshDue -Permission '' -Roles @() -Last $null -Now $now))
+Assert-Equal (($tr | ForEach-Object { [int]$_ }) -join '') '1001010' "Test-GraphTokenRefreshDue (2.80.3): lacking the role - due; held (or its ReadWrite) - not; at most once in 5 minutes; either of two"
 $forbiddenFriendly = ConvertTo-FriendlyGraphError "Response status code does not indicate success: Forbidden (Forbidden).`n$forbiddenBody"
 Assert-True ($forbiddenFriendly -like "*DeviceManagementScripts.Read.All*") `
     "ConvertTo-FriendlyGraphError: a Forbidden names the scopes Graph asked for" $forbiddenFriendly
