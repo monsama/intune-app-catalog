@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.79.1
+
+The points left open by the sweep in 2.79.0.
+
+- Read from Intune and Checks: the exclusions and the assignment filter are read and compared too - they can be taken from Intune or kept. A Pull noted the groups as sent without them, and the next Send assignments replaced what the portal had.
+- Promote: settings sent while a version was in pilot went to the old release only - they stay under Changes to send after the promotion (they were noted as sent on the new one), and the promotion says so.
+- Home: an app's failed installs are counted per PC, as its page counts them (Intune's summary counts a PC for its device and for its user).
+- Rename: the packages folder stays when another app's package is in it (it would lose it), or when a folder of the new name is there already (said, not silently); the app's own stored package path follows a moved folder.
+
 ## 2.79.0
 
 Sweep over everything: releases, sends, the server, the pages, the catalog.

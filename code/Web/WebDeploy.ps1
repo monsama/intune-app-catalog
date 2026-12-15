@@ -626,12 +626,14 @@ function Global:Invoke-WebPullApply {
                 if ($keep -notcontains 'Required for') { $a.requiredFor = @($r.RequiredGroupNames) }
                 if ($keep -notcontains 'Available for') { $a.availableFor = @($r.AvailableGroupNames) }
                 if ($keep -notcontains 'Uninstall for') { $a.uninstallFor = @($r.UninstallGroupNames) }
+                if ($r.PSObject.Properties['ExcludeGroupNames'] -and $keep -notcontains 'Excluded') { $a.excludeFor = @($r.ExcludeGroupNames) }
+                if ($r.PSObject.Properties['FilterFetchOk'] -and $r.FilterFetchOk -and $keep -notcontains 'Assignment filter') { $a.assignmentFilter = [string]$r.FilterName; $a.assignmentFilterMode = $(if ([string]$r.FilterName) { $(if ([string]$r.FilterMode -eq 'exclude') { 'exclude' } else { 'include' }) } else { [string]$a.assignmentFilterMode }) }
             }
         }.GetNewClosure())
         $done.Add($name)
         # Intune's values taken (2.38.54): what Intune has now is the last-sent state - for the settings when none of the
         # catalog's were kept, for the groups likewise. A kept value still differs from Intune and stays a change to send.
-        $groupLabels = @('Required for', 'Available for', 'Uninstall for')
+        $groupLabels = @('Required for', 'Available for', 'Uninstall for', 'Excluded', 'Assignment filter')
         if ($cur.appId -and -not $p.NoStampS -and -not @($keep | Where-Object { $groupLabels -notcontains $_ }).Count) { $stampS.Add($name) }
         if ($cur.appId -and $r.GroupFetchOk -and -not @($keep | Where-Object { $groupLabels -contains $_ }).Count) { $stampG.Add($name) }
     }

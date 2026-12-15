@@ -859,10 +859,29 @@ function Global:Rename-WebAppReferences {
     # -cne (2.38.59): a new name that differs only in capitals ("apm system2" -> "APM System2") is another folder on
     # Linux - it wasn't moved (-ne ignores capitals), the app no longer found its package, and an upload made a second one.
     # On Windows the same folder answers to both spellings, so Test-Path says it is there and nothing is moved.
-    if ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container) -and -not (Test-Path -LiteralPath $to)) {
+    # Another app's package in it (a stored package path pointing there - sweep 2.79.1): not moved, as Remove does - it
+    # would lose its package.
+    $inside = { param($p) $p = [string]$p; $p -and ($p.StartsWith($from + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($from + '/', [StringComparison]::OrdinalIgnoreCase) -or $p.StartsWith($from + '\', [StringComparison]::OrdinalIgnoreCase)) }
+    $all = @((Read-WebCatalogRecords).Apps)
+    $usedBy = @($all | Where-Object { [string]$_.appName -ne $Old -and [string]$_.appName -ne $New -and (& $inside $_.packagePath) } | ForEach-Object { [string]$_.appName })
+    if ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container) -and $usedBy.Count) {
+        Write-Log "[WARN] The packages folder $from stays under the old name - $($usedBy -join ', ') use$(if ($usedBy.Count -eq 1) { 's' }) a package in it."
+    }
+    elseif ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container) -and (Test-Path -LiteralPath $to)) {
+        Write-Log "[WARN] The packages folder $from stays under the old name - $to is there already. Move its files by hand."
+    }
+    elseif ($from -cne $to -and (Test-Path -LiteralPath $from -PathType Container)) {
         # .NET's move, not Move-Item: on Linux Move-Item refuses a name that differs only in capitals ("cannot be a
         # subdirectory of the source or the source itself"). Both folders are in the packages folder - one volume.
-        try { [System.IO.Directory]::Move($from, $to); Write-Log "[OK] Its packages folder follows the new name: $to" }
+        try {
+            [System.IO.Directory]::Move($from, $to); Write-Log "[OK] Its packages folder follows the new name: $to"
+            # Its own stored package path follows the folder (sweep 2.79.1): a stored path never falls back to the folder's.
+            if (& $inside $Record.packagePath) {
+                $Record.packagePath = $to + ([string]$Record.packagePath).Substring($from.Length)
+                $rf = Join-Path $folder ((Get-SafeFileNameForApp -Name $New) + '.json')
+                Save-WebAppJson -File $rf -App $Record -Text "Package path follows the renamed folder"
+            }
+        }
         catch { Write-Log "[WARN] The packages folder $from couldn't be renamed to $to ($($_.Exception.Message)) - rename it by hand." }
     }
 }

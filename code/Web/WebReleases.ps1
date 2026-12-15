@@ -525,7 +525,17 @@ function Global:Complete-WebPromotion {
     $Global:App.IntuneAppsCache = $null
     # The promotion gave the new release the catalog's groups (2.38.93): that is what Intune has now - and what was sent
     # before (the settings) follows the app to its new App ID.
-    try { Move-WebSentStamp -Name $a.appName -AppId $a.appId } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
+    # Settings sent while it was in pilot (sweep 2.79.1) went to the old app only - the new release has the catalog's from
+    # when it was made: not noted as sent on it, they stay under Changes to send.
+    $sentInPilot = $false
+    try {
+        $st = (Read-WebSentStamps)[(Get-SafeFileNameForApp -Name $a.appName)]
+        $relAt = [datetime]::MinValue; $sentAt = [datetime]::MinValue
+        if ($st -and [string]$st.st -and [datetime]::TryParseExact([string]$pilot.at, 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeLocal, [ref]$relAt) -and
+            [datetime]::TryParse([string]$st.st, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind, [ref]$sentAt)) { $sentInPilot = $sentAt.ToUniversalTime() -ge $relAt.ToUniversalTime() }
+    } catch { }
+    try { Move-WebSentStamp -Name $a.appName -AppId $a.appId -ForgetSettings:$sentInPilot } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
+    if ($sentInPilot) { $notes.Add("Settings sent while it was in pilot went to the old release only - send its settings again (Changes to send).") }
     Write-Log "[OK] $($a.appName) $($pilot.version) promoted: it is the current release now (App ID $($pilot.appId)); $oldVersion is kept as superseded."
     return @{ ok = $true; version = $pilot.version; notes = $notes.ToArray() }
 }

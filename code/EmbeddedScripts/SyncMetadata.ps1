@@ -376,6 +376,9 @@ try {
         $requiredGroupNames = @()
         $availableGroupNames = @()
         $uninstallGroupNames = @()
+        # 2.79.1: the exclusions and the assignment filter too - a Pull noted the groups as sent without them, and the next
+        # Push groups replaced what the portal had.
+        $excludeGroupNames = @(); $filterId = ''; $filterMode = ''; $filterName = ''; $filterFetchOk = $true
         $groupFetchOk = $true
         try {
             # Every page (2.38.34): a list Graph splits would otherwise be read in part - and sending it back replaces the whole list.
@@ -395,7 +398,11 @@ try {
                     }
                     continue
                 }
-                if ($tt -ne '#microsoft.graph.groupAssignmentTarget') { continue }
+                $isExcl = $tt -eq '#microsoft.graph.exclusionGroupAssignmentTarget'
+                if ($tt -ne '#microsoft.graph.groupAssignmentTarget' -and -not $isExcl) { continue }
+                if (-not $isExcl -and -not $filterId -and [string]$a.target.deviceAndAppManagementAssignmentFilterId -and [string]$a.target.deviceAndAppManagementAssignmentFilterType -in 'include', 'exclude') {
+                    $filterId = [string]$a.target.deviceAndAppManagementAssignmentFilterId; $filterMode = [string]$a.target.deviceAndAppManagementAssignmentFilterType
+                }
                 $gid = $a.target.groupId
                 $groupDisplayName = $gid
                 try {
@@ -416,11 +423,17 @@ try {
                     $groupFetchOk = $false
                     $warnings.Add("Could not read the name of assigned group $gid - groups not compared: $($_.Exception.Message)")
                 }
+                if ($isExcl) { if ($excludeGroupNames -notcontains $groupDisplayName) { $excludeGroupNames += $groupDisplayName }; continue }
                 switch ($a.intent) {
                     "required"  { $requiredGroupNames += $groupDisplayName }
                     "available" { $availableGroupNames += $groupDisplayName }
                     "uninstall" { $uninstallGroupNames += $groupDisplayName }
                 }
+            }
+            if ($filterId) {
+                try { $filterName = [string](Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceManagement/assignmentFilters/$filterId`?`$select=displayName" -Method GET -StepDescription "Resolve assignment filter").displayName }
+                catch { $filterFetchOk = $false; $warnings.Add("Could not read the name of its assignment filter - the filter not compared: $($_.Exception.Message)") }
+                if (-not $filterName) { $filterFetchOk = $false }
             }
         }
         catch {
@@ -469,6 +482,10 @@ try {
             AvailableGroupNames  = $availableGroupNames
             UninstallGroupNames  = $uninstallGroupNames
             GroupFetchOk         = $groupFetchOk
+            ExcludeGroupNames    = $excludeGroupNames
+            FilterName           = $filterName
+            FilterMode           = $(if ($filterName) { $filterMode } else { '' })
+            FilterFetchOk        = $filterFetchOk
             Error                = ""
             Warnings             = $warnings.ToArray()
         }
