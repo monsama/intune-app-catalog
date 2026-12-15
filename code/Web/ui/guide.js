@@ -1744,7 +1744,7 @@ async function sendAsPackage(name) {
     if (await openDeploy([name], { delivery: 'package' })) toast(`${name} goes as a package when you send it - Cancel changes nothing.`);
     return;
   }
-  const r = await api('/api/app-delivery', { name, delivery: 'package' });
+  const r = await api('/api/app-delivery', { name, delivery: 'package' }); deliveryTaken(name, r);
   if (!r.ok) { toast(r.error, true); return; }
   await loadApps(); toast(`${name}: as a package - its first send puts it in Intune that way.`);
   if (typeof edDeliveryShow === 'function' && $('dlgApp').open) edDeliveryShow();
@@ -1762,6 +1762,14 @@ function edDeliveryShow() {
     scopeNote(a));
   box.hidden = false;
 }
+// The delivery is the app's own setting, saved at once (2.79.8): an editor open on that app takes the file's new version -
+// else its Save was refused as "changed since you opened it".
+function deliveryTaken(name, r) {
+  if (!(r && r.ok)) return;
+  // The row's delivery at once (2.79.8): the editor's Delivery line kept saying the old one until it was opened again.
+  const row = apps.find(x => x.name === name); if (row) row.delivery = r.delivery === 'package' ? 'package' : '';
+  if (typeof editingName !== 'undefined' && editingName === name && $('dlgApp').open) { if (r.version) editingVersion = r.version; if (typeof edDeliveryShow === 'function') edDeliveryShow(); }
+}
 async function changeDelivery(a) {
   // One at a time: the check reads winget's manifest, which can take a few seconds.
   if (deliveryBusy) return;
@@ -1771,7 +1779,7 @@ async function changeDelivery(a) {
 async function changeDeliveryNow(a) {
   if (a.delivery === 'package') {
     if (!(await ask(`Deliver ${a.name} with winget on the device again?\n\nThe devices run winget, which downloads the installer from the vendor - as before. ${a.hasAppId ? 'Send to Intune (or the next release) puts it in Intune that way; devices that have it keep it.' : ''}`, { ok: 'Back to winget' }))) return;
-    const r = await api('/api/app-delivery', { name: a.name, delivery: 'winget' });
+    const r = await api('/api/app-delivery', { name: a.name, delivery: 'winget' }); deliveryTaken(a.name, r);
     toast(r.ok ? `${a.name}: winget on the device. ${r.note}` : r.error, !r.ok); if (r.ok) loadApps();
     return;
   }
@@ -1781,6 +1789,6 @@ async function changeDeliveryNow(a) {
   if (!c.can) { await ask(`${a.name} stays with winget on the device.\n\n${c.reason}`, { ok: 'OK' }); return; }
   const kind = { msi: 'an .msi', wix: 'an .msi', inno: 'an Inno Setup installer', nullsoft: 'a Nullsoft installer', burn: 'a WiX bundle', exe: 'an .exe' }[c.type] || 'an installer';
   if (!(await ask(`Deliver ${a.name} as a package?\n\nIts installer for ${c.version} - ${c.file}, ${kind} - is downloaded here from the address winget's manifest gives, checked against the manifest's SHA256 and put into its Intune package. The devices install it from there, silently (${c.arguments}) - no winget, no download from the vendor.\n\nIt goes through the pilot like every release. ${a.hasAppId ? 'Send to Intune puts this version in Intune that way (the same version - devices that have it keep it), or the next release does.' : 'It goes to Intune that way when it is sent.'}\n\nBack to winget: here, any time.`, { ok: 'As a package' }))) return;
-  const r = await api('/api/app-delivery', { name: a.name, delivery: 'package' });
+  const r = await api('/api/app-delivery', { name: a.name, delivery: 'package' }); deliveryTaken(a.name, r);
   toast(r.ok ? `${a.name}: as a package. ${r.note}` : r.error, !r.ok); if (r.ok) loadApps();
 }

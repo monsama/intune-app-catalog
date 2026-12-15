@@ -440,6 +440,8 @@ try {
     $dlFile = Get-Content -LiteralPath (Join-Path (Invoke-Api '/api/catalog').path ($dlName.Replace(' ', '-') + '.json')) -Raw
     Check ($dlSet.ok -and $dlRow.delivery -eq 'package' -and $dlRow.deliverySent -eq 'winget' -and $dlFile -match '"delivery": "package"') 'delivery: as a package - kept in the app''s file, Intune still as sent' ($dlSet | ConvertTo-Json -Compress)
     $dlGet = Invoke-Api '/api/app-get' @{ name = $dlName }
+    # 2.79.8: the file's new version comes back - an editor open on the app saves after the switch (it was "changed since you opened it").
+    Check ($dlSet.version -and $dlSet.version -eq $dlGet.version) 'delivery (2.79.8): the switch says the file''s new version - the open editor takes it' "$($dlSet.version) / $($dlGet.version)"
     $dlEd = $dlGet.app; $dlEd.metadata.notes = 'edited'
     [void](Invoke-Api '/api/app-save' @{ originalName = $dlName; version = $dlGet.version; app = $dlEd })
     Check ((@((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $dlName })[0]).delivery -eq 'package') 'delivery: an editor save keeps it'

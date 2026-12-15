@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.0
+
+- Devices: Collect logs on a device's page - Intune collects its diagnostics (Intune's and this app's logs, event logs, registry) when it checks in; Logs collected lists them with when, size and Download (the ZIP straight from Microsoft, kept 28 days). Needs DeviceManagementManagedDevices.PrivilegedOperations.All, as Sync does.
+- An app's Devices: a dependency needed by one app (SonicWall NetExtender for its Config) showed "Method invocation failed ... ToArray" instead of its devices - the one app came back as text, not a list (2.79.4).
+- Editor: Delivery's Change... (winget / as a package) is saved at once - the open editor now takes the file's new version, so its Save isn't refused as "changed since you opened it". Its Delivery line shows the new delivery at once (it kept the old one until the editor was opened again).
+
 ## 2.79.7
 
 - Microsoft 365 Apps: an Edition to choose - Apps for enterprise (E3/E5, as before) or Apps for business (Business Standard/Premium, without Access). Sent as that product; another edition than the one on the PCs made Intune try to change Office on every PC, and that failed whenever Office was open (0x0000426E / 17006). Read from Intune and Checks see it too.

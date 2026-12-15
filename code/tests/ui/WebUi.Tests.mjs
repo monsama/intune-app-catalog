@@ -714,6 +714,23 @@ try {
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       });
       check(dsync.before && dsync.after && dsync.again && dsync.other && dsync.sent === '/api/device-sync:m1', `${label}: device page - Sync now asks this device by its ID once, the next device can be asked`, JSON.stringify(dsync));
+      // 2.80.0: the device page's log collections - listed newest first, Download only on a collected one, Collect logs asks by the device's ID.
+      const dlogs = await page.evaluate(async () => {
+        const keep = api, sent = [];
+        api = (path, body) => { sent.push(path + ':' + (body && body.id));
+          return path === '/api/device-logs' ? Promise.resolve({ ok: true, rows: [{ id: 'r2', status: 'pending', requested: '2026-12-15T13:00:00Z', received: '', size: 0, by: 'admin@x' }, { id: 'r1', status: 'completed', requested: '2026-12-15T09:00:00Z', received: '2026-12-15T09:20:00Z', size: 3145728, by: '' }] })
+            : path === '/api/device-logs-start' ? Promise.resolve({ ok: true })
+            : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body); };
+        try {
+          await openDevicePage('m3'); await new Promise(r => setTimeout(r, 50));
+          const rows = [...document.querySelectorAll('#devLogs .devlog')].map(r => r.textContent);
+          const dls = document.querySelectorAll('#devLogs .devlog button').length;
+          $('btnDevLogs').click(); await new Promise(r => setTimeout(r, 50));
+          return { rows, dls, asked: sent.filter(x => x.startsWith('/api/device-logs-start')).join('|') };
+        } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
+      });
+      check(dlogs.rows.length === 2 && /Waiting for the device/.test(dlogs.rows[0]) && /Collected .*3\.0 MB/.test(dlogs.rows[1]) && dlogs.dls === 1 && dlogs.asked === '/api/device-logs-start:m3',
+        `${label}: device page - its log collections listed, Download on the collected one, Collect logs asks by its ID`, JSON.stringify(dlogs));
       // Sweep 2.78.0: a delivery to switch goes with a full send in Send all waiting (Send settings never switched it), and
       // the list's Changes to send view has it.
       const dsw = await page.evaluate(() => {

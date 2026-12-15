@@ -3025,3 +3025,8 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 /* 2.79.7: Microsoft 365 Apps - edition, channel and architecture on one line. */
 .policy:has(#oSuite), .policy:has(#aoSuite) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, .7fr); }
 @media (max-width: 760px) { .policy:has(#oSuite), .policy:has(#aoSuite) { grid-template-columns: 1fr; } }
+
+/* 2.80.0: a device's log collections - the quiet run rows, without a fold mark; Download at the row's end. */
+.devlogs .runrow { padding-left: 8px; border-bottom: 1px solid var(--bd); }
+.devlogs .runrow::before { content: none; }
+.devlogs .runstate .btn { margin-left: 10px; }

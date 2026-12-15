@@ -385,6 +385,14 @@ try {
     Check ($st.waiting -eq 2 -and @($stWait | Where-Object { $_.device -eq 'PC-ZZ-9' -and $_.detail -like '*SG-ZZ-Exists (Required)*' }).Count -eq 1 -and @($stWait | Where-Object { $_.user -eq 'nine@example.test' }).Count -eq 1 -and -not @($stWait | Where-Object { $_.device -eq 'PC-ZZ-1' }).Count) 'install status: its groups'' members not reported yet are listed as waiting - not the ones that reported' ($stWait | ConvertTo-Json -Compress -Depth 4)
     Check ((@($st.targetNotes) -join ' ') -like '*SG-ZZ-Missing*') 'install status: a group that isn''t in Entra ID is a note, not a failure' (@($st.targetNotes) -join ' | ')
     Check ((@($st.rows | Where-Object { $_.device -eq 'PC-ZZ-2' -and $_.state -eq 'Failed' })).Count -eq 1) 'install status: the device and its state'
+    # 2.79.8: a dependency's devices - each PC that has the app needing it says so (one app: it was a string, and
+    # .ToArray() on it failed the whole Devices part).
+    # Written as a file (the editor's save takes dependencies from its own form).
+    $pdFile = Join-Path (Invoke-Api '/api/state').catalogPath 'ZZ-Graph-Parent.json'
+    [System.IO.File]::WriteAllText($pdFile, (@{ appName = 'ZZ Graph Parent'; appId = 'aaaaaaaa-0000-4000-8000-0000000000f1'; wingetId = 'Vendor.ZZParent'; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ description = 'parent'; dependencies = @($linkedName) } } | ConvertTo-Json -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+    $created.Add('ZZ Graph Parent'); $parentDep = @{ ok = (Test-Path -LiteralPath $pdFile) }
+    $stDep = Invoke-Api '/api/install-status' @{ name = $linkedName; fresh = $true }
+    Check ($parentDep.ok -and $stDep.ok -and @($stDep.neededBy) -contains 'ZZ Graph Parent' -and @($stDep.rows | Where-Object { @($_.withApps) -contains 'ZZ Graph Parent' }).Count -ge 1) 'install status (2.79.8): a dependency''s PCs with the app needing it are marked' ("neededBy=$(@($stDep.neededBy) -join ',') rows=$(@($stDep.rows | ForEach-Object { "$($_.device):$(@($_.withApps) -join '+')" }) -join ' ')")
 
     # Platform scripts
     $list = Invoke-Api '/api/scripts'
