@@ -3021,6 +3021,8 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .recentlist summary::before { content: ''; position: absolute; left: 11px; top: 15px; width: 5px; height: 5px; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); transition: transform .15s; }
 .recentlist details[open] > summary::before { transform: rotate(45deg); top: 13px; }
 .recentlist .rbody { padding-left: 158px; }
+/* Narrow (2.80.1): the change list under the line, as before - the wide indent came after the narrow rule and won. */
+@media (max-width: 900px) { .recentlist .rbody { padding-left: 26px; } .recentlist summary::before { top: 13px; } }
 
 /* 2.79.7: Microsoft 365 Apps - edition, channel and architecture on one line. */
 .policy:has(#oSuite), .policy:has(#aoSuite) { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.4fr) minmax(0, .7fr); }

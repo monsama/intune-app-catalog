@@ -405,7 +405,7 @@ function aoReset() {
   $('aoRemoveOlder').checked = d.removeOlder; $('aoShared').checked = d.sharedActivation;
   $('aoSuite').value = d.suite; officeSuiteLock('aoSuite', 'data-aoapp');
 }
-$('aoSuite').addEventListener('change', () => officeSuiteLock('aoSuite', 'data-aoapp'));
+$('aoSuite').addEventListener('change', () => officeSuiteLock('aoSuite', 'data-aoapp', true));
 aoReset();
 function aoShow() {
   const have = apps.find(a => a.office && !a.wingetId);

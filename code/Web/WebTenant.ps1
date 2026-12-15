@@ -126,11 +126,13 @@ function Global:Get-WebInstallOverview {
     $rows = @($rows)
     # 2.79.4: an app that comes only as another app's dependency (no group of its own): Intune's summary counts it by its
     # assignments, so it showed nothing - its device report lists the PCs it went to with the app that needs it.
-    $needed = @{}; foreach ($x in $apps) { if ($x.metadata) { foreach ($dn in @($x.metadata.dependencies)) { if ($dn) { $needed[([string]$dn).ToLowerInvariant()] = $true } } } }
+    $needed = @{}; foreach ($x in $apps) { if ($x.metadata) { foreach ($dn in @($x.metadata.dependencies)) { if ($dn) { $needed[([string]$dn).Trim().ToLowerInvariant()] = $true } } } }
     # Also with groups of its own (both ways): the device report holds the PCs of both, each once - the summary maybe not.
     $depOnly = @($apps | Where-Object { $needed.ContainsKey(([string]$_.appName).ToLowerInvariant()) } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() })
     foreach ($r in $rows) { if ($depOnly -contains [string]$r.appId) { $r['viaDependency'] = $true } }
-    $withFail = @(@($rows | Where-Object { $_.failed -gt 0 }) + @($rows | Where-Object { $_.viaDependency -and -not $_.failed }) | Select-Object -First 20)
+    # Each its own share (2.80.1): with many failing apps the dependencies were never reached.
+    $withFail = @(@($rows | Where-Object { $_.failed -gt 0 } | Select-Object -First 15) + @($rows | Where-Object { $_.viaDependency -and -not $_.failed } | Select-Object -First 15))
+    $depIds = @($rows | Where-Object { $_.viaDependency } | ForEach-Object { [string]$_.appId })
     if ($withFail.Count) {
         $ids = @($withFail | ForEach-Object { $_.appId })
         $per = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
@@ -139,7 +141,8 @@ function Global:Get-WebInstallOverview {
             foreach ($id in $ids) {
                 try {
                     $rep = Get-AppInstallStatusRows -AppId $id -Invoke $Graph
-                    if ($rep.Truncated) { continue }
+                    # A dependency's count from a cut-off report is still better than Intune's 0 (2.80.1) - at least that many.
+                    if ($rep.Truncated -and $depIds -notcontains $id) { continue }
                     $c = @{ installed = 0; failed = 0; pending = 0; notInstalled = 0; notApplicable = 0 }
                     foreach ($x in @(Merge-InstallStatusDeviceRows @($rep.Rows))) {
                         $st = [string]$x.State

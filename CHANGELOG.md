@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.80.1
+
+Sweep over 2.79.6-2.80.0.
+
+- Editor: switched back to winget, the Delivery line no longer says "(Intune: winget until it is sent)" for an app Intune has as winget.
+- Activity and History on a narrow window: the changes under a line sit under it again (a wide indent came after the narrow rule).
+- Collect logs: opening another device while a request was going no longer leaves its list at "Reading...", nor enables the button for the wrong device; an expired collection (older than 28 days) says so instead of offering a Download that fails; its size read from Graph's sizeInKB.
+- An app's Devices (a dependency): the PCs marked "with <app>" are those the app comes to (not where it is Not applicable / Not installed); the needing apps' reports are read once in 5 minutes, not on every open; a cut-off report is said.
+- Installed column: dependencies get their own share of the per-PC recount (with many failing apps they were never reached), and a dependency with a very large report shows at least the PCs read instead of Intune's 0.
+- Microsoft 365 Apps: back from Apps for business to enterprise, Access is as it was before (it stayed unticked); the Add button follows the edition.
+
 ## 2.80.0
 
 - Devices: Collect logs on a device's page - Intune collects its diagnostics (Intune's and this app's logs, event logs, registry) when it checks in; Logs collected lists them with when, size and Download (the ZIP straight from Microsoft, kept 28 days). Needs DeviceManagementManagedDevices.PrivilegedOperations.All, as Sync does.

@@ -1767,7 +1767,7 @@ function edDeliveryShow() {
 function deliveryTaken(name, r) {
   if (!(r && r.ok)) return;
   // The row's delivery at once (2.79.8): the editor's Delivery line kept saying the old one until it was opened again.
-  const row = apps.find(x => x.name === name); if (row) row.delivery = r.delivery === 'package' ? 'package' : '';
+  const row = apps.find(x => x.name === name); if (row) row.delivery = r.delivery === 'package' ? 'package' : 'winget';   // as the server's rows say it (2.80.1)
   if (typeof editingName !== 'undefined' && editingName === name && $('dlgApp').open) { if (r.version) editingVersion = r.version; if (typeof edDeliveryShow === 'function') edDeliveryShow(); }
 }
 async function changeDelivery(a) {

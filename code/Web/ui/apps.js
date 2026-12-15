@@ -500,7 +500,14 @@ const officeApps = [['word', 'Word'], ['excel', 'Excel'], ['powerPoint', 'PowerP
   ['infoPath', 'InfoPath (retired)'], ['sharePointDesigner', 'SharePoint Designer (retired)'], ['bing', 'Bing search in the browser']];
 const officeDefaults = () => ({ channel: 'monthlyEnterprise', architecture: 'x64', locales: [], excluded: ['bing', 'groove', 'infoPath', 'lync', 'publisher', 'sharePointDesigner'], products: [], sharedActivation: false, removeOlder: true, suite: 'enterprise' })
 // 2.79.7: Apps for business has no Access - its box off and locked while it is chosen.
-function officeSuiteLock(suiteSel, attr) { const biz = $(suiteSel).value === 'business'; const c = document.querySelector(`[${attr}="access"]`); if (!c) return; if (biz) c.checked = false; c.disabled = biz; c.closest('label').title = biz ? 'Not part of Microsoft 365 Apps for business' : ''; };
+function officeSuiteLock(suiteSel, attr, switched) {
+  const biz = $(suiteSel).value === 'business'; const c = document.querySelector(`[${attr}="access"]`); if (!c) return;
+  // Back to enterprise by hand (2.80.1): Access as it was before business took it - a mistaken pick lost it for good.
+  if (biz) { if (switched && !c.disabled) c.dataset.wasOn = c.checked ? '1' : ''; c.checked = false; }
+  else if (switched && c.disabled) c.checked = c.dataset.wasOn !== '';
+  c.disabled = biz; c.closest('label').title = biz ? 'Not part of Microsoft 365 Apps for business' : '';
+  if (typeof updateAddButton === 'function' && attr === 'data-aoapp') updateAddButton();
+};
 // Visio and Project (2.38.81): products of their own, each with its own licence - not apps of the suite (Get-OfficeProducts).
 const officeProducts = [['visio', 'Visio'], ['project', 'Project']];
 $('oChannel').replaceChildren(...officeChannels.map(([v, t]) => el('option', { value: v, text: t })));
@@ -521,7 +528,7 @@ function fillOffice(o) {
   $('oShared').checked = !!s.sharedActivation; $('oRemoveOlder').checked = s.removeOlder !== false;
   officeSuiteLock('oSuite', 'data-oapp');
 }
-$('oSuite').addEventListener('change', () => officeSuiteLock('oSuite', 'data-oapp'));
+$('oSuite').addEventListener('change', () => officeSuiteLock('oSuite', 'data-oapp', true));
 // Linked to Intune's own Microsoft 365 Apps but without its settings here (2.38.23): they are read from Intune, so the
 // next send keeps the tenant's channel, languages and apps instead of overwriting them with the defaults.
 async function officeFromIntune() {
