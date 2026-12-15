@@ -4136,6 +4136,14 @@ Assert-True (($depF -join '|') -eq "A:Circular dependency|B:Circular dependency|
 # A name with [ is text, not a wildcard (one unclosed stopped the whole check).
 Assert-Equal 1 @(Find-IntuneNameMatches -Name 'Foo [x64' -IntuneApps @([pscustomobject]@{ displayName = 'Foo [x64 Pro' })).Count "Find-IntuneNameMatches (sweep 2.79.0): a [ in a name is text"
 
+
+# 2.79.1: Pull and Checks compare the exclusions and the assignment filter when the reading step brought them.
+$gdLocal = [pscustomobject]@{ requiredFor = @('SG-A'); availableFor = @(); uninstallFor = @(); excludeFor = @('SG-X'); assignmentFilter = 'Corp PCs'; assignmentFilterMode = 'include' }
+$gdOld = [pscustomobject]@{ RequiredGroupNames = @('SG-A'); AvailableGroupNames = @(); UninstallGroupNames = @() }
+$gdNew = [pscustomobject]@{ RequiredGroupNames = @('SG-A'); AvailableGroupNames = @(); UninstallGroupNames = @(); ExcludeGroupNames = @('SG-Y'); FilterName = 'Corp PCs'; FilterMode = 'exclude'; FilterFetchOk = $true }
+Assert-Equal 0 @(Get-GroupFieldDiffs -LocalApp $gdLocal -RemoteResult $gdOld).Count "Get-GroupFieldDiffs (2.79.1): an older reading step without exclusions compares as before"
+Assert-Equal "Excluded,Assignment filter" ((@(Get-GroupFieldDiffs -LocalApp $gdLocal -RemoteResult $gdNew) | ForEach-Object { $_.Field }) -join ',') "Get-GroupFieldDiffs (2.79.1): another exclusion and another filter mode are differences"
+
 # 2.78.0: every "function" line at the start of a line in the code is a function to PowerShell - a stray quote before it
 # (a log line ending ."") made the rest of WebReleases.ps1 one long string: it parsed, and its functions were gone.
 $swallowed = @(foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 'code') -Recurse -Filter '*.ps1' -File | Where-Object { $_.FullName -notmatch '[\\/]tests[\\/]' })) {

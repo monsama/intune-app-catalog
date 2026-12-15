@@ -399,7 +399,12 @@ function Global:Get-WebAttentionIntune {
                     $verb = if ($x.managed) { if ($x.inPlace) { 'Update' } else { 'Release' } } else { 'Send' }
                     & $add 'info' "$($x.name): $($x.available) available" "$(if ($x.current) { "It is on $($x.current) now." } else { 'A newer version is there.' })" '' @([ordered]@{ do = $(if ($x.managed) { 'release' } else { 'send' }); app = $x.name; label = "$verb $($x.available)..." }) }
                 }
-                foreach ($x in @($ov.rows | Where-Object { [int]$_.failed -gt 0 })) {
+                # Per PC as the app's page counts (sweep 2.79.1): Intune's summary counts a PC for its device and for its user -
+                # Home said 4 where the page said 2. Taken from the install overview the Apps list read in the last 10 minutes.
+                $perPc = @{}
+                $lio = $Global:App.LastInstallOverview
+                if ($lio -and $lio.Tenant -eq [string]$Global:App.GraphTenantId -and ((Get-Date) - $lio.At).TotalMinutes -lt 10 -and $lio.Result.ok) { foreach ($r in @($lio.Result.rows)) { $perPc[[string]$r.name] = [int]$r.failed } }
+                foreach ($x in @($ov.rows | ForEach-Object { if ($perPc.ContainsKey([string]$_.name)) { $_.failed = $perPc[[string]$_.name] }; $_ } | Where-Object { [int]$_.failed -gt 0 })) {
                     & $add 'warn' "$($x.name): $(Format-Count ([int]$x.failed) 'failed install')" "Intune reports the install failed on $(Format-Count ([int]$x.failed) 'device') - its page says which and why." '' @([ordered]@{ do = 'faildevices'; app = $x.name; label = 'See why' }) }
             }
         }
