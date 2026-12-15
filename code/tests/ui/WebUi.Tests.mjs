@@ -731,6 +731,18 @@ try {
       });
       check(dlogs.rows.length === 2 && /Waiting for the device/.test(dlogs.rows[0]) && /Collected .*3\.0 MB/.test(dlogs.rows[1]) && dlogs.dls === 1 && dlogs.asked === '/api/device-logs-start:m3',
         `${label}: device page - its log collections listed, Download on the collected one, Collect logs asks by its ID`, JSON.stringify(dlogs));
+      // 2.80.4: Intune refusing the diagnostics to this app - Logs collected says so and links the device's page in Intune.
+      const dport = await page.evaluate(async () => {
+        const keep = api;
+        api = (path, body) => path === '/api/device-logs' ? Promise.resolve({ ok: false, error: 'Intune refused this app the device\'s diagnostics.', portal: 'https://intune.microsoft.com/#view/x/mdmDeviceId/m4' })
+          : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body);
+        try {
+          await openDevicePage('m4'); await new Promise(r => setTimeout(r, 50));
+          const a = document.querySelector('#devLogs a');
+          return { text: $('devLogs').textContent, href: a && a.getAttribute('href'), target: a && a.target };
+        } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
+      }).catch(e => ({ error: String(e) }));
+      check(/refused this app/.test(dport.text) && !/Not read/.test(dport.text) && dport.href === 'https://intune.microsoft.com/#view/x/mdmDeviceId/m4' && dport.target === '_blank', `${label}: device page - diagnostics Intune refuses this app: said so, with the device's page in Intune`, JSON.stringify(dport));
       // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
       const mre = await page.evaluate(() => {
         const keep = sgAdd; sgAdd = new Map();
@@ -744,6 +756,16 @@ try {
         } finally { sgAdd = keep; sgRenderAdd(); memberDrop('std').close(); }
       }).catch(e => ({ error: String(e) }));
       check(mre.a === 'Added' && mre.b === 'Add' && mre.c === 'Added:1', `${label}: member search - a hit added and removed again says Add again, and can be added`, JSON.stringify(mre));
+      // 2.80.4: the bell's device lines (logs collected, checked in) open the device's page; the kind is ok.
+      const bdev = await page.evaluate(() => {
+        const t = x => { const n = bellText({ text: x, kind: 'ok' }, () => {}); return n.tagName + ':' + (n.title || ''); };
+        const keep = bellItems.slice(); bellItems.length = 0;
+        bellTake({ Time: '18:00:00', Text: '[OK] Logs of PC-ZZ-1 are collected - its device page (Devices) has them to download.', Level: 'ok' });
+        bellTake({ Time: '18:00:01', Text: '[OK] PC-ZZ-2 checked in with Intune after the sync.', Level: 'ok' });
+        const kinds = bellItems.map(x => x.kind).join(','); bellItems.length = 0; bellItems.push(...keep); bellBadge();
+        return { a: t('Logs of PC-ZZ-1 are collected - its device page (Devices) has them to download.'), b: t('PC-ZZ-2 checked in with Intune after the sync.'), c: t('The device checked in with Intune after the sync.'), kinds };
+      }).catch(e => ({ error: String(e) }));
+      check(bdev.a === "BUTTON:Open PC-ZZ-1's page" && bdev.b === "BUTTON:Open PC-ZZ-2's page" && bdev.c.startsWith('SPAN') && bdev.kinds === 'ok,ok', `${label}: bell - logs collected and a device checked in are notifications that open the device's page`, JSON.stringify(bdev));
       // Sweep 2.78.0: a delivery to switch goes with a full send in Send all waiting (Send settings never switched it), and
       // the list's Changes to send view has it.
       const dsw = await page.evaluate(() => {

@@ -374,7 +374,7 @@ function bellTake(l) {
   const t = String(l.Text || ''), lvl = String(l.Level || '');
   const kind = lvl === 'error' || /\[FAILED\]|\[ERROR\]/.test(t) ? 'err' : lvl === 'warn' || /\[WARN\]/.test(t) ? 'warn'
     // Done, not "not released" (2.40.1: the nightly run's hold reasons counted as releases, every night).
-    : (lvl === 'ok' || /^\s*\[OK\]/.test(t)) && /\b(released|promoted|withdrawn|rolled back|assigned to)\b/i.test(t) && !/\bnot (released|promoted)|on hold|would\b/i.test(t) ? 'ok' : '';
+    : (lvl === 'ok' || /^\s*\[OK\]/.test(t)) && /\b(released|promoted|withdrawn|rolled back|assigned to|logs of .+ are collected|checked in with Intune after)\b/i.test(t) && !/\bnot (released|promoted)|on hold|would\b/i.test(t) ? 'ok' : '';
   if (!kind) return;
   // Cleared (2.48.2): what came before stays away - also when the log is read again.
   if (bellCleared.has(bellKey(l))) return;
@@ -396,6 +396,9 @@ function bellMarkRead() {
 // else - not a text to go and search the app with. The longest app name in the text, so "Foo Pro" isn't taken as "Foo".
 function bellText(x, close) {
   const t = String(x.text || ''), list = (typeof apps !== 'undefined' && apps) || [];
+  // A device's logs or check-in (2.80.4): opens its device page.
+  const dev = /^Logs of (.+?) are collected\b/.exec(t) || /^(?!The device )(.+?) checked in with Intune after\b/.exec(t) || /^The logs of (.+?) haven't come\b/.exec(t) || /^(?!The device )(.+?) hasn't checked in with Intune\b/.exec(t);
+  if (dev && typeof openDeviceByName === 'function') return el('button', { type: 'button', class: 'linkbtn bt', text: t, title: `Open ${dev[1]}'s page`, onclick: () => { close(); openDeviceByName(dev[1]); } });
   const hit = list.filter(a => a.name && t.includes(a.name)).sort((p, q) => q.name.length - p.name.length)[0];
   if (!hit || typeof openAppPage !== 'function') return el('span', { class: 'bt', text: t });
   return el('button', { type: 'button', class: 'linkbtn bt', text: t, title: `Open ${hit.name}'s page`, onclick: () => { close(); openAppPage(hit.name, x.kind === 'err' ? 'devices' : 'activity'); } });

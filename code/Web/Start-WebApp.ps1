@@ -186,6 +186,7 @@ $inFlight = New-Object System.Collections.Generic.List[object]
 $run = $true
 $lastOrphanCheck = Get-Date
 $lastScheduleCheck = Get-Date; $scheduleState = @{}
+$lastWatchCheck = Get-Date; $watchRun = $null
 while ($run) {
     $pending = $false
     try { $pending = $listener.Server.Poll(200000, [System.Net.Sockets.SelectMode]::SelectRead) } catch { Start-Sleep -Milliseconds 50 }
@@ -215,6 +216,15 @@ while ($run) {
     if (((Get-Date) - $lastOrphanCheck).TotalSeconds -ge 5) { $lastOrphanCheck = Get-Date; try { Complete-WebOrphanJobs } catch { } }
     # The server version: its own schedule for the nightly and fast-track runs (no Windows scheduled tasks).
     if ($serverMode -and ((Get-Date) - $lastScheduleCheck).TotalSeconds -ge 30) { $lastScheduleCheck = Get-Date; try { Invoke-WebServerSchedule -State $scheduleState } catch { } }
+    # 2.80.4: logs asked for and devices asked to sync - looked at every 2 minutes in a pooled runspace (Graph calls
+    # here would hold up the requests), one look at a time.
+    if (((Get-Date) - $lastWatchCheck).TotalSeconds -ge $(if ($Global:App.TestGraph) { 3 } else { 120 }) -and $Global:App.DeviceWatches -and $Global:App.DeviceWatches.Count -and -not ($watchRun -and -not $watchRun.Handle.IsCompleted)) {
+        $lastWatchCheck = Get-Date
+        if ($watchRun) { try { [void]$watchRun.PS.EndInvoke($watchRun.Handle) } catch { }; $watchRun.PS.Dispose() }
+        $wps = [powershell]::Create(); $wps.RunspacePool = $pool
+        [void]$wps.AddScript('try { Watch-WebDevices } catch { Write-Log "[WARN] Watching devices: $($_.Exception.Message)" }')
+        $watchRun = [pscustomobject]@{ PS = $wps; Handle = $wps.BeginInvoke() }
+    }
     if ($shared.Quit) { $run = $false }
     elseif ($browser -and $browser.HasExited) { $run = $false }
     elseif (-not $serverMode -and ((Get-Date) - $shared.LastPing).TotalHours -gt 6) { $run = $false }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.4
+
+- Notifications for what was asked of devices: logs asked for with Collect logs - the bell says when they are collected (a click opens the device page to download them), when Intune couldn't collect them, or when they haven't come in 3 hours. Devices asked to sync (Sync now, Sync beside a failed install, Sync the devices of an error, a release ring) - the bell says when they checked in with Intune, or which hadn't within 2 hours. The server looks every 2 minutes, also with no page open; a restart forgets what it was watching.
+- Collect logs: when Intune refuses the device diagnostics to this app although the permission is granted (it does them for an admin in the Intune admin center), the device page says so and opens the device in Intune, where Collect diagnostics works - not "the permission is missing".
+- A device's apps: Intune's no-detail code "E0" no longer shows under every Installed.
+
 ## 2.80.3
 
 - A permission just added and consented in Entra ID works at once: Graph refusing a request for a permission the app's sign-in doesn't hold yet signs in again (at most every 5 minutes per permission) and tries the request once more. Before, it said the permission was missing for up to an hour, until the token was renewed or Check permissions was run.

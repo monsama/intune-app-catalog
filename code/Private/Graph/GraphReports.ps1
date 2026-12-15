@@ -155,6 +155,8 @@ function Global:ConvertTo-InstallStatusRow {
     $state = Get-ReportColumnValue $Row @('AppInstallState_loc', 'InstallState_loc', 'AppInstallState', 'InstallState', 'installState')
     if ($state -match '^\d+$') { $state = "State $state" }
     $detail = Get-ReportColumnValue $Row @('AppInstallStateDetails_loc', 'InstallStateDetail_loc', 'AppInstallStateDetails', 'InstallStateDetail', 'installStateDetail', 'ErrorDescription')
+    # "E0" (2.80.4): Intune's no-detail code beside an install that went fine - said nothing, under every Installed.
+    if ($detail -match '^\s*(E0|0x0+)\s*$') { $detail = '' }
     # A number only (2.54.5): its meaning in words ("Detail 2000" said nothing) - see Get-InstallStateDetailText.
     if ($detail -match '^-?\d+$') { $detail = Get-InstallStateDetailText $detail (Get-ReportColumnValue $Row @('ErrorCode', 'errorCode', 'HexErrorCode')) }
     return [pscustomobject]@{

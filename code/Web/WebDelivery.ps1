@@ -232,6 +232,8 @@ function Global:Invoke-WebSyncReleaseDevices {
         @{ synced = $ok; failed = $bad }
     }.GetNewClosure()
     if (-not $read.ok) { return @{ ok = $false; error = "The devices couldn't be synced: $($read.error)" } }
+    $watch = @{}; foreach ($d in $list) { $watch[[string]$d] = '' }
+    if ($read.value.synced) { Add-WebDeviceWatch -Kind sync -Devices $watch -Label "$Name, ring $r" }
     Write-Log "[OK] ${Name}: asked $(Format-Count $read.value.synced 'device') of ring $r to check in with Intune now$(if ($read.value.failed) { " ($($read.value.failed) couldn't be asked)" })."
     return @{ ok = $true; synced = [int]$read.value.synced; failed = [int]$read.value.failed; groups = $groups }
 }
@@ -266,6 +268,8 @@ function Global:Invoke-WebSyncFailedDevices {
         @{ synced = $ok; failed = $bad }
     }.GetNewClosure()
     if (-not $sync.ok) { return @{ ok = $false; error = "The devices couldn't be synced: $($sync.error)" } }
+    $watch = @{}; foreach ($d in $ids) { $watch[[string]$d] = '' }
+    if ($sync.value.synced) { Add-WebDeviceWatch -Kind sync -Devices $watch -Label "$name, failed with $code" }
     Write-Log "[OK] ${name}: asked $(Format-Count $sync.value.synced 'device') that failed with $code to check in with Intune now$(if ($sync.value.failed) { " ($($sync.value.failed) couldn't be asked)" })."
     return @{ ok = $true; synced = [int]$sync.value.synced; failed = [int]$sync.value.failed }
 }

@@ -1155,6 +1155,8 @@ function devStatesShow(r, part) {
   devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => p.textContent === 'Inventory behind').map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
+// 2.80.4: the device's page in the Intune admin center - where Collect diagnostics works when Intune refuses it this app.
+const devPortalLink = url => el('a', { href: url, target: '_blank', rel: 'noopener', text: 'Open it in Intune' });
 // 2.80.0: the device's log collections (Intune's diagnostics) - asked for with Collect logs, listed with Download.
 let devLogsSeq = 0;
 async function loadDevLogs(id) {
@@ -1164,7 +1166,7 @@ async function loadDevLogs(id) {
   box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
   const r = await api('/api/device-logs', { id });
   if (seq !== devLogsSeq || !devCur || devCur.id !== id) return;
-  if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: `Not read: ${r.error}` })); return; }
+  if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: r.portal ? r.error : `Not read: ${r.error}` }, r.portal ? ' ' : '', r.portal ? devPortalLink(r.portal) : '')); return; }
   const rows = Array.isArray(r.rows) ? r.rows : [];
   if (!rows.length) { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Collect logs asks Intune for them; they come when the device checks in (usually within 30 minutes).' })); return; }
   const mb = n => n ? `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0)} MB` : '';
@@ -1187,16 +1189,18 @@ async function loadDevLogs(id) {
 $('btnDevLogs').addEventListener('click', async () => {
   if (!devCur) return;
   const d = devCur, b = $('btnDevLogs'); b.disabled = true;
-  const r = await api('/api/device-logs-start', { id: d.id });
+  const r = await api('/api/device-logs-start', { id: d.id, name: d.name });
   if (devCur && devCur.id === d.id) b.disabled = false;
-  toast(r.ok ? `${d.name}: Intune collects its logs when it checks in - usually within 30 minutes; they show under Logs collected.` : r.error, !r.ok);
+  // Refused this app (2.80.4): said, with the device's page in Intune under Logs collected (a pop-up after the wait is blocked).
+  if (!r.ok && r.portal) { toast(`${d.name}: Intune refused it this app - Logs collected has the device's page in Intune, where Collect diagnostics works.`, true); if (devCur && devCur.id === d.id) $('devLogs').replaceChildren(el('p', { class: 'muted', text: r.error + ' ' }, devPortalLink(r.portal))); return; }
+  toast(r.ok ? `${d.name}: Intune collects its logs when it checks in - usually within 30 minutes; they show under Logs collected, and the bell says when they are there.` : r.error, !r.ok);
   if (r.ok) loadDevLogs(d.id);
 });
 // 2.77.0: this device asked to check in with Intune now - once per device while the page is open (Reload shows it then).
 $('btnDevSync').addEventListener('click', async () => {
   if (!devCur) return;
   const d = devCur, b = $('btnDevSync'); b.disabled = true;
-  const r = await api('/api/device-sync', { id: d.id });
+  const r = await api('/api/device-sync', { id: d.id, name: d.name });
   if (r.ok) devSynced.add(d.id);
   toast(r.ok ? `${d.name} asked to check in now - Reload in a few minutes shows its state.` : r.error, !r.ok);
   if (devCur && devCur.id === d.id) setEnabled(b, !r.ok, 'Asked already - it checks in within a few minutes; Reload shows its state then.');

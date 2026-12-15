@@ -46,6 +46,7 @@ $relPrevB = 'cccccccc-1111-4000-8000-00000000000b'
 $scriptText = "Write-Output 'hi'"
 $oldDev1 = 'f0f0f0f0-0000-4000-8000-000000000001'; $oldDev3 = 'f0f0f0f0-0000-4000-8000-000000000003'
 $oldEntra1 = 'e1e1e1e1-0000-4000-8000-000000000001'; $oldEntra3 = 'e1e1e1e1-0000-4000-8000-000000000003'; $oldEntraDone = 'e1e1e1e1-0000-4000-8000-000000000009'
+$md8 = 'abab0000-0000-4000-8000-000000000008'; $md9 = 'abab0000-0000-4000-8000-000000000009'
 $md1 = 'abab0000-0000-4000-8000-000000000001'; $md2 = 'abab0000-0000-4000-8000-000000000002'; $md3 = 'abab0000-0000-4000-8000-000000000003'
 $olderGroup = 'zz-graph-managed-old-update'; $olderGroupId = 'bbbbbbbb-0000-4000-8000-0000000000d1'
 # 2.33.0: MSI line-of-business apps moved to Win32 - the old one retired only when Intune says it is one.
@@ -91,6 +92,11 @@ $answers = [ordered]@{
             @{ id = $md1; deviceName = 'PC-OLD-1'; azureADDeviceId = ''; userPrincipalName = ''; lastSyncDateTime = '0001-01-01T00:00:00Z' },
             @{ id = $md2; deviceName = 'PC-OLD-2' }) }
     'GET beta/deviceManagement/detectedApps/da-10/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1' }, @{ id = $md3; deviceName = 'PC-OLD-3' }) }
+    # 2.80.4: watched after Collect logs and Sync now - a collection done since, a check-in since (far ahead: always "since").
+    "POST beta/deviceManagement/managedDevices/$md8/createDeviceLogCollectionRequest" = @{ id = 'lc-1' }
+    "GET beta/deviceManagement/managedDevices/$md8/logCollectionRequests" = @{ value = @(@{ id = 'lc-1'; status = 'completed'; requestedDateTimeUTC = '2099-01-01T00:00:00Z'; receivedDateTimeUTC = '2099-01-01T00:10:00Z'; sizeInKB = 2048 }) }
+    "POST v1.0/deviceManagement/managedDevices/$md9/syncDevice" = $null
+    "GET v1.0/deviceManagement/managedDevices/$($md9)?`$select=id,deviceName,lastSyncDateTime" = @{ id = $md9; deviceName = 'PC-ZZ-WATCH'; lastSyncDateTime = '2099-01-01T00:00:00Z' }
     "GET beta/deviceManagement/managedDevices/$md1" = @{ id = $md1; deviceName = 'PC-OLD-1'; azureADDeviceId = $oldDev1; userPrincipalName = 'one@example.test'; lastSyncDateTime = '2026-11-20T10:00:00Z' }
     "GET beta/deviceManagement/managedDevices/$md2" = @{ id = $md2; deviceName = 'PC-OLD-2'; azureADDeviceId = ''; lastSyncDateTime = '0001-01-01T00:00:00Z' }
     "GET beta/deviceManagement/managedDevices/$md3" = @{ id = $md3; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }
@@ -710,6 +716,14 @@ try {
     $dvUser = Invoke-Api '/api/device-find' @{ query = 'three' }
     Check ($dvUser.ok -and (@($dvUser.devices).name -join ',') -eq 'PC-OLD-3' -and @($dvUser.devices)[0].user -eq 'three@example.test') 'devices (2.45.5): found by the primary user''s sign-in name - filters Intune doesn''t answer are left out' ($dvUser | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
+    # 2.80.4: Collect logs and Sync now watched by the server - the bell's lines once the logs are there and the device checked in.
+    $logFrom = [int](Invoke-Api '/api/log' @{ from = 0 }).next
+    $wl = Invoke-Api '/api/device-logs-start' @{ id = $md8; name = 'PC-ZZ-LOGS' }
+    $ws = Invoke-Api '/api/device-sync' @{ id = $md9; name = 'PC-ZZ-WATCH' }
+    $wDeadline = (Get-Date).AddSeconds(40); $wText = ''
+    do { Start-Sleep -Milliseconds 700; $wText = (@((Invoke-Api '/api/log' @{ from = $logFrom }).lines) | ForEach-Object { $_.Text }) -join "`n" }
+    while ((Get-Date) -lt $wDeadline -and -not ($wText -match 'Logs of PC-ZZ-LOGS are collected' -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync'))
+    Check ($wl.ok -and $ws.ok -and $wText -match 'Logs of PC-ZZ-LOGS are collected' -and $wText -match 'PC-ZZ-WATCH checked in with Intune after the sync') 'Collect logs and Sync now: the server says when the logs are collected and the device checked in' "$($wl | ConvertTo-Json -Compress) $($ws | ConvertTo-Json -Compress) $wText"
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
     $dvAdd = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; addIds = @($oldEntra3); confirmExisting = $true }
