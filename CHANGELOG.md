@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.3
+
+- A permission just added and consented in Entra ID works at once: Graph refusing a request for a permission the app's sign-in doesn't hold yet signs in again (at most every 5 minutes per permission) and tries the request once more. Before, it said the permission was missing for up to an hour, until the token was renewed or Check permissions was run.
+- Graph refusing a request (403) while the sign-in holds the permission no longer says the permission is missing: the message gives Intune's own answer.
+
 ## 2.80.2
 
 - Editor: Save and send for an app not in Intune yet opens Send to Intune at once - its plan (the package built, what it depends on sent first), sent with one more click. It only saved and offered the button before.

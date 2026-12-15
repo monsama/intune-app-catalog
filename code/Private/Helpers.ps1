@@ -1,3 +1,22 @@
+function Global:Test-GraphTokenRefreshDue {
+    <#
+      2.80.3: whether a request Graph refused (403) for lack of -Permission is worth one new sign-in and a second try.
+      A token holds the roles granted when it was issued - one just added and consented in Entra ID is in it only after
+      the next sign-in (up to an hour later). Due when the token's roles (-Roles) lack the permission and the last new
+      sign-in for it (-Last, a [datetime] or $null) is 5 minutes or more ago: a permission that really is missing costs
+      one sign-in every 5 minutes, not one per request. A token that has the role already - Graph refused something
+      else - isn't signed in again. "A and B" permissions are due when either is missing; a ReadWrite.All role
+      covers its Read.All.
+    #>
+    param([string]$Permission, [string[]]$Roles, $Last, [datetime]$Now = (Get-Date))
+    if (-not $Permission) { return $false }
+    $have = @($Roles | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $lacking = @($Permission -split '\s+and\s+' | ForEach-Object { $_.Trim() } | Where-Object {
+            $_ -and $have -notcontains $_ -and -not ($_ -match '\.Read\.All$' -and $have -contains ($_ -replace '\.Read\.All$', '.ReadWrite.All')) })
+    if (-not $lacking.Count) { return $false }
+    return ($null -eq $Last -or ($Now - [datetime]$Last).TotalMinutes -ge 5)
+}
+
 function Global:Get-GraphPermissionHint {
     <#
       Which application permission a refused request most likely needs.
