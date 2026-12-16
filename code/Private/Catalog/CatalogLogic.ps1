@@ -14,6 +14,8 @@ function Global:Get-IntuneCatalogDrift {
         foreach ($r in @($app.releases)) {
             if ($r -and $r.appId) { $relKey = [string]$r.appId; $releaseIds[$relKey] = $true }
         }
+        # An MSI app waiting to be retired (sweep 2.80.14): the app's own too, under its name until it is retired.
+        if ($app.PSObject.Properties['lobToRetire'] -and [string]$app.lobToRetire) { $releaseIds[[string]$app.lobToRetire] = $true }
     }
 
     # Every ID actually live in Intune right now, for the third comparison
@@ -44,8 +46,10 @@ function Global:Get-IntuneCatalogDrift {
         else {
             # 2.80.14: the name of a catalog app that is linked to another app in Intune - a second one (ImageGlass made again
             # as a dependency while the first stayed in Intune): it went unnoticed, and it kept failing on devices.
-            $linked = @($Apps | Where-Object { ($_.appName.Trim() -replace '\s+', ' ') -eq $normIntuneName -and $_.appId -and $_.appId -ne $ia.id }) | Select-Object -First 1
-            if ($linked) { $duplicates.Add([pscustomobject]@{ Id = [string]$ia.id; Name = [string]$ia.displayName; CatalogName = [string]$linked.appName; CatalogId = [string]$linked.appId }) }
+            # Sweep: only while the catalog's own app is in Intune (else this one is the app to link to), and not a web link.
+            $linked = @($Apps | Where-Object { ($_.appName.Trim() -replace '\s+', ' ') -eq $normIntuneName -and $_.appId -and $_.appId -ne $ia.id -and $intuneIds.Contains([string]$_.appId) }) | Select-Object -First 1
+            $isWeb = $ia.PSObject.Properties['@odata.type'] -and [string]$ia.'@odata.type' -match '(?i)webApp$'
+            if ($linked -and -not $isWeb) { $duplicates.Add([pscustomobject]@{ Id = [string]$ia.id; Name = [string]$ia.displayName; CatalogName = [string]$linked.appName; CatalogId = [string]$linked.appId }) }
         }
     }
 

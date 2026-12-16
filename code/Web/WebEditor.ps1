@@ -238,6 +238,8 @@ function Global:Merge-WebAppEdit {
         intuneAppType    = $(if ($Existing) { [string]$Existing.intuneAppType } else { '' })
         intuneAppVersion = $(if ($Existing) { [string]$Existing.intuneAppVersion } else { '' })
         packagePath      = $(if ($Existing) { [string]$Existing.packagePath } else { '' })
+        # Sweep 2.80.14: its MSIX package family (from winget's manifest) stays - lost, a save wrote its detection without it.
+        msixFamily       = $(if ($Existing -and $Existing.PSObject.Properties['msixFamily'] -and ([string]$Existing.wingetId).Trim() -eq ([string]$Edit.wingetId).Trim()) { [string]$Existing.msixFamily } else { '' })
         # Managed updates: what the editor says (only a Winget app can have them), else what the app had - or, for a new app, the default install method.
         managedUpdates   = $(if ($null -ne $Edit.managedUpdates) { [bool]$Edit.managedUpdates } elseif ($Existing) { [bool]$Existing.managedUpdates } else { ([string]$Edit.wingetId).Trim() -and -not (Test-StoreProductId ([string]$Edit.wingetId).Trim()) -and [string]$Global:App.DefaultAppSettings.WingetInstallMethod -eq 'Managed' })
         releases         = @($(if ($Existing) { $Existing.releases }))

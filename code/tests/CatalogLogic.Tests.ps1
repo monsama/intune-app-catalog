@@ -925,6 +925,11 @@ $dupFind = @(Get-IntuneLinkFindings -Apps @([pscustomobject]@{ appName = 'ZZ Vie
         [pscustomobject]@{ id = 'aaaaaaaa-0000-4000-8000-000000000001'; displayName = 'ZZ Viewer' }, [pscustomobject]@{ id = 'bbbbbbbb-0000-4000-8000-000000000002'; displayName = 'ZZ Viewer' }, [pscustomobject]@{ id = 'cccccccc-0000-4000-8000-000000000003'; displayName = 'ZZ Other' }))
 $dupRow = @($dupFind | Where-Object { $_.Problem -eq 'A second app of this name in Intune' })
 Assert-True ($dupRow.Count -eq 1 -and $dupRow[0].Data.DuplicateId -eq 'bbbbbbbb-0000-4000-8000-000000000002' -and @($dupRow[0].Actions) -contains 'DeleteDuplicate' -and @($dupFind | Where-Object { $_.Problem -eq 'In Intune, not in the catalog' -and $_.App -eq 'ZZ Other' }).Count -eq 1) "Get-IntuneLinkFindings (2.80.14): a second app of a catalog app's name is said, with Delete - not the linked one" (($dupFind | ForEach-Object { "$($_.App)=$($_.Problem)" }) -join '; ')
+# Sweep 2.80.14: not while the catalog's own app is gone from Intune (that one is the app to link to), nor an MSI app waiting to be retired.
+$dupGone = @(Get-IntuneLinkFindings -Apps @([pscustomobject]@{ appName = 'ZZ Viewer'; appId = 'aaaaaaaa-0000-4000-8000-000000000009'; releases = @() }) -IntuneApps @([pscustomobject]@{ id = 'bbbbbbbb-0000-4000-8000-000000000002'; displayName = 'ZZ Viewer' }))
+$dupLob = @(Get-IntuneLinkFindings -Apps @([pscustomobject]@{ appName = 'ZZ Viewer'; appId = 'aaaaaaaa-0000-4000-8000-000000000001'; lobToRetire = 'bbbbbbbb-0000-4000-8000-000000000002'; releases = @() }) -IntuneApps @(
+        [pscustomobject]@{ id = 'aaaaaaaa-0000-4000-8000-000000000001'; displayName = 'ZZ Viewer' }, [pscustomobject]@{ id = 'bbbbbbbb-0000-4000-8000-000000000002'; displayName = 'ZZ Viewer' }))
+Assert-True (-not @($dupGone + $dupLob | Where-Object { $_.Problem -eq 'A second app of this name in Intune' }).Count) "Get-IntuneLinkFindings (sweep 2.80.14): no Delete while the catalog's own app is gone from Intune, nor for its MSI app waiting to be retired"
 
 # Managed updates for own packages: the detection rule follows the version
 $msiRule = [pscustomobject]@{ Type = 'Msi'; Msi_ProductCode = '{11111111-1111-1111-1111-111111111111}'; Msi_VersionOperator = 'notConfigured'; Msi_Version = '' }

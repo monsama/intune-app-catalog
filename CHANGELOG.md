@@ -9,6 +9,12 @@
 - What's new: once after an update, a note says which version came and links to its section of the changelog.
 - Not built: Microsoft 365's "close open Office apps" option - Intune can't change an existing Microsoft 365 app's settings format; it would mean deleting and creating the app again.
 
+Sweep:
+- Delete it in Intune is only offered while the catalog's own app is still in Intune (otherwise the other one is the app to link to), never for an MSI app waiting to be retired or a web link. It refuses any catalog app's own app or release, an app renamed since, and one another app still depends on; it clears the app's own relationships first and takes it out of the catalog's supersedence.
+- An editor save kept the app's MSIX package family. Before, it was dropped and the detection was written without it until the nightly run.
+- The MSIX lookup reads the app's pinned version (it always read the newest).
+- The McAfee check picks the same mccleanup.exe as the devices do.
+
 ## 2.80.13
 
 Home, full width - and the bell doesn't miss what happened:

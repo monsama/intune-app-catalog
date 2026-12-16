@@ -148,7 +148,7 @@ function Global:Get-WebPackageWarnings {
     # its packages folder the devices fetch the newest, and McAfee's suite stays. Its version read from mccleanup.exe.
     $m = $App.metadata
     if ($m -and $m.PSObject.Properties['starterId'] -and [string]$m.starterId -eq 'IntuneAppCatalog.Cleanup.McAfee') {
-        $tool = @(Get-ChildItem -LiteralPath $folder -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object { ($_.FullName -split '[\\/]').Count }) | Select-Object -First 1
+        $tool = @(Get-ChildItem -LiteralPath $folder -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object { ($_.FullName -split '[\\/]').Count }, FullName) | Select-Object -First 1
         if (-not $tool) {
             $w += 'No McAfee removal tool (MCPR) in its packages folder - the devices fetch the newest from McAfee, which from 10.5 on doesn''t run unattended, and McAfee''s suite stays. Put an MCPR 10.4 folder there and build the package.'
         } else {

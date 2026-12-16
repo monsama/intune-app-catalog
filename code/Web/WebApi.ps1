@@ -345,8 +345,10 @@ function Global:Update-WebMsixFamilies {
     param([string[]]$Names)
     $changed = New-Object System.Collections.Generic.List[string]
     foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) -and (-not $Names -or $Names -contains $_.appName) })) {
-        $m = try { Get-WingetIndexManifest -Id ([string]$a.wingetId) -Version ([string]$a.appVersion) } catch { $null }
-        if (-not $m -and $a.appVersion) { $m = try { Get-WingetIndexManifest -Id ([string]$a.wingetId) } catch { $null } }
+        # Its pinned version is metadata.appVersion (sweep 2.80.14: a record has no appVersion of its own).
+        $pin = [string]$(if ($a.metadata -and $a.metadata.PSObject.Properties['appVersion']) { $a.metadata.appVersion })
+        $m = try { Get-WingetIndexManifest -Id ([string]$a.wingetId) -Version $pin } catch { $null }
+        if (-not $m -and $pin) { $m = try { Get-WingetIndexManifest -Id ([string]$a.wingetId) } catch { $null } }
         if (-not $m) { continue }
         $fam = Get-WingetMsixFamily $m
         if ($fam -ne [string]$a.msixFamily) {
