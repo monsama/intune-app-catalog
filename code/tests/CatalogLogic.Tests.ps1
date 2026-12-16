@@ -210,6 +210,8 @@ $testableFunctionNames = @(
     "Test-ReleaseVersionText",
     "Get-ManagedWingetDetection",
     "Get-WingetDetectFile",
+    "Get-WingetMsixFamily",
+    "Get-PeFileVersion",
     "Set-ManagedAppPin",
     "Test-VersionDetectionRule",
     "Set-DetectionRuleVersion",
@@ -918,6 +920,11 @@ $relIntune.Add([pscustomobject]@{ id = 'dddddddd-0000-4000-8000-000000000001'; d
 $relIntune.Add([pscustomobject]@{ id = 'dddddddd-0000-4000-8000-0000000000ff'; displayName = 'Something Else' })
 $relFindings = @(Get-IntuneLinkFindings -Apps @($relBack) -IntuneApps $relIntune.ToArray() | Where-Object { $_.Problem -eq 'In Intune, not in the catalog' } | ForEach-Object { [string]$_.App })
 Assert-True (($relFindings -contains 'Something Else') -and ($relFindings -notcontains 'Rel App 2.0 (pilot)')) "Get-IntuneLinkFindings: a release's app in Intune isn't 'not in the catalog' (another app still is)"
+# 2.80.14: a second Intune app under a catalog app's name (another App ID) - said, with Delete; the linked one and others aren't.
+$dupFind = @(Get-IntuneLinkFindings -Apps @([pscustomobject]@{ appName = 'ZZ Viewer'; appId = 'aaaaaaaa-0000-4000-8000-000000000001'; releases = @() }) -IntuneApps @(
+        [pscustomobject]@{ id = 'aaaaaaaa-0000-4000-8000-000000000001'; displayName = 'ZZ Viewer' }, [pscustomobject]@{ id = 'bbbbbbbb-0000-4000-8000-000000000002'; displayName = 'ZZ Viewer' }, [pscustomobject]@{ id = 'cccccccc-0000-4000-8000-000000000003'; displayName = 'ZZ Other' }))
+$dupRow = @($dupFind | Where-Object { $_.Problem -eq 'A second app of this name in Intune' })
+Assert-True ($dupRow.Count -eq 1 -and $dupRow[0].Data.DuplicateId -eq 'bbbbbbbb-0000-4000-8000-000000000002' -and @($dupRow[0].Actions) -contains 'DeleteDuplicate' -and @($dupFind | Where-Object { $_.Problem -eq 'In Intune, not in the catalog' -and $_.App -eq 'ZZ Other' }).Count -eq 1) "Get-IntuneLinkFindings (2.80.14): a second app of a catalog app's name is said, with Delete - not the linked one" (($dupFind | ForEach-Object { "$($_.App)=$($_.Problem)" }) -join '; ')
 
 # Managed updates for own packages: the detection rule follows the version
 $msiRule = [pscustomobject]@{ Type = 'Msi'; Msi_ProductCode = '{11111111-1111-1111-1111-111111111111}'; Msi_VersionOperator = 'notConfigured'; Msi_Version = '' }
@@ -1213,6 +1220,13 @@ $mxDf = Get-WingetDetectFile 'DuongDieuPhap.ImageGlass'
 $mxDet = Get-ManagedWingetDetection -WingetId 'DuongDieuPhap.ImageGlass' -Version '10.0.906.0' -NamePattern '^ImageGlass$' -DetectFile $mxDf -CompareV4
 $mxErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($mxDet, [ref]$null, [ref]$mxErr)
 Assert-True ($mxDf -eq 'msix:DuongDieuPhap.ImageGlass_dhvarhd5k2r8t' -and $mxDet -match 'Get-AppxPackage -AllUsers -Name \$PkgName' -and $mxDet -match 'Get-AppxProvisionedPackage -Online' -and -not @($mxErr).Count -and (Get-WingetDetectFile 'Vendor.Other') -eq '') "Get-WingetDetectFile / detection (2.80.8): ImageGlass by its MSIX package family, version compared; others unchanged"
+# 2.80.14: MSIX from winget's manifest for any app - its package family; another installer type none; the family wins in detection.
+$mxM = [ordered]@{ InstallerType = 'msix'; PackageFamilyName = 'Vendor.Tool_abcdefghjkmnp'; Installers = @([ordered]@{ Architecture = 'x64'; InstallerUrl = 'https://x/y.msix' }) }
+$exeM = [ordered]@{ InstallerType = 'exe'; Installers = @([ordered]@{ Architecture = 'x64' }) }
+$mxI = [ordered]@{ Installers = @([ordered]@{ Architecture = 'arm64'; InstallerType = 'exe' }, [ordered]@{ Architecture = 'x64'; InstallerType = 'appx'; PackageFamilyName = 'Other.App_abcdefghjkmnp' }) }
+Assert-True ((Get-WingetMsixFamily $mxM) -eq 'Vendor.Tool_abcdefghjkmnp' -and (Get-WingetMsixFamily $exeM) -eq '' -and (Get-WingetMsixFamily $mxI) -eq 'Other.App_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'Vendor.Tool_abcdefghjkmnp') -eq 'msix:Vendor.Tool_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'bad family') -eq '') "Get-WingetMsixFamily (2.80.14): an MSIX/APPX installer's package family (x64 first), none for another type; detection by it"
+$peB = [byte[]]::new(256); [Array]::Copy([byte[]](0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0, 4, 0, 10, 0, 7, 0, 3, 0), 0, $peB, 96, 16)
+Assert-True ((Get-PeFileVersion $peB) -eq '10.4.3.7' -and (Get-PeFileVersion ([byte[]]::new(256))) -eq '' -and (Get-PeFileVersion $null) -eq '') "Get-PeFileVersion (2.80.14): an .exe's file version from VS_FIXEDFILEINFO, '' without one"
 $permD2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All') -Usage @{ Devices = $true })
 Assert-True (@($permD2 | Where-Object { $_.name -eq 'Device.Read.All' -and $_.status -eq 'missing' }).Count -eq 1) "Get-PermissionReport (2.38.13): Device.Read.All is needed once apps are assigned to groups"
 $permRW = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })

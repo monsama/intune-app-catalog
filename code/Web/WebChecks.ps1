@@ -565,6 +565,19 @@ function Global:Invoke-WebCheckFix {
             Write-Log "[OK] $name now points at the Intune app $idText."
             return @{ ok = $true }
         }
+        'DeleteDuplicate' {
+            # 2.80.14: the second Intune app of a catalog app's name deleted - never the one the catalog is linked to, nor one
+            # of its releases (pilot, superseded).
+            $dupId = [string]$Data.value
+            if ($dupId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Not an App ID.' } }
+            $cat = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $name }) | Select-Object -First 1
+            $own = @(@($cat.appId) + @($cat.releases | ForEach-Object { $_.appId }) | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+            if ($own -contains $dupId.ToLowerInvariant()) { return @{ ok = $false; error = "That is $name's own app (or one of its releases) - not deleted." } }
+            $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$dupId" 'DELETE') }.GetNewClosure()
+            if (-not $r.ok) { return @{ ok = $false; error = "Not deleted: $($r.error)" } }
+            Write-Log "[OK] Deleted the second Intune app named '$name' ($dupId) - the catalog's stays."
+            return @{ ok = $true }
+        }
         'ClearAppId' {
             [void](Update-WebCatalogApp -Name $name -Change { param($app) $app.appId = '' })
             Write-Log "[OK] Cleared $name's App ID (it no longer exists in Intune)."

@@ -648,6 +648,14 @@ async function loadState() {
   $('ver').textContent = 'v' + r.version;
   $('verMode').textContent = SERVER ? ' · Server' : ' · This PC';
   document.title = 'Intune App Catalog ' + r.version;
+  // 2.80.14: What's new - once after an update (the version this browser saw last), a link to its changelog section.
+  try {
+    const seen = localStorage.getItem('ica.seenVersion');
+    if (seen !== r.version) {
+      localStorage.setItem('ica.seenVersion', r.version);
+      if (seen) toast(`Updated to ${r.version} (from ${seen}).`, false, [{ label: "What's new", run: async () => { const o = await api('/api/open', { target: 'changelog', version: r.version }); if (!o.ok) toast(o.error || 'Could not open the changelog.', true); } }]);
+    }
+  } catch (e) { }
   if (r.testMode) setBadge('warn', 'TEST MODE', 'Graph answers come from a test file, not from a tenant. Started with INTUNE_CATALOG_TEST_GRAPH set - restart the app without it.');
   else if (!r.configured) setBadge('none', 'Not connected - set up', 'Nothing is read from or sent to Intune until the connection is set up - click for the setup guide.');
   else checkConnection();

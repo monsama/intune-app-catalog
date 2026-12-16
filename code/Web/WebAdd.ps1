@@ -138,6 +138,8 @@ function Global:Add-WebWingetApps {
         $r = Save-WebApp @{ originalName = ''; version = ''; app = $edit }
         if ($r.ok) {
             $added.Add($r.name)
+            # 2.80.14: an MSIX package (winget's manifest) - detected by its package family from the start.
+            try { [void](Update-WebMsixFamilies -Names @($r.name)) } catch { $null = $_ }
             # The app it needs is its dependency (2.64.3) - set once saved (a new app's settings start from the defaults).
             $need = $needsOf[$id.ToLowerInvariant()]
             $dep = if ($need) { @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.wingetId -eq $need }) | Select-Object -First 1 }

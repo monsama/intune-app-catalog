@@ -358,6 +358,37 @@ function Global:Get-WebAttention {
         health = $health }
 }
 
+function Global:Get-WebIntuneServiceHealth {
+    <#
+      2.80.14: Microsoft's own word on Intune - its service health (admin/serviceAnnouncement): @{ status; level; text;
+      issues }, kept 10 minutes; $null without ServiceHealth.Read.All (asked again after 6 hours) or when it can't be read.
+      Home's health line says it - a busy or broken Intune (it answered 509 for a day) is then not taken for this app.
+    #>
+    $c = $Global:App.ServiceHealthCache
+    if ($c -and ([DateTime]::UtcNow - $c.At).TotalMinutes -lt $(if ($c.NoPermission) { 360 } else { 10 })) { return $c.Value }
+    $r = Invoke-WebGraph -Permission 'ServiceHealth.Read.All' -Action {
+        param($Graph)
+        $f = [Uri]::EscapeDataString("service eq 'Microsoft Intune'")
+        $ov = @((& $Graph "https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/healthOverviews?`$filter=$f&`$select=service,status").value) | Select-Object -First 1
+        $iss = @((& $Graph "https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/issues?`$filter=$([Uri]::EscapeDataString("service eq 'Microsoft Intune' and isResolved eq false"))&`$select=id,title,status,classification,startDateTime&`$top=5").value)
+        @{ Status = [string]$ov.status; Issues = $iss }
+    }
+    # Optional: not having it is no "missing permission" on Home.
+    if ($r.permission -and $Global:App.MissingPermissions) { $Global:App.MissingPermissions.Remove('ServiceHealth.Read.All') }
+    $value = $null
+    if ($r.ok) {
+        $st = [string]$r.value.Status
+        $level = if ($st -in '', 'serviceOperational', 'serviceRestored', 'falsePositive', 'postIncidentReviewPublished', 'resolved') { 'ok' } elseif ($st -in 'serviceInterruption') { 'err' } else { 'warn' }
+        $iss = @($r.value.Issues | Where-Object { $_ })
+        $words = [regex]::Replace($st, '([a-z])([A-Z])', '$1 $2').ToLowerInvariant()
+        $value = @{ status = $st; level = $(if ($level -eq 'ok' -and @($iss | Where-Object { [string]$_.classification -eq 'incident' }).Count) { 'warn' } else { $level })
+            text = $(if ($level -eq 'ok' -and -not $iss.Count) { 'operational' } elseif ($iss.Count) { "$words - $(Format-Count $iss.Count 'open issue')" } else { $words })
+            issues = @($iss | Select-Object -First 5 | ForEach-Object { [ordered]@{ id = [string]$_.id; title = [string]$_.title; classification = [string]$_.classification; since = [string]$_.startDateTime } }) }
+    }
+    $Global:App.ServiceHealthCache = @{ At = [DateTime]::UtcNow; Value = $value; NoPermission = [bool]($r.permission) }
+    return $value
+}
+
 function Global:Get-WebAttentionIntune {
     <#
       Home's part that asks Intune: the release and install counts (Get-WebUpdatesOverview without the inventory) as
@@ -450,7 +481,8 @@ function Global:Get-WebAttentionIntune {
             ' - in Entra ID: Add required permissions... adds them (Settings > Connection; on the server: Entra setup script...).') 'settings:permissions'
     }
     $order = @{ err = 0; warn = 1; ok = 2; info = 3 }
-    $value = @{ ok = $true; overviewOk = $overviewOk; items = @($items | Sort-Object { $order[$_.level] }); summary = $summary; permMissing = @($permMissing | ForEach-Object { [string]$_.name }) }
+    $value = @{ ok = $true; overviewOk = $overviewOk; items = @($items | Sort-Object { $order[$_.level] }); summary = $summary; permMissing = @($permMissing | ForEach-Object { [string]$_.name })
+        serviceHealth = $(if ($configured) { Get-WebIntuneServiceHealth }) }
     $Global:App.HomeIntuneCache = @{ At = [DateTime]::UtcNow; Sig = $sig; Value = $value }
     return $value
 }

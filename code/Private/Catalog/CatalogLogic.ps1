@@ -26,6 +26,7 @@ function Global:Get-IntuneCatalogDrift {
 
     $missing = New-Object System.Collections.Generic.List[object]
     $renamed = New-Object System.Collections.Generic.List[object]
+    $duplicates = New-Object System.Collections.Generic.List[object]
     $notReleases = @($IntuneApps | Where-Object { $relId = [string]$_.id; -not $releaseIds.ContainsKey($relId) })
     foreach ($ia in $notReleases) {
         $normIntuneName = ($ia.displayName.Trim() -replace '\s+', ' ')
@@ -39,6 +40,12 @@ function Global:Get-IntuneCatalogDrift {
         }
         elseif (-not $catalogByNormName.ContainsKey($normIntuneName)) {
             $missing.Add($ia)
+        }
+        else {
+            # 2.80.14: the name of a catalog app that is linked to another app in Intune - a second one (ImageGlass made again
+            # as a dependency while the first stayed in Intune): it went unnoticed, and it kept failing on devices.
+            $linked = @($Apps | Where-Object { ($_.appName.Trim() -replace '\s+', ' ') -eq $normIntuneName -and $_.appId -and $_.appId -ne $ia.id }) | Select-Object -First 1
+            if ($linked) { $duplicates.Add([pscustomobject]@{ Id = [string]$ia.id; Name = [string]$ia.displayName; CatalogName = [string]$linked.appName; CatalogId = [string]$linked.appId }) }
         }
     }
 
@@ -60,6 +67,7 @@ function Global:Get-IntuneCatalogDrift {
         Missing           = $missing
         Renamed           = $renamed
         DeletedFromIntune = $deletedFromIntune
+        Duplicates        = $duplicates
     }
 }
 
@@ -1669,13 +1677,43 @@ function Global:Clear-ManagedAppPin {
 function Global:Get-WingetDetectFile {
     # Pure (2.76.1): a file to detect a winget package by when it puts no entry in Apps & Features - '' for the others.
     # IrfanView PlugIns copies its plug-ins into IrfanView's folder; Avif.dll carries the plug-ins' version (4.76.0.0).
-    param([string]$WingetId)
+    param([string]$WingetId, [string]$MsixFamily = '')
+    # 2.80.14: an MSIX package's family from its winget manifest (the app's msixFamily) - any app, not only those below.
+    if ($MsixFamily -match '^[A-Za-z0-9.\-]{3,100}_[a-z0-9]{13}$') { return "msix:$MsixFamily" }
     switch ($WingetId) {
         'IrfanSkiljan.IrfanView.PlugIns' { return '%ProgramFiles%\IrfanView\Plugins\Avif.dll|%ProgramFiles(x86)%\IrfanView\Plugins\Avif.dll' }
         # 2.80.8: an MSIX package (ImageGlass 10) - winget sets it up for every user: no Apps & Features entry, no folder
         # under Program Files; Windows knows it by its package family, with the version winget gives it (10.0.906.0).
         'DuongDieuPhap.ImageGlass' { return 'msix:DuongDieuPhap.ImageGlass_dhvarhd5k2r8t' }
     }
+    return ''
+}
+
+function Global:Get-PeFileVersion {
+    # A Windows .exe's file version from its bytes (2.80.14): VS_FIXEDFILEINFO (signature 0xFEEF04BD) holds it as two
+    # 32-bit numbers - read directly, as FileVersionInfo doesn't read a Windows file on another system. '' without one.
+    param([byte[]]$Bytes)
+    if (-not $Bytes -or $Bytes.Length -lt 64) { return '' }
+    for ($i = 0; $i -le $Bytes.Length - 20; $i += 4) {
+        if ($Bytes[$i] -eq 0xBD -and $Bytes[$i + 1] -eq 0x04 -and $Bytes[$i + 2] -eq 0xEF -and $Bytes[$i + 3] -eq 0xFE) {
+            $ms = [BitConverter]::ToUInt32($Bytes, $i + 8); $ls = [BitConverter]::ToUInt32($Bytes, $i + 12)
+            return '{0}.{1}.{2}.{3}' -f ($ms -shr 16), ($ms -band 0xFFFF), ($ls -shr 16), ($ls -band 0xFFFF)
+        }
+    }
+    return ''
+}
+
+function Global:Get-WingetMsixFamily {
+    # Pure (2.80.14): an MSIX/APPX package's family from a winget manifest (ConvertFrom-WingetManifestYaml) - when winget
+    # installs it as one (the installer winget picks for x64, else the first) - '' for any other installer.
+    param($Manifest)
+    if (-not $Manifest) { return '' }
+    $inst = @($Manifest.Installers | Where-Object { $_ }) 
+    $pick = @($inst | Where-Object { [string]$_['Architecture'] -eq 'x64' }) + @($inst) | Select-Object -First 1
+    $type = ([string]$(if ($pick -and $pick['InstallerType']) { $pick['InstallerType'] } else { $Manifest['InstallerType'] })).ToLowerInvariant()
+    if ($type -notin 'msix', 'appx') { return '' }
+    $fam = [string]$(if ($pick -and $pick['PackageFamilyName']) { $pick['PackageFamilyName'] } else { $Manifest['PackageFamilyName'] })
+    if ($fam -match '^[A-Za-z0-9.\-]{3,100}_[a-z0-9]{13}$') { return $fam }
     return ''
 }
 
@@ -1929,7 +1967,7 @@ function Global:Set-ManagedAppPin {
     if (-not (Get-AppWingetInstallMethod -WingetId $App.wingetId -InstallCommand $m.installCommand -UninstallCommand $m.uninstallCommand) -and $m.installCommand) { return $false }
     $c = Get-WingetCommandLines -WingetId $App.wingetId -Method "Managed" -InstallContext $m.installContext -Version $version -Options (Get-WingetCommandOptions ([string]$m.installCommand))
     $onDevices = ([string]$(if ([string]$App.detectedName) { $App.detectedName } else { $App.appName })).Trim()
-    $dFile = Get-WingetDetectFile ([string]$App.wingetId)
+    $dFile = Get-WingetDetectFile ([string]$App.wingetId) ([string]$App.msixFamily)
     $detect = Get-ManagedWingetDetection -WingetId $App.wingetId -Version $version -NamePattern $(if ($onDevices) { Get-InstalledNamePattern $onDevices } else { '' }) -DetectFile $dFile
     # This tool's script from before (sweep 2.74.0): kept while its version is this one - rewritten only by a release, so
     # an upgrade doesn't make every managed app differ from Intune; written anew it keeps the name pattern it had.
@@ -2666,6 +2704,8 @@ function Global:Get-PermissionReport {
         @('User.Read.All', [bool]$Usage.GroupsPage, 'Users, read only: the Groups page searches users to add as members and shows the members'' names', 'The Groups page adds users to groups.'),
         @('DeviceManagementConfiguration.Read.All', [bool]$Usage.Filters, 'Assignment filters, read only: the editor lists them, and each send looks the app''s filter up by its name', 'Apps have an assignment filter - it is looked up by name.'),
         @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices: ask devices to check in with Intune now - Sync now on a device''s page, Sync beside a failed install (an app''s Devices tab), Sync the devices of an error (Why installs fail), and right after a release the devices of its ring (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
+        # 2.80.14: Microsoft's service health of Intune on Home - optional, read only.
+        @('ServiceHealth.Read.All', $false, 'Intune''s service health on Home (Microsoft''s own word when Intune is busy or broken), read only', ''),
         @('Device.Read.All', [bool]$Usage.Devices, 'Devices, read only: install status lists the devices in an app''s groups that haven''t reported yet, and the Groups page shows device members by name', 'Apps are assigned to groups - install status lists their devices that haven''t reported yet; without it Graph gives those devices no name.')
     )
     foreach ($f in $feat) {
@@ -2678,12 +2718,13 @@ function Global:Get-PermissionReport {
         # 2.70.0: the Sync buttons use it whenever someone clicks them - kept, not "remove it".
         elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'optional' $f[2] 'For the Sync buttons (a device''s page, a failed install, an error''s failed devices) - syncing after a release is off (Settings > Updates). It lets this app ask devices to check in, nothing more.' }
         elseif (-not $isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'notset' $f[2] 'Needed for the Sync buttons (a device''s page, beside a failed install, an error''s failed devices) - without it they say it is missing. Add it if you want to sync devices from here.' }
+        elseif ($f[0] -eq 'ServiceHealth.Read.All') { & $row $f[0] $(if ($isGranted) { 'optional' } else { 'notset' }) $f[2] $(if ($isGranted) { 'Home''s health line says how Microsoft sees Intune.' } else { 'Optional - with it Home says when Microsoft reports Intune busy or broken.' }) }
         elseif ($isGranted -and $f[0] -ne 'Mail.Send') { & $row $f[0] 'optional' $f[2] 'Read only - nothing here uses it yet; it is used as soon as you do. Fine to keep.' }
         elseif ($isGranted) { & $row $f[0] 'unused' $f[2] $(if ($f[0] -eq 'Mail.Send') { 'No email alerts are set up - and Mail.Send can send as any mailbox: remove it, or limit it with an application access policy.' } else { 'Nothing here uses it yet.' }) }
         # Not there and not needed yet (2.38.45): its own status - "Optional" alone read the same as one that is there.
         else { & $row $f[0] 'notset' $f[2] 'Not needed yet - add it once you use this.' }
     }
-    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
+    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'ServiceHealth.Read.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
     # Directory.Read.All covers Device.Read.All and User.Read.All - known (not "remove it") when it stands in for it.
     if (($Usage.Devices -and -not (& $has 'Device.Read.All')) -or ($Usage.GroupsPage -and -not (& $has 'User.Read.All'))) { $known += 'Directory.Read.All' }
     # ReadWrite stands in for Read.All when filters are used; otherwise it's a broad one never needed (below).

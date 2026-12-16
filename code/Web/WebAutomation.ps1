@@ -91,6 +91,9 @@ function Global:Invoke-ManagedUpdateRun {
                     elseif ($h.level -eq 'warn') { & $say '(health)' 'health' $h.text }
                 }
             }
+            # 2.80.14: which winget apps install as an MSIX package (winget's manifest) - their detection asks Windows for the
+            # package; one that changed is said, and its next release or Send settings carries it.
+            if (-not $FastTrackOnly) { try { foreach ($c in @(Update-WebMsixFamilies)) { & $say $c 'health' "installs as an MSIX package now - detected by it from its next release or Send settings" } } catch { Write-Log "[WARN] MSIX packages not looked at: $($_.Exception.Message)" } }
             # Pinned Winget versions whose download is gone: new devices can't install them. Such an app gets winget's
             # current version released to pilot below even with automatic release off or outside the release window
             # (2.38.37) - still through the pilot, never straight to everyone.

@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.80.14
+
+- Checks: a second Intune app under a catalog app's name (another App ID - ImageGlass made again as a dependency while the first stayed) is said - "A second app of this name in Intune", with Delete it in Intune (never the catalog's own or one of its releases). It went unnoticed and kept failing on devices.
+- MSIX for any winget app: winget's manifest says which install as an MSIX/APPX package - their package family is kept (msixFamily, looked up when an app is added and by the nightly run) and their detection asks Windows for the package and its version, as ImageGlass's does.
+- Home: Intune's service health - Microsoft's own word when Intune is busy or broken, its open issues on hover (optional ServiceHealth.Read.All, offered by Add required permissions...).
+- Remove McAfee: the deploy plan warns when its packages folder has no McAfee removal tool, or one from 10.5 on (read from mccleanup.exe) - those don't run unattended and McAfee's suite stays; MCPR 10.4 does.
+- What's new: once after an update, a note says which version came and links to its section of the changelog.
+- Not built: Microsoft 365's "close open Office apps" option - Intune can't change an existing Microsoft 365 app's settings format; it would mean deleting and creating the app again.
+
 ## 2.80.13
 
 Home, full width - and the bell doesn't miss what happened:

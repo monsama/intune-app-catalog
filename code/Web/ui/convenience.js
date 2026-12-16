@@ -309,6 +309,9 @@ function renderHomeHealth(h) {
   // By its state (sweep 2.72.0): expired, expiring or missing said so - not "valid until" a past date, or nothing.
   if (h.certLevel) { const when = h.certNotAfter ? new Date(h.certNotAfter).toLocaleDateString() : '', days = h.certNotAfter ? Math.ceil((Date.parse(h.certNotAfter) - Date.now()) / 864e5) : 0;
     out.push(item(h.certLevel === 'ok' ? 'ok' : h.certLevel === 'failed' ? 'err' : 'warn', 'Certificate', !h.certNotAfter ? 'not on this computer' : days < 0 ? `expired on ${when}` : h.certLevel === 'warn' ? `expires in ${nWord(days, 'day')} (${when})` : `valid until ${when}`, h.certText || '')); }
+  // 2.80.14: Microsoft's word on Intune (its service health) - a busy or broken Intune isn't taken for this app.
+  const sh = typeof homeIntune !== 'undefined' && homeIntune && homeIntune.serviceHealth;
+  if (sh) out.push(item(sh.level, 'Intune service', sh.text, (sh.issues || []).length ? sh.issues.map(i => `${i.id}: ${i.title}`).join('\n') : 'Microsoft reports Intune as working.', (sh.issues || []).length ? () => window.open('https://admin.microsoft.com/#/servicehealth', '_blank', 'noopener') : null));
   out.push(item(h.throttled ? 'warn' : 'ok', 'Intune throttling', h.throttled ? `${h.throttled}× in 24 hours` : 'none in 24 hours', h.throttled ? 'Intune asked to slow down - the app waited and tried again. Often during big sends or reports; nothing to do unless it keeps failing.' : '', h.throttled ? () => toast(`Intune asked the app ${h.throttled}× in 24 hours to slow down - it waited and tried again each time, nothing was lost. Often during big sends or checks; nothing to do unless pages stay slow for long.`) : null));
   // The pilot releases (2.67.0): how many are out, and those the release rule holds - failed installs over its limit
   // stop a release by itself; Updates shows each one's installs.
