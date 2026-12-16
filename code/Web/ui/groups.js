@@ -1142,9 +1142,15 @@ function devStatesShow(r, part) {
     // Intune says installed while the inventory still lists the old version or none (2.68.0): the inventory is behind -
     // Intune's state is its detection rule's answer at the last check-in, the inventory is renewed later (often a day).
     const inv = td.parentElement.querySelector('td.devinv .pill');
-    if (s && /^installed/i.test(s.state) && inv && ['Older', 'Not found'].includes(inv.textContent)) {
-      const was = inv.textContent; inv.className = 'pill fixw muted'; inv.textContent = 'Inventory behind';
-      inv.title = `Intune's inventory still ${was === 'Older' ? 'lists the older version' : "doesn't list it"} - Intune reports it installed (its detection rule found it${s.lastSeen ? ' ' + fmtWhen(s.lastSeen) : ''}). The inventory is renewed later, often within a day.`;
+    if (s && /^installed/i.test(s.state) && inv && inv.textContent === 'Older') {
+      inv.className = 'pill fixw muted'; inv.textContent = 'Inventory behind';
+      inv.title = `Intune's inventory still lists the older version - Intune reports it installed (its detection rule found it${s.lastSeen ? ' ' + fmtWhen(s.lastSeen) : ''}). The inventory is renewed later, often within a day.`;
+    }
+    // Not listed at all (2.80.9): Store apps, scripts (a clean-up, a printer) and packages without their own entry in Apps
+    // & Features never show in the inventory - not "behind", it won't catch up. Intune's state is what counts for them.
+    else if (s && /^installed/i.test(s.state) && inv && inv.textContent === 'Not found') {
+      inv.className = 'pill fixw muted'; inv.textContent = 'Not listed';
+      inv.title = `Intune's inventory has no entry by this name - scripts (a clean-up, a printer) and packages without their own entry in Apps & Features never show there; Store apps show under their package name. Intune reports it installed (its detection rule found it${s.lastSeen ? ' ' + fmtWhen(s.lastSeen) : ''}).`;
     }
     if (!s) { if (td.textContent === '…') td.replaceChildren(el('span', { class: 'muted', text: 'Not read', title: r.ok ? 'Intune had nothing for it' : r.error })); continue; }
     const cls = stateClass(s.state);
@@ -1157,7 +1163,7 @@ function devStatesShow(r, part) {
       s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
   devAppCount();
-  devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => p.textContent === 'Inventory behind').map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
+  devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => ['Inventory behind', 'Not listed'].includes(p.textContent)).map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
 }
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
 // 2.80.5: the device's error summary - read on the PC by a temporary platform script (Intune refuses its diagnostics to this app).

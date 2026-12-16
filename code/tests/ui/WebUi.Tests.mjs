@@ -722,6 +722,14 @@ try {
         $('devApps').replaceChildren(); $('devAppCount').textContent = ''; return r; });
       check(behind.pills === 'Inventory behind|Older|Up to date' && behind.count === '(3 - 1 inventory behind, 1 older)' && /detection rule found it/.test(behind.title),
         `${label}: device page - installed by Intune but older in the inventory says the inventory is behind; a failed one stays Older`, JSON.stringify(behind));
+      // 2.80.9: an app the inventory doesn't list at all (a Store app, a script) but Intune reports installed - Not listed, not "behind".
+      const notListed = await page.evaluate(() => {
+        const row = (app, inv) => el('tr', {}, el('td', { text: app }), el('td'), el('td'), el('td'), el('td', { class: 'devinv' }, el('span', { class: 'pill fixw err', text: inv })), el('td', { class: 'devstate', 'data-app': app }, el('span', { class: 'muted', text: '…' })));
+        $('devApps').replaceChildren(row('ZZ Store', 'Not found'), row('ZZ Old', 'Older'), row('ZZ Gone', 'Not found'));
+        devStatesShow({ ok: true, states: { 'ZZ Store': { state: 'Installed' }, 'ZZ Old': { state: 'Installed' }, 'ZZ Gone': { state: 'Failed', error: '0x1' } } }, new Set(['ZZ Store', 'ZZ Old', 'ZZ Gone']));
+        const r = [...document.querySelectorAll('#devApps td.devinv .pill')].map(p => p.textContent).join('|');
+        $('devApps').replaceChildren(); $('devAppCount').textContent = ''; return r; });
+      check(notListed === 'Not listed|Inventory behind|Not found', `${label}: device page - installed but not in the inventory at all is Not listed; an older one in it is behind; a failed one stays Not found`, notListed);
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];
