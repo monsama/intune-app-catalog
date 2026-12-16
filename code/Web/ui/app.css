@@ -3099,4 +3099,6 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 .sendstack { bottom: var(--card-bottom); }
 @media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: var(--card-bottom); } }
 @media (max-width: 1000px) { body:has(> dialog.tray[open]) > .sendstack { bottom: var(--card-bottom); } }
-body:not(:has(> dialog.tray[open])) > .sendstack > .sendcard.failed:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); }
+@media (min-width: 1001px) { body:not(:has(> dialog.tray[open])) > .sendstack > .sendcard.failed:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); } }
+/* Sweep 2.80.15: up to 1000px the stack is one column - as wide as its cards, never cutting them off on the left. */
+@media (max-width: 1000px) { .sendstack { max-width: min(var(--card-w), calc(100vw - 32px)); } .sendstack > .sendcard { width: 100%; } }

@@ -819,7 +819,12 @@ function Global:Update-WebAppQuick {
         $v = ([string]$Data.value).Trim()
         if ($v.Length -gt 100 -or $v -match '[\x00-\x1f]') { return @{ ok = $false; error = 'That name is too long, or has characters a name on devices doesn''t.' } }
         if ($v -ieq [string]$a.appName) { $v = '' }
-        [void](Update-WebCatalogApp -Name $name -Change { param($x) if ($x.PSObject.Properties['detectedName']) { $x.detectedName = $v } elseif ($v) { $x | Add-Member -NotePropertyName detectedName -NotePropertyValue $v } }.GetNewClosure())
+        # Sweep 2.80.15: a managed app's detection looks for the new name too - its script keeps the pattern it has
+        # (Set-ManagedAppPin), so a new name never reached Intune. Send settings takes it there.
+        $pat = Get-InstalledNamePattern $(if ($v) { $v } else { [string]$a.appName })
+        [void](Update-WebCatalogApp -Name $name -Change { param($x) if ($x.PSObject.Properties['detectedName']) { $x.detectedName = $v } elseif ($v) { $x | Add-Member -NotePropertyName detectedName -NotePropertyValue $v }
+                if ($x.managedUpdates -and $x.metadata -and $x.metadata.detectionRule -and [string]$x.metadata.detectionRule.Type -eq 'Script' -and (Get-DetectionNamePattern ([string]$x.metadata.detectionRule.Script_Content))) {
+                    $x.metadata.detectionRule.Script_Content = Set-DetectionNamePattern ([string]$x.metadata.detectionRule.Script_Content) $pat } }.GetNewClosure())
         return @{ ok = $true }
     }
     return @{ ok = $false; error = 'That field cannot be changed here.' }

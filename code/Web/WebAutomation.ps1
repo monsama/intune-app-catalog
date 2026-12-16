@@ -93,10 +93,10 @@ function Global:Invoke-ManagedUpdateRun {
             }
             # 2.80.14: which winget apps install as an MSIX package (winget's manifest) - their detection asks Windows for the
             # package; one that changed is said, and its next release or Send settings carries it.
-            if (-not $FastTrackOnly) { try { foreach ($c in @(Update-WebMsixFamilies)) { & $say $c 'health' "installs as an MSIX package now - detected by it from its next release or Send settings" } } catch { Write-Log "[WARN] MSIX packages not looked at: $($_.Exception.Message)" } }
+            if (-not $FastTrackOnly -and -not $PlanOnly) { try { foreach ($c in @(Update-WebMsixFamilies)) { & $say $c 'health' "installs as an MSIX package now - detected by it from its next release or Send settings" } } catch { Write-Log "[WARN] MSIX packages not looked at: $($_.Exception.Message)" } }
             # 2.80.15: winget apps devices list under another name (winget's manifest names it) - kept for Home, which offers
             # to use those names; nothing is changed by itself (the name is part of the detection sent to Intune).
-            if (-not $FastTrackOnly -and (Test-GraphCredentialsConfigured -Quiet)) { try { Update-WebInventoryNameHints } catch { Write-Log "[WARN] Names on devices not read: $($_.Exception.Message)" } }
+            if (-not $FastTrackOnly -and -not $PlanOnly -and (Test-GraphCredentialsConfigured -Quiet)) { try { Update-WebInventoryNameHints } catch { Write-Log "[WARN] Names on devices not read: $($_.Exception.Message)" } }
             # Pinned Winget versions whose download is gone: new devices can't install them. Such an app gets winget's
             # current version released to pilot below even with automatic release off or outside the release window
             # (2.38.37) - still through the pilot, never straight to everyone.

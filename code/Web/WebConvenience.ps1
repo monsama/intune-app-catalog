@@ -414,16 +414,28 @@ function Global:Get-WebDetectionMismatchItems {
                 foreach ($id in $need) {
                     $list = New-Object System.Collections.Generic.List[object]
                     $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/detectedApps?`$select=displayName,version&`$top=999"
-                    try { for ($p = 0; $u -and $p -lt 5; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }; $got[$id] = $list.ToArray() } catch { }
+                    # A device gone since is skipped; a refusal (no permission) goes on, so it is recorded and said (sweep 2.80.15).
+                    try { for ($p = 0; $u -and $p -lt 5; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }; $got[$id] = $list.ToArray() }
+                    catch { if ("$($_.Exception.Message)" -match '\b(401|403)\b|Forbidden|Unauthorized|Authorization') { throw } }
                 }
                 $got
             }.GetNewClosure()
             if ($read.ok -and $read.value) { foreach ($k in @($read.value.Keys)) { $Global:App.DeviceInvCache[$k] = @{ At = (Get-Date); Apps = @($read.value[$k]) } } }
         }
         $devs = @($rows | ForEach-Object { $hit = $Global:App.DeviceInvCache[[string]$_.id]; if ($hit) { [pscustomobject]@{ device = [string]$_.device; error = [string]$_.error; apps = @($hit.Apps) } } })
-        $h = Get-DetectionMismatchHint -AppName ([string]$a.appName) -NameOnDevices ([string]$a.detectedName) -Wanted ([string](Get-WebAppReference $a).Version) -Devices $devs
+        # The name its detection in Intune looks for (sweep 2.80.15) - not the catalog's, which may not have been sent yet.
+        $sentPattern = Get-DetectionNamePattern ([string]$(if ($a.metadata -and $a.metadata.detectionRule) { $a.metadata.detectionRule.Script_Content }))
+        $ownPattern = Get-InstalledNamePattern $(if ([string]$a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })
+        $others = @($Apps | Where-Object { $_ -and [string]$_.appName -ne [string]$a.appName } | ForEach-Object { [string]$_.appName; [string]$_.detectedName } | Where-Object { $_ })
+        $mn = @(); try { $mn = @(Get-WebManifestInstalledNames $a) } catch { }
+        $h = Get-DetectionMismatchHint -AppName ([string]$a.appName) -NameOnDevices ([string]$a.detectedName) -Pattern $sentPattern -OtherNames $others -ManifestNames $mn -Wanted ([string](Get-WebAppReference $a).Version) -Devices $devs
         if (-not $h) { continue }
         $acts = @()
+        # Its name on devices taken but not sent (the detection in Intune still looks for the old one): Send settings.
+        if ($sentPattern -and $sentPattern -ne $ownPattern -and $h.Kind -eq 'name' -and (Get-InstalledNamePattern ([string]$h.Name)) -eq $ownPattern) {
+            $out.Add(@{ Title = "$($a.appName): its name on devices isn't in Intune yet"; Text = "Devices list it as '$($h.Name)' - the catalog has that name, but the detection in Intune still looks for the one before. Send settings takes it there."; Acts = @([ordered]@{ do = 'send'; app = [string]$a.appName; label = 'Send...' }) })
+            continue
+        }
         if ($h.Kind -eq 'name') { $acts += [ordered]@{ do = 'usename'; app = [string]$a.appName; name = [string]$h.Name; label = 'Use this name' } }
         $acts += [ordered]@{ do = 'faildevices'; app = [string]$a.appName; label = 'See devices' }
         if ($h.Kind -eq 'rule') { $acts += [ordered]@{ do = 'edit'; app = [string]$a.appName; label = 'Its detection...' } }

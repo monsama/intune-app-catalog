@@ -213,6 +213,8 @@ $testableFunctionNames = @(
     "Get-WingetMsixFamily",
     "Get-PeFileVersion",
     "Get-DetectionMismatchHint",
+    "Set-DetectionNamePattern",
+    "Get-DetectionNamePattern",
     "Set-ManagedAppPin",
     "Test-VersionDetectionRule",
     "Set-DetectionRuleVersion",
@@ -1240,6 +1242,15 @@ $dmVer = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wante
 $dmName = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer Pro 10.0' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer Pro 10.0' '10.0'))
 $dmOne = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer' '10.0' '0x80070001'))
 Assert-True ($dmRule.Kind -eq 'rule' -and $dmRule.Devices -eq 2 -and $dmVer.Kind -eq 'version' -and $dmName.Kind -eq 'name' -and $dmName.Name -eq 'ZZ Viewer Pro' -and $null -eq $dmOne) "Get-DetectionMismatchHint (2.80.15): installed per inventory but not detected - the rule, an older version, or another name on devices; not for one device or other errors"
+# Sweep 2.80.15: another product starting like it isn't its name ("Mozilla Maintenance Service", "Microsoft Edge", "Zoom
+# Outlook Plugin"), nor another catalog app's; the manifest's name is; the name its detection in Intune looks for counts.
+$dmFp = @(@('Mozilla Firefox', 'Mozilla Maintenance Service'), @('Microsoft Power BI Desktop', 'Microsoft Edge'), @('Zoom', 'Zoom Outlook Plugin')) | ForEach-Object { Get-DetectionMismatchHint -AppName $_[0] -Wanted '1.0' -Devices @((& $dmRow 'PC1' $_[1] '1.0'), (& $dmRow 'PC2' $_[1] '1.0')) }
+$dmOther = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -Wanted '10.0' -OtherNames @('ZZ Viewer Pro') -Devices @((& $dmRow 'PC1' 'ZZ Viewer Pro' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer Pro' '10.0'))
+$dmMan = Get-DetectionMismatchHint -AppName 'Zoom' -Wanted '6.0' -ManifestNames @('Zoom Workplace') -Devices @((& $dmRow 'PC1' 'Zoom Workplace (64-bit)' '6.0'), (& $dmRow 'PC2' 'Zoom Workplace (64-bit)' '6.0'))
+$dmPat = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices 'ZZ Viewer Pro' -Pattern (Get-InstalledNamePattern 'ZZ Viewer') -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer Pro' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer Pro' '10.0'))
+$dsc = "`$AppToDetect = 'A.B'`n`$Wanted = '1.0'`n`$NamePattern = '^Old$'`nrest"
+$dsc2 = Set-DetectionNamePattern $dsc "^It's new$"
+Assert-True (-not @($dmFp | Where-Object { $_ }).Count -and $null -eq $dmOther -and $dmMan.Kind -eq 'name' -and $dmMan.Name -eq 'Zoom Workplace' -and $dmPat.Kind -eq 'name' -and (Get-DetectionNamePattern $dsc2) -eq "^It's new$" -and $dsc2.EndsWith("`nrest") -and (Set-DetectionNamePattern 'no line' 'x') -eq 'no line') "Get-DetectionMismatchHint (sweep 2.80.15): no other product starting like it, nor another catalog app's; the manifest's name; the pattern in Intune counts - Set/Get-DetectionNamePattern"
 $permD2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All') -Usage @{ Devices = $true })
 Assert-True (@($permD2 | Where-Object { $_.name -eq 'Device.Read.All' -and $_.status -eq 'missing' }).Count -eq 1) "Get-PermissionReport (2.38.13): Device.Read.All is needed once apps are assigned to groups"
 $permRW = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })

@@ -576,9 +576,12 @@ let runCardFail = false, runCardJobs = 0, runCardTimer = 0, runFlowNow = null, r
 // it said last.
 function cardTook(ms) { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`; }
 function cardReason(pre) {
-  const lines = String(pre && pre.textContent || '').split('\n').map(x => x.trim().replace(/^\d{1,2}:\d{2}(:\d{2})?\s+/, '')).filter(Boolean);
-  const l = lines.filter(x => /^\[(ERROR|FAILED)\]/.test(x)).pop();
-  return l ? l.replace(/^\[(ERROR|FAILED)\]\s*/, '') : '';
+  let lines = String(pre && pre.textContent || '').split('\n').map(x => x.trim().replace(/^\d{1,2}:\d{2}(:\d{2})?\s+/, '')).filter(Boolean);
+  // Only this action's own part (sweep 2.80.15): after the last step's or Try again's rule - an earlier one's error isn't its reason.
+  const mark = lines.map(x => /^(-{4}|={4}) .+ (-{4}|={4})$/.test(x)).lastIndexOf(true);
+  if (mark >= 0) lines = lines.slice(mark + 1);
+  const l = lines.filter(x => /^\[(ERROR|FAILED)\]|^Error:/.test(x)).pop();
+  return l ? l.replace(/^\[(ERROR|FAILED)\]\s*|^Error:\s*/, '') : '';
 }
 // The state as the card's one button (2.80.15): Running · Hide while it runs, ✓ Done / ✕ Failed close it - one width.
 function cardButton(b, cls, text, liveWord, liveAct) {
@@ -588,6 +591,9 @@ function cardButton(b, cls, text, liveWord, liveAct) {
 }
 function runCardSet(cls, text) {
   const d = $('dlgRun');
+  // Its time counted from when it started running (sweep 2.80.15: an action that waited for another counted that one's too).
+  const wasLive = d.classList.contains('sending') || d.classList.contains('waiting');
+  if ((cls === 'sending' || cls === 'waiting') && (!wasLive || !d.open)) runCardStart = Date.now();
   for (const k of ['waiting', 'sending', 'sent', 'failed', 'folded']) d.classList.remove(k);
   d.classList.add(cls);
   $('runMark').textContent = sendIcon[cls] || '';
