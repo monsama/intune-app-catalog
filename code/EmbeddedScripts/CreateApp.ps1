@@ -46,6 +46,28 @@ function Write-Step {
     Write-Host "=== $Text ===" -ForegroundColor Cyan
 }
 
+function Remove-LeftoverApp {
+    # 2.80.10: an app whose first upload never finished, deleted - tried again after 15, 30 and 60 seconds when Intune
+    # is busy (509 HttpSysQueueTimeout, 5xx: it was, the day this was written). $true when it is gone.
+    param([string]$AppId, [string]$Why)
+    foreach ($wait in @(0, 15, 30, 60)) {
+        if ($wait) { Write-Host "  ... Intune didn't take it - trying again in $wait s" -ForegroundColor DarkGray; Start-Sleep -Seconds $wait }
+        try {
+            Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$AppId" -Method DELETE -StepDescription $Why | Out-Null
+            Write-Host "  Deleted." -ForegroundColor Green
+            return $true
+        }
+        catch {
+            $m = "$($_.Exception.Message)"
+            if ($m -match '\b404\b|NotFound|ResourceNotFound') { Write-Host "  It is gone already." -ForegroundColor Green; return $true }
+            if ($m -notmatch '\b(5\d\d|429)\b|HttpSysQueueTimeout|ServiceUnavailable|TooManyRequests|timed? ?out') { Write-Host "  It couldn't be deleted ($m)." -ForegroundColor Yellow; return $false }
+            $last = $m
+        }
+    }
+    Write-Host "  It couldn't be deleted - Intune stayed busy ($last)." -ForegroundColor Yellow
+    return $false
+}
+
 function Write-Result {
     param([bool]$Success, [string]$AppId, [string]$ErrorMessage)
     $result = [pscustomobject]@{
@@ -739,7 +761,17 @@ try {
         if ($Config.ReplaceContent -and $Config.PackagePath) {
             Write-Step "Replacing package content on the existing app"
             $packageInfo = Get-IntuneWinPackageInfo -PackagePath $Config.PackagePath
-            Invoke-Win32AppContentUpload -AppId $Config.ExistingAppId -PackageInfo $packageInfo
+            try { Invoke-Win32AppContentUpload -AppId $Config.ExistingAppId -PackageInfo $packageInfo }
+            catch {
+                # 2.80.10: a leftover of a create whose first upload failed (Intune was busy, its delete too) - Intune takes no
+                # package for it, ever. Deleted here; the next send creates the app anew.
+                if ("$($_.Exception.Message)" -match 'cannot be updated before the first content version is committed') {
+                    Write-Host "  This app was never finished in Intune (its first upload wasn't committed) - it can't take a package. Deleting it..." -ForegroundColor Yellow
+                    $gone = Remove-LeftoverApp -AppId $Config.ExistingAppId -Why 'Delete the unfinished app'
+                    throw $(if ($gone) { "'$($Config.AppName)' in Intune was never finished (an upload that failed earlier) - deleted. Send it again: it is created anew." } else { "'$($Config.AppName)' in Intune was never finished (an upload that failed earlier) and couldn't be deleted - delete it ($($Config.ExistingAppId)) in the Intune portal, then send again." })
+                }
+                throw
+            }
         }
 
         Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$($Config.ExistingAppId)" `
@@ -892,8 +924,7 @@ try {
     catch {
         $uploadError = $_.Exception.Message
         Write-Host "  The content upload failed - deleting the app just created ($appId), so no empty app stays in Intune..." -ForegroundColor Yellow
-        try { Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$appId" -Method DELETE -StepDescription "Delete the app whose upload failed" | Out-Null; Write-Host "  Deleted." -ForegroundColor Gray }
-        catch { Write-Host "  It couldn't be deleted ($($_.Exception.Message)) - delete '$($Config.AppName)' ($appId) in the Intune portal." -ForegroundColor Yellow }
+        if (-not (Remove-LeftoverApp -AppId $appId -Why 'Delete the app whose upload failed')) { Write-Host "  Delete '$($Config.AppName)' ($appId) in the Intune portal." -ForegroundColor Yellow }
         throw "Uploading the package failed: $uploadError"
     }
 

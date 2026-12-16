@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.10
+
+- Send to Intune when Intune is busy: an app whose first upload failed is deleted again with up to three more tries (15, 30, 60 seconds) - Intune answered 509 HttpSysQueueTimeout and the half-made app stayed. Sending an app that matches such a leftover by name ("the first content version is not committed" - it can't take a package) deletes the leftover and says to send again, which creates it anew.
+
 ## 2.80.9
 
 - A device's catalog apps: an app Intune reports installed that its inventory doesn't list at all (Store apps, scripts like a clean-up or a printer, packages without their own Apps & Features entry) says "Not listed", not "Inventory behind" - it never shows there, it isn't late. "Inventory behind" is kept for an older version the inventory still lists.
