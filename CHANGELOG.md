@@ -2,8 +2,9 @@
 
 ## 2.80.8
 
-Home, clearer - and ImageGlass detected:
+Home, clearer - and ImageGlass detected, and the default for iPhone photos:
 
+- New in the starter set (Windows set-up): ImageGlass as default for HEIC - .heic and .heif open in ImageGlass for everyone on the PC. ImageGlass registers itself at each sign-in (its own command, from a scheduled task) and Windows' default associations policy makes it the default from the next sign-in. ImageGlass comes along as its dependency. A script app of the starter set can need another now, as winget ones could.
 - Failed installs say which device and why right on the line ("ARGONB35 - 0x0000426E Office was open..."), with Sync beside a single device. A PC with failures in two or more apps is one line of its own - its apps and their errors, with Open device, Sync and Error summary.
 - The health line's amber items open where to look: empty or missing groups the Groups page with them listed (a new "Used, empty" filter there), Intune throttling what it means.
 - ImageGlass (10 and later) is detected as installed: winget sets it up as an MSIX package for every user - no Apps & Features entry, no Program Files folder - and its detection now asks Windows for the package (DuongDieuPhap.ImageGlass_dhvarhd5k2r8t) and its version. It failed with 0x87D1041C although it was installed.

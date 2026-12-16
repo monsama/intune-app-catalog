@@ -78,7 +78,11 @@ function Global:Add-WebWingetApps {
     $asPackage = New-Object System.Collections.Generic.List[string]
     # 2.64.3: a starter set app that needs another (IrfanView's plug-ins need IrfanView): the other comes first - added too
     # when it isn't in the catalog or picked - and becomes the app's dependency, so Intune installs it first.
-    $needsOf = @{}; foreach ($s in @(Get-StarterAppSet)) { if ($s.needs) { $needsOf[([string]$s.id).ToLowerInvariant()] = [string]$s.needs } }
+    # 2.80.8: a script app of the starter set can need one too (ImageGlass as default for HEIC needs ImageGlass).
+    $needsOf = @{}; foreach ($s in @(@(Get-StarterAppSet) + @(Get-ScriptStarterAppSet))) { if ($s.needs) { $needsOf[([string]$s.id).ToLowerInvariant()] = [string]$s.needs } }
+    $setDep = { param([string]$AppName, [string]$Need)
+        $dep = if ($Need) { @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.wingetId -eq $Need }) | Select-Object -First 1 }
+        if ($dep) { $dn = [string]$dep.appName; [void](Update-WebCatalogApp -Name $AppName -Change { param($x) if ($x.metadata) { $x.metadata | Add-Member -NotePropertyName dependencies -NotePropertyValue @(@(@($x.metadata.dependencies) | Where-Object { $_ }) + $dn | Select-Object -Unique) -Force } }.GetNewClosure()) } }
     $picked = New-Object System.Collections.Generic.List[object]
     foreach ($item in @($Data.items | Select-Object -First 50)) {
         $need = $needsOf[([string]$item.id).Trim().ToLowerInvariant()]
@@ -101,7 +105,7 @@ function Global:Add-WebWingetApps {
         $clean = @(Get-ScriptStarterAppSet | Where-Object { $_.id -eq $id }) | Select-Object -First 1
         if ($clean) {
             $r = Add-WebCleanupApp -Definition $clean -Data $Data -Apps $apps
-            if ($r.ok) { $added.Add($r.name) } else { $skipped.Add("$($clean.name) ($($r.error))") }
+            if ($r.ok) { $added.Add($r.name); if ($clean.needs) { & $setDep $r.name ([string]$clean.needs) } } else { $skipped.Add("$($clean.name) ($($r.error))") }
             continue
         }
         if ($id -notmatch '^[A-Za-z0-9][A-Za-z0-9.\-_+]{0,127}$') { $skipped.Add("$id (not a Winget ID)"); continue }

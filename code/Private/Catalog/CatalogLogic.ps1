@@ -3038,6 +3038,11 @@ function Global:Get-SetupAppSet {
         [ordered]@{ id = 'IntuneAppCatalog.Setup.Language'; name = 'Windows language and region'; files = @('Language.ps1'); kind = 'setup'; options = 'language'
             why = 'Sets the display language, formats, region and keyboard of a PC for the welcome screen, new users and - once, at their next sign-in - the users already on it; other language packs are removed. The language is installed from Windows Update when the Windows image doesn''t have it. For Autopilot: assign it to device groups and put it on the Enrollment Status Page''s list.'
             notes = 'Chosen when it is added; the app''s page > Language and region... changes it (then Send to Intune). Installs the display language from Windows Update when it isn''t there (the PC must reach Windows Update - it tries again when it can''t), sets the system locale, region, formats and keyboard, and copies them to the welcome screen and the template for new users. Users already on the PC get the language list (only the chosen language and keyboard), formats, region and display language once, at their next sign-in (Active Setup); after that each can change them. Language packs other than the chosen ones and the one Windows was installed with are removed. Needs Windows 11 22H2 or later; it asks for a restart (3010, a soft reboot). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log.' }
+        # 2.80.8: ImageGlass opens iPhone photos for everyone - it registers itself per user, Windows' default associations
+        # policy makes it the default. needs: ImageGlass comes along and is its dependency (Intune installs it first).
+        [ordered]@{ id = 'IntuneAppCatalog.Setup.ImageGlassDefault'; name = 'ImageGlass as default for HEIC'; files = @('ImageGlassDefault.ps1'); kind = 'setup'; needs = 'DuongDieuPhap.ImageGlass'; recommended = $false
+            why = 'iPhone photos (.heic, .heif) open in ImageGlass for everyone on the PC - Windows'' own viewer needs the HEVC codec for them, which isn''t free to deploy. Needs ImageGlass, which comes along.'
+            notes = 'ImageGlass registers itself for the formats at each sign-in (a scheduled task, a minute late - its own command, no window), and Windows'' default associations policy makes it the default: from the next sign-in (the one after for a new user). Users can open a file with something else; the default comes back at the next sign-in. The policy takes one file per PC - when your organisation sets one already, this stops and its log says so.' }
     )
 }
 
@@ -3083,7 +3088,8 @@ function Global:Get-SetupStarterItem {
     param([int]$Index)
     $c = @(Get-SetupAppSet)[$Index]
     # 2.51.0: an app with a choice to make when it is added (options = 'language').
-    $item = [ordered]@{ id = $c.id; name = $c.name; category = 'Windows set-up'; recommended = $true; why = $c.why }
+    # 2.80.8: one not every PC wants (ImageGlass as default for HEIC) says recommended = $false.
+    $item = [ordered]@{ id = $c.id; name = $c.name; category = 'Windows set-up'; recommended = -not ($c.Contains('recommended') -and -not $c.recommended); why = $c.why }
     if ($c.options) { $item.options = [string]$c.options }
     return $item
 }
@@ -3124,7 +3130,7 @@ function Global:Get-StarterAppSet {
         # 2.38.58: script apps that take what PCs come with off them - see Get-CleanupAppSet.
         (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3), (Get-CleanupStarterItem 4),
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
-        (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2),
+        (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2), (Get-SetupStarterItem 3),
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox'; name = 'Mozilla Firefox'; category = 'Browsers'; recommended = $true; why = 'A second browser beside Edge - many sites and admins expect one.' },
         # 2.65.0: the recommended Chrome is the one fetched from Google (below); winget's stays for who wants it.
         (Get-DownloadStarterItem 2),
