@@ -523,7 +523,7 @@ function Global:Complete-WebPromotion {
     Set-WebAppField -App $a -Name 'deliveryVersion' -Value $(if ([string]$pilot.delivery -eq 'package') { [string]$pilot.version } else { '' })
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
-    $Global:App.IntuneAppsCache = $null
+    Clear-WebIntuneCaches
     # The promotion gave the new release the catalog's groups (2.38.93): that is what Intune has now - and what was sent
     # before (the settings) follows the app to its new App ID.
     # Settings sent while it was in pilot (sweep 2.79.1) went to the old app only - the new release has the catalog's from
@@ -563,7 +563,7 @@ function Global:Complete-WebWithdrawal {
     # Not released again by itself (the nightly run) - Release new version by hand still can.
     $a.blockedVersions = @(@($a.blockedVersions) + [string]$pilot.version | Where-Object { $_ } | Select-Object -Unique)
     Write-WebAppFile -App $a
-    $Global:App.IntuneAppsCache = $null
+    Clear-WebIntuneCaches
     Write-Log "[OK] $($a.appName) $($pilot.version) withdrawn$(if (-not $del.ok) { " - but it couldn't be deleted from Intune ($($del.error)); it has no assignments any more" })."
     return @{ ok = $true; deleted = [bool]$del.ok; error = $(if ($del.ok) { '' } else { [string]$del.error }) }
 }
@@ -751,7 +751,7 @@ function Global:Complete-WebRollback {
     Set-WebAppField -App $a -Name 'deliveryVersion' -Value $(if ([string]$prev.delivery -eq 'package') { [string]$prev.version } else { '' })
     Write-WebAppFile -App $a -Undo $undo
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
-    $Global:App.IntuneAppsCache = $null
+    Clear-WebIntuneCaches
     # The release rolled back to has the settings it had then - not what was sent to the newer one since: those are forgotten.
     try { Move-WebSentStamp -Name $a.appName -AppId $a.appId -ForgetSettings } catch { Write-Log "[WARN] Couldn't note what $($a.appName) has in Intune now: $($_.Exception.Message)" }
     Write-Log "[OK] $($a.appName) rolled back to $($prev.version) (App ID $($prev.appId)); $oldVersion is kept as superseded."
@@ -846,7 +846,7 @@ function Global:Remove-WebOldReleasesNow {
         # Deleted in Intune, but the catalog couldn't be written (sweep 2.64.4: busy - said, not logged as done; every later
         # night tried the deleted ones again and failed with 404).
         if ($lockRes -ne $true) { $failed.Add("the catalog couldn't be updated ($(if ($lockRes -and $lockRes.error) { $lockRes.error } else { 'busy' })) - $($removed -join ', ') are gone from Intune but still listed; the next clean-up takes them off") }
-        $Global:App.IntuneAppsCache = $null
+        Clear-WebIntuneCaches
     }
     Write-Log "[$(if ($failed.Count) { 'WARN' } else { 'OK' })] $($a.appName): deleted superseded release(s) $($removed -join ', ') from Intune$(if ($failed.Count) { "; not deleted: $($failed -join '; ')" })$(if ($keptVersions.Count) { "; kept $($keptVersions -join ', ') for rollback" })."
     return @{ ok = ($failed.Count -eq 0); removed = $removed.ToArray(); failed = $failed.ToArray(); kept = $keptVersions; error = $(if ($failed.Count) { "Not deleted: $($failed -join '; ')" } else { '' }) }

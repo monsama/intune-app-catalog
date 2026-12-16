@@ -715,7 +715,7 @@ function Global:Clear-WebAppIds {
         catch { $failed.Add("$n`: $($_.Exception.Message)") }
     }
     Save-WebUndo $undo
-    $Global:App.IntuneAppsCache = $null
+    Clear-WebIntuneCaches
     Write-Log "[OK] Cleared the App ID of $(Format-Count ($cleared.Count) 'app') in the catalog (Intune unchanged).$(if ($failed.Count) { " Failed: $($failed -join '; ')" })"
     return @{ ok = ($failed.Count -eq 0); cleared = $cleared.ToArray(); failed = $failed.ToArray(); error = $(if ($failed.Count) { "Not cleared: $($failed -join '; ')" } else { '' }) }
 }
@@ -1010,7 +1010,7 @@ function Global:Remove-WebReplacedLobApp {
     $del = Remove-WebIntuneAppsNewestFirst -Items @(@{ appId = $old; version = '' })
     if ($del.failed.Count) { return @{ ok = $false; error = "The MSI app couldn't be deleted from Intune: $($del.failed -join '; ')" } }
     [void](Update-WebCatalogApp -Name $name -Change { param($x) $x.lobToRetire = '' })
-    $Global:App.IntuneAppsCache = $null
+    Clear-WebIntuneCaches
     Add-WebHistoryEntry -App $name -Kind 'intune' -Text "Retired the MSI line-of-business app $old ($($ty.name)) - deleted from Intune; the Win32 app $($a.appId) replaces it"
     Write-Log "[OK] $name`: the MSI line-of-business app $old is deleted from Intune - the Win32 app replaces it."
     return @{ ok = $true }

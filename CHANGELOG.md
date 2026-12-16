@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.16
+
+Tidied up inside - nothing looks or works differently:
+- One reader for a device's apps in Intune's inventory, shared by the device page and Home's detection hints (kept 30 minutes) - Home no longer reads again what the device page just read.
+- One lookup for the name an app is listed under on devices, for an app's page (Versions) and Names on devices (and so Home's hint from the nightly run) - they can't answer differently any more.
+- What was read from Intune is forgotten in one place after a step (the apps in Intune, Home, the app pages - each step cleared only its own before), and all of it when the connection is saved for another tenant or app registration.
+- The style rules of the cards in the corner together in one place, in the order they had (checked: every part of them looks the same as before).
+
 ## 2.80.15
 
 - The action and send cards at the bottom right: their state is one button, the same width in every state - Running · Hide while it runs, ✓ Done (green) and ✕ Failed (red) close the card, no × beside them. The head takes the state's color, and a line under it says how it ended: how long it took and its last word, or why it failed (the log's error line) - no need to open the log for it. A waiting send's button takes it out of the queue (Waiting · Remove).

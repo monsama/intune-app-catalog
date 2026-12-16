@@ -591,7 +591,7 @@ function Global:Invoke-WebCheckFix {
                 $true
             }.GetNewClosure()
             if (-not $r.ok) { return @{ ok = $false; error = "Not deleted: $($r.error)" } }
-            $Global:App.IntuneAppsCache = $null
+            Clear-WebIntuneCaches
             [void](Update-WebCatalogApp -Name $name -Change { param($app) Remove-WebSupersedesIds -App $app -Ids @($dupId) }.GetNewClosure())
             Write-Log "[OK] Deleted the second Intune app named '$name' ($dupId) - the catalog's stays."
             return @{ ok = $true }

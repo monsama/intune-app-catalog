@@ -548,6 +548,21 @@ function Global:Complete-WebJobsAtExit {
     }
 }
 
+function Global:Clear-WebIntuneCaches {
+    <#
+      2.80.16: what was read from Intune, forgotten in one place - each step cleared its own cache (and missed the
+      others). The apps in Intune, Home's Intune part and the app pages' reads; -All (another tenant or app
+      registration) also the inventory, the devices' apps and failed rows, the groups and install states.
+    #>
+    param([switch]$All)
+    $Global:App.IntuneAppsCache = $null; $Global:App.HomeIntuneCache = $null; $Global:App.AppReadCache = $null
+    if ($All) {
+        # Emptied, not taken away (sweep 2.80.16): a read running meanwhile writes into them afterwards.
+        foreach ($k in 'InventoryCache', 'DeviceInvCache', 'HomeFailCache', 'InstalledCache', 'OlderReadCache', 'ParentRowsCache') { $c = $Global:App.$k; if ($c -is [hashtable]) { $c.Clear() } }
+        $Global:App.EntraGroupsCache = $null; $Global:App.LastInstallOverview = $null
+    }
+}
+
 function Global:Complete-WebJob {
     <#
       After a step succeeded: what follows on from it.
@@ -556,10 +571,9 @@ function Global:Complete-WebJob {
     #>
     param([hashtable]$After, $Result, [string]$LogPath)
     # A deploy or a delete changes which apps the tenant has - the Apps list reads them again.
-    if ($After.Kind -in 'deploy', 'deleted', 'addtocatalog') { $Global:App.IntuneAppsCache = $null }
-    # Any finished step can change what Home's Intune part says (a release, a promote, a deploy).
-    $Global:App.HomeIntuneCache = $null
-    $Global:App.AppReadCache = $null
+    # Any finished step can change what Home's Intune part says (a release, a promote, a deploy) - and which apps the
+    # tenant has (a deploy, a delete): read again (2.80.16: one place).
+    Clear-WebIntuneCaches
     switch ($After.Kind) {
         'grouprename' { return (Complete-WebGroupRename -After $After) }
         # Looked for again: winget is asked through the module from now on.
@@ -571,7 +585,7 @@ function Global:Complete-WebJob {
             [void](Update-WebCatalogApp -Name $After.AppName -Change { param($app) foreach ($r in @($app.releases)) { if ($r -and [string]$r.appId -eq $id) { $r.unassigned = $false } } }.GetNewClosure())
             return @{ ok = $true }
         }
-        'retired' { $Global:App.IntuneAppsCache = $null; return (Complete-WebRetireFinish -Name ([string]$After.AppName)) }
+        'retired' { Clear-WebIntuneCaches; return (Complete-WebRetireFinish -Name ([string]$After.AppName)) }
         'checkdetails' { return (Complete-WebCheckDetails -After $After -Result $Result) }
         'checkassign' { return (Complete-WebCheckAssign -After $After -Result $Result) }
         'addtocatalog' { return (Complete-WebAddFromIntune -After $After -Result $Result) }
