@@ -2299,11 +2299,15 @@ async function menuAction(act) {
       const go = pool.filter(a => !kept.includes(a)), inIntune = go.filter(a => a.hasAppId).map(a => a.name), onlyHere = go.filter(a => !a.hasAppId).map(a => a.name);
       if (!go.length) { toast(`${kept.map(a => `${a.name} has ${a.pilotVersion} in pilot`).join(', ')} - withdraw or promote it first (More > Withdraw version in pilot), then delete.`, true); return; }
       const list = go.map(a => a.name);
+      // 2.80.8: their standard groups can go too - only those in Entra ID that no other app and no release ring names.
+      const sg = await api('/api/standard-groups-to-delete', { apps: list });
+      const stdGroups = sg.ok ? (sg.groups || []) : [];
+      const stdCheck = stdGroups.length ? { checked: false, label: `Also delete ${stdGroups.length === 1 ? 'its standard group' : `the ${stdGroups.length} standard groups`} from Entra ID: ${stdGroups.join(', ')}`, title: 'Only the groups named by your standard pattern that no other catalog app and no release ring uses - their members are lost with them.' } : null;
       if (!(await ask(`Delete ${list.length === 1 ? `"${list[0]}"` : `these ${list.length} apps`} from Intune and remove ${list.length === 1 ? 'it' : 'them'} from the catalog?\n\n${list.length > 1 ? list.slice(0, 15).join('\n') + (list.length > 15 ? `\n... and ${list.length - 15} more` : '') + '\n\n' : ''}`
         + `${inIntune.length ? `In Intune: ${nWord(inIntune.length, 'app')} and ${inIntune.length === 1 ? 'its' : 'their'} assignments are deleted - devices keep what is installed, but Intune stops managing it. ` : ''}`
         + 'The catalog files and packages folders go to the Backups folder.'
         + (old.length ? `\n\n${old.length === 1 ? 'Its' : 'Their'} older versions in Intune are deleted too: ${old.map(a => `${a.name} (${[...(a.previousVersions || []), ...(a.rolledBackVersions || [])].join(', ')})`).join('; ')}. - first, so should deleting the app itself fail, they are gone already.` : '')
-        + (kept.length ? `\n\nNot included - a version in pilot (withdraw or promote it first): ${kept.map(a => `${a.name} ${a.pilotVersion}`).join(', ')}.` : '')))) return;
+        + (kept.length ? `\n\nNot included - a version in pilot (withdraw or promote it first): ${kept.map(a => `${a.name} ${a.pilotVersion}`).join(', ')}.` : ''), stdCheck ? { check: stdCheck } : {}))) return;
       let deleted = [];
       if (inIntune.length) {
         runDialog('Delete from Intune and catalog', inIntune.join(', '));
@@ -2323,9 +2327,18 @@ async function menuAction(act) {
         else { runHead = null; if (!runFlowNow) runCardSet('failed', 'Failed'); }   // nothing started - the next action doesn't take this title; the card says it didn't go
       }
       const failed = inIntune.filter(n => !deleted.includes(n)).map(n => `${n}: kept in the catalog - deleting it in Intune (or saving that) failed, the log says which`);
-      let gone = 0;
-      for (const n of [...deleted, ...onlyHere]) { const r = await api('/api/app-remove', { name: n }); if (r.ok) { selected.delete(n); gone++; } else failed.push(`${n}: ${r.error}`); }
+      let gone = 0; const removedNames = [];
+      for (const n of [...deleted, ...onlyHere]) { const r = await api('/api/app-remove', { name: n }); if (r.ok) { selected.delete(n); gone++; removedNames.push(n); } else failed.push(`${n}: ${r.error}`); }
       toast(failed.length ? `Done for ${nWord(gone, 'app')}. Not done: ${failed.join('; ')}` : `Deleted ${nWord(gone, 'app')} from Intune and the catalog.`, failed.length > 0); loadApps();
+      // The standard groups, once the apps are gone - asked again which are free now (an app that stayed keeps its groups).
+      if (stdCheck && stdCheck.checked && gone) {
+        const again = await api('/api/standard-groups-to-delete', { apps: removedNames });
+        const del = again.ok ? (again.groups || []).filter(g => stdGroups.some(x => x.toLowerCase() === g.toLowerCase())) : [];
+        if (del.length) {
+          runDialog('Delete standard groups from Entra ID', del.join(', '));
+          runJob({ mode: 'DeleteMany', names: del }, ok => { toast(ok ? `Deleted ${nWord(del.length, 'standard group')} from Entra ID.` : 'Not every standard group was deleted - see the log.', !ok); if (typeof loadGroups === 'function' && typeof groupsLoaded !== 'undefined' && groupsLoaded) loadGroups(); }, { path: '/api/group-job', log: 'runLog', startText: `Deleting ${nWord(del.length, 'group')}...`, wait: true });
+        }
+      }
       break;
     }
     case 'remove': {

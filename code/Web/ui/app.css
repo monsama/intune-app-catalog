@@ -3044,3 +3044,5 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .health .hlgo { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
 /* 2.80.8: Home on a wide screen - not stretched to the edges (a row's button far from its text). */
 #viewHome { max-width: 1500px; }
+/* 2.80.8: a box to tick in a question (delete: their standard groups too). */
+.ask .askcheck { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 12px; font-size: 13px; overflow-wrap: anywhere; }

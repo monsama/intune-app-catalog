@@ -1133,6 +1133,7 @@ function Global:Invoke-WebApi {
         '/api/user-apps'        { return (Get-WebUserApps $Data) }
         '/api/sync-devices'     { return (Invoke-WebSyncReleaseDevices -Name ([string]$Data.name)) }
         '/api/standard-groups'  { return (Get-WebStandardGroups $Data) }
+        '/api/standard-groups-to-delete' { return (Get-WebStandardGroupsToDelete $Data) }
         '/api/group-search'     { return (Find-WebEntraGroups $Data) }
         '/api/directory-search' { return (Find-WebDirectory $Data) }
         '/api/group-job'        { return (Start-WebGroupJob $Data) }
