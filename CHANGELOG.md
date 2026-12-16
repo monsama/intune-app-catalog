@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.80.15
+
+- The action and send cards at the bottom right: their state is one button, the same width in every state - Running · Hide while it runs, ✓ Done (green) and ✕ Failed (red) close the card, no × beside them. The head takes the state's color, and a line under it says how it ended: how long it took and its last word, or why it failed (the log's error line) - no need to open the log for it. A waiting send's button takes it out of the queue (Waiting · Remove).
+- Home: an app that devices report "not detected after install" (0x87D1041C) while Intune's inventory lists it on two or more of them - its detection is what is wrong, not the install. Said with what the devices list: under another name (Use this name - then Send settings), an older version (the install didn't update it), or its name and version (Its detection... opens the editor).
+- Home: winget apps devices list under another name than the catalog's (the name winget's manifest gives) - found by the nightly run, taken with Use these names... (as Updates > Names on devices). Nothing is changed by itself: the name is part of the detection sent to Intune.
+- A log's error line: its time lines up with the others' (its highlight put it 4px to the left). The cards sit above the status bar (they covered the version) and are wider (420px); a failed send's card with its log open is as wide as the action card's.
+
+Sweep:
+- The "listed as another name" hint takes only a name holding every word of the app's own, or one winget's manifest gives - never another product starting like it ("Mozilla Maintenance Service" for Firefox, "Microsoft Edge" for Power BI) nor another catalog app's - and the most common one on the devices.
+- A name on devices taken (here or in Updates > Names on devices) changes a managed app's detection too - it kept the name it had, so Send settings sent nothing new. Until it is sent, Home says so instead of blaming the rule; the hint reads the name the detection in Intune looks for.
+- A card's time counts from its own start (an action that waited counted the one before), its reason comes from its own part of the log, and "Error:" lines count.
+- Up to 1000px wide the cards fit the column - they were cut off on the left.
+- A missing permission for the devices' inventory is said, not swallowed. A plan-only nightly run reads and writes nothing for names on devices and MSIX packages.
+
 ## 2.80.14
 
 - Checks: a second Intune app under a catalog app's name (another App ID - ImageGlass made again as a dependency while the first stayed) is said - "A second app of this name in Intune", with Delete it in Intune (never the catalog's own or one of its releases). It went unnoticed and kept failing on devices.

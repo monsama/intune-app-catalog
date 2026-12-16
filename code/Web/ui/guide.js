@@ -571,24 +571,44 @@ for (const b of document.querySelectorAll('button.help')) b.setAttribute('aria-e
 // The run window is the same kind of card as a send's: its state (Waiting, Running, Done, Failed) as a mark, a word
 // and the bar; the log folded under its last line, open when it failed; Done folds it and it goes by itself, a failure
 // stays until it is closed. Actions of several steps (runFlow) show them as a list on it.
-let runCardFail = false, runCardJobs = 0, runCardTimer = 0, runFlowNow = null;
+let runCardFail = false, runCardJobs = 0, runCardTimer = 0, runFlowNow = null, runCardStart = 0;
+// 2.80.15: how a card ended in one line - a failure's reason (the log's last error line), else how long it took and what
+// it said last.
+function cardTook(ms) { const s = Math.max(1, Math.round(ms / 1000)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min${s % 60 ? ` ${s % 60} s` : ''}`; }
+function cardReason(pre) {
+  let lines = String(pre && pre.textContent || '').split('\n').map(x => x.trim().replace(/^\d{1,2}:\d{2}(:\d{2})?\s+/, '')).filter(Boolean);
+  // Only this action's own part (sweep 2.80.15): after the last step's or Try again's rule - an earlier one's error isn't its reason.
+  const mark = lines.map(x => /^(-{4}|={4}) .+ (-{4}|={4})$/.test(x)).lastIndexOf(true);
+  if (mark >= 0) lines = lines.slice(mark + 1);
+  const l = lines.filter(x => /^\[(ERROR|FAILED)\]|^Error:/.test(x)).pop();
+  return l ? l.replace(/^\[(ERROR|FAILED)\]\s*|^Error:\s*/, '') : '';
+}
+// The state as the card's one button (2.80.15): Running · Hide while it runs, ✓ Done / ✕ Failed close it - one width.
+function cardButton(b, cls, text, liveWord, liveAct) {
+  const live = cls === 'sending' || cls === 'waiting', stopped = cls === 'sent' && text === 'Stopped';
+  b.textContent = live ? (liveAct ? `${liveWord} · ${liveAct}` : liveWord) : cls === 'failed' ? `✕ ${text || 'Failed'}` : stopped ? text : `✓ ${text || 'Done'}`;
+  b.classList.toggle('stopped', stopped);
+}
 function runCardSet(cls, text) {
   const d = $('dlgRun');
+  // Its time counted from when it started running (sweep 2.80.15: an action that waited for another counted that one's too).
+  const wasLive = d.classList.contains('sending') || d.classList.contains('waiting');
+  if ((cls === 'sending' || cls === 'waiting') && (!wasLive || !d.open)) runCardStart = Date.now();
   for (const k of ['waiting', 'sending', 'sent', 'failed', 'folded']) d.classList.remove(k);
   d.classList.add(cls);
   $('runMark').textContent = sendIcon[cls] || '';
+  // Read out only (2.80.15): the button shows the state.
   $('runState').textContent = text || '';
   $('runLogBox').open = cls === 'failed';
-  // While it runs "Hide" (it keeps running), × once it is over - a send card's × never means "hide" (2.55.0).
   const live = cls === 'sending' || cls === 'waiting';
-  // Done (2.65.0): the word itself closes the card - one button where "Done" and × stood side by side.
-  const done = cls === 'sent';
-  // Still read out (sweep 2.65.3): hidden from sight only, the button's name says Done too.
-  $('runState').classList.toggle('sr', done);
-  $('btnRunHide').textContent = live ? 'Hide' : done ? (text || 'Done') : '×'; $('btnRunHide').classList.toggle('stext', live || done);
-  $('btnRunHide').classList.toggle('sdone', done);
-  $('btnRunHide').title = live ? 'Hide (keeps running) - Working... at the top shows it again' : 'Close';
-  $('btnRunHide').setAttribute('aria-label', live ? 'Hide (keeps running)' : done ? `${text || 'Done'} - close` : 'Close');
+  const b = $('btnRunHide');
+  cardButton(b, cls, text, cls === 'waiting' ? 'Waiting' : 'Running', 'Hide');
+  b.title = live ? 'Hide (keeps running) - Working... at the top shows it again' : 'Close';
+  b.setAttribute('aria-label', live ? `${text || 'Running'} - hide (keeps running)` : `${text || (cls === 'failed' ? 'Failed' : 'Done')} - close`);
+  const res = $('runResult');
+  const last = $('runLast').textContent.trim().replace(/^\[[A-Z+!]+\]\s*/, '');
+  res.textContent = live ? '' : cls === 'failed' ? cardReason($('runLog')) : `Took ${cardTook(Date.now() - (runCardStart || Date.now()))}${last ? ' · ' + last : ''}`;
+  res.hidden = !res.textContent;
   clearTimeout(runCardTimer);
   // Done: folded after a moment, gone a while later - not while the pointer or focus is on it (as a send's card).
   if (cls === 'sent') {
@@ -603,7 +623,7 @@ function runCardOpen(title, text, keepLog) {
   // Try again (keepLog): the log of what failed stays above the new attempt.
   if (keepLog) logAppend($('runLog'), '\n==== Try again ====\n'); else { $('runLog').textContent = ''; $('runLast').textContent = ''; }
   if (!runFlowNow) { $('runSteps').hidden = true; $('runSteps').replaceChildren(); $('btnRunRetry').hidden = true; }
-  runCardFail = false; runCardSet('sending', 'Running...');
+  runCardFail = false; runCardStart = Date.now(); runCardSet('sending', 'Running...');
   const d = $('dlgRun');
   if (!d.open) d.show();
   placeRunCard();
@@ -622,7 +642,7 @@ window.addEventListener('close', e => { if (e.target !== $('dlgRun')) setTimeout
 // Its steps follow the jobs writing to it (followJob): one failed - Failed; all ended and no other started for a moment
 // (the next app of a batch, the step after) - Done. A flow says so itself, at its end.
 function runCardJob(phase, ok) {
-  if (phase === 'start') { runCardJobs++; if (!$('dlgRun').classList.contains('sending')) runCardSet('sending', 'Running...'); return; }
+  if (phase === 'start') { runCardJobs++; if (!$('dlgRun').classList.contains('sending')) { runCardStart = Date.now(); runCardSet('sending', 'Running...'); } return; }
   if (!ok) runCardFail = true;
   const seen = runCardJobs;
   // Another step still running (a send, the next app): looked at again later - not given up on, which left it Running.
@@ -1047,15 +1067,18 @@ const sendIcon = { waiting: '', sending: '', sent: '✓', failed: '!' };
 function sendCard(kind, name, after) {
   const id = 'sendLog' + (++sendSeq);
   const mark = el('span', { class: 'smark', 'aria-hidden': 'true' });
-  const state = el('span', { class: 'sstate', text: 'Waiting' });
-  // Waiting, × takes it out of the queue (2.38.41); sending, it can't be closed; done, it closes the card.
-  const close = el('button', { type: 'button', class: 'sclose', 'aria-label': 'Take it out of the queue', title: 'Take it out of the queue - it is not sent', text: '×' });
+  const state = el('span', { class: 'sstate sr', text: 'Waiting' });
+  // Waiting, it takes it out of the queue (2.38.41); sending, it can't be closed; done, it closes the card. 2.80.15: the
+  // state is the button - Waiting · Remove, Sending..., ✓ Sent, ✕ Failed.
+  const close = el('button', { type: 'button', class: 'sbtn', 'aria-label': 'Waiting - take it out of the queue', title: 'Take it out of the queue - it is not sent', text: 'Waiting · Remove' });
+  const result = el('p', { class: 'sresult', hidden: true });
+  let started = 0;
   const log = el('pre', { class: 'log', id, tabindex: '0', role: 'log' });
   const logBox = el('details', { class: 'slog', hidden: true }, el('summary', { text: 'Log' }), log);
   const retry = el('button', { type: 'button', class: 'btn small', text: 'Try again', hidden: true, title: 'Send it again' });
   const card = el('section', { class: 'sendcard waiting', 'aria-label': `${sendKinds[kind].title}: ${name}` },
     el('div', { class: 'shead' }, mark, el('div', { class: 'stitle' }, el('h2', { text: sendKinds[kind].title }), el('span', { class: 'sapp', text: name, title: name })), state, close),
-    el('div', { class: 'sbar', 'aria-hidden': 'true' }, el('span')), el('p', { class: 'slast', 'aria-hidden': 'true' }), el('div', { class: 'sfoot' }, logBox, retry));
+    el('div', { class: 'sbar', 'aria-hidden': 'true' }, el('span')), el('p', { class: 'slast', 'aria-hidden': 'true' }), result, el('div', { class: 'sfoot' }, logBox, retry));
   close.addEventListener('click', () => { const i = sendQueue.findIndex(q => q.card && q.card.id === id); if (i >= 0) sendQueue.splice(i, 1); card.remove(); tidySendStack(); });
   // Try again keeps the follow-up (2.38.71): a retry started from Checks still drops the finding once it is sent.
   retry.addEventListener('click', () => { card.remove(); tidySendStack(); queueSend(kind, [name], after); });
@@ -1066,10 +1089,15 @@ function sendCard(kind, name, after) {
   sendStack().append(card);
   const set = (cls, text, done) => {
     card.className = 'sendcard ' + cls; state.textContent = text; mark.textContent = sendIcon[cls] || '';
+    if (cls === 'sending' && !started) started = Date.now();
+    cardButton(close, cls, text, cls === 'waiting' ? 'Waiting' : text || 'Sending...', cls === 'waiting' ? 'Remove' : '');
+    const last = card.querySelector('.slast').textContent.trim().replace(/^\[[A-Z+!]+\]\s*/, '');
+    result.textContent = cls === 'failed' ? cardReason(log) : cls === 'sent' ? `Took ${cardTook(Date.now() - (started || Date.now()))}${last ? ' · ' + last : ''}` : '';
+    result.hidden = !result.textContent;
     if (cls !== 'waiting') logBox.hidden = false;
     logBox.open = cls === 'failed';
     retry.hidden = cls !== 'failed';
-    close.disabled = !done; close.title = done ? 'Close' : 'It closes once it is sent'; close.setAttribute('aria-label', done ? 'Close' : 'Sending - it closes once it is sent');
+    close.disabled = !done && cls !== 'waiting'; close.title = done ? 'Close' : cls === 'waiting' ? 'Take it out of the queue - it is not sent' : 'It closes once it is sent'; close.setAttribute('aria-label', done ? `${text} - close` : cls === 'waiting' ? 'Waiting - take it out of the queue' : `${text} - it closes once it is sent`);
     // Sent: folded to one line after a moment, gone a while later; failed stays until closed, so the log can be read.
     if (cls === 'sent') { setTimeout(() => { if (card.isConnected && !card.matches(':hover, :focus-within')) card.classList.add('folded'); }, 4000); later(); }
     tidySendStack();

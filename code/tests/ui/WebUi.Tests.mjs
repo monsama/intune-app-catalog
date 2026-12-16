@@ -809,6 +809,18 @@ try {
       });
       check(lg.lines === 'H:12:00:01 Packaging|X:12:00:02 ----------|E:12:00:03 Error: Input folder not found|H:Done|H:Build package' && lg.lastA === 'Done' && lg.lastB === 'Build package' && lg.copy,
         `${label}: logs - headings and rules after a time shaped too, Error lines red, the card's last line without rules; Copy keeps the text as written`, JSON.stringify(lg));
+      // 2.80.15: an error line's time stands where the others' do - its highlight put it 4px left.
+      const la = await page.evaluate(async () => {
+        const card = el('div', { class: 'sendcard', style: 'position:fixed;left:0;top:0;width:420px' }, el('pre', { class: 'log' }));
+        document.body.append(card); const pre = card.querySelector('pre');
+        logAppend(pre, '12:00:01 Uploading...\n12:00:09 [FAILED] Intune said 509 - commitFileFailed. Intune is busy - try again in a few minutes.\n12:00:10 [OK] Done\n');
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const xs = [...pre.querySelectorAll('.ln > .lts')].map(t => Math.round(t.getBoundingClientRect().left));
+        // The wrapped part of the long line starts under the text, not under the time.
+        const err = pre.querySelector('.ln.lerr'), tx = err && err.querySelector('.lts');
+        card.remove(); return { xs, err: !!err, time: tx ? tx.textContent : '' };
+      });
+      check(la.err && la.xs.length === 3 && Math.max(...la.xs) - Math.min(...la.xs) <= 1, `${label}: logs - an error line's time lines up with the others'`, JSON.stringify(la));
       // 2.74.0: an action's log goes to the corner card - the inline one stays hidden; a result's log (Checks) isn't moved.
       const rc = await page.evaluate(() => {
         // Nothing else running meanwhile (a step of this test run would put the card's title off for later).

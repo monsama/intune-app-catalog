@@ -2642,6 +2642,88 @@ function Global:Test-StoreProductId {
     return [bool]([string]$Id -cmatch '^(9[0-9A-Z]{11}|XP[0-9A-Z]{12})$')
 }
 
+function Global:Set-DetectionNamePattern {
+    # Pure (sweep 2.80.15): a managed detection script with another $NamePattern (the app's name on devices changed) -
+    # Set-ManagedAppPin keeps the pattern a script has, so a new name never reached Intune. The script as it was when it
+    # has no such line.
+    param([string]$Script, [string]$Pattern)
+    $rx = [regex]"(?m)^\`$NamePattern = '(?:[^']|'')*'"
+    if (-not $rx.IsMatch($Script)) { return $Script }
+    $line = "`$NamePattern = '" + $Pattern.Replace("'", "''") + "'"
+    return $rx.Replace($Script, { param($mm) $line }.GetNewClosure(), 1)
+}
+
+function Global:Get-DetectionNamePattern {
+    # Pure (sweep 2.80.15): the $NamePattern a managed detection script looks for - '' without one.
+    param([string]$Script)
+    $mm = [regex]::Match([string]$Script, "(?m)^\`$NamePattern = '((?:[^']|'')*)'")
+    if ($mm.Success) { return ($mm.Groups[1].Value -replace "''", "'") }
+    return ''
+}
+
+function Global:Get-DetectionMismatchHint {
+    <#
+      2.80.15, pure: an app's devices that report "not detected after install" (0x87D1041C) against Intune's inventory of
+      apps on those devices - when two or more of them list the app anyway, its detection rule is what is wrong, not the
+      install. -Devices: @(@{ device; error; apps = @(@{ displayName; version }) }) - the failed rows with their inventory.
+      -Pattern: the name pattern its detection in Intune looks for (else the one of -NameOnDevices / -AppName).
+      -OtherNames: the other catalog apps' names (theirs aren't this one's); -ManifestNames: the names winget's manifest
+      says Windows lists it under. $null, or @{ Kind = 'name' | 'version' | 'rule'; Devices; Name; Versions; Title; Text }:
+        name    - listed under another name: one of the manifest's, or one holding every word of its own (not another
+                  catalog app's) - the most common on those devices;
+        version - listed under its name, with an older version than the one it should have: the install didn't update it;
+        rule    - listed under its name and version: the rule doesn't match what the installer leaves behind.
+    #>
+    param([string]$AppName, [string]$NameOnDevices, [string]$Wanted, [object[]]$Devices, [string]$Pattern, [string[]]$OtherNames, [string[]]$ManifestNames)
+    $notDetected = @(@($Devices) | Where-Object { $_ -and [string]$_.error -match '(?i)87D1041C|-2016345060' -and $null -ne $_.apps })
+    if ($notDetected.Count -lt 2) { return $null }
+    $own = if ($NameOnDevices) { $NameOnDevices } else { $AppName }
+    $pattern = if ($Pattern) { $Pattern } else { Get-InstalledNamePattern $own }
+    $words = @(([string]$own -split '[^A-Za-z0-9+#]+') | Where-Object { $_.Length -ge 2 })
+    $others = @(@($OtherNames) | Where-Object { $_ -and $_ -ne $own -and $_ -ne $AppName } | ForEach-Object { Get-InstalledNamePattern $_ })
+    $manifest = @(@($ManifestNames) | Where-Object { $_ } | ForEach-Object { Get-InstalledNamePattern $_ })
+    $byName = New-Object System.Collections.Generic.List[object]; $byOther = New-Object System.Collections.Generic.List[object]
+    foreach ($d in $notDetected) {
+        $hit = @(@($d.apps) | Where-Object { $_ -and [string]$_.displayName -match $pattern }) | Select-Object -First 1
+        if ($hit) { $byName.Add($hit); continue }
+        $seen = @{}
+        foreach ($x in @($d.apps)) {
+            if (-not $x) { continue }
+            $dn = [string]$x.displayName
+            if ($seen.ContainsKey($dn)) { continue }
+            $isManifest = @($manifest | Where-Object { $dn -match $_ }).Count -gt 0
+            # A one-word name ("Zoom") only by the manifest's names - "Zoom Outlook Plugin" is another product.
+            $hasWords = $words.Count -ge 2 -and -not @($words | Where-Object { $dn -notmatch ('(?i)(^|[^A-Za-z0-9])' + [regex]::Escape($_) + '($|[^A-Za-z0-9])') }).Count
+            if (-not ($isManifest -or $hasWords)) { continue }
+            if (@($others | Where-Object { $dn -match $_ }).Count) { continue }
+            $seen[$dn] = $true; $byOther.Add($x)
+        }
+    }
+    $vers = { param($l) @($l | ForEach-Object { ([string]$_.version).Trim() } | Where-Object { $_ } | Sort-Object -Unique) }
+    $n = $notDetected.Count
+    if ($byName.Count -ge 2) {
+        $v = @(& $vers $byName)
+        $older = $Wanted -and @($v | Where-Object { Test-InventoryVersionOlder $_ $Wanted }).Count -eq $v.Count -and $v.Count
+        if ($older) {
+            return @{ Kind = 'version'; Devices = $byName.Count; Name = $own; Versions = $v
+                Title = "${AppName}: the install doesn't update it"; Text = "$($byName.Count) of $n devices that report it not detected (0x87D1041C) list $own $($v -join ', ') - older than $Wanted. The installer ran but left the old version: an app that updates itself or a running app may hold it back - see why on its failed devices." }
+        }
+        return @{ Kind = 'rule'; Devices = $byName.Count; Name = $own; Versions = $v
+            Title = "${AppName}: installed, but its detection doesn't find it"; Text = "$($byName.Count) of $n devices that report it not detected (0x87D1041C) list $own$(if ($v.Count) { ' ' + ($v -join ', ') }) - the detection rule doesn't match what the installer leaves behind. Check its detection (where it looks, the version it wants)." }
+    }
+    if ($byOther.Count -ge 2) {
+        # Each name as Windows lists it without the version after it ("Foo Bar 2.1 (x64)" -> "Foo Bar"), the most common.
+        $bareOf = { param($t) $b = ([string]$t -replace '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))+\s*$', '').Trim(); if ($b) { $b } else { [string]$t } }
+        $names = @($byOther | Group-Object { & $bareOf $_.displayName } | Sort-Object Count -Descending)
+        if ([int]$names[0].Count -ge 2) {
+            $bare = [string]$names[0].Name
+            return @{ Kind = 'name'; Devices = [int]$names[0].Count; Name = $bare; Versions = @(& $vers @($names[0].Group))
+                Title = "${AppName}: listed as '$bare' on devices"; Text = "$($names[0].Count) of $n devices that report it not detected (0x87D1041C) list '$bare' - its detection looks for '$own'. Use the name on devices, then Send settings." }
+        }
+    }
+    return $null
+}
+
 function Global:ConvertTo-HomeFailureItems {
     <#
       2.80.8: Home's failed installs, which device and why - pure. -FailApps: @{ name; failed } per app with failures;

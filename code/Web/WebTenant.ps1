@@ -428,6 +428,26 @@ function Global:Find-WebInventoryNames {
     return @{ ok = $true; found = @($read.value); checked = $apps.Count; withManifestNames = $want.Count }
 }
 
+function Global:Get-WebInventoryNameHintFile { Join-Path (Join-Path $Global:App.RootPath 'data') 'inventory-names.json' }
+
+function Global:Update-WebInventoryNameHints {
+    # 2.80.15, the nightly run: Find-WebInventoryNames kept in data\inventory-names.json for Home (Get-WebInventoryNameHints).
+    $r = Find-WebInventoryNames
+    if (-not $r.ok) { return }
+    $rec = [ordered]@{ at = [DateTime]::UtcNow.ToString('o'); found = @($r.found | ForEach-Object { [ordered]@{ app = [string]$_.app; name = [string]$_.name; devices = [int]$_.devices } }) }
+    [System.IO.File]::WriteAllText((Get-WebInventoryNameHintFile), (ConvertTo-Json -InputObject $rec -Depth 5))
+}
+
+function Global:Get-WebInventoryNameHints {
+    # 2.80.15: what the last nightly run found - only apps still in the catalog without a name on devices of their own.
+    param([object[]]$Apps)
+    $f = Get-WebInventoryNameHintFile
+    if (-not (Test-Path -LiteralPath $f)) { return @() }
+    $j = $null; try { $j = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return @() }
+    $open = @{}; foreach ($a in @($Apps)) { if (-not [string]$a.detectedName) { $open[[string]$a.appName] = $true } }
+    return @(@($j.found) | Where-Object { $_ -and $open.ContainsKey([string]$_.app) -and [string]$_.name })
+}
+
 function Global:Get-WebAppInventory {
     <#
       An app's page, Versions (2.46.0): what Intune's inventory says is on devices - every version and how many

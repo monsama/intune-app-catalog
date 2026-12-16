@@ -1253,12 +1253,14 @@
 
 
 <!-- 2.55.0: the run window is a card like the sends beside it - status mark, title, what it does, state, progress bar,
-     the steps of an action with several, the log folded under its last line, Try again when it failed. -->
+     the steps of an action with several, the log folded under its last line, Try again when it failed. 2.80.15: its
+     state is its one button (Running · Hide, Done, Failed - the last two close it) and a line says how it ended. -->
 <dialog id="dlgRun" class="tray sendcard runcard waiting" aria-labelledby="runTitle">
-  <div class="shead"><span class="smark" id="runMark" aria-hidden="true"></span><div class="stitle"><h2 id="runTitle">Working</h2><span class="sapp" id="runText"></span></div><span class="sstate" id="runState" role="status"></span><button type="button" class="sclose" id="btnRunHide" aria-label="Hide - it goes on" title="Hide - it goes on; Working... at the top shows it again">×</button></div>
+  <div class="shead"><span class="smark" id="runMark" aria-hidden="true"></span><div class="stitle"><h2 id="runTitle">Working</h2><span class="sapp" id="runText"></span></div><span class="sstate sr" id="runState" role="status"></span><button type="button" class="sbtn" id="btnRunHide" aria-label="Running - hide (keeps running)" title="Hide (keeps running) - Working... at the top shows it again">Running · Hide</button></div>
   <div class="sbar" aria-hidden="true"><span></span></div>
   <ol class="ssteps" id="runSteps" hidden></ol>
   <p class="slast" id="runLast" aria-hidden="true"></p>
+  <p class="sresult" id="runResult" hidden></p>
   <div class="sfoot"><details class="slog" id="runLogBox"><summary>Log</summary><pre class="log" id="runLog" tabindex="0" role="log"></pre></details><button type="button" class="btn small" id="btnRunStop" hidden title="Let the step running now finish, then stop - the ones after it are not run (Try again runs them later)">Stop after this one</button><button type="button" class="btn small" id="btnRunRetry" hidden>Try again</button></div>
 </dialog>
 
