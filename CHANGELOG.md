@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.9
+
+- A device's catalog apps: an app Intune reports installed that its inventory doesn't list at all (Store apps, scripts like a clean-up or a printer, packages without their own Apps & Features entry) says "Not listed", not "Inventory behind" - it never shows there, it isn't late. "Inventory behind" is kept for an older version the inventory still lists.
+
 ## 2.80.8
 
 Home, clearer - and ImageGlass detected, and the default for iPhone photos:
