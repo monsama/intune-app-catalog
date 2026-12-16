@@ -399,6 +399,24 @@ function Global:Get-WebManifestInstalledNames {
     return @(Get-WingetManifestDisplayNames $mf.manifest | Where-Object { $_ -ne [string]$App.appName })
 }
 
+function Global:Find-WebNameOnDevices {
+    <#
+      2.80.16: the first of -Names (the ones winget's manifest gives) that Intune's inventory lists on devices - the one
+      lookup for an app's page (Versions) and Names on devices (and so Home's hint from the nightly run). Inside
+      Invoke-WebGraph with its $Graph. $null, or @{ Name; Summary (Get-InventoryVersionSummary); Read (the entries read) }.
+    #>
+    param($Graph, [string[]]$Names, [string]$Reference = '', [int]$MaxPages = 0)
+    foreach ($n in @($Names | Where-Object { $_ })) {
+        # One name failing goes on with the next (as each had its own read before) - a refusal (no permission) doesn't.
+        $rd = try { if ($MaxPages -gt 0) { Get-WebInventoryEntries -Graph $Graph -Name $n -MaxPages $MaxPages } else { Get-WebInventoryEntries -Graph $Graph -Name $n } }
+        catch { if ("$($_.Exception.Message)" -match '\b(401|403)\b|Forbidden|Unauthorized|Authorization') { throw }; $null }
+        if (-not $rd) { continue }
+        $sm = Get-InventoryVersionSummary -Entries @($rd.Entries) -Name $n -Reference $Reference
+        if (@($sm.Rows).Count) { return @{ Name = $n; Summary = $sm; Read = $rd } }
+    }
+    return $null
+}
+
 function Global:Find-WebInventoryNames {
     <#
       2.64.0: every winget app found on no device under its name, whose manifest names another one that devices do have
@@ -417,10 +435,8 @@ function Global:Find-WebInventoryNames {
             # Found under its own name: nothing to change.
             $own = @((Get-WebInventoryEntries -Graph $Graph -Name $w.App -MaxPages 1).Entries)
             if (@((Get-InventoryVersionSummary -Entries $own -Name $w.App -Reference '').Rows).Count) { continue }
-            foreach ($n in $w.Names) {
-                $sm = Get-InventoryVersionSummary -Entries @((Get-WebInventoryEntries -Graph $Graph -Name $n -MaxPages 2).Entries) -Name $n -Reference ''
-                if (@($sm.Rows).Count) { $out.Add([ordered]@{ app = $w.App; name = $n; devices = [int]$sm.Devices }); break }
-            }
+            $hit = Find-WebNameOnDevices -Graph $Graph -Names $w.Names -MaxPages 2
+            if ($hit) { $out.Add([ordered]@{ app = $w.App; name = $hit.Name; devices = [int]$hit.Summary.Devices }) }
         }
         $out.ToArray()
     }.GetNewClosure()
@@ -478,12 +494,10 @@ function Global:Get-WebAppInventory {
     # (64-bit)" installs as "Adobe Acrobat (64-bit)"), read straight away when devices have it; kept by "Use this name".
     $manifestName = ''
     if (-not @($sum.Rows).Count -and -not [string]$a.detectedName -and $wk -and $kind -ne 'store') {
-        foreach ($dn in @(Get-WebManifestInstalledNames $a)) {
-            if ($dn -eq $name) { continue }
-            $r2 = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebInventoryEntries -Graph $Graph -Name $dn }.GetNewClosure()
-            if (-not $r2.ok) { continue }
-            $s2 = Get-InventoryVersionSummary -Entries @($r2.value.Entries) -Name $dn -Reference $ref
-            if (@($s2.Rows).Count) { $manifestName = $dn; $name = $dn; $sum = $s2; $read = $r2; break }
+        $dns = @(Get-WebManifestInstalledNames $a | Where-Object { $_ -ne $name })
+        if ($dns.Count) {
+            $r2 = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Find-WebNameOnDevices -Graph $Graph -Names $dns -Reference $ref }.GetNewClosure()
+            if ($r2.ok -and $r2.value) { $manifestName = [string]$r2.value.Name; $name = $manifestName; $sum = $r2.value.Summary; $read = @{ ok = $true; value = $r2.value.Read } }
         }
     }
     if (-not @($sum.Rows).Count -and -not $office) {

@@ -18,6 +18,8 @@ function Global:Save-WebSettings {
     if (-not (Save-GraphSettings -TenantId $tenant -ClientId $client -CertificateThumbprint $thumb)) { return @{ ok = $false; error = "Couldn't write the settings file." } }
     # A sign-in made with the old values must not be reused - see Reset-GraphSession.
     Reset-GraphSession
+    # 2.80.16: another tenant or app registration - nothing read from the one before is shown for this one.
+    Clear-WebIntuneCaches -All
     Write-Log "[OK] Settings saved. Client: $client, Tenant: $tenant."
     return @{ ok = $true; state = (Get-WebState) }
 }

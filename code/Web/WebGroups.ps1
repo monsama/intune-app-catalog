@@ -1081,6 +1081,23 @@ function Global:Find-WebDevices {
     return @{ ok = $true; devices = $list; truncated = $more }
 }
 
+function Global:Read-WebDeviceDetectedApps {
+    <#
+      2.80.16: one device's apps in Intune's inventory (detectedApps: displayName, version) - the one reader for the
+      device page (always anew) and Home's detection hints, kept per device in DeviceInvCache for -MaxAgeMinutes. Called
+      inside Invoke-WebGraph with its $Graph; a refusal (no permission) goes on to it, so it is recorded and said.
+    #>
+    param($Graph, [string]$Id, [switch]$Fresh, [int]$MaxAgeMinutes = 30)
+    if (-not $Global:App.DeviceInvCache) { $Global:App.DeviceInvCache = [hashtable]::Synchronized(@{}) }
+    $hit = $Global:App.DeviceInvCache[$Id]
+    if (-not $Fresh -and $hit -and ((Get-Date) - $hit.At).TotalMinutes -lt $MaxAgeMinutes) { return @($hit.Apps) }
+    $list = New-Object System.Collections.Generic.List[object]
+    $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$Id/detectedApps?`$select=displayName,version&`$top=999"
+    for ($p = 0; $u -and $p -lt 10; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }
+    $Global:App.DeviceInvCache[$Id] = @{ At = (Get-Date); Apps = $list.ToArray() }
+    return $list.ToArray()
+}
+
 function Global:Get-WebDeviceApps {
     <#
       Updates > By device (2.38.101): one device's catalog apps from Intune's inventory of apps on it - those with an
@@ -1093,9 +1110,8 @@ function Global:Get-WebDeviceApps {
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
         $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName,userPrincipalName,lastSyncDateTime,azureADDeviceId,operatingSystem"
-        $apps = New-Object System.Collections.Generic.List[object]
-        $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/detectedApps?`$select=displayName,version&`$top=999"
-        for ($pages = 0; $u -and $pages -lt 10; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $apps.Add($x) } }; $u = [string]$page.'@odata.nextLink' }
+        # Read anew - and kept for Home's hints (2.80.16: one reader, Read-WebDeviceDetectedApps).
+        $apps = @(Read-WebDeviceDetectedApps -Graph $Graph -Id $id -Fresh)
         $entra = ''
         $dev = ([string]$d.azureADDeviceId).Trim()
         if ($dev -match '^[0-9a-fA-F-]{36}$' -and $dev -ne '00000000-0000-0000-0000-000000000000') {
@@ -1112,7 +1128,7 @@ function Global:Get-WebDeviceApps {
             }
             catch { $groups = $null }
         }
-        @{ Device = $d; Apps = $apps.ToArray(); Entra = $entra; Groups = $groups }
+        @{ Device = $d; Apps = $apps; Entra = $entra; Groups = $groups }
     }.GetNewClosure()
     if (-not $read.ok) { return $read }
     $d = $read.value.Device

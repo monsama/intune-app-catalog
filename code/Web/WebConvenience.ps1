@@ -399,30 +399,26 @@ function Global:Get-WebDetectionMismatchItems {
       (Get-DetectionMismatchHint). @(@{ Title; Text; Acts }).
     #>
     param([object[]]$Fails, [object[]]$Apps, [switch]$Fresh)
-    if (-not $Global:App.DeviceInvCache) { $Global:App.DeviceInvCache = [hashtable]::Synchronized(@{}) }
     $out = New-Object System.Collections.Generic.List[object]
     $byApp = @(@($Fails) | Where-Object { $_ -and [string]$_.error -match '(?i)87D1041C|-2016345060' -and [string]$_.id -match '^[0-9a-fA-F-]{36}$' } | Group-Object { [string]$_.app } | Where-Object { $_.Count -ge 2 })
     foreach ($g in @($byApp | Select-Object -First 5)) {
         $a = @($Apps | Where-Object { [string]$_.appName -eq $g.Name }) | Select-Object -First 1
         if (-not $a -or $a.office -or (Test-StoreProductId ([string]$a.wingetId))) { continue }
         $rows = @($g.Group | Sort-Object { [string]$_.id } -Unique | Select-Object -First 4)
-        $need = @($rows | ForEach-Object { [string]$_.id } | Where-Object { $hit = $Global:App.DeviceInvCache[$_]; $Fresh -or -not $hit -or ((Get-Date) - $hit.At).TotalMinutes -ge 30 })
-        if ($need.Count) {
-            $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
-                param($Graph)
-                $got = @{}
-                foreach ($id in $need) {
-                    $list = New-Object System.Collections.Generic.List[object]
-                    $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/detectedApps?`$select=displayName,version&`$top=999"
-                    # A device gone since is skipped; a refusal (no permission) goes on, so it is recorded and said (sweep 2.80.15).
-                    try { for ($p = 0; $u -and $p -lt 5; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }; $got[$id] = $list.ToArray() }
-                    catch { if ("$($_.Exception.Message)" -match '\b(401|403)\b|Forbidden|Unauthorized|Authorization') { throw } }
-                }
-                $got
-            }.GetNewClosure()
-            if ($read.ok -and $read.value) { foreach ($k in @($read.value.Keys)) { $Global:App.DeviceInvCache[$k] = @{ At = (Get-Date); Apps = @($read.value[$k]) } } }
-        }
-        $devs = @($rows | ForEach-Object { $hit = $Global:App.DeviceInvCache[[string]$_.id]; if ($hit) { [pscustomobject]@{ device = [string]$_.device; error = [string]$_.error; apps = @($hit.Apps) } } })
+        # The devices' inventory - kept 30 minutes, shared with the device page (Read-WebDeviceDetectedApps, 2.80.16): Graph
+        # only for those not kept (sweep 2.80.16: asked each time, a sign-in failing hid what was kept, and an empty call
+        # cleared a missing permission without asking for it); what was read stays usable when a later one fails.
+        $ids = @($rows | ForEach-Object { [string]$_.id } | Where-Object { $hit = $(if ($Global:App.DeviceInvCache) { $Global:App.DeviceInvCache[$_] }); $Fresh -or -not $hit -or ((Get-Date) - $hit.At).TotalMinutes -ge 30 })
+        if ($ids.Count) { [void](Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+            param($Graph)
+            foreach ($id in $ids) {
+                # A device gone since is skipped; a refusal (no permission) goes on, so it is recorded and said (sweep 2.80.15).
+                try { [void](Read-WebDeviceDetectedApps -Graph $Graph -Id $id -Fresh:$Fresh) }
+                catch { if ("$($_.Exception.Message)" -match '\b(401|403)\b|Forbidden|Unauthorized|Authorization') { throw } }
+            }
+            $true
+        }.GetNewClosure()) }
+        $devs = @($rows | ForEach-Object { $hit = $(if ($Global:App.DeviceInvCache) { $Global:App.DeviceInvCache[[string]$_.id] }); if ($hit) { [pscustomobject]@{ device = [string]$_.device; error = [string]$_.error; apps = @($hit.Apps) } } })
         # The name its detection in Intune looks for (sweep 2.80.15) - not the catalog's, which may not have been sent yet.
         $sentPattern = Get-DetectionNamePattern ([string]$(if ($a.metadata -and $a.metadata.detectionRule) { $a.metadata.detectionRule.Script_Content }))
         $ownPattern = Get-InstalledNamePattern $(if ([string]$a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })

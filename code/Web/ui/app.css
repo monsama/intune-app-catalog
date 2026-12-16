@@ -481,7 +481,6 @@ dialog.ask h2 { font-size: var(--h-title); line-height: 1.4; }
 .depbox .deprows label > input { display: inline-block; width: auto; margin: 0; flex: none; }
 .depbox .deprows label > span { flex: 1; min-width: 0; }
 
-
 /* ---- batch preview, deploy queue, saved views ---- */
 .preview { margin-top: 12px; }
 .preview .plan tr.first td { border-top: 1px solid var(--bd); }
@@ -822,7 +821,6 @@ label > .chipbox input.chipinput { margin-top: 0; }
 .edtabs { position: sticky; top: -16px; z-index: 5; display: flex; margin: 0 0 12px; background: var(--surface); border-bottom: 1px solid var(--bd); }
 .edtab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
 
-
 td.src { font-size: 12px; color: var(--muted); }
 /* The change history (History dialog) */
 #histChanges { list-style: none; margin: 0 0 8px; padding: 0; max-height: 46vh; overflow: auto; }
@@ -1033,7 +1031,6 @@ input.qedit { padding: 3px 8px; font-size: 12px; width: 180px; }
 .pagebtns { margin-left: auto; display: flex; gap: 4px; }
 .pagebtns .iconbtn { height: 34px; width: 36px; padding: 0; }
 @media (max-width: 640px) {  .pagetitle { font-size: 16px; } }
-
 
 /* ---- editor: Install with (Winget apps) ---- */
 .methodrow { display: grid; gap: 6px; margin: 4px 0 10px; }
@@ -2064,42 +2061,15 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
    row over the full width (the log reads better wide, and the server shows Packaging alone). */
 @media (min-width: 801px) { .attention .att > button, .attention .att > .btn { width: 172px; justify-content: center; text-align: center; white-space: normal; } }
 #sec-packaging .cols > .col, #sec-diagnostics .cols > .col { grid-column: 1 / -1; }
-/* 2.38.37: the Stage column's next-step buttons one width (Send settings, Checks, Edit, ...), so they line up like the pills. */
-/* 2.38.39: one small window per send, side by side in the bottom right corner - the newest left of the others. */
-.sendstack { position: fixed; right: 16px; bottom: 16px; z-index: 41; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 10px; max-width: calc(100vw - 32px); max-height: 60vh; overflow-y: auto; pointer-events: none; }
-/* 2.38.69: the send cards look like the dialogs - a status mark, title and app, a bar while it runs, the log folded. */
-.sendcard { pointer-events: auto; width: 320px; max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: 12px 12px 10px 14px; box-shadow: 0 10px 32px rgba(16, 24, 40, .22); box-sizing: border-box; overflow: hidden; position: relative; transition: padding .2s; }
-.sendcard::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--bd); }
-.sendcard.sending::before { background: var(--accent); } .sendcard.sent::before { background: var(--ok); } .sendcard.failed::before { background: var(--err); }
-.sendcard .shead { display: flex; align-items: center; gap: 10px; }
-.sendcard .smark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--bd2); color: var(--muted); }
-.sendcard.sending .smark { background: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: sspin .8s linear infinite; box-sizing: border-box; }
-.sendcard.sent .smark { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
-.sendcard.failed .smark { background: color-mix(in srgb, var(--err) 18%, transparent); color: var(--err); }
+
+  
+
 @keyframes sspin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .sendcard.sending .smark { animation: none; } }
-.sendcard .stitle { flex: 1; min-width: 0; display: grid; }
-.sendcard .stitle h2 { margin: 0; font-size: var(--h-label); font-weight: 600; }
-.sendcard .sapp { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sendcard .sstate { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.sendcard.sent .sstate { color: var(--ok); } .sendcard.failed .sstate { color: var(--err); font-weight: 600; }
-.sendcard .sclose { flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
-.sendcard .sclose:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
-.sendcard .sclose:disabled { opacity: .35; cursor: default; }
-.sendcard .sbar { height: 3px; margin: 10px 0 0; border-radius: 999px; background: var(--bd2); overflow: hidden; display: none; }
-.sendcard.sending .sbar { display: block; }
-.sendcard .sbar span { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 999px; animation: sbar 1.3s ease-in-out infinite; }
+
+ 
+
 @keyframes sbar { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
-@media (prefers-reduced-motion: reduce) { .sendcard .sbar span { animation: none; width: 100%; } }
-.sendcard .sfoot { display: flex; align-items: center; gap: 8px; }
-.sendcard .sfoot:has(> :not([hidden])) { margin-top: 8px; }
-.sendcard .slog { flex: 1; min-width: 0; }
-.sendcard .slog > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
-.sendcard .slog .log { max-height: 26vh; margin-top: 6px; font-size: 11px; }
-.sendcard.folded { padding-top: 8px; padding-bottom: 8px; }
-.sendcard.folded .sfoot { display: none; }
-.sendstack .smore { pointer-events: auto; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); padding: 4px 10px; box-shadow: var(--shadow); }
-@media (max-width: 720px) { .sendstack { flex-direction: column-reverse; flex-wrap: nowrap; } .sendcard { width: auto; } }
+
 .rwhat .pill { margin-left: 8px; vertical-align: 1px; }
 #sec-about .cols > .col.wide { grid-column: 1 / -1; }
 /* 2.38.41 GUI review */
@@ -2172,13 +2142,6 @@ input[type=file] { padding: 0; height: auto; border: 0; background: none; box-sh
 #viewGroups .gfilter .muted { flex: 1 1 auto; }
 /* Side panel (2.38.69): the stage on its own line, its explanation under it - the pill sat inside wrapped text. */
 .apppanel .pstage { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-/* A failed card: the log the full width, Try again under it. */
-.sendcard .sfoot { flex-wrap: wrap; }
-.sendcard .slog[open] { flex: 1 1 100%; }
-.sendcard .sfoot > .btn { margin-left: auto; }
-/* The cards line up at their bottom edge (2.38.69): with wrap-reverse the cross axis runs upward, so flex-start is the bottom. */
-.sendstack { align-items: flex-start; }
-.sendstack .smore { align-self: flex-start; }
 
 /* ---------------------------------------------------------------- 2.38.70: logs that read like the app */
 .logwrap { position: relative; }
@@ -2206,14 +2169,7 @@ pre.log .ln.lerr { color: var(--log-err-line); background: rgba(255, 82, 82, .12
 pre.log .ln.lwarn { color: var(--log-warn-line); }
 pre.log .ln.lok { color: inherit; }
 pre.log .ln.ldetail { color: var(--log-muted); }
-/* 2.38.71 GUI sweep */
-/* The send cards stay clear of a tray dialog (Package's log) - and of a dialog's footer (placeSendStack, guide.js). */
-/* ...and of minimized dialogs' chips in the corner. */
-body:has(> #dlgTray) > .sendstack { bottom: 80px; }
-/* Narrower windows: one column on the right, not rows that break unevenly over the page. */
-@media (max-width: 1000px) { .sendstack { flex-direction: column-reverse; flex-wrap: nowrap; align-items: flex-end; max-width: 340px; } .sendstack .smore { align-self: flex-end; } .sendcard { width: 100%; } }
-/* A card's log is as tall as what it holds - a two-line error isn't a 120 px black box. */
-.sendcard .slog .log { min-height: 0; }
+
 /* Copy sits on the log's own colour, clear of the scrollbar - the text no longer shows through it. */
 .logwrap > .logcopy { right: 20px; background: var(--log); }
 .logwrap > .logcopy:hover { background: color-mix(in srgb, var(--log) 80%, #fff); }
@@ -2639,8 +2595,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 .hovercard.sendsumcard .sendsum { margin: 0; }
 /* 2.48.5: Needs attention over the full width - the shortcuts under it. */
 .homegrid { grid-template-columns: minmax(0, 1fr); }
-/* 2.48.5: beside a tray dialog (its log at the bottom right), not floating above it in the middle of the page. */
-@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; right: calc(min(420px, 100vw - 32px) + 32px); max-width: 340px; flex-direction: column-reverse; flex-wrap: nowrap; } }
+
 /* 2.48.5: Pick a group - without a kind label the name has the whole row (it was squeezed into the label's 64px). */
 #dlgPick .picklist li:not(:has(> .mtype)) { grid-template-columns: minmax(0, 1fr) auto; }
 #dlgPick #pickQuery { width: 100%; box-sizing: border-box; }
@@ -2654,8 +2609,7 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* Minimized chips clear of the run tray's Close, and of a maximized dialog's footer. */
 body:has(> dialog.tray[open]) > #dlgTray { bottom: calc(70vh + 32px); }
 dialog.maxed > #dlgTray { bottom: 76px; }
-/* Narrow windows with a tray open: the send cards at the bottom left, beside it. */
-@media (max-width: 1000px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; left: calc(var(--side, 0px) + 16px); right: auto; } }
+
 /* Editor, package files on narrow windows: the name keeps its room. */
 @media (max-width: 760px) { #aPkgInfo .pkgfiles li { grid-template-columns: minmax(0, 1fr) auto 5em 1.6em; } #aPkgInfo .pkgfiles li > :nth-child(4) { display: none; } }
 /* Device names and sign-in names break between words, not at any letter (the column was starved). */
@@ -2877,27 +2831,6 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 /* On a wide window only (CI's wider fonts: at 1000 px a table ran 14 px past its box). */
 @media (min-width: 1280px) { .apbody table.plan:not(.apdevs) td:first-child { white-space: nowrap; } .apbody table.apact td:nth-child(2) { white-space: nowrap; } }
 
-/* ---- 2.55.0: one kind of card in the corner - the run window looks and behaves like a send's card ---- */
-dialog#dlgRun.sendcard { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
-  padding: 12px 12px 10px 14px; z-index: 40; border-radius: var(--r-l); }
-dialog#dlgRun.sendcard .stitle h2 { font-size: var(--h-label); }
-/* What it does, in full (it can be two lines: "Building X. Then: Y"). */
-dialog#dlgRun .sapp { white-space: normal; overflow: visible; }
-dialog#dlgRun .log { max-height: 34vh; }
-/* The log's last line under the card while it runs - what is happening now, without opening the log (send cards too). */
-.sendcard .slast { margin: 6px 0 0; font: 11px/1.4 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sendcard .slast:empty, .sendcard.folded .slast, .sendcard.sent .slast { display: none; }
-/* The steps of an action with several: each with its mark, what it is and how it went. */
-.sendcard .ssteps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
-.sendcard .ssteps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: start; font-size: 13px; }
-.sendcard .ssteps .stm { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--bd2); color: var(--muted); box-sizing: border-box; }
-.sendcard .ssteps li.running .stm { background: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: sspin .8s linear infinite; }
-.sendcard .ssteps li.done .stm { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
-.sendcard .ssteps li.failed .stm { background: color-mix(in srgb, var(--err) 18%, transparent); color: var(--err); }
-.sendcard .ssteps li.notrun, .sendcard .ssteps li.waiting { color: var(--muted); }
-.sendcard .ssteps .std { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.sendcard .ssteps li.failed .std { color: var(--err); }
-@media (prefers-reduced-motion: reduce) { .sendcard .ssteps li.running .stm { animation: none; } }
 /* While it runs, the run card's corner button is "Hide" (it keeps running) - a word, not the × that closes (2.55.0). */
 
 /* ---- 2.55.1: standards - the same sizes everywhere (a layout test measures them) ---- */
@@ -2911,10 +2844,6 @@ h1, h2, h3, h4 { font-weight: 600; }
 #homeList .ackbtn.iconbtn { height: var(--btn-s); width: var(--btn-s); }
 /* Add apps' "Fill in by hand...": the height of the tabs' row it sits in, like a regular button. */
 .addtabrow > #btnAddBlank { height: 34px; padding-block: 0; }
-/* The cards in the corner one width - sends and the run card alike. */
-.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
-dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
-@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { right: calc(min(var(--card-w), 100vw - 32px) + 32px); max-width: var(--card-w); } }
 
 /* 2.56.0: Home rows - one main button that fits its label, and the ⋯ menu beside it. */
 #homeList li.att > .btn:not(.iconbtn) { width: auto; min-width: 9.5em; white-space: nowrap; }
@@ -2966,28 +2895,6 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 #grid .stage .next.quiet { opacity: .45; }
 #grid tr:hover .stage .next.quiet, #grid .stage .next.quiet:focus-visible { opacity: 1; }
 
-/* 2.80.15: a card's state is its one button - one width in every state: Running · Hide (the accent's soft tone),
-   ✓ Done / Sent (green) and ✕ Failed (red) close it. The head takes the state's tone, a line under it says how it ended. */
-.sendcard .sbtn { flex: none; width: 124px; height: 26px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-m); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; background: var(--bd2); color: var(--fg); }
-.sendcard.sending .sbtn { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
-.sendcard.waiting .sbtn { background: var(--bd2); color: var(--muted); font-weight: 500; }
-.sendcard.sent .sbtn { background: var(--ok); color: var(--surface); }
-.sendcard.sent .sbtn.stopped { background: var(--bd2); color: var(--fg); }
-.sendcard.failed .sbtn { background: var(--err); color: var(--surface); }
-.sendcard .sbtn:hover:not(:disabled) { filter: brightness(.94); }
-.sendcard.sending .sbtn:disabled { cursor: default; }
-.sendcard .sbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.sendcard.sent .shead, .sendcard.failed .shead { margin: -12px -12px 0 -14px; padding: 12px 12px 10px 14px; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--ok-bg); }
-.sendcard.failed .shead { background: var(--err-bg); }
-.sendcard.folded .shead { margin-top: -8px; margin-bottom: -8px; padding-top: 8px; padding-bottom: 8px; border-radius: var(--r-l); }
-.sendcard.failed { border-color: color-mix(in srgb, var(--err) 45%, var(--bd)); }
-.sendcard.failed .slast { display: none; }
-.sendcard.sent::before, .sendcard.failed::before { width: 4px; }
-.sendcard .sresult { margin: 10px 0 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
-.sendcard.sent .sresult { color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sendcard.failed .sresult { color: var(--err); font-weight: 500; }
-.sendcard.folded .sresult { display: none; }
-@media (forced-colors: active) { .sendcard .sbtn { border-color: ButtonText; } }
 .apdevs .apsync { margin-left: 6px; padding: 0 8px; }
 /* 2.67.0: A user... on the Devices page. */
 .usrpick, .usrdevs { list-style: none; margin: 6px 0; padding: 0; }
@@ -3008,12 +2915,6 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 .pcnote.selfnote .btn { font-family: inherit; margin-top: 4px; }
 .relpre { margin: 6px 0; padding-left: 18px; font-size: 12px; line-height: 1.5; }
 
-/* 2.74.0: the card's log opened - more room to read it (wider, taller); folded, the card is as small as before. */
-/* The action card only (sweep 2.74.0: a send card in the stack grew past it and was clipped); still at most 70vh - the
-   minimized windows sit above that. The stack beside it moves over by the wider card. */
-dialog#dlgRun.sendcard:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); }
-dialog#dlgRun:has(.slog[open]) .log { max-height: 46vh; }
-@media (min-width: 1001px) { body:has(> dialog#dlgRun[open] .slog[open]) > .sendstack { right: calc(min(600px, 100vw - 32px) + 32px); } }
 /* An action's log shown in the corner card instead (2.74.0) - no "log appears here" box left in its page or dialog. */
 pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .gcard .gchip.gdup { border-color: var(--warn); border-style: dotted; }
@@ -3095,6 +2996,117 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 /* 2.80.15: the cards in the corner wider (a long app name beside the state button) and above the status bar at the
    bottom - they covered the version. A failed send's card, its log open, as wide as the action card's then. */
 :root { --card-w: 420px; --card-bottom: 38px; }
+
+/* ---------------------------------------------------------------- the cards in the corner (2.80.16: their rules
+   together, in the order they had - the action card, the send cards, their state button, log and placement). */
+/* 2.38.39: one small window per send, side by side in the bottom right corner - the newest left of the others. */
+.sendstack { position: fixed; right: 16px; bottom: 16px; z-index: 41; display: flex; flex-direction: row-reverse; flex-wrap: wrap-reverse; gap: 10px; max-width: calc(100vw - 32px); max-height: 60vh; overflow-y: auto; pointer-events: none; }
+/* 2.38.69: the send cards look like the dialogs - a status mark, title and app, a bar while it runs, the log folded. */
+.sendcard { pointer-events: auto; width: 320px; max-width: calc(100vw - 32px); background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); padding: 12px 12px 10px 14px; box-shadow: 0 10px 32px rgba(16, 24, 40, .22); box-sizing: border-box; overflow: hidden; position: relative; transition: padding .2s; }
+.sendcard::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--bd); }
+.sendcard.sending::before { background: var(--accent); }
+.sendcard.sent::before { background: var(--ok); }
+.sendcard.failed::before { background: var(--err); }
+.sendcard .shead { display: flex; align-items: center; gap: 10px; }
+.sendcard .smark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; background: var(--bd2); color: var(--muted); }
+.sendcard.sending .smark { background: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: sspin .8s linear infinite; box-sizing: border-box; }
+.sendcard.sent .smark { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.sendcard.failed .smark { background: color-mix(in srgb, var(--err) 18%, transparent); color: var(--err); }
+@media (prefers-reduced-motion: reduce) { .sendcard.sending .smark { animation: none; } }
+.sendcard .stitle { flex: 1; min-width: 0; display: grid; }
+.sendcard .stitle h2 { margin: 0; font-size: var(--h-label); font-weight: 600; }
+.sendcard .sapp { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sendcard .sstate { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.sendcard.sent .sstate { color: var(--ok); }
+.sendcard.failed .sstate { color: var(--err); font-weight: 600; }
+.sendcard .sclose { flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.sendcard .sclose:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
+.sendcard .sclose:disabled { opacity: .35; cursor: default; }
+.sendcard .sbar { height: 3px; margin: 10px 0 0; border-radius: 999px; background: var(--bd2); overflow: hidden; display: none; }
+.sendcard.sending .sbar { display: block; }
+.sendcard .sbar span { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 999px; animation: sbar 1.3s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .sendcard .sbar span { animation: none; width: 100%; } }
+.sendcard .sfoot { display: flex; align-items: center; gap: 8px; }
+.sendcard .sfoot:has(> :not([hidden])) { margin-top: 8px; }
+.sendcard .slog { flex: 1; min-width: 0; }
+.sendcard .slog > summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+.sendcard .slog .log { max-height: 26vh; margin-top: 6px; font-size: 11px; }
+.sendcard.folded { padding-top: 8px; padding-bottom: 8px; }
+.sendcard.folded .sfoot { display: none; }
+.sendstack .smore { pointer-events: auto; font-size: 12px; color: var(--muted); background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); padding: 4px 10px; box-shadow: var(--shadow); }
+@media (max-width: 720px) { .sendstack { flex-direction: column-reverse; flex-wrap: nowrap; } .sendcard { width: auto; } }
+/* A failed card: the log the full width, Try again under it. */
+.sendcard .sfoot { flex-wrap: wrap; }
+.sendcard .slog[open] { flex: 1 1 100%; }
+.sendcard .sfoot > .btn { margin-left: auto; }
+/* The cards line up at their bottom edge (2.38.69): with wrap-reverse the cross axis runs upward, so flex-start is the bottom. */
+.sendstack { align-items: flex-start; }
+.sendstack .smore { align-self: flex-start; }
+/* 2.38.71 GUI sweep */
+/* The send cards stay clear of a tray dialog (Package's log) - and of a dialog's footer (placeSendStack, guide.js). */
+/* ...and of minimized dialogs' chips in the corner. */
+body:has(> #dlgTray) > .sendstack { bottom: 80px; }
+/* Narrower windows: one column on the right, not rows that break unevenly over the page. */
+@media (max-width: 1000px) { .sendstack { flex-direction: column-reverse; flex-wrap: nowrap; align-items: flex-end; max-width: 340px; } .sendstack .smore { align-self: flex-end; } .sendcard { width: 100%; } }
+/* A card's log is as tall as what it holds - a two-line error isn't a 120 px black box. */
+.sendcard .slog .log { min-height: 0; }
+/* 2.48.5: beside a tray dialog (its log at the bottom right), not floating above it in the middle of the page. */
+@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; right: calc(min(420px, 100vw - 32px) + 32px); max-width: 340px; flex-direction: column-reverse; flex-wrap: nowrap; } }
+/* Narrow windows with a tray open: the send cards at the bottom left, beside it. */
+@media (max-width: 1000px) { body:has(> dialog.tray[open]) > .sendstack { bottom: 16px; left: calc(var(--side, 0px) + 16px); right: auto; } }
+/* ---- 2.55.0: one kind of card in the corner - the run window looks and behaves like a send's card ---- */
+dialog#dlgRun.sendcard { position: fixed; inset: auto 16px 16px auto; margin: 0; width: min(420px, calc(100vw - 32px)); max-height: 70vh; overflow: auto;
+  padding: 12px 12px 10px 14px; z-index: 40; border-radius: var(--r-l); }
+dialog#dlgRun.sendcard .stitle h2 { font-size: var(--h-label); }
+/* What it does, in full (it can be two lines: "Building X. Then: Y"). */
+dialog#dlgRun .sapp { white-space: normal; overflow: visible; }
+dialog#dlgRun .log { max-height: 34vh; }
+/* The log's last line under the card while it runs - what is happening now, without opening the log (send cards too). */
+.sendcard .slast { margin: 6px 0 0; font: 11px/1.4 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sendcard .slast:empty, .sendcard.folded .slast, .sendcard.sent .slast { display: none; }
+/* The steps of an action with several: each with its mark, what it is and how it went. */
+.sendcard .ssteps { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; }
+.sendcard .ssteps li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 2px 8px; align-items: start; font-size: 13px; }
+.sendcard .ssteps .stm { width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; background: var(--bd2); color: var(--muted); box-sizing: border-box; }
+.sendcard .ssteps li.running .stm { background: none; border: 2px solid var(--accent-soft); border-top-color: var(--accent); animation: sspin .8s linear infinite; }
+.sendcard .ssteps li.done .stm { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.sendcard .ssteps li.failed .stm { background: color-mix(in srgb, var(--err) 18%, transparent); color: var(--err); }
+.sendcard .ssteps li.notrun, .sendcard .ssteps li.waiting { color: var(--muted); }
+.sendcard .ssteps .std { grid-column: 2; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.sendcard .ssteps li.failed .std { color: var(--err); }
+@media (prefers-reduced-motion: reduce) { .sendcard .ssteps li.running .stm { animation: none; } }
+/* The cards in the corner one width - sends and the run card alike. */
+.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
+dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
+@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { right: calc(min(var(--card-w), 100vw - 32px) + 32px); max-width: var(--card-w); } }
+/* 2.80.15: a card's state is its one button - one width in every state: Running · Hide (the accent's soft tone),
+   ✓ Done / Sent (green) and ✕ Failed (red) close it. The head takes the state's tone, a line under it says how it ended. */
+.sendcard .sbtn { flex: none; width: 124px; height: 26px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-m); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; background: var(--bd2); color: var(--fg); }
+.sendcard.sending .sbtn { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.sendcard.waiting .sbtn { background: var(--bd2); color: var(--muted); font-weight: 500; }
+.sendcard.sent .sbtn { background: var(--ok); color: var(--surface); }
+.sendcard.sent .sbtn.stopped { background: var(--bd2); color: var(--fg); }
+.sendcard.failed .sbtn { background: var(--err); color: var(--surface); }
+.sendcard .sbtn:hover:not(:disabled) { filter: brightness(.94); }
+.sendcard.sending .sbtn:disabled { cursor: default; }
+.sendcard .sbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sendcard.sent .shead, .sendcard.failed .shead { margin: -12px -12px 0 -14px; padding: 12px 12px 10px 14px; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--ok-bg); }
+.sendcard.failed .shead { background: var(--err-bg); }
+.sendcard.folded .shead { margin-top: -8px; margin-bottom: -8px; padding-top: 8px; padding-bottom: 8px; border-radius: var(--r-l); }
+.sendcard.failed { border-color: color-mix(in srgb, var(--err) 45%, var(--bd)); }
+.sendcard.failed .slast { display: none; }
+.sendcard.sent::before, .sendcard.failed::before { width: 4px; }
+.sendcard .sresult { margin: 10px 0 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.sendcard.sent .sresult { color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sendcard.failed .sresult { color: var(--err); font-weight: 500; }
+.sendcard.folded .sresult { display: none; }
+@media (forced-colors: active) { .sendcard .sbtn { border-color: ButtonText; } }
+/* 2.74.0: the card's log opened - more room to read it (wider, taller); folded, the card is as small as before. */
+/* The action card only (sweep 2.74.0: a send card in the stack grew past it and was clipped); still at most 70vh - the
+   minimized windows sit above that. The stack beside it moves over by the wider card. */
+dialog#dlgRun.sendcard:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); }
+dialog#dlgRun:has(.slog[open]) .log { max-height: 46vh; }
+@media (min-width: 1001px) { body:has(> dialog#dlgRun[open] .slog[open]) > .sendstack { right: calc(min(600px, 100vw - 32px) + 32px); } }
 dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 .sendstack { bottom: var(--card-bottom); }
 @media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: var(--card-bottom); } }
@@ -3102,3 +3114,4 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 @media (min-width: 1001px) { body:not(:has(> dialog.tray[open])) > .sendstack > .sendcard.failed:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); } }
 /* Sweep 2.80.15: up to 1000px the stack is one column - as wide as its cards, never cutting them off on the left. */
 @media (max-width: 1000px) { .sendstack { max-width: min(var(--card-w), calc(100vw - 32px)); } .sendstack > .sendcard { width: 100%; } }
+
