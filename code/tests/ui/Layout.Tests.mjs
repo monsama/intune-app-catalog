@@ -49,7 +49,14 @@ try {
             squeezed: [...document.querySelectorAll('.gsplit > *, .devsplit > *, .pfacts > *, .homegrid > *')].filter(x => x.offsetParent && !/splitter/.test(x.className) && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().width < 160 && x.offsetWidth < x.scrollWidth + 160 && getComputedStyle(x).display !== 'none' && (x.textContent || '').trim().length > 0).map(x => (x.id || x.className) + ':' + Math.round(x.getBoundingClientRect().width)),
             // 2.80.7: label and value of a fact row on one line - the first line of text of each, its middle, within 3px.
             kvOff: (() => {
-              const line = n => { const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT, { acceptNode: t => t.textContent.trim() && t.parentElement.offsetParent ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP }); const t = w.nextNode(); if (!t) return null; const r = document.createRange(); r.selectNodeContents(t); const b = r.getClientRects()[0]; return b ? (b.top + b.bottom) / 2 : null; };
+              // The first thing shown in it: a line of text, or a control (a select's text is no text node of its own).
+              const ctl = /^(SELECT|INPUT|BUTTON|TEXTAREA)$/;
+              const line = n => {
+                const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: t => t.nodeType === 1 ? (ctl.test(t.tagName) && t.offsetParent ? NodeFilter.FILTER_ACCEPT : t.tagName === 'SELECT' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : (t.textContent.trim() && t.parentElement.offsetParent && !t.parentElement.closest('select') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+                const t = w.nextNode(); if (!t) return null;
+                let b; if (t.nodeType === 1) b = t.getBoundingClientRect(); else { const r = document.createRange(); r.selectNodeContents(t); b = r.getClientRects()[0]; }
+                return b ? (b.top + b.bottom) / 2 : null;
+              };
               return [...document.querySelectorAll('.kv')].filter(x => x.offsetParent && x.children.length >= 2).map(x => { const a = line(x.children[0]), b = line(x.children[1]); return a == null || b == null ? null : { k: x.children[0].textContent.trim(), off: Math.round(Math.abs(a - b) * 10) / 10 }; }).filter(x => x && x.off > 3);
             })(),
             // A card or panel wider than its parent (the members' sign-in names did that).
