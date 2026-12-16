@@ -1157,7 +1157,9 @@ dialog > #dlgTray { position: fixed; }
 .pverwrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pver { width: 100%; max-width: 260px; padding: 2px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pverx { font-size: 12px; }
-.pfacts .kv:has(.pver) { align-items: center; }
+.pfacts .kv:has(.pver) { align-items: start; }
+/* 2.80.7: the label on the line of the version's dropdown - not in the middle of it and the lines under it (10px low). */
+.pfacts .kv:has(.pver) > .k { display: flex; align-items: center; min-height: 30px; }
 /* The editor and Add apps keep one size and place on every tab: the tab bar and the buttons don't move under the mouse. */
 dialog#dlgApp:not(.maxed) { margin-top: 4vh; height: min(90vh, 960px); }
 dialog#dlgApp > form { display: flex; flex-direction: column; }
