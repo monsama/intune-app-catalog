@@ -3042,7 +3042,31 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .kv .linkbtn { vertical-align: top; }
 /* 2.80.8: a health item that needs a look opens where to look. */
 .health .hlgo { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
-/* 2.80.8: Home on a wide screen - not stretched to the edges (a row's button far from its text). */
-#viewHome { max-width: 1500px; }
 /* 2.80.8: a box to tick in a question (delete: their standard groups too). */
 .ask .askcheck { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 12px; font-size: 13px; overflow-wrap: anywhere; }
+/* 2.80.12: the error summary on the device's head - a dot when one is ready; its text in a window. */
+#btnDevSummary.hasdot::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
+#dlgDevSummary .devsumtext { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
+/* 2.80.13: Home, full width and lighter - the actions beside a quiet note, tiles that open what they count, the health
+   line as pills, Recent activity beside Needs attention on a wide screen, a calm all-good state. */
+#viewHome.view > .toolbar:not(#viewSettings > *) { background: none; border: 0; box-shadow: none; padding: 0; margin: 0 0 12px; min-height: 34px; }
+#viewHome > .toolbar #homeNote:empty { display: none; }
+#homeStats { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+#homeStats .statgo { text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .12s, transform .12s, box-shadow .12s; }
+#homeStats .statgo:hover, #homeStats .statgo:focus-visible { border-color: var(--accent); box-shadow: var(--shadow); transform: translateY(-1px); }
+.health { border: 0; padding: 0; gap: 8px; background: none; }
+.health .hl { border: 1px solid var(--bd); border-radius: 999px; padding: 4px 12px; background: var(--surface); }
+.health .hl:has(.hlgo):hover { border-color: var(--accent); }
+.health .hlgo { text-decoration: none; }
+@media (min-width: 1300px) { .homegrid { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); } .homegrid:has(#homeSetup:not([hidden])) { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); } .homegrid:has(#homeSetup:not([hidden])) > .homeside { order: 0; } }
+.recentact { list-style: none; margin: 0; padding: 4px 0 8px; }
+.recentact .recentitem { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 10px; align-items: baseline; padding: 7px 18px; font-size: 13px; border-top: 1px solid var(--bd2, var(--bd)); }
+.recentact .recentitem:first-child { border-top: 0; }
+.recentact .recentitem .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); align-self: center; }
+.recentact .recentitem .dot.ok { background: var(--ok); } .recentact .recentitem .dot.warn { background: var(--warn); } .recentact .recentitem .dot.err { background: var(--err); }
+.recentact .recentitem .bt { overflow-wrap: anywhere; } .recentact .rtime { white-space: nowrap; }
+.recentact .recentempty { padding: 10px 18px; font-size: 13px; }
+#homeList li.att.ok:only-child { padding: 22px 16px; }
+#homeList li.att.ok:only-child .body b { font-size: 15px; }
+/* 2.80.13: the bell's count readable in dark mode too (white on the dark theme's lighter red fell short of 4.5:1). */
+.bellcount { background: #c62828; color: #fff; }

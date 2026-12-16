@@ -173,6 +173,7 @@
       <section class="hcard" aria-labelledby="attTitle"><div class="hhead"><h2 id="attTitle">Needs attention</h2><span class="hcount" id="homeCount"></span><span class="homebusy" id="homeBusy" role="status" hidden><span class="spinner" aria-hidden="true"></span>Working...</span></div><ul class="attention" id="homeList" aria-live="polite"></ul></section>
       <div class="homeside">
         <section class="setup hcard" id="homeSetup" aria-labelledby="setupTitle" hidden><div class="hhead"><h2 id="setupTitle">Getting started</h2></div><div class="bar"><span id="setupBar"></span></div><ol id="setupList"></ol><p class="setupdone" id="setupDone"></p></section>
+        <section class="hcard" id="homeRecent" aria-labelledby="homeRecentTitle" hidden><div class="hhead"><h2 id="homeRecentTitle">Recent activity</h2></div><ul id="homeRecentList" class="recentact"></ul></section>
       </div>
     </div>
   </section>
@@ -356,14 +357,12 @@
           <div class="chipbox ro" id="usrGroups"></div>
         </div>
         <div id="devDetail" hidden>
-          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevSync" title="Ask this device to check in with Intune now - it installs what it is due and reports its apps again. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync now</button><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
+          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Updates > By device)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevSync" title="Ask this device to check in with Intune now - it installs what it is due and reports its apps again. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync now</button><button type="button" class="btn" id="btnDevSummary" title="Read this PC with a temporary platform script - restart pending, the apps Intune failed to install and when, the Intune Management Extension, Windows Installer's failures, this catalog's install logs, Office. Changes nothing on the PC.">Error summary...</button><a id="devFullLogs" class="btn" target="_blank" rel="noopener" title="All of the PC's logs as a ZIP: Collect diagnostics on its page in the Intune admin center (Intune does that only for a signed-in admin, not for this app)">Logs in Intune</a><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
           <h3>Catalog apps for it <span class="muted" id="devAppCount"></span></h3>
           <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th title="What Intune's inventory finds on the device, compared with the catalog's version">Inventory</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody></table></div>
-          <div class="hrow"><h3>Error summary <span class="muted small">(read on the PC by a temporary script)</span></h3><a id="devFullLogs" class="small" target="_blank" rel="noopener" title="All of the PC's logs as a ZIP: Collect diagnostics on its page in the Intune admin center (Intune does that only for a signed-in admin, not for this app)">Full logs in Intune</a><button type="button" class="btn small" id="btnDevSummary" title="A temporary platform script reads this PC - restart pending, the apps Intune failed to install, the last errors of the Intune Management Extension, this catalog's install logs, Office and the Office programs running - and Intune brings it back; the script and its group are removed then. It changes nothing on the PC. Runs at its next check-in, usually within an hour.">Get error summary</button></div>
-          <div id="devSummary" class="devsummary"><p class="muted">Not read yet.</p></div>
           <h3>Other catalog apps found on it</h3>
           <p class="muted small">Found by Intune's inventory, but none of its groups gives it - installed by hand, or by an older assignment.</p>
           <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>On the device</th><th>Catalog</th></tr></thead><tbody id="devOther"></tbody></table></div>
@@ -1055,6 +1054,12 @@
   <p class="muted" id="puWill"></p>
   <ul class="notes" id="puNotes"></ul>
   <div class="actions end"><button type="button" class="btn" id="puCancel">Cancel</button><button type="button" class="btn primary" id="puGo">Put it there</button></div>
+</dialog>
+<dialog id="dlgDevSummary" class="wide" aria-labelledby="devSumTitle">
+  <h2 id="devSumTitle">Error summary</h2>
+  <p class="muted small" id="devSumWhen"></p>
+  <pre class="log devsumtext" id="devSumText"></pre>
+  <div class="actions end"><button class="btn" id="btnDevSumAgain" title="Read the PC again - a new temporary script at its next check-in">Read again</button><button class="btn" id="btnDevSumCopy">Copy</button><button class="btn primary" id="btnDevSumClose">Close</button></div>
 </dialog>
 <dialog id="dlgAsk" class="ask" aria-labelledby="askTitle">
   <h2 id="askTitle"></h2>

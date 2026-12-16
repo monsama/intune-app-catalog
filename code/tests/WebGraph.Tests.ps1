@@ -738,7 +738,7 @@ try {
     $sDeadline = (Get-Date).AddSeconds(40); $sg = $null
     do { Start-Sleep -Milliseconds 700; $sg = Invoke-Api '/api/device-summary' @{ id = $md7 } } while ((Get-Date) -lt $sDeadline -and $sg.state -ne 'ready')
     $sLog = (@((Invoke-Api '/api/log' @{ from = $sumFrom }).lines) | ForEach-Object { $_.Text }) -join "`n"
-    Check ($sa.ok -and $sa.synced -and -not $sb.ok -and $sg.state -eq 'ready' -and $sg.text -match [regex]::Escape("App $appSum (not in the catalog): 0x87D1041C - The installer finished") -and $sg.text -match 'Office programs running: OUTLOOK' -and $sLog -match 'Error summary of PC-ZZ-SUM is ready') 'Get error summary: asked once, read back from the script''s output with the error in words, the bell told' "$($sa | ConvertTo-Json -Compress) $($sb | ConvertTo-Json -Compress) $($sg | ConvertTo-Json -Compress) $sLog"
+    Check ($sa.ok -and $sa.synced -and -not $sb.ok -and $sg.state -eq 'ready' -and $sg.text -match [regex]::Escape("App $appSum (no longer in Intune): 0x87D1041C - The installer finished") -and $sg.text -match 'Office programs running: OUTLOOK' -and $sLog -match 'Error summary of PC-ZZ-SUM is ready') 'Get error summary: asked once, read back from the script''s output with the error in words, the bell told' "$($sa | ConvertTo-Json -Compress) $($sb | ConvertTo-Json -Compress) $($sg | ConvertTo-Json -Compress) $sLog"
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
     $dvAdd = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; addIds = @($oldEntra3); confirmExisting = $true }

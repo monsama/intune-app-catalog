@@ -346,15 +346,20 @@ function renderHome() {
   // Not set up yet (2.38.34): not "nothing needs a look" while the guide is open.
   // The count is on Needs attention already (2.38.67) - the line says what it doesn't.
   const asideN = items.filter(i => homeAck.has(homeAckKey(i))).length;
-  $('homeNote').textContent = (items.length > asideN || (homeShowAck && items.length) ? 'What needs a look, and where to fix it.' : setupOpen ? 'Not set up yet - Getting started shows the next step.' : asideN ? `Nothing new - ${asideN} put aside.` : 'Nothing needs a look right now.') + reading;
+  $('homeNote').textContent = (items.length > asideN || (homeShowAck && items.length) ? '' : setupOpen ? 'Not set up yet - Getting started shows the next step.' : asideN ? `Nothing new - ${asideN} put aside.` : '') + reading;
   $('homeCount').textContent = items.length ? String(items.length) : '';
-  const s = homeIntune && homeIntune.summary, stat = (n, l, cls) => el('div', { class: 'stat ' + (cls || '') }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: l }));
+  // 2.80.13: each tile opens what it counts.
+  const s = homeIntune && homeIntune.summary, stat = (n, l, cls, go, goTitle) => go
+    ? el('button', { type: 'button', class: 'stat statgo ' + (cls || ''), title: goTitle || '', onclick: go }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: l }))
+    : el('div', { class: 'stat ' + (cls || '') }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: l }));
+  const toApps = f => () => { showView('apps'); if (f && $('filter')) { $('filter').value = f; } renderApps(); if (typeof updateViewButtons === 'function') updateViewButtons(); };
   // An empty catalog: three zeros say nothing - Getting started is what's there to do.
   renderHomeHealth(r.health);
+  renderHomeRecent();
   $('homeStats').hidden = !r.apps;
-  $('homeStats').replaceChildren(stat(String(r.apps), 'apps in the catalog'), stat(String(r.deployed), 'in Intune'), stat(String(r.managed), 'with managed updates'),
+  $('homeStats').replaceChildren(stat(String(r.apps), 'apps in the catalog', '', toApps(''), 'Open the Apps list'), stat(String(r.deployed), 'in Intune', '', toApps(''), 'Open the Apps list'), stat(String(r.managed), 'with managed updates', '', () => showView('updates'), 'Open Updates'),
     // The fourth tile is there from the start when connected ('–' until Intune answers): the row doesn't grow later.
-    ...(s && s.onCurrentPercent !== null && s.onCurrentPercent !== undefined ? [stat(s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent < 90 ? 'warn' : 'ok')] : r.connected !== false && state && state.configured ? [stat('–', 'devices on the current version', 'skel')] : []));
+    ...(s && s.onCurrentPercent !== null && s.onCurrentPercent !== undefined ? [stat(s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent < 90 ? 'warn' : 'ok', () => showView('updates'), 'Open Updates - which devices are on an older version')] : r.connected !== false && state && state.configured ? [stat('–', 'devices on the current version', 'skel')] : []));
   const where = { 'settings:connection': ['Settings', () => showSettings('connection')], 'settings:permissions': ['Check permissions', checkPermissionsNow], 'settings:defaults': ['Settings', () => showSettings('defaults')], 'settings:updates': ['Settings', () => showSettings('updates')], 'settings:automation': ['Settings', () => showSettings('automation')], 'settings:packaging': ['Settings', () => showSettings('packaging')],
     'apps:notdeployed': ['Show them', () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); }], 'apps:all': ['Apps', () => showView('apps')],
     updates: ['Updates', () => showView('updates')],
@@ -627,3 +632,13 @@ function homeAct(x) {
 
 // The bar between the device list and the device (2.55.1): as on Groups.
 makeSplitter({ bar: $('devSplitter'), side: () => document.querySelector('#viewDevices .panel.side'), prop: '--dside', key: 'ica.deviceListWidth', min: 220, room: 532 });
+
+// 2.80.13: Home's Recent activity - the bell's latest notifications (released, sent, failed, a device checked in), newest
+// first, each one opening what it is about as in the bell.
+function renderHomeRecent() {
+  const box = $('homeRecentList'); if (!box || typeof bellItems === 'undefined') return;
+  const list = bellItems.slice(0, 12);
+  $('homeRecent').hidden = false;
+  box.replaceChildren(...(list.length ? list.map(x => el('li', { class: 'recentitem' }, el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, () => {}), el('span', { class: 'muted small rtime', text: x.time })))
+    : [el('li', { class: 'muted recentempty', text: 'Nothing yet - releases, sends, what failed and devices that checked in show here as they happen.' })]));
+}

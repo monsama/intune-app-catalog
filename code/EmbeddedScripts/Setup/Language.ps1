@@ -27,15 +27,20 @@ function Write-LanguageLog([string]$Text) {
 }
 
 function Test-LanguageSet {
-    # Found: this choice was applied here (the marker) and the PC's display language is the chosen one - the rest of
-    # it (system locale) shows only after the restart, so the marker says it was set.
+    # Found: this choice was applied here (the marker - written last, only when every step worked) and its display
+    # language is installed. 2.80.12: not the PC's current display language as well - Windows shows the new one only
+    # after the restart, and Intune checks right after the install: it reported "not detected" (0x87D1041C) for a
+    # language that was set.
     try {
         $m = (Get-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -ErrorAction Stop).Applied
         if ([string]$m -ne $Wanted) { return $false }
-        $ui = [string](Get-SystemPreferredUILanguage -ErrorAction Stop)
-        return $ui -eq $DisplayLanguage
     }
     catch { return $false }
+    try {
+        $have = @(Get-InstalledLanguage -ErrorAction Stop | ForEach-Object { [string]$_.LanguageId })
+        return ($have -contains $DisplayLanguage)
+    }
+    catch { return $true }
 }
 
 if ($Action -eq 'Detect') {

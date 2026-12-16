@@ -745,21 +745,22 @@ try {
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       });
       check(dsync.before && dsync.after && dsync.again && dsync.other && dsync.sent === '/api/device-sync:m1', `${label}: device page - Sync now asks this device by its ID once, the next device can be asked`, JSON.stringify(dsync));
-      // 2.80.5: the device's error summary - waiting (button off), then the text as read, with Copy.
+      // 2.80.12: the device's error summary on its head - waiting, then ready with a dot; a click shows it in a window.
       const dsum = await page.evaluate(async () => {
         const keep = api; let state = 'pending';
         api = (path, body) => path === '/api/device-summary' ? Promise.resolve(state === 'pending' ? { ok: true, state, at: '2026-12-15T19:00:00Z' } : { ok: true, state: 'ready', at: '2026-12-15T19:30:00Z', text: 'PC: PC-m5\nFailed installs Intune knows of: 1\n  ZZ App: 0x87D1041C' })
-          : path === '/api/device-logs' ? Promise.resolve({ ok: true, rows: [] })
           : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body);
         try {
-          await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50));
-          const a = { text: $('devSummary').textContent, off: $('btnDevSummary').disabled };
-          state = 'ready'; await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50));
-          const pre = document.querySelector('#devSummary pre');
-          return { a, pre: pre && pre.textContent, copy: !!document.querySelector('#devSummary button'), off: $('btnDevSummary').disabled, full: $('devFullLogs').getAttribute('href'), gone: !document.getElementById('btnDevLogs') };
+          await openDevicePage('m5'); await new Promise(r => setTimeout(r, 80));
+          const a = { text: $('btnDevSummary').textContent, dot: $('btnDevSummary').classList.contains('hasdot') };
+          state = 'ready'; await openDevicePage('m5'); await new Promise(r => setTimeout(r, 80));
+          const b = { text: $('btnDevSummary').textContent, dot: $('btnDevSummary').classList.contains('hasdot') };
+          $('btnDevSummary').click(); await new Promise(r => setTimeout(r, 50));
+          const shown = $('dlgDevSummary').open, txt = $('devSumText').textContent; $('btnDevSumClose').click();
+          return { a, b, shown, txt, full: $('devFullLogs').getAttribute('href'), section: !!document.getElementById('devSummary') };
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       }).catch(e => ({ error: String(e) }));
-      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && /Restart-Service IntuneManagementExtension/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off && /mdmDeviceId\/m5$/.test(dsum.full || '') && dsum.gone, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy; full logs link to the device in Intune, no Collect logs`, JSON.stringify(dsum));
+      check(dsum.a && dsum.a.text === 'Error summary (waiting)' && !dsum.a.dot && /^Error summary · /.test(dsum.b.text) && dsum.b.dot && dsum.shown && /ZZ App: 0x87D1041C/.test(dsum.txt) && /mdmDeviceId\/m5$/.test(dsum.full || '') && !dsum.section, `${label}: device page - error summary on its head: waiting, then ready with a dot; a click shows it in a window`, JSON.stringify(dsum));
       // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
       const mre = await page.evaluate(() => {
         const keep = sgAdd; sgAdd = new Map();
