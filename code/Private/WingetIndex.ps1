@@ -92,7 +92,7 @@ function Global:Invoke-WingetIndexQuery {
     param([string]$Sql)
     $db = Update-WingetIndex
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = (Get-Command sqlite3).Source
+    $psi.FileName = (Get-Command sqlite3 -ErrorAction Stop).Source
     foreach ($a in @('-readonly', '-json', $db, $Sql)) { $psi.ArgumentList.Add($a) }
     $psi.RedirectStandardOutput = $true; $psi.RedirectStandardError = $true; $psi.UseShellExecute = $false
     $psi.StandardOutputEncoding = [System.Text.Encoding]::UTF8

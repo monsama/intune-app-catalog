@@ -344,6 +344,9 @@ function Global:Update-WebMsixFamilies {
     #>
     param([string[]]$Names)
     $changed = New-Object System.Collections.Generic.List[string]
+    # Only where winget's index can be read (sweep 2.80.14: on Windows, or in test mode, the lookup wrote an error for
+    # every app - and the nightly run under Windows PowerShell failed on it).
+    if (-not (Test-WingetIndexUsable)) { return @() }
     foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) -and (-not $Names -or $Names -contains $_.appName) })) {
         # Its pinned version is metadata.appVersion (sweep 2.80.14: a record has no appVersion of its own).
         $pin = [string]$(if ($a.metadata -and $a.metadata.PSObject.Properties['appVersion']) { $a.metadata.appVersion })

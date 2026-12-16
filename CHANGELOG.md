@@ -14,6 +14,7 @@ Sweep:
 - An editor save kept the app's MSIX package family. Before, it was dropped and the detection was written without it until the nightly run.
 - The MSIX lookup reads the app's pinned version (it always read the newest).
 - The McAfee check picks the same mccleanup.exe as the devices do.
+- The MSIX lookup runs only where winget's index can be read (the server version) - elsewhere it wrote an error for every app, and the nightly run under Windows PowerShell failed.
 
 ## 2.80.13
 
