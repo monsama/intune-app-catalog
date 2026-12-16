@@ -1063,7 +1063,7 @@ async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
   setEnabled($('btnDevSync'), false, 'Reading the device...'); 
-  setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('devSummary').replaceChildren();
+  setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('btnDevSummary').textContent = 'Error summary...'; $('btnDevSummary').classList.remove('hasdot'); devSum = null;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
   const r = await api('/api/device-apps', { id });
@@ -1168,28 +1168,43 @@ function devStatesShow(r, part) {
 $('btnDevReload').addEventListener('click', () => { if (devCur) openDevicePage(devCur.id); });
 // 2.80.5: the device's error summary - read on the PC by a temporary platform script (Intune refuses its diagnostics to this app).
 let devSumSeq = 0;
+// 2.80.12: its state on the button in the device's head - Error summary..., waiting, or ready with its time (a dot).
+let devSum = null;
 async function loadDevSummary(id) {
   if (!devCur || devCur.id !== id) return;
-  const seq = ++devSumSeq, box = $('devSummary');
+  const seq = ++devSumSeq, b = $('btnDevSummary');
   const r = await api('/api/device-summary', { id });
   if (seq !== devSumSeq || !devCur || devCur.id !== id) return;
-  const b = $('btnDevSummary');
-  if (!r.ok) { box.replaceChildren(el('p', { class: 'muted', text: `Not read: ${r.error}` })); return; }
-  setEnabled(b, r.state !== 'pending', 'Asked already - it comes when the PC runs the script.');
+  devSum = r.ok ? r : null;
+  b.classList.remove('hasdot');
+  if (!r.ok) { b.textContent = 'Error summary...'; return; }
   const when = r.at ? fmtWhen(r.at) : '';
-  if (r.state === 'none') { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Get error summary reads the PC at its next check-in (usually within an hour); the bell says when it is there.' })); return; }
-  if (r.state === 'pending') { box.replaceChildren(el('p', { class: 'muted', text: `Asked ${when} - waiting for the PC to run the script (it looks about every hour while it is awake); the bell says when it is there. Faster: restart the PC, or run Restart-Service IntuneManagementExtension on it as admin - then it usually comes within 15 minutes.` })); return; }
-  if (r.state === 'timeout') { box.replaceChildren(el('p', { class: 'muted', text: `Asked, but the PC didn't run it within 24 hours (${when}) - it may be off. Ask again when it is on.` })); return; }
-  const copy = el('button', { type: 'button', class: 'btn small', text: 'Copy', onclick: () => { try { navigator.clipboard.writeText(r.text || ''); toast('Copied.'); } catch (e) { toast('Not copied.', true); } } });
-  box.replaceChildren(el('div', { class: 'hrow' }, el('span', { class: 'muted small', text: `${r.state === 'failed' ? 'Failed' : 'Read'} ${when}` }), el('span', { class: 'spacer' }), copy), el('pre', { class: 'log devsumtext', text: r.text || '' }));
+  if (r.state === 'pending') { b.textContent = 'Error summary (waiting)'; b.title = `Asked ${when} - the PC runs the script at its next check-in (about every hour while it is awake). Faster: restart it, or Restart-Service IntuneManagementExtension on it. The bell says when it is there.`; return; }
+  if (r.state === 'ready' || r.state === 'failed') { b.textContent = `Error summary · ${when}`; b.classList.add('hasdot'); b.title = r.state === 'failed' ? `The script failed on the PC (${when}) - open it to see why, or read again.` : `Read ${when} - open it.`; return; }
+  b.textContent = 'Error summary...';
+  b.title = r.state === 'timeout' ? `Asked, but the PC didn't run it within 24 hours (${when}) - it may be off. Ask again when it is on.` : 'Read this PC with a temporary platform script at its next check-in - changes nothing on it.';
+}
+async function devSummaryAsk(d) {
+  const r = await api('/api/device-summary-start', { id: d.id, name: d.name });
+  toast(r.ok ? `${d.name}: a temporary script reads it at its next check-in${r.synced ? ' (asked to check in now too)' : ''} - keep it awake; a restart has it run at once. The bell says when it is there.` : r.error, !r.ok);
+  if (devCur && devCur.id === d.id) loadDevSummary(d.id);
 }
 $('btnDevSummary').addEventListener('click', async () => {
   if (!devCur) return;
-  const d = devCur, b = $('btnDevSummary'); b.disabled = true;
-  const r = await api('/api/device-summary-start', { id: d.id, name: d.name });
-  toast(r.ok ? `${d.name}: a temporary script reads it at its next check-in${r.synced ? ' (asked to check in now too)' : ''} - keep it awake; a restart has it run at once. The bell says when the summary is there.` : r.error, !r.ok);
-  if (devCur && devCur.id === d.id) { b.disabled = false; loadDevSummary(d.id); }
+  const d = devCur, r = devSum;
+  if (r && (r.state === 'ready' || r.state === 'failed')) {
+    $('devSumTitle').textContent = `Error summary - ${d.name}`;
+    $('devSumWhen').textContent = `${r.state === 'failed' ? 'Failed' : 'Read'} ${r.at ? fmtWhen(r.at) : ''}`;
+    $('devSumText').textContent = r.text || '';
+    $('dlgDevSummary').showModal(); return;
+  }
+  if (r && r.state === 'pending') { toast(`${d.name}: asked already - waiting for the PC to run the script. Restart it (or Restart-Service IntuneManagementExtension) to have it run at once.`); return; }
+  if (!(await ask(`Read ${d.name}'s error summary?\n\nA temporary platform script, in a temporary group with only this PC, reads it at its next check-in (usually within an hour) - restart pending, the apps Intune failed to install and when, the Intune Management Extension, Windows Installer's failures, this catalog's install logs and Office. It changes nothing on the PC; the script and the group are removed afterwards.`, { ok: 'Read it', danger: false }))) return;
+  devSummaryAsk(d);
 });
+$('btnDevSumClose').addEventListener('click', () => $('dlgDevSummary').close());
+$('btnDevSumCopy').addEventListener('click', () => { try { navigator.clipboard.writeText($('devSumText').textContent || ''); toast('Copied.'); } catch (e) { toast('Not copied.', true); } });
+$('btnDevSumAgain').addEventListener('click', () => { $('dlgDevSummary').close(); if (devCur) devSummaryAsk(devCur); });
 // 2.77.0: this device asked to check in with Intune now - once per device while the page is open (Reload shows it then).
 $('btnDevSync').addEventListener('click', async () => {
   if (!devCur) return;

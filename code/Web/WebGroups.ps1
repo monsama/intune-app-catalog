@@ -1485,23 +1485,47 @@ if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based S
 if (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') { $pend += 'Windows Update' }
 if ((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations).PendingFileRenameOperations) { $pend += 'file renames' }
 $out.Add("PC: $env:COMPUTERNAME - Windows $($os.Version) - up since $(if ($os.LastBootUpTime) { $os.LastBootUpTime.ToString('yyyy-MM-dd HH:mm') }) - C: $(if ($disk) { [math]::Round($disk.FreeSpace / 1GB, 1) }) GB free - restart pending: $(if ($pend.Count) { $pend -join ', ' } else { 'no' })")
-# Apps Intune tried and failed (its own record of each app on this PC).
-$fails = @()
-foreach ($u in @(Get-ChildItem 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps')) {
+# Apps Intune tried and failed (its own record of each app on this PC) - one line per app, its newest failure, with
+# when Intune last tried it (2.80.12: its GRS time; an app could show twice - one per revision or user).
+$root = 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps'
+$tried = @{}
+foreach ($g in @(Get-ChildItem -LiteralPath $root -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSPath -match '\\GRS\\' })) {
+    foreach ($pn in @($g.Property)) {
+        $nm = if ($pn -match '([0-9a-fA-F]{8}-[0-9a-fA-F-]{27})') { $Matches[1].ToLowerInvariant() } elseif ($g.PSChildName -match '^([0-9a-fA-F]{8}-[0-9a-fA-F-]{27})') { $Matches[1].ToLowerInvariant() } else { '' }
+        if (-not $nm) { continue }
+        $t = [datetime]::MinValue
+        if ([datetime]::TryParse([string](Get-ItemPropertyValue -LiteralPath $g.PSPath -Name $pn), [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AssumeUniversal, [ref]$t)) { if (-not $tried[$nm] -or $t -gt $tried[$nm]) { $tried[$nm] = $t.ToLocalTime() } }
+    }
+}
+$byApp = @{}
+foreach ($u in @(Get-ChildItem $root)) {
     foreach ($a in @(Get-ChildItem -LiteralPath $u.PSPath)) {
-        if ($a.PSChildName -notmatch '^([0-9a-fA-F-]{36})_\d+$') { continue }
-        $app = $Matches[1]
+        if ($a.PSChildName -notmatch '^([0-9a-fA-F-]{36})_(\d+)$') { continue }
+        $app = $Matches[1].ToLowerInvariant(); $rev = [int]$Matches[2]
         $msg = (Get-ItemProperty -LiteralPath $a.PSPath).EnforcementStateMessage
         if (-not $msg) { $msg = (Get-ItemProperty -LiteralPath (Join-Path $a.PSPath 'EnforcementStateMessage')).EnforcementStateMessage }
         if (-not $msg) { continue }
         try { $j = $msg | ConvertFrom-Json } catch { continue }
         $code = [long]$j.ErrorCode
-        if ($code -ne 0 -or [int]$j.EnforcementState -ge 5000) { $fails += "APP $app error $('0x{0:X8}' -f ([long]$code -band 4294967295)) ($code)" }
+        if (-not ($code -ne 0 -or [int]$j.EnforcementState -ge 5000)) { continue }
+        if ($byApp[$app] -and $byApp[$app].Rev -ge $rev) { continue }
+        $byApp[$app] = @{ Rev = $rev; Line = "APP $app error $('0x{0:X8}' -f ([long]$code -band 4294967295)) ($code)$(if ($tried[$app]) { ' tried ' + $tried[$app].ToString('dd.MM HH:mm') })" }
     }
 }
-$fails = @($fails | Select-Object -Unique)
+$fails = @($byApp.Values | ForEach-Object { $_.Line })
 $out.Add("Failed installs Intune knows of: $($fails.Count)")
 foreach ($f in @($fails | Select-Object -First 10)) { $out.Add("  $f") }
+# When the Intune Management Extension last did something (its logs) - days ago explains a lot.
+$imeLast = @(Get-ChildItem -LiteralPath (Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs') -Filter '*.log' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^(AppWorkload|IntuneManagementExtension|AgentExecutor)\.log$' } | Sort-Object LastWriteTime -Descending | Select-Object -First 1)
+$svc = Get-Service -Name IntuneManagementExtension -ErrorAction SilentlyContinue
+$out.Add("Intune Management Extension: $(if ($svc) { [string]$svc.Status } else { 'not installed' })$(if ($imeLast) { ', last active ' + $imeLast[0].LastWriteTime.ToString('dd.MM HH:mm') })")
+# Windows Installer's failures in the last 7 days (Application log, MsiInstaller): the product and its result code.
+$msi = @(Get-WinEvent -FilterHashtable @{ LogName = 'Application'; ProviderName = 'MsiInstaller'; Id = 1033, 1034, 11708, 11725; StartTime = (Get-Date).AddDays(-7) } -MaxEvents 200 -ErrorAction SilentlyContinue |
+    Where-Object { $_.Id -in 11708, 11725 -or ($_.Message -match '(?i)(status|Fehlerstatus|error status)[^:]*:\s*(\d+)' -and $Matches[2] -ne '0') } | Select-Object -First 4)
+if ($msi.Count) {
+    $out.Add('Windows Installer failures (7 days):')
+    foreach ($e in $msi) { $out.Add("  $($e.TimeCreated.ToString('dd.MM HH:mm')) $(& $cut (($e.Message -split "`n")[0]) 160)") }
+}
 # The last errors of the Intune Management Extension (its app log), newest last.
 $ime = Join-Path $env:ProgramData 'Microsoft\IntuneManagementExtension\Logs'
 $errs = @()
@@ -1571,12 +1595,13 @@ function Global:Format-WebLogSummaryText {
         if ($rd.ok) { $intuneNames = $rd.value }
     }
     $lines = foreach ($l in ($Text -split "`r?`n")) {
-        if ($l -match '^\s*APP ([0-9a-fA-F-]{36}) error (0x[0-9A-Fa-f]{8}) \((-?\d+)\)') {
-            $n = $names[$Matches[1].ToLowerInvariant()]; $hex = $Matches[2]
+        if ($l -match '^\s*APP ([0-9a-fA-F-]{36}) error (0x[0-9A-Fa-f]{8}) \((-?\d+)\)( tried (.+))?') {
+            $n = $names[$Matches[1].ToLowerInvariant()]; $hex = $Matches[2]; $rawId = $Matches[1]; $tried = [string]$Matches[5]
             $why = try { $i = Get-InstallErrorInfo $hex; if ($i -and $i.meaning) { " - $($i.meaning)" } else { '' } } catch { '' }
-            $idl = $Matches[1].ToLowerInvariant()
-            $label = if ($n) { $n } elseif ($intuneNames.ContainsKey($idl) -and $intuneNames[$idl]) { "$($intuneNames[$idl]) (in Intune, not in the catalog)" } elseif ($intuneNames.ContainsKey($idl)) { "App $($Matches[1]) (no longer in Intune)" } else { "App $($Matches[1]) (not in the catalog)" }
-            "  $($label): $hex$why"
+            $idl = $rawId.ToLowerInvariant()
+            $label = if ($n) { $n } elseif ($intuneNames.ContainsKey($idl) -and $intuneNames[$idl]) { "$($intuneNames[$idl]) (in Intune, not in the catalog)" } elseif ($intuneNames.ContainsKey($idl)) { "App $rawId (no longer in Intune)" } else { "App $rawId (not in the catalog)" }
+            $when = if ($tried) { " (tried $tried)" } else { '' }
+            "  $($label)$($when): $hex$why"
         }
         else { $l }
     }

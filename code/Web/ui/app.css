@@ -3046,3 +3046,6 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 #viewHome { max-width: 1500px; }
 /* 2.80.8: a box to tick in a question (delete: their standard groups too). */
 .ask .askcheck { display: flex; gap: 8px; align-items: flex-start; margin: 4px 0 12px; font-size: 13px; overflow-wrap: anywhere; }
+/* 2.80.12: the error summary on the device's head - a dot when one is ready; its text in a window. */
+#btnDevSummary.hasdot::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: middle; }
+#dlgDevSummary .devsumtext { max-height: 60vh; overflow: auto; white-space: pre-wrap; word-break: break-word; }
