@@ -49,8 +49,9 @@ try {
             squeezed: [...document.querySelectorAll('.gsplit > *, .devsplit > *, .pfacts > *, .homegrid > *')].filter(x => x.offsetParent && !/splitter/.test(x.className) && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().width < 160 && x.offsetWidth < x.scrollWidth + 160 && getComputedStyle(x).display !== 'none' && (x.textContent || '').trim().length > 0).map(x => (x.id || x.className) + ':' + Math.round(x.getBoundingClientRect().width)),
             // 2.80.7: label and value of a fact row on one line - the first line of text of each, its middle, within 3px.
             kvOff: (() => {
-              // The first thing shown in it: a line of text, or a control (a select's text is no text node of its own).
-              const ctl = /^(SELECT|INPUT|BUTTON|TEXTAREA)$/;
+              // The first thing shown in it: a line of text, or a field (a select's text is no text node of its own). A
+              // button by its text - its box is taller on some systems (Windows), its text where the eye reads it.
+              const ctl = /^(SELECT|INPUT|TEXTAREA)$/;
               const line = n => {
                 const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: t => t.nodeType === 1 ? (ctl.test(t.tagName) && t.offsetParent ? NodeFilter.FILTER_ACCEPT : t.tagName === 'SELECT' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : (t.textContent.trim() && t.parentElement.offsetParent && !t.parentElement.closest('select') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
                 const t = w.nextNode(); if (!t) return null;
