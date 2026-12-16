@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.7
+
+- Get error summary waits 24 hours (8 before) before it removes its temporary script and group - a laptop asleep over night no longer ends it. Asking for it also asks the device to check in now (Sync), and the device page says how to have it run at once: restart the PC, or Restart-Service IntuneManagementExtension.
+
 ## 2.80.6
 
 - Devices: Collect logs and its Logs collected list are gone - Intune refuses its device diagnostics to an app's own sign-in (also with every permission granted), so they could never work here. Get error summary replaces them; "Full logs in Intune" beside it opens the device in the Intune admin center, where Collect diagnostics gives all of its logs. DeviceManagementManagedDevices.ReadWrite.All is no longer asked for (Check permissions says it can go, unless it stands in for the inventory's Read.All).

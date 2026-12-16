@@ -728,7 +728,7 @@ try {
           return { a, pre: pre && pre.textContent, copy: !!document.querySelector('#devSummary button'), off: $('btnDevSummary').disabled, full: $('devFullLogs').getAttribute('href'), gone: !document.getElementById('btnDevLogs') };
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       }).catch(e => ({ error: String(e) }));
-      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off && /mdmDeviceId\/m5$/.test(dsum.full || '') && dsum.gone, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy; full logs link to the device in Intune, no Collect logs`, JSON.stringify(dsum));
+      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && /Restart-Service IntuneManagementExtension/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off && /mdmDeviceId\/m5$/.test(dsum.full || '') && dsum.gone, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy; full logs link to the device in Intune, no Collect logs`, JSON.stringify(dsum));
       // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
       const mre = await page.evaluate(() => {
         const keep = sgAdd; sgAdd = new Map();
