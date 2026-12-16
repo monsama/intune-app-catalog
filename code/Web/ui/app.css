@@ -3038,3 +3038,6 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 /* 2.80.7: the app's Devices line with its Refresh. */
 .apstatrow p { margin: 0; }
 .apstatrow { margin: 6px 0 10px; }
+/* 2.80.7: a link button in a fact (Devices: "47 of 53 installed..."): its first line on the label's line - as an inline
+   block it lent the row its last line's baseline, and a wrapped one put the label a line low (Windows fonts, a phone). */
+.kv .linkbtn { vertical-align: top; }
