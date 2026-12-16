@@ -1479,17 +1479,24 @@ async function apRenderPart(a, seq, body, tab) {
             toast(s.ok ? `${x.device || 'The device'} asked to check in now - the install is tried again then; its state here follows in a few minutes.` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
         const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
         return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
-          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen))); })
-        : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
+          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
+          // 2.80.7: its last sync with Intune - after Sync now (and Refresh), whether it checked in yet.
+          el('td', { class: 'nowrap', title: x.lastSync ? 'When the device last checked in with Intune' : 'Not read for this device' }, x.lastSync ? fmtWhen(x.lastSync) : '')); })
+        : [el('tr', {}, el('td', { colspan: 8, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
     const more = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { limit = Infinity; draw(); } });
     filter.addEventListener('input', () => { limit = 100; draw(); }); draw();
-    body.replaceChildren(el('p', { class: 'muted', text: statusSummaryText(r) }),
+    // Refresh (2.80.7): Intune's report read again now - waiting for a sync, F5 was the only way.
+    const refresh = el('button', { type: 'button', class: 'btn small', text: 'Refresh', title: 'Read the install status from Intune again now (not the copy of the last minutes) - after a sync, devices report within minutes', onclick: async e => {
+      e.currentTarget.disabled = true; apFresh = true;
+      try { await Promise.all(['devices', 'overview'].map(k => { const b = document.querySelector(`#apsec-${k} .apsecbody`); return b && b.dataset.read ? apLoadPart(a, apSeq, b, k) : null; })); } finally { apFresh = false; }
+    } });
+    body.replaceChildren(el('div', { class: 'hrow apstatrow' }, el('p', { class: 'muted', text: statusSummaryText(r) }), refresh),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
         ...errFixes(a, e)))))] : [],
-      el('div', { class: 'apfilterrow' }, chips, wayChips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
+      el('div', { class: 'apfilterrow' }, chips, wayChips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported', 'Last sync'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
   if (tab === 'versions') {

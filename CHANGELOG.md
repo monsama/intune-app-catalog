@@ -3,6 +3,7 @@
 ## 2.80.7
 
 - Get error summary waits 24 hours (8 before) before it removes its temporary script and group - a laptop asleep over night no longer ends it. Asking for it also asks the device to check in now (Sync), and the device page says how to have it run at once: restart the PC, or Restart-Service IntuneManagementExtension.
+- An app's Devices: a Refresh button reads Intune's install status again at once - waiting for a sync, F5 was the only way - and a Last sync column says when each device last checked in with Intune (after Sync now, whether it has yet). The device page has it in its head, refreshed by Reload.
 
 ## 2.80.6
 

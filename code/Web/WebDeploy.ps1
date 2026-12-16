@@ -783,6 +783,29 @@ function Global:Get-WebInstallStatus {
             }
         }
     }
+    # 2.80.7: when each device last synced with Intune - after Sync now, whether it checked in yet. Read 20 at a time, at
+    # most 200 devices; not read (permission, throttled) is simply left out.
+    $syncIds = @($rows | ForEach-Object { [string]$_.deviceId } | Where-Object { $_ } | Select-Object -Unique -First 200)
+    if ($syncIds.Count) {
+        $ls = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+            param($Graph)
+            $out = @{}
+            for ($i = 0; $i -lt $syncIds.Count; $i += 20) {
+                $chunk = @($syncIds[$i..([Math]::Min($i + 20, $syncIds.Count) - 1)])
+                $body = @{ requests = @($chunk | ForEach-Object { @{ id = [string]$_; method = 'GET'; url = "/deviceManagement/managedDevices/$($_)?`$select=id,lastSyncDateTime" } }) }
+                $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+                foreach ($y in @($res.responses)) { if ([int]$y.status -lt 300 -and $y.body) { $out[([string]$y.id).ToLowerInvariant()] = $y.body.lastSyncDateTime } }
+            }
+            $out
+        }.GetNewClosure()
+        if ($ls.ok) {
+            foreach ($row in $rows) {
+                $t = if ($row.deviceId) { $ls.value[([string]$row.deviceId).ToLowerInvariant()] }
+                $u = ConvertTo-WebUtcTime $t
+                if ($u -and $u.Year -gt 2000) { $row['lastSync'] = $u.ToString('o') }
+            }
+        }
+    }
     $waiting = @(Get-ExpectedInstallRows -ReportRows @($report.Rows) -Members @($exp.Members) | ForEach-Object {
         $dev = if ($_.Kind -eq 'device') { [string]$_.Name } else { '' }
         $old = $dev -and $before.ContainsKey($dev.ToLowerInvariant())

@@ -376,6 +376,19 @@ try {
         apps = was; renderApps();
         return { shown, notSent, tabSel, back };
       });
+      // 2.80.7: an app's Devices - Refresh reads Intune's install status again, fresh.
+      const apref = await page.evaluate(async () => {
+        const was = apps, keep = api, asked = [];
+        apps = [{ name: 'ZZ Ref', hasAppId: true, appId: 'x', groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+        api = (path, body) => { if (path === '/api/install-status') { asked.push(String(!!(body && body.fresh))); return Promise.resolve({ ok: true, rows: [], counts: {}, topErrors: [] }); } return keep(path, body); };
+        try {
+          showView('apps'); openAppPage('ZZ Ref', 'devices'); await new Promise(r => setTimeout(r, 300));
+          const b = [...document.querySelectorAll('#apsec-devices button')].find(x => x.textContent === 'Refresh');
+          if (b) { b.click(); await new Promise(r => setTimeout(r, 300)); }
+          return { button: !!b, asked: asked.join(','), freshAfter: apFresh };
+        } finally { api = keep; apps = was; showView('apps'); renderApps(); }
+      }).catch(e => ({ error: String(e) }));
+      check(apref.button && /^false(,false)*,true/.test(apref.asked) && apref.freshAfter === false, `${label}: an app's Devices - Refresh reads the install status again, fresh, once`, JSON.stringify(apref));
       // 2.40.2: a list to pick one from - filtered as typed, Enter picks the first.
       const pk = await page.evaluate(async () => {
         const p = pickOne({ title: 'Pick a fruit', source: q => ['Apple', 'Banana', 'Cherry'].filter(x => x.toLowerCase().includes(q.toLowerCase())).map(x => ({ value: x, label: x })) });

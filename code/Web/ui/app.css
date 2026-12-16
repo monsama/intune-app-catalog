@@ -3033,3 +3033,6 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .hrow { display: flex; align-items: center; gap: 8px; }
 .hrow h3 { margin-right: auto; }
 .devsummary .devsumtext { max-height: 340px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin-top: 6px; }
+/* 2.80.7: the app's Devices line with its Refresh. */
+.apstatrow p { margin: 0; }
+.apstatrow { margin: 6px 0 10px; }
