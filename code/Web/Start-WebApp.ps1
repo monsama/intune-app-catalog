@@ -45,6 +45,8 @@ try { Add-Type -AssemblyName System.Security -ErrorAction Stop } catch { }
 
 Initialize-AppState -RootPath $RootPath
 $Global:App.WebLog = [System.Collections.ArrayList]::Synchronized((New-Object System.Collections.ArrayList))
+# When this process began logging (sweep 2.80.13): the history read later is what came before - not its own start lines again.
+$Global:App.WebLogStart = Get-Date
 $Global:App.WebJobs = [hashtable]::Synchronized(@{})
 $Global:App.WebPending = [hashtable]::Synchronized(@{})
 # Held while a request changes an app's file (Invoke-WithCatalogLock).
@@ -187,6 +189,12 @@ $run = $true
 $lastOrphanCheck = Get-Date
 $lastScheduleCheck = Get-Date; $scheduleState = @{}
 $lastWatchCheck = Get-Date; $watchRun = $null
+# 2.80.13: this process is the server - other processes (the nightly run) hand over their log lines and watches.
+$Global:App.ServerLoop = $true
+try { Import-WebLogHistory } catch { }
+try { Import-WebLogRelay } catch { }
+# What was watched before the restart, taken up at once (sweep 2.80.13) - not after the first two minutes.
+try { Import-WebDeviceWatches } catch { }
 while ($run) {
     $pending = $false
     try { $pending = $listener.Server.Poll(200000, [System.Net.Sockets.SelectMode]::SelectRead) } catch { Start-Sleep -Milliseconds 50 }
@@ -213,13 +221,13 @@ while ($run) {
     }
     $inFlight = $still
     # A step that ended while no page polled it (reload, closed tab) is finished here.
-    if (((Get-Date) - $lastOrphanCheck).TotalSeconds -ge 5) { $lastOrphanCheck = Get-Date; try { Complete-WebOrphanJobs } catch { } }
+    if (((Get-Date) - $lastOrphanCheck).TotalSeconds -ge 5) { $lastOrphanCheck = Get-Date; try { Complete-WebOrphanJobs } catch { }; try { Import-WebLogRelay } catch { } }
     # The server version: its own schedule for the nightly and fast-track runs (no Windows scheduled tasks).
     if ($serverMode -and ((Get-Date) - $lastScheduleCheck).TotalSeconds -ge 30) { $lastScheduleCheck = Get-Date; try { Invoke-WebServerSchedule -State $scheduleState } catch { } }
     # 2.80.4: logs asked for and devices asked to sync - looked at every 2 minutes in a pooled runspace (Graph calls
     # here would hold up the requests), one look at a time.
-    if (((Get-Date) - $lastWatchCheck).TotalSeconds -ge $(if ($Global:App.TestGraph) { 3 } else { 120 }) -and $Global:App.DeviceWatches -and $Global:App.DeviceWatches.Count -and -not ($watchRun -and -not $watchRun.Handle.IsCompleted)) {
-        $lastWatchCheck = Get-Date
+    # Looked at every 2 minutes, watched or not (sweep 2.80.13: with nothing watched it looked 5 times a second).
+    if (((Get-Date) - $lastWatchCheck).TotalSeconds -ge $(if ($Global:App.TestGraph) { 3 } else { 120 }) -and -not ($watchRun -and -not $watchRun.Handle.IsCompleted) -and $($lastWatchCheck = Get-Date; try { Import-WebDeviceWatches } catch { }; $Global:App.DeviceWatches -and $Global:App.DeviceWatches.Count)) {
         if ($watchRun) { try { [void]$watchRun.PS.EndInvoke($watchRun.Handle) } catch { }; $watchRun.PS.Dispose() }
         $wps = [powershell]::Create(); $wps.RunspacePool = $pool
         [void]$wps.AddScript('try { Watch-WebDevices } catch { Write-Log "[WARN] Watching devices: $($_.Exception.Message)" }')

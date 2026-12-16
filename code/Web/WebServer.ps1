@@ -290,5 +290,91 @@ function Global:Write-Log {
         $today = 'intune-deployment-' + (Get-Date).ToString('yyyy-MM-dd') + '.log'
         if ((Split-Path -Leaf $Global:App.WebLogFile) -like 'intune-deployment-*.log' -and (Split-Path -Leaf $Global:App.WebLogFile) -ne $today) { $Global:App.WebLogFile = Join-Path (Split-Path -Parent $Global:App.WebLogFile) $today }
         try { Add-Content -LiteralPath $Global:App.WebLogFile -Value "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)) $line" -Encoding UTF8 } catch { }
+        # 2.80.13: another process (the nightly run) - its lines also for the server, which shows them (Activity, the bell).
+        if (-not $Global:App.ServerLoop) {
+            try { Add-Content -LiteralPath (Join-Path (Split-Path -Parent $Global:App.WebLogFile) ('relay-' + (Get-Date).ToString('yyyy-MM-dd') + '.log')) -Value "$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)) $line" -Encoding UTF8 } catch { }
+        }
     }
+}
+
+function Global:Add-WebLogEntries {
+    # 2.80.13: log entries read from a file ("yyyy-MM-dd HH:mm:ss text", a later line of one indented) into the page's
+    # log - not written to the daily file again. -Since: only those from then on.
+    param([string[]]$Lines, [datetime]$Since = [datetime]::MinValue, [datetime]$Before = [datetime]::MaxValue)
+    if ($null -eq $Global:App.WebLog) { return }
+    $entries = New-Object System.Collections.Generic.List[object]
+    foreach ($l in $Lines) {
+        if ($l -match '^(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d) (.*)$') {
+            $t = [datetime]::MinValue; [void][datetime]::TryParseExact("$($Matches[1]) $($Matches[2])", 'yyyy-MM-dd HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture, 'None', [ref]$t)
+            $entries.Add([pscustomobject]@{ At = $t; Time = $Matches[2]; Text = $Matches[3] })
+        }
+        elseif ($entries.Count -and $l -match '^    ') { $entries[$entries.Count - 1].Text += "`n" + $l }
+    }
+    [System.Threading.Monitor]::Enter($Global:App.WebLog.SyncRoot)
+    try {
+        foreach ($e in $entries) {
+            if ($e.At -lt $Since -or $e.At -ge $Before) { continue }
+            $level = if ($e.Text -match '^\s*\[(FAILED|ERROR)\]') { 'error' } elseif ($e.Text -match '^\s*\[(WARN)\]') { 'warn' } elseif ($e.Text -match '^\s*\[OK\]') { 'ok' } else { 'info' }
+            $Global:App.WebLogSeq = [int64]$Global:App.WebLogSeq + 1
+            [void]$Global:App.WebLog.Add([pscustomobject]@{ Seq = $Global:App.WebLogSeq; Time = $e.Time; Level = $level; Text = $e.Text })
+        }
+        while ($Global:App.WebLog.Count -gt 2000) { $Global:App.WebLog.RemoveAt(0) }
+    }
+    finally { [System.Threading.Monitor]::Exit($Global:App.WebLog.SyncRoot) }
+}
+
+function Global:Import-WebLogHistory {
+    # 2.80.13: at the start, the last 24 hours of the daily log files - the bell and Activity aren't empty after a restart
+    # (an update); what was read or cleared stays so (the browser keeps that by time and text).
+    if (-not $Global:App.WebLogFile) { return }
+    $dir = Split-Path -Parent $Global:App.WebLogFile
+    $since = (Get-Date).AddHours(-24)
+    $lines = foreach ($d in @((Get-Date).AddDays(-1), (Get-Date))) {
+        $f = Join-Path $dir ('intune-deployment-' + $d.ToString('yyyy-MM-dd') + '.log')
+        if (Test-Path -LiteralPath $f) { try { @(Get-Content -LiteralPath $f -Tail 4000 -Encoding UTF8 -ErrorAction Stop) } catch { } }
+    }
+    Add-WebLogEntries -Lines @($lines) -Since $since -Before $(if ($Global:App.WebLogStart) { $Global:App.WebLogStart.AddSeconds(-1) } else { Get-Date })
+}
+
+function Global:Import-WebLogRelay {
+    # 2.80.13: what another process (the nightly run) logged since the last look - relay-<day>.log, read from where the
+    # last look stopped; at the start from its end (the history above has what came before). Old relay files go.
+    if (-not $Global:App.WebLogFile) { return }
+    $dir = Split-Path -Parent $Global:App.WebLogFile
+    $f = Join-Path $dir ('relay-' + (Get-Date).ToString('yyyy-MM-dd') + '.log')
+    if (-not $Global:App.RelayState) { $Global:App.RelayState = @{} }
+    $st = $Global:App.RelayState
+    if ($st.File -ne $f) {
+        # A new day (sweep 2.80.13): what the old file got since the last look is read first - not lost at midnight.
+        if ($st.Started -and $st.File -and (Test-Path -LiteralPath $st.File)) { $st.Pos = Read-WebLogRelayFile $st.File ([int64]$st.Pos) -Final }
+        $st.File = $f; $st.Pos = $(if ($st.Started) { [int64]0 } elseif (Test-Path -LiteralPath $f) { (Get-Item -LiteralPath $f).Length } else { [int64]0 })
+        foreach ($o in @(Get-ChildItem -LiteralPath $dir -Filter 'relay-*.log' -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-2) })) { Remove-Item -LiteralPath $o.FullName -Force -ErrorAction SilentlyContinue }
+    }
+    $st.Started = $true
+    if (-not (Test-Path -LiteralPath $f)) { return }
+    $st.Pos = Read-WebLogRelayFile $f ([int64]$st.Pos)
+}
+
+function Global:Read-WebLogRelayFile {
+    # The whole lines of a relay file from -Pos on, into the page's log; the new position. -Final: the last part too (the
+    # day's file is done).
+    param([string]$File, [int64]$Pos, [switch]$Final)
+    try {
+        $fs = [System.IO.File]::Open($File, 'Open', 'Read', 'ReadWrite')
+        try {
+            if ($fs.Length -lt $Pos) { $Pos = 0 }
+            if ($fs.Length -eq $Pos) { return $Pos }
+            [void]$fs.Seek($Pos, 'Begin')
+            $sr = New-Object System.IO.StreamReader($fs, [System.Text.Encoding]::UTF8)
+            $text = $sr.ReadToEnd()
+            # Only whole lines: a line still being written waits for the next look.
+            $cut = if ($Final) { $text.Length - 1 } else { $text.LastIndexOf("`n") }
+            if ($cut -lt 0) { return $Pos }
+            $chunk = $text.Substring(0, $cut + 1)
+            Add-WebLogEntries -Lines @($chunk -split "`r?`n" | Where-Object { $_ -ne '' })
+            return ($Pos + [System.Text.Encoding]::UTF8.GetByteCount($chunk))
+        }
+        finally { $fs.Dispose() }
+    }
+    catch { return $Pos }
 }

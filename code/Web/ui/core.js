@@ -369,7 +369,7 @@ setInterval(pollServerLog, 2000);
 // What's worth knowing without watching the log: what failed or needs a look, and releases (released, promoted,
 // withdrawn, rolled back) - from the server's log, also the nightly run's. A count on the bell for what wasn't seen yet
 // (kept in this browser); the list opens under it.
-let bellItems = [], bellSeen = new Set(), bellCleared = new Set();
+let bellItems = [], bellSeen = new Set(), bellCleared = new Set(), bellRecentTimer = 0;
 try { bellCleared = new Set(JSON.parse(localStorage.getItem('bellCleared') || '[]')); } catch (e) { bellCleared = new Set(); }
 try { bellSeen = new Set(JSON.parse(localStorage.getItem('bellSeen') || '[]')); } catch (e) { bellSeen = new Set(); }
 const bellKey = l => `${l.Time}|${l.Text}`.slice(0, 200);
@@ -384,6 +384,7 @@ function bellTake(l) {
   bellItems.unshift({ key: bellKey(l), time: l.Time, text: t.replace(/^\s*\[(OK|INFO|WARN|FAILED|ERROR)\]\s*/, ''), kind });
   if (bellItems.length > 60) bellItems.length = 60;
   bellBadge();
+  if (typeof renderHomeRecent === 'function' && !bellRecentTimer) bellRecentTimer = setTimeout(() => { bellRecentTimer = 0; renderHomeRecent(); }, 300);
 }
 function bellBadge() {
   const n = bellItems.filter(x => !bellSeen.has(x.key)).length;
@@ -400,7 +401,7 @@ function bellMarkRead() {
 function bellText(x, close) {
   const t = String(x.text || ''), list = (typeof apps !== 'undefined' && apps) || [];
   // A device's logs or check-in (2.80.4): opens its device page.
-  const dev = /^Error summary of (.+?) is ready\b/.exec(t) || /^(?!The device )(.+?) checked in with Intune after\b/.exec(t) || /^(?!The device )(.+?) hasn't checked in with Intune\b/.exec(t);
+  const dev = /^Error summary of (.+?) is ready\b/.exec(t) || /^(?!The device )(?![^:]*: all \d+ devices)(.+?) checked in with Intune after\b/.exec(t) || /^(?!The device )(.+?) hasn't checked in with Intune\b/.exec(t);
   if (dev && typeof openDeviceByName === 'function') return el('button', { type: 'button', class: 'linkbtn bt', text: t, title: `Open ${dev[1]}'s page`, onclick: () => { close(); openDeviceByName(dev[1]); } });
   const hit = list.filter(a => a.name && t.includes(a.name)).sort((p, q) => q.name.length - p.name.length)[0];
   if (!hit || typeof openAppPage !== 'function') return el('span', { class: 'bt', text: t });

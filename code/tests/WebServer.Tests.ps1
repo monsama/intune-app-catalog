@@ -222,6 +222,12 @@ try {
     do { $log = Invoke-Api '/api/log' @{ from = 0 }; if (($log | ConvertTo-Json -Depth 4 -Compress) -like '*was running when the app last stopped*' -and -not (Test-Path -LiteralPath $staleRec)) { break }; Start-Sleep -Milliseconds 500 } while ((Get-Date) -lt $staleDeadline)
     Check (-not (Test-Path -LiteralPath $staleRec) -and (($log | ConvertTo-Json -Depth 4 -Compress) -like '*Create ZZ Stale Step was running when the app last stopped*')) 'a step left unfinished by the last run is said at start and forgotten' ($log | ConvertTo-Json -Depth 3 -Compress)
     Check ($log.ok -and (@($log.lines.Text) -join "`n") -like '*Web interface started*') 'log: the server''s own lines for the Activity box'
+    # 2.80.13: a line another process (the nightly run) logged reaches the page's log - its relay file, read every few seconds.
+    $relayFile = Join-Path $seedLogs ('relay-' + (Get-Date).ToString('yyyy-MM-dd') + '.log')
+    Add-Content -LiteralPath $relayFile -Value ("$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss')) [OK] ZZ Relay: released 9.9 to the pilot groups.") -Encoding UTF8
+    $relayDeadline = (Get-Date).AddSeconds(20); $relaySeen = $false
+    do { Start-Sleep -Milliseconds 500; $relaySeen = ((Invoke-Api '/api/log' @{ from = 0 }) | ConvertTo-Json -Depth 4 -Compress) -like '*ZZ Relay: released 9.9*' } while (-not $relaySeen -and (Get-Date) -lt $relayDeadline)
+    Check $relaySeen 'log: a line another process (the nightly run) logged reaches the page and the bell'
 
     # 2.38.47: a packages folder no app uses is listed and moved to Backups; removing an own-installer app takes its folder along.
     $pkgRoot = (Invoke-Api '/api/packaging').packagesFolder

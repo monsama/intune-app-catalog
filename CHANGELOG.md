@@ -1,6 +1,21 @@
 # Changelog
 
-## 2.80.12
+## 2.80.13
+
+Home, full width - and the bell doesn't miss what happened:
+
+- Home: full width; Recent activity beside Needs attention on a wide screen (the bell's latest - released, sent, failed, a device that checked in - each opening what it is about); the tiles open what they count (Apps, Updates); the health line as pills; the note above only when it says something.
+- What is watched for the bell (an error summary, devices asked to sync) is kept on disk: a restart or an update takes it up again - an error summary asked for before an update came only when someone opened the device page. One the nightly run asks for (a ring's sync) is handed to the server, which watches it.
+- The nightly run's lines (released, held, failed, a ring synced) reach the bell and Activity - it is its own process, and they went only to the log file.
+- After a restart the bell and Activity show the last 24 hours from the log files - an update emptied them. What was read or cleared stays so.
+
+Sweep:
+
+- Error summary: "Last errors of the Intune Management Extension" was always empty (a second match replaced the first's groups); after a restart the next save dropped every finished summary and their times were shown off by the time zone (the time read back as a date, compared as text).
+- What was watched before a restart is taken up at the start - a Sync in the first two minutes saved alone and overwrote it. A watch handed over by the nightly run is written whole before the server reads it.
+- Activity and the bell: the start's own lines no longer twice (the 24 hours read back stop where this start began); the nightly run's lines from just before midnight aren't lost; "all N devices checked in" no longer links a device that doesn't exist; with nothing watched the server no longer looks for handed-over watches five times a second.
+
+Also (2.80.12 wasn't released on its own):
 
 - Windows language and region is detected right after it is set: its detection no longer also wants the PC's current display language - Windows shows the new one only after the restart, so Intune reported "not detected" (0x87D1041C) for a language that was set. Found = this choice applied (the marker, written last) and its display language installed. Send it again (Build package, Send to Intune) for the new detection.
 - Error summary on the device's head: its button says waiting, or its time with a dot once it is there; a click shows it in a window (Copy, Read again). It names each app once - its newest failure and when Intune last tried it - says when the Intune Management Extension was last active, and lists Windows Installer's failures of the last 7 days (product and result).

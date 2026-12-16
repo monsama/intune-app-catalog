@@ -1372,16 +1372,91 @@ function Global:Add-WebDeviceWatch {
     <#
       2.80.4: what the Sync buttons (and 2.80.5 Get error summary) asked for, watched until it happens - a notification once
       the devices checked in (or the summary is there), also when nobody has the page open (Watch-WebDevices, every 2 minutes
-      from the server's loop). -Devices: Intune device ID -> name ('' when not known yet). Kept in memory: a restart
-      forgets them (the device page still lists the logs).
+      from the server's loop). -Devices: Intune device ID -> name ('' when not known yet). 2.80.13: kept in
+      data\device-watches.json too, so a restart (an update) takes them up again; one the nightly run asks for (a ring's
+      sync, another process) goes to data\watch-in\ and the server takes it over.
     #>
     param([ValidateSet('sync', 'summary')][string]$Kind, [hashtable]$Devices, [string]$Label)
     if (-not $Devices -or -not $Devices.Count) { return }
     if (-not $Global:App.DeviceWatches) { $Global:App.DeviceWatches = [hashtable]::Synchronized(@{}) }
     $now = [DateTime]::UtcNow
     $key = "$Kind|$Label|$((@($Devices.Keys) | Sort-Object) -join ',')"
-    $Global:App.DeviceWatches[$key] = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
+    $x = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
         Until = $now.AddHours($(if ($Kind -eq 'summary') { 24 } else { 2 })); Done = @{} }
+    # What was watched before a restart first (sweep 2.80.13) - saved alone, this one would have overwritten them.
+    if ($Global:App.ServerLoop) { if (-not $Global:App.DeviceWatchesLoaded) { Import-WebDeviceWatches }; $Global:App.DeviceWatches[$key] = $x; Save-WebDeviceWatches }
+    else {
+        # Another process (the nightly run): handed to the server, which watches.
+        try {
+            $dir = Join-Path $Global:App.RootPath 'data\watch-in'
+            [void](New-Item -ItemType Directory -Path $dir -Force)
+            # Written whole, then named .json (sweep 2.80.13): the server never reads half a file.
+            $n = [guid]::NewGuid().ToString('N'); $tmp = Join-Path $dir "$n.tmp"
+            [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject @(ConvertTo-WebWatchRecord $key $x) -Depth 6))
+            Move-Item -LiteralPath $tmp -Destination (Join-Path $dir "$n.json") -Force
+        }
+        catch { $null = $_ }
+    }
+}
+
+function Global:ConvertTo-WebWatchRecord {
+    param([string]$Key, $X)
+    $dev = [ordered]@{}; foreach ($k in @($X.Devices.Keys)) { $dev[[string]$k] = [string]$X.Devices[$k] }
+    $done = [ordered]@{}; foreach ($k in @($X.Done.Keys)) { $done[[string]$k] = $true }
+    return [ordered]@{ key = $Key; kind = [string]$X.Kind; label = [string]$X.Label; since = $X.Since.ToString('o'); until = $X.Until.ToString('o'); devices = $dev; done = $done }
+}
+
+function Global:ConvertFrom-WebWatchRecord {
+    param($R)
+    $dev = @{}; if ($R.devices) { foreach ($p in $R.devices.PSObject.Properties) { $dev[$p.Name] = [string]$p.Value } }
+    $done = @{}; if ($R.done) { foreach ($p in $R.done.PSObject.Properties) { $done[$p.Name] = $true } }
+    return [pscustomobject]@{ Kind = [string]$R.kind; Devices = $dev; Label = [string]$R.label; Since = (ConvertTo-WebUtcTime $R.since); Until = (ConvertTo-WebUtcTime $R.until); Done = $done }
+}
+
+function Global:Save-WebDeviceWatches {
+    # 2.80.13: what is watched, kept for a restart - data\device-watches.json (the server alone writes it).
+    $w = $Global:App.DeviceWatches
+    $keys = @(); if ($w) { [System.Threading.Monitor]::Enter($w.SyncRoot); try { $keys = @($w.Keys) } finally { [System.Threading.Monitor]::Exit($w.SyncRoot) } }
+    $recs = @(foreach ($k in $keys) { if ($w[$k]) { ConvertTo-WebWatchRecord $k $w[$k] } })
+    try { [System.IO.File]::WriteAllText((Join-Path $Global:App.RootPath 'data\device-watches.json'), (ConvertTo-Json -InputObject $recs -Depth 6)) } catch { $null = $_ }
+}
+
+function Global:Import-WebDeviceWatches {
+    <#
+      2.80.13: the server's loop, before each look: once after a start what was watched before (device-watches.json)
+      and the error summaries still waited for (log-summaries.json); each time what another process handed over
+      (data\watch-in\*.json, taken and deleted). Cheap - files only, no Graph.
+    #>
+    if (-not $Global:App.DeviceWatches) { $Global:App.DeviceWatches = [hashtable]::Synchronized(@{}) }
+    $w = $Global:App.DeviceWatches; $changed = $false
+    if (-not $Global:App.DeviceWatchesLoaded) {
+        $Global:App.DeviceWatchesLoaded = $true
+        try {
+            $f = Join-Path $Global:App.RootPath 'data\device-watches.json'
+            if (Test-Path -LiteralPath $f) { foreach ($r in @(Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json)) { if ($r -and $r.key -and -not $w.ContainsKey([string]$r.key)) { $w[[string]$r.key] = ConvertFrom-WebWatchRecord $r } } }
+        }
+        catch { $null = $_ }
+        try {
+            $all = Read-WebLogSummaries
+            foreach ($id in @($all.Keys)) {
+                $s = $all[$id]
+                if ([string]$s.state -eq 'pending' -and -not @($w.Keys | Where-Object { $_ -like "summary|*$id*" }).Count) {
+                    $at = ConvertTo-WebUtcTime $s.at
+                    $w["summary||$id"] = [pscustomobject]@{ Kind = 'summary'; Devices = @{ $id = [string]$s.name }; Label = ''; Since = $(if ($at) { $at } else { [DateTime]::UtcNow }); Until = $(if ($at) { $at.AddHours(24) } else { [DateTime]::UtcNow.AddHours(24) }); Done = @{} }
+                    $changed = $true
+                }
+            }
+        }
+        catch { $null = $_ }
+    }
+    $dir = Join-Path $Global:App.RootPath 'data\watch-in'
+    foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
+        # Deleted once read - or when it can't be read after 5 minutes (a broken file would come back for ever).
+        $read = $false
+        try { foreach ($r in @(Get-Content -LiteralPath $f.FullName -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop)) { if ($r -and $r.key) { $w[[string]$r.key] = ConvertFrom-WebWatchRecord $r; $changed = $true } }; $read = $true } catch { $null = $_ }
+        if ($read -or $f.LastWriteTime -lt (Get-Date).AddMinutes(-5)) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
+    }
+    if ($changed) { Save-WebDeviceWatches }
 }
 
 function Global:ConvertTo-WebUtcTime {
@@ -1402,7 +1477,9 @@ function Global:Watch-WebDevices {
     $w = $Global:App.DeviceWatches
     if (-not $w -or -not $w.Count) { return }
     $now = [DateTime]::UtcNow
-    foreach ($key in @($w.Keys)) {
+    # The keys copied under the table's lock (sweep 2.80.13): a watch added meanwhile threw "collection was modified".
+    $keys = @(); [System.Threading.Monitor]::Enter($w.SyncRoot); try { $keys = @($w.Keys) } finally { [System.Threading.Monitor]::Exit($w.SyncRoot) }
+    foreach ($key in $keys) {
         $x = $w[$key]; if (-not $x) { continue }
         if ($x.Kind -eq 'summary') {
             # 2.80.5: the error summary's script - its run on the device, with its output.
@@ -1467,6 +1544,8 @@ function Global:Watch-WebDevices {
             $w.Remove($key)
         }
     }
+    # What was done or ended, kept (2.80.13).
+    Save-WebDeviceWatches
 }
 
 function Global:Get-WebLogSummaryScript {
@@ -1498,7 +1577,7 @@ foreach ($g in @(Get-ChildItem -LiteralPath $root -Recurse -ErrorAction Silently
     }
 }
 $byApp = @{}
-foreach ($u in @(Get-ChildItem $root)) {
+foreach ($u in @(Get-ChildItem -LiteralPath $root)) {
     foreach ($a in @(Get-ChildItem -LiteralPath $u.PSPath)) {
         if ($a.PSChildName -notmatch '^([0-9a-fA-F-]{36})_(\d+)$') { continue }
         $app = $Matches[1].ToLowerInvariant(); $rev = [int]$Matches[2]
@@ -1534,7 +1613,10 @@ foreach ($f in @('AppWorkload.log', 'IntuneManagementExtension.log')) {
     if (-not (Test-Path -LiteralPath $p)) { continue }
     foreach ($l in @(Get-Content -LiteralPath $p -Tail 3000)) {
         # Logged as errors, and saying one (2.80.12): the extension logs notes as type 3 too ("Found native machine", its flights).
-        if ($l -match '^<!\[LOG\[(.*?)\]LOG\]!><time="(\d\d:\d\d):\d\d[^"]*" date="(\d+)-(\d+)-\d+".*type="3"' -and $Matches[1] -match '(?i)error|fail|exception|denied|timed? ?out|0x[0-9a-f]{8}|exit code -?[1-9]') { $errs += "$($Matches[3]).$($Matches[4]) $($Matches[2]) $(& $cut $Matches[1] 170)" }
+        if ($l -match '^<!\[LOG\[(.*?)\]LOG\]!><time="(\d\d:\d\d):\d\d[^"]*" date="(\d+)-(\d+)-\d+".*type="3"') {
+            $m1 = $Matches[1]; $m2 = $Matches[2]; $m3 = $Matches[3]; $m4 = $Matches[4]
+            if ([regex]::IsMatch($m1, '(?i)error|fail|exception|denied|timed? ?out|0x[0-9a-f]{8}|exit code -?[1-9]')) { $errs += "$m3.$m4 $m2 $(& $cut $m1 170)" }
+        }
     }
 }
 $errs = @($errs | Select-Object -Unique | Select-Object -Last 6)
@@ -1563,7 +1645,12 @@ function Global:Read-WebLogSummaries {
     $file = Join-Path $Global:App.RootPath 'data\log-summaries.json'
     try {
         $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
-        foreach ($p in $j.PSObject.Properties) { $all[$p.Name] = $p.Value }
+        foreach ($p in $j.PSObject.Properties) {
+            # PowerShell 7 reads the ISO time as a [datetime] (sweep 2.80.13): kept as ISO UTC text - as a [datetime] it was
+            # compared as text with the 14-day cut (every summary went at the next save) and shown with the wrong time.
+            if ($p.Value.at -is [datetime]) { $p.Value.at = $p.Value.at.ToUniversalTime().ToString('o') }
+            $all[$p.Name] = $p.Value
+        }
     }
     catch { }
     $Global:App.LogSummaries = $all
