@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.11
+
+- Clean-up apps: removing a program by hand no longer hangs. A folder that still held a file in use (Lenovo AI Now's OverlayIcon.dll, an icon overlay Explorer keeps loaded) made PowerShell ask "the item has children" - nobody answers, and Intune stopped the run after an hour. Now Explorer extensions in the program's folder are unregistered, files still in use are deleted by Windows at the next restart, the run goes on, and the log says which ("removing its folder (N files)", "N file(s) still in use").
+
 ## 2.80.10
 
 - Send to Intune when Intune is busy: an app whose first upload failed is deleted again with up to three more tries (15, 30, 60 seconds) - Intune answered 509 HttpSysQueueTimeout and the half-made app stayed. Sending an app that matches such a leftover by name ("the first content version is not committed" - it can't take a package) deletes the leftover and says to send again, which creates it anew.

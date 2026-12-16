@@ -197,17 +197,56 @@ function Test-CleanupOwnFolder([string]$Folder, $Entry, $All) {
     return ''
 }
 
-function Remove-CleanupTree([string]$Path) {
+function Remove-CleanupTree([string]$Path, [System.Collections.Generic.List[string]]$Left) {
     # Deletes a folder without following links: a junction or symbolic link inside goes as the link, never what it points to
-    # (Windows PowerShell's Remove-Item -Recurse can empty the target first).
+    # (Windows PowerShell's Remove-Item -Recurse can empty the target first). 2.80.11: never asks - Remove-Item on a folder
+    # that still held a file (Lenovo AI Now's OverlayIcon.dll, which Explorer keeps loaded) asked "the item has children"
+    # and waited for an answer nobody gives, until Intune stopped the run after an hour. What can't go now is put in -Left.
     $item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
     if (-not $item) { return }
     if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { try { [IO.Directory]::Delete($item.FullName, $false) } catch { $null = $_ }; return }
     foreach ($c in @(Get-ChildItem -LiteralPath $Path -Force -ErrorAction SilentlyContinue)) {
-        if ($c.PSIsContainer) { Remove-CleanupTree $c.FullName }
-        else { Remove-Item -LiteralPath $c.FullName -Force -ErrorAction SilentlyContinue }
+        if ($c.PSIsContainer) { Remove-CleanupTree $c.FullName $Left }
+        else {
+            try { if ($c.Attributes -band [IO.FileAttributes]::ReadOnly) { $c.Attributes = 'Normal' }; [IO.File]::Delete($c.FullName) }
+            catch { if ($null -ne $Left) { $Left.Add($c.FullName) } }
+        }
     }
-    Remove-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    try { [IO.Directory]::Delete($Path, $false) } catch { if ($null -ne $Left) { $Left.Add($Path) } }
+}
+
+function Remove-CleanupShellExtensions([string]$Folder) {
+    # 2.80.11: Explorer extensions whose DLL is in the program's folder (an icon overlay - Lenovo AI Now's OverlayIcon.dll)
+    # unregistered: Explorer keeps them loaded, so the file can't go until it no longer loads them - after a restart.
+    if (-not $Folder -or $Folder.Length -lt 12) { return }
+    $base = $Folder.TrimEnd('\') + '\'
+    foreach ($root in 'HKLM:\SOFTWARE\Classes\CLSID', 'HKLM:\SOFTWARE\WOW6432Node\Classes\CLSID') {
+        foreach ($k in @(Get-ChildItem -LiteralPath $root -ErrorAction SilentlyContinue)) {
+            $dll = try { [string](Get-ItemProperty -LiteralPath (Join-Path $k.PSPath 'InprocServer32') -ErrorAction Stop).'(default)' } catch { '' }
+            if (-not $dll -or -not ([Environment]::ExpandEnvironmentVariables($dll.Trim('"'))).StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { continue }
+            $clsid = $k.PSChildName
+            foreach ($ov in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Explorer\ShellIconOverlayIdentifiers') {
+                foreach ($o in @(Get-ChildItem -LiteralPath $ov -ErrorAction SilentlyContinue)) {
+                    if ([string](Get-ItemProperty -LiteralPath $o.PSPath -ErrorAction SilentlyContinue).'(default)' -eq $clsid) { Remove-Item -LiteralPath $o.PSPath -Recurse -Force -ErrorAction SilentlyContinue; Write-CleanupLog "  icon overlay unregistered: $($o.PSChildName)" }
+                }
+            }
+            foreach ($ap in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Shell Extensions\Approved') {
+                Remove-ItemProperty -LiteralPath $ap -Name $clsid -ErrorAction SilentlyContinue
+            }
+            Remove-Item -LiteralPath $k.PSPath -Recurse -Force -ErrorAction SilentlyContinue
+            Write-CleanupLog "  Explorer extension unregistered: $clsid ($dll)"
+        }
+    }
+}
+
+function Register-CleanupDeleteAtRestart([string[]]$Paths) {
+    # 2.80.11: files (and folders, last) still in use, deleted by Windows at the next restart (MoveFileEx).
+    if (-not @($Paths).Count) { return }
+    try {
+        if (-not ('IacMoveFile' -as [type])) { Add-Type -Namespace '' -Name 'IacMoveFile' -MemberDefinition '[DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)] public static extern bool MoveFileEx(string a, string b, int f);' -ErrorAction Stop }
+        foreach ($p in @($Paths | Sort-Object { $_.Length } -Descending)) { [void][IacMoveFile]::MoveFileEx($p, $null, 4) }
+    }
+    catch { Write-CleanupLog "  couldn't mark them for the next restart: $($_.Exception.Message)" }
 }
 
 function Remove-CleanupProgramByHand($Entry, $All) {
@@ -229,8 +268,15 @@ function Remove-CleanupProgramByHand($Entry, $All) {
         }
     }
     catch { Write-CleanupLog "  its shortcuts couldn't be looked at: $($_.Exception.Message)" }
-    Remove-CleanupTree $folder
-    if (Test-Path -LiteralPath $folder) { Write-CleanupLog "  some of $folder is still there (in use) - it goes with the next restart's run" }
+    Remove-CleanupShellExtensions $folder
+    $count = @(Get-ChildItem -LiteralPath $folder -Recurse -Force -File -ErrorAction SilentlyContinue).Count
+    Write-CleanupLog "  removing its folder ($count files)"
+    $left = New-Object System.Collections.Generic.List[string]
+    Remove-CleanupTree $folder $left
+    if (Test-Path -LiteralPath $folder) {
+        Register-CleanupDeleteAtRestart @($left)
+        Write-CleanupLog "  $(@($left | Where-Object { -not (Test-Path -LiteralPath $_ -PathType Container) }).Count) file(s) still in use ($((@($left | Select-Object -First 3) | ForEach-Object { Split-Path -Leaf $_ }) -join ', ')) - Windows deletes them at the next restart"
+    }
     if ($Entry.RegPath) { Remove-Item -LiteralPath $Entry.RegPath -Recurse -Force -ErrorAction SilentlyContinue; Write-CleanupLog '  removed from the list of programs' }
     return $true
 }

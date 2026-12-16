@@ -3820,6 +3820,13 @@ $winX = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name 
         (Test-CleanupLike 'microsoft.windowscommunicationsapps' $Targets.Packages), (Test-CleanupLike 'Microsoft.WindowsStore' $Targets.Packages), (Test-CleanupLike 'Microsoft.XboxGamingOverlay' $Targets.Packages),
         (Test-CleanupLike 'Microsoft.Paint' $Targets.Packages), (Test-CleanupLike 'Microsoft.MSPaint' $Targets.Packages)) }
 Assert-True ($winX[0] -and -not $winX[1] -and $winX[2] -and $winX[3] -and $winX[4] -and -not $winX[5] -and $winX[6] -and -not $winX[7] -and $winX[8]) "Windows extras: the free Teams, both Outlooks for Windows, the Game Bar and Paint 3D go; Teams for work, the Store and Paint stay" ($winX -join ',')
+# 2.80.11: a folder removed by hand never asks (it waited on "the item has children" for an hour) - what is left is said.
+$treeT = Join-Path ([IO.Path]::GetTempPath()) ("ica-tree-" + [guid]::NewGuid().ToString('N').Substring(0, 6))
+[void](New-Item -ItemType Directory -Path (Join-Path $treeT 'sub\deeper') -Force); Set-Content -LiteralPath (Join-Path $treeT 'a.dll') -Value 'x'; Set-Content -LiteralPath (Join-Path $treeT 'sub\deeper\b.txt') -Value 'y'
+$treeLeft = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $l = New-Object System.Collections.Generic.List[string]; Remove-CleanupTree $treeT $l; , @($l) }
+$commonTxt = Get-Content -LiteralPath (Join-Path $cleanDir 'Common.ps1') -Raw
+Assert-True (-not (Test-Path -LiteralPath $treeT) -and @($treeLeft).Count -eq 0 -and $commonTxt -notmatch 'Remove-Item -LiteralPath \$Path -Force -ErrorAction' -and $commonTxt.Contains('Remove-CleanupShellExtensions $folder') -and $commonTxt.Contains('Register-CleanupDeleteAtRestart')) "Remove-CleanupTree (2.80.11): deletes without asking; Explorer extensions unregistered and files in use deleted at the next restart"
 # 2.38.77: Windows desktop defaults - one script, by $Action; it parses, and holds what was asked for.
 $setDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Setup'
 $setSet = @(Get-SetupAppSet)
