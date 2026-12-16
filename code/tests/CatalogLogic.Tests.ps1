@@ -360,6 +360,7 @@ $testableFunctionNames = @(
     "ConvertTo-CanonicalLineEndings",
     # Plain-language Graph errors (Helpers.ps1)
     "Get-GraphPermissionHint",
+    "ConvertTo-HomeFailureItems",
     "Test-GraphTokenRefreshDue",
     "ConvertTo-FriendlyGraphError",
     # Graph module vs. another module's libraries (GraphModuleConflict.ps1)
@@ -1200,6 +1201,13 @@ Assert-True ($s1.status -eq 'notset' -and $s1.why -like '*Sync buttons*' -and $s
 $permL = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{}); $permL2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })
 $l1 = $permL | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.ReadWrite.All' }; $l2r = $permL2 | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.Read.All' }
 Assert-True ($l1.status -eq 'unused' -and $l2r.status -eq 'ok' -and -not @($permL2 | Where-Object { $_.status -eq 'unused' }).Count) "Get-PermissionReport (2.80.6): ManagedDevices.ReadWrite.All - not used (Collect logs is gone) unless it stands in for the inventory's Read.All" (($permL2 | ForEach-Object { "$($_.name)=$($_.status)" }) -join ', ')
+# 2.80.8: Home's failed installs - a PC failing in two apps is one item; the rest name the device and the error.
+$hfItems = @(ConvertTo-HomeFailureItems -FailApps @([pscustomobject]@{ name = 'App A'; failed = 1 }, [pscustomobject]@{ name = 'App B'; failed = 2 }, [pscustomobject]@{ name = 'App C'; failed = 3 }) -Fails @(
+        [pscustomobject]@{ app = 'App A'; device = 'PC-1'; id = 'd1'; error = '0x87D1041C (-2016345060)'; meaning = 'Not detected after install.' },
+        [pscustomobject]@{ app = 'App B'; device = 'PC-1'; id = 'd1'; error = '0x80070001 (-2147024895)'; meaning = 'The installer returned 1.' },
+        [pscustomobject]@{ app = 'App B'; device = 'PC-2'; id = 'd2'; error = '0x0000426E (17006)'; meaning = 'Office was open.' }) -ReadOk @{ 'App A' = $true; 'App B' = $true })
+$hfT = @($hfItems | ForEach-Object { "$($_.title) | $($_.text) | $(@($_.acts | ForEach-Object { $_.do }) -join ',')" })
+Assert-Equal ($hfT -join ' // ') ('PC-1: 2 failed installs | App A (0x87D1041C Not detected after install.); App B (0x80070001 The installer returned 1.) | device,syncdevice,summary // App B: 1 failed install | PC-2 - 0x0000426E Office was open. | faildevices,syncdevice // App C: 3 failed installs | Intune reports the install failed on 3 devices - its page says which and why. | faildevices') "ConvertTo-HomeFailureItems (2.80.8): a PC failing in two apps is one item; one device names it and its error; not read stays as before"
 $permD2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All') -Usage @{ Devices = $true })
 Assert-True (@($permD2 | Where-Object { $_.name -eq 'Device.Read.All' -and $_.status -eq 'missing' }).Count -eq 1) "Get-PermissionReport (2.38.13): Device.Read.All is needed once apps are assigned to groups"
 $permRW = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })

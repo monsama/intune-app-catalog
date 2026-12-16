@@ -404,8 +404,31 @@ function Global:Get-WebAttentionIntune {
                 $perPc = @{}
                 $lio = $Global:App.LastInstallOverview
                 if ($lio -and $lio.Tenant -eq [string]$Global:App.GraphTenantId -and ((Get-Date) - $lio.At).TotalMinutes -lt 10 -and $lio.Result.ok) { foreach ($r in @($lio.Result.rows)) { $perPc[[string]$r.name] = [int]$r.failed } }
-                foreach ($x in @($ov.rows | ForEach-Object { if ($perPc.ContainsKey([string]$_.name)) { $_.failed = $perPc[[string]$_.name] }; $_ } | Where-Object { [int]$_.failed -gt 0 })) {
-                    & $add 'warn' "$($x.name): $(Format-Count ([int]$x.failed) 'failed install')" "Intune reports the install failed on $(Format-Count ([int]$x.failed) 'device') - its page says which and why." '' @([ordered]@{ do = 'faildevices'; app = $x.name; label = 'See why' }) }
+                $failApps = @($ov.rows | ForEach-Object { if ($perPc.ContainsKey([string]$_.name)) { $_.failed = $perPc[[string]$_.name] }; $_ } | Where-Object { [int]$_.failed -gt 0 })
+                # 2.80.8: which device and why, right on Home - not "its page says which and why" five times. Each app's failed
+                # rows read from its install status (kept 5 minutes, read again when its count changes; at most 8 apps); a PC
+                # with failures in two or more apps is one item of its own - Open device, Sync, Error summary.
+                if (-not $Global:App.HomeFailCache) { $Global:App.HomeFailCache = [hashtable]::Synchronized(@{}) }
+                $fails = New-Object System.Collections.Generic.List[object]
+                $readOk = @{}
+                foreach ($x in @($failApps | Select-Object -First 8)) {
+                    $nm = [string]$x.name; $hit = $Global:App.HomeFailCache[$nm]
+                    $rows = $null
+                    if (-not $Fresh -and $hit -and $hit.Failed -eq [int]$x.failed -and ((Get-Date) - $hit.At).TotalMinutes -lt 5) { $rows = $hit.Rows }
+                    else {
+                        try {
+                            $st = Get-WebInstallStatus @{ name = $nm }
+                            if ($st.ok) {
+                                $rows = @(@($st.rows) | Where-Object { -not $_.waiting -and [string]$_.state -match '(?i)fail|error' } | ForEach-Object {
+                                        [pscustomobject]@{ device = [string]$_.device; id = [string]$_.deviceId; error = [string]$_.error; meaning = [string]$_.meaning } })
+                                $Global:App.HomeFailCache[$nm] = @{ At = (Get-Date); Failed = [int]$x.failed; Rows = $rows }
+                            }
+                        }
+                        catch { $rows = $null }
+                    }
+                    if ($null -ne $rows) { $readOk[$nm] = $true; foreach ($r in $rows) { $fails.Add([pscustomobject]@{ app = $nm; device = $r.device; id = $r.id; error = $r.error; meaning = $r.meaning }) } }
+                }
+                foreach ($it in @(ConvertTo-HomeFailureItems -FailApps @($failApps | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; failed = [int]$_.failed } }) -Fails @($fails) -ReadOk $readOk)) { & $add 'warn' $it.title $it.text '' @($it.acts) }
             }
         }
         catch { }

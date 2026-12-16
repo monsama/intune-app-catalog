@@ -299,7 +299,9 @@ function renderHomeHealth(h) {
   const box = $('homeHealth');
   if (!h || !h.connected) { box.hidden = true; return; }
   // What the hover says is read out too (sweep 2.72.0) - not for the mouse only.
-  const item = (lvl, label, text, title) => el('li', { class: 'hl ' + lvl, title: title || '' }, el('span', { class: 'hdot', 'aria-hidden': 'true' }), el('b', { text: label + ': ' }), text, title ? el('span', { class: 'sr', text: ` - ${title}` }) : '');
+  // 2.80.8: one that needs a look opens where to look - the groups that reach nobody, the throttling explained.
+  const item = (lvl, label, text, title, go) => { const kids = [el('span', { class: 'hdot', 'aria-hidden': 'true' }), el('b', { text: label + ': ' }), text, title ? el('span', { class: 'sr', text: ` - ${title}` }) : ''];
+    return el('li', { class: 'hl ' + lvl, title: title || '' }, ...(go ? [el('button', { type: 'button', class: 'linkbtn hlgo', onclick: go }, ...kids)] : kids)); };
   const out = [];
   if (!h.scheduled) out.push(item('muted', 'Nightly run', 'not scheduled', 'Managed updates only move when someone clicks - Settings > Automation schedules it.'));
   else if (!h.nightlyAt) out.push(item('warn', 'Nightly run', 'not run yet'));
@@ -307,7 +309,7 @@ function renderHomeHealth(h) {
   // By its state (sweep 2.72.0): expired, expiring or missing said so - not "valid until" a past date, or nothing.
   if (h.certLevel) { const when = h.certNotAfter ? new Date(h.certNotAfter).toLocaleDateString() : '', days = h.certNotAfter ? Math.ceil((Date.parse(h.certNotAfter) - Date.now()) / 864e5) : 0;
     out.push(item(h.certLevel === 'ok' ? 'ok' : h.certLevel === 'failed' ? 'err' : 'warn', 'Certificate', !h.certNotAfter ? 'not on this computer' : days < 0 ? `expired on ${when}` : h.certLevel === 'warn' ? `expires in ${nWord(days, 'day')} (${when})` : `valid until ${when}`, h.certText || '')); }
-  out.push(item(h.throttled ? 'warn' : 'ok', 'Intune throttling', h.throttled ? `${h.throttled}× in 24 hours` : 'none in 24 hours', h.throttled ? 'Intune asked to slow down - the app waited and tried again. Often during big sends or reports; nothing to do unless it keeps failing.' : ''));
+  out.push(item(h.throttled ? 'warn' : 'ok', 'Intune throttling', h.throttled ? `${h.throttled}× in 24 hours` : 'none in 24 hours', h.throttled ? 'Intune asked to slow down - the app waited and tried again. Often during big sends or reports; nothing to do unless it keeps failing.' : '', h.throttled ? () => toast(`Intune asked the app ${h.throttled}× in 24 hours to slow down - it waited and tried again each time, nothing was lost. Often during big sends or checks; nothing to do unless pages stay slow for long.`) : null));
   // The pilot releases (2.67.0): how many are out, and those the release rule holds - failed installs over its limit
   // stop a release by itself; Updates shows each one's installs.
   const sm = typeof homeIntune !== 'undefined' && homeIntune && homeIntune.summary;
@@ -316,7 +318,7 @@ function renderHomeHealth(h) {
   let miss = h.groupsMissing, empty = h.groupsEmpty;
   if (miss < 0 && typeof groupReach !== 'undefined' && groupReach) { miss = groupReach.missing.size; empty = groupReach.empty.size; }
   if (miss >= 0) out.push(item(miss + empty ? 'warn' : 'ok', 'Groups', miss + empty ? [miss ? `${miss} not in Entra ID` : '', empty ? `${empty} empty` : ''].filter(Boolean).join(', ') : 'every one has members',
-    miss + empty ? 'Assignments to these reach nobody - the Apps list marks the apps (⚠ on their group count), the assignments card the groups.' : ''));
+    miss + empty ? 'Assignments to these reach nobody - click to see them on Groups.' : '', miss + empty ? () => { showView('groups'); $('groupShow').value = empty && !miss ? 'empty' : miss && !empty ? 'missing' : 'empty'; renderGroupList(); } : null));
   box.replaceChildren(...out); box.hidden = false;
 }
 function renderHome() {
@@ -344,13 +346,12 @@ function renderHome() {
   // Not set up yet (2.38.34): not "nothing needs a look" while the guide is open.
   // The count is on Needs attention already (2.38.67) - the line says what it doesn't.
   const asideN = items.filter(i => homeAck.has(homeAckKey(i))).length;
-  $('homeNote').textContent = (items.length > asideN || (homeShowAck && items.length) ? (r.lastRun ? `Last managed-updates run ${fmtWhen(r.lastRun)}.` : 'What needs a look, and where to fix it.') : setupOpen ? 'Not set up yet - Getting started shows the next step.' : asideN ? `Nothing new - ${asideN} put aside.` : 'Nothing needs a look right now.') + reading;
+  $('homeNote').textContent = (items.length > asideN || (homeShowAck && items.length) ? 'What needs a look, and where to fix it.' : setupOpen ? 'Not set up yet - Getting started shows the next step.' : asideN ? `Nothing new - ${asideN} put aside.` : 'Nothing needs a look right now.') + reading;
   $('homeCount').textContent = items.length ? String(items.length) : '';
   const s = homeIntune && homeIntune.summary, stat = (n, l, cls) => el('div', { class: 'stat ' + (cls || '') }, el('span', { class: 'n', text: n }), el('span', { class: 'l', text: l }));
   // An empty catalog: three zeros say nothing - Getting started is what's there to do.
   renderHomeHealth(r.health);
   $('homeStats').hidden = !r.apps;
-  $('homeTips').hidden = setupOpen;
   $('homeStats').replaceChildren(stat(String(r.apps), 'apps in the catalog'), stat(String(r.deployed), 'in Intune'), stat(String(r.managed), 'with managed updates'),
     // The fourth tile is there from the start when connected ('–' until Intune answers): the row doesn't grow later.
     ...(s && s.onCurrentPercent !== null && s.onCurrentPercent !== undefined ? [stat(s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent < 90 ? 'warn' : 'ok')] : r.connected !== false && state && state.configured ? [stat('–', 'devices on the current version', 'skel')] : []));
@@ -608,8 +609,12 @@ async function portalStore() {
 }
 
 // Home's actions on one app (2.47.0): each asks first, as from Updates.
-function homeActTitle(x) { return { release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
+function homeActTitle(x) { return { device: `Open ${x.device || 'the device'}'s page - its apps, groups, Sync and Error summary`, syncdevice: `Ask ${x.device || 'the device'} to check in with Intune now - Intune tries the install again then`, summary: `Read ${x.device || 'the device'} with a temporary script at its next check-in: restart pending, failed installs and why, Office running`, release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
 function homeAct(x) {
+  // 2.80.8: a device's own steps - its page, Sync, Error summary (no app needed).
+  if (x.do === 'device') { showView('devices'); openDevicePage(x.id); return; }
+  if (x.do === 'syncdevice') { api('/api/device-sync', { id: x.id, name: x.device || '' }).then(r => toast(r.ok ? `${x.device || 'The device'} asked to check in now - the bell says when it has.` : r.error, !r.ok)); return; }
+  if (x.do === 'summary') { api('/api/device-summary-start', { id: x.id, name: x.device || '' }).then(r => toast(r.ok ? `${x.device || 'The device'}: a temporary script reads it at its next check-in - the bell says when the summary is there (its device page shows it).` : r.error, !r.ok)); return; }
   if (!apps.some(a => a.name === x.app)) { toast(`${x.app} isn't in the catalog any more - Reload.`, true); return; }
   if (x.do === 'release') openRelease(x.app);
   else if (x.do === 'promote') promoteRelease(x.app);

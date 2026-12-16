@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.8
+
+Home, clearer:
+
+- Failed installs say which device and why right on the line ("ARGONB35 - 0x0000426E Office was open..."), with Sync beside a single device. A PC with failures in two or more apps is one line of its own - its apps and their errors, with Open device, Sync and Error summary.
+- The health line's amber items open where to look: empty or missing groups the Groups page with them listed (a new "Used, empty" filter there), Intune throttling what it means.
+- The note above no longer repeats the last nightly run (the health line has it); the Shortcuts card is gone (Ctrl+K says it); on a wide screen Home keeps to 1500px.
+
 ## 2.80.7
 
 - Get error summary waits 24 hours (8 before) before it removes its temporary script and group - a laptop asleep over night no longer ends it. Asking for it also asks the device to check in now (Sync), and the device page says how to have it run at once: restart the PC, or Restart-Service IntuneManagementExtension.

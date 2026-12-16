@@ -2696,7 +2696,6 @@ dialog.haswbody:not(.tray):not(.palette) > .actions.end, dialog.haswbody:not(.tr
 /* Home: one button width in every row; shortcuts side by side when they have the whole width. */
 #homeList .attacts .btn, .attention .att > .btn, .attention .att > button { width: 9.5em; }
 #homeList .ackbtn.iconbtn { width: var(--btn-xs); }
-#homeTips .tips { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 6px 24px; }
 /* Checks: the area label like every other fixed label - medium width, left-aligned. */
 #checkGrid .pill.fixw { --pillw: var(--pill-m); }
 #checkGrid td:nth-child(2) .pill { text-align: left; }
@@ -3041,3 +3040,7 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 /* 2.80.7: a link button in a fact (Devices: "47 of 53 installed..."): its first line on the label's line - as an inline
    block it lent the row its last line's baseline, and a wrapped one put the label a line low (Windows fonts, a phone). */
 .kv .linkbtn { vertical-align: top; }
+/* 2.80.8: a health item that needs a look opens where to look. */
+.health .hlgo { display: inline-flex; align-items: center; gap: 6px; color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* 2.80.8: Home on a wide screen - not stretched to the edges (a row's button far from its text). */
+#viewHome { max-width: 1500px; }

@@ -2589,6 +2589,46 @@ function Global:Test-StoreProductId {
     return [bool]([string]$Id -cmatch '^(9[0-9A-Z]{11}|XP[0-9A-Z]{12})$')
 }
 
+function Global:ConvertTo-HomeFailureItems {
+    <#
+      2.80.8: Home's failed installs, which device and why - pure. -FailApps: @{ name; failed } per app with failures;
+      -Fails: @{ app; device; id; error; meaning } per failed device (read from each app's install status); -ReadOk:
+      app name -> $true when its status was read. A PC with failures in two or more apps is one item of its own (its
+      apps and their errors; Open device, Sync, Error summary); the rest one item per app - the device and its error
+      when one, the devices and the commonest error when more, or as before when its status wasn't read.
+      Items @{ title; text; acts }.
+    #>
+    param([object[]]$FailApps, [object[]]$Fails, [hashtable]$ReadOk)
+    if (-not $ReadOk) { $ReadOk = @{} }
+    $fails = @($Fails | Where-Object { $_ })
+    $short = { param($f) $e = ([string]$f.error -split '\s')[0]; $m = [string]$f.meaning; if ($m.Length -gt 70) { $m = $m.Substring(0, 67).TrimEnd() + '...' }; (@($e, $m) | Where-Object { $_ }) -join ' ' }
+    $key = { param($f) if ($f.id) { ([string]$f.id).ToLowerInvariant() } else { ([string]$f.device).ToLowerInvariant() } }
+    $out = New-Object System.Collections.Generic.List[object]
+    $byDev = @($fails | Where-Object { $_.device } | Group-Object { & $key $_ } | Where-Object { @($_.Group | ForEach-Object { $_.app } | Select-Object -Unique).Count -ge 2 })
+    $onDevItem = @{}
+    foreach ($g in $byDev) {
+        $f0 = $g.Group[0]; $appsOn = @($g.Group | Sort-Object app -Unique)
+        foreach ($f in $g.Group) { $onDevItem["$($f.app)|$($g.Name)"] = $true }
+        $acts = @()
+        if ($f0.id) { $acts = @([ordered]@{ do = 'device'; id = [string]$f0.id; device = [string]$f0.device; label = 'Open device' }, [ordered]@{ do = 'syncdevice'; id = [string]$f0.id; device = [string]$f0.device; label = 'Sync' }, [ordered]@{ do = 'summary'; id = [string]$f0.id; device = [string]$f0.device; label = 'Error summary...' }) }
+        $out.Add([ordered]@{ title = "$($f0.device): $(Format-Count $appsOn.Count 'failed install')"; text = ((@($appsOn | ForEach-Object { "$($_.app) ($(& $short $_))" })) -join '; '); acts = $acts })
+    }
+    foreach ($x in @($FailApps | Where-Object { $_ })) {
+        $nm = [string]$x.name
+        $all = @($fails | Where-Object { $_.app -eq $nm })
+        $mine = @($all | Where-Object { -not $onDevItem["$nm|$(& $key $_)"] })
+        if ($ReadOk[$nm] -and $all.Count -and -not $mine.Count) { continue }
+        $n = if ($ReadOk[$nm] -and $mine.Count) { $mine.Count } else { [int]$x.failed }
+        $text = if (-not $ReadOk[$nm] -or -not $mine.Count) { "Intune reports the install failed on $(Format-Count ([int]$x.failed) 'device') - its page says which and why." }
+            elseif ($mine.Count -eq 1) { "$($mine[0].device) - $(& $short $mine[0])" }
+            else { $top = @($mine | Group-Object error | Sort-Object Count -Descending)[0]; "$(Format-Count $mine.Count 'device'): $((@($mine | Select-Object -First 4 | ForEach-Object { $_.device })) -join ', ')$(if ($mine.Count -gt 4) { ', ...' }) - mostly $(& $short $top.Group[0])" }
+        $acts = @([ordered]@{ do = 'faildevices'; app = $nm; label = 'See why' })
+        if ($mine.Count -eq 1 -and $mine[0].id) { $acts += [ordered]@{ do = 'syncdevice'; app = $nm; id = [string]$mine[0].id; device = [string]$mine[0].device; label = 'Sync' } }
+        $out.Add([ordered]@{ title = "$($nm): $(Format-Count $n 'failed install')"; text = $text; acts = $acts })
+    }
+    return $out.ToArray()
+}
+
 function Global:Get-PermissionReport {
     <#
       Pure: the Graph application permissions the app registration has
