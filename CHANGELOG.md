@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.12
+
+- Windows language and region is detected right after it is set: its detection no longer also wants the PC's current display language - Windows shows the new one only after the restart, so Intune reported "not detected" (0x87D1041C) for a language that was set. Found = this choice applied (the marker, written last) and its display language installed. Send it again (Build package, Send to Intune) for the new detection.
+- Get error summary is gone: a platform script's output didn't come back reliably. A summary still waiting has its temporary script and group removed once. The device page's "Logs in Intune" opens the device in the Intune admin center (Collect diagnostics there).
+
 ## 2.80.11
 
 - Clean-up apps: removing a program by hand no longer hangs. A folder that still held a file in use (Lenovo AI Now's OverlayIcon.dll, an icon overlay Explorer keeps loaded) made PowerShell ask "the item has children" - nobody answers, and Intune stopped the run after an hour. Now Explorer extensions in the program's folder are unregistered, files still in use are deleted by Windows at the next restart, the run goes on, and the log says which ("removing its folder (N files)", "N file(s) still in use").
