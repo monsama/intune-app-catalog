@@ -1208,6 +1208,11 @@ $hfItems = @(ConvertTo-HomeFailureItems -FailApps @([pscustomobject]@{ name = 'A
         [pscustomobject]@{ app = 'App B'; device = 'PC-2'; id = 'd2'; error = '0x0000426E (17006)'; meaning = 'Office was open.' }) -ReadOk @{ 'App A' = $true; 'App B' = $true })
 $hfT = @($hfItems | ForEach-Object { "$($_.title) | $($_.text) | $(@($_.acts | ForEach-Object { $_.do }) -join ',')" })
 Assert-Equal ($hfT -join ' // ') ('PC-1: 2 failed installs | App A (0x87D1041C Not detected after install.); App B (0x80070001 The installer returned 1.) | device,syncdevice,summary // App B: 1 failed install | PC-2 - 0x0000426E Office was open. | faildevices,syncdevice // App C: 3 failed installs | Intune reports the install failed on 3 devices - its page says which and why. | faildevices') "ConvertTo-HomeFailureItems (2.80.8): a PC failing in two apps is one item; one device names it and its error; not read stays as before"
+# 2.80.8: an MSIX package (ImageGlass 10) - detected by its package family, with the version; the script still parses.
+$mxDf = Get-WingetDetectFile 'DuongDieuPhap.ImageGlass'
+$mxDet = Get-ManagedWingetDetection -WingetId 'DuongDieuPhap.ImageGlass' -Version '10.0.906.0' -NamePattern '^ImageGlass$' -DetectFile $mxDf -CompareV4
+$mxErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($mxDet, [ref]$null, [ref]$mxErr)
+Assert-True ($mxDf -eq 'msix:DuongDieuPhap.ImageGlass_dhvarhd5k2r8t' -and $mxDet -match 'Get-AppxPackage -AllUsers -Name \$PkgName' -and $mxDet -match 'Get-AppxProvisionedPackage -Online' -and -not @($mxErr).Count -and (Get-WingetDetectFile 'Vendor.Other') -eq '') "Get-WingetDetectFile / detection (2.80.8): ImageGlass by its MSIX package family, version compared; others unchanged"
 $permD2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All') -Usage @{ Devices = $true })
 Assert-True (@($permD2 | Where-Object { $_.name -eq 'Device.Read.All' -and $_.status -eq 'missing' }).Count -eq 1) "Get-PermissionReport (2.38.13): Device.Read.All is needed once apps are assigned to groups"
 $permRW = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })

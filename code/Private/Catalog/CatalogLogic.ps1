@@ -1672,6 +1672,9 @@ function Global:Get-WingetDetectFile {
     param([string]$WingetId)
     switch ($WingetId) {
         'IrfanSkiljan.IrfanView.PlugIns' { return '%ProgramFiles%\IrfanView\Plugins\Avif.dll|%ProgramFiles(x86)%\IrfanView\Plugins\Avif.dll' }
+        # 2.80.8: an MSIX package (ImageGlass 10) - winget sets it up for every user: no Apps & Features entry, no folder
+        # under Program Files; Windows knows it by its package family, with the version winget gives it (10.0.906.0).
+        'DuongDieuPhap.ImageGlass' { return 'msix:DuongDieuPhap.ImageGlass_dhvarhd5k2r8t' }
     }
     return ''
 }
@@ -1696,9 +1699,17 @@ function Global:Get-ManagedWingetDetection {
     $np = ConvertTo-PsSingleQuotedContent $NamePattern
     $fileCheck = if ($DetectFile) { @"
 
-# No entry in Apps & Features for it (2.76.1): a file it installs, at this version or newer.
+# No entry in Apps & Features for it (2.76.1): a file it installs, at this version or newer - or (2.80.8, msix:) the MSIX
+# package set up for every user or installed for one, by its package family.
 `$FileToDetect = '$(ConvertTo-PsSingleQuotedContent $DetectFile)'
 foreach (`$Place in `$FileToDetect.Split('|')) {
+    if (`$Place -like 'msix:*') {
+        `$Family = `$Place.Substring(5); `$PkgName = (`$Family -split '_')[0]
+        `$Found = @(Get-AppxPackage -AllUsers -Name `$PkgName -ErrorAction SilentlyContinue | Where-Object { `$_.PackageFamilyName -eq `$Family } | ForEach-Object { [string]`$_.Version }) +
+            @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { `$_.DisplayName -eq `$PkgName } | ForEach-Object { [string]`$_.Version })
+        foreach (`$PkgVersion in `$Found) { if (`$PkgVersion -and (Compare-Version `$Wanted `$PkgVersion) -ge 0) { return "Installed!" } }
+        continue
+    }
     `$File = [Environment]::ExpandEnvironmentVariables(`$Place)
     if (-not (Test-Path -LiteralPath `$File)) { continue }
     `$FileVersion = [string](Get-Item -LiteralPath `$File).VersionInfo.FileVersion
