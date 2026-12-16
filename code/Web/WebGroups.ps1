@@ -202,6 +202,31 @@ function Global:Get-WebStandardGroups {
     return @{ ok = $true; pattern = $(if ($pattern -and (Test-StandardGroupNamePattern $pattern)) { $pattern } else { '{app}-{role}' }); apps = @($rows); checked = [bool]$check.checked; exists = $exists; note = [string]$check.note }
 }
 
+function Global:Get-WebStandardGroupsToDelete {
+    <#
+      2.80.8: the standard groups of apps being deleted (Settings' pattern) that can go with them: in Entra ID, and named
+      by no other catalog app (any role) and no release ring. @{ ok; groups; checked; note } - checked false: Entra ID
+      couldn't be asked, so nothing is offered.
+    #>
+    param($Data)
+    $names = @(@($Data.apps) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ } | Select-Object -Unique -First 50)
+    if (-not $names.Count) { return @{ ok = $false; error = 'No app chosen.' } }
+    $pattern = [string]$(if ($Global:App.ReleasePolicy) { $Global:App.ReleasePolicy.StandardGroupName })
+    $cand = @($names | ForEach-Object { $g = Get-StandardGroupNames -AppName $_ -Pattern $pattern; @($g.Values) } | Where-Object { $_ } | Select-Object -Unique)
+    $lc = @($names | ForEach-Object { $_.ToLowerInvariant() })
+    $used = New-Object System.Collections.Generic.HashSet[string]
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $lc -notcontains ([string]$_.appName).ToLowerInvariant() })) {
+        foreach ($f in 'requiredFor', 'availableFor', 'uninstallFor', 'excludeFor', 'testFor') { foreach ($x in @($a.$f)) { if ($x) { [void]$used.Add(([string]$x).Trim().ToLowerInvariant()) } } }
+    }
+    foreach ($r in @(Get-WebReleaseRings)) { foreach ($x in @($r.Groups)) { if ($x) { [void]$used.Add(([string]$x).Trim().ToLowerInvariant()) } } }
+    $free = @($cand | Where-Object { -not $used.Contains(([string]$_).ToLowerInvariant()) })
+    if (-not $free.Count) { return @{ ok = $true; groups = @(); checked = $true; note = '' } }
+    $check = Test-WebGroupNames @{ names = $free }
+    if (-not $check.checked) { return @{ ok = $true; groups = @(); checked = $false; note = [string]$check.note } }
+    $missing = @($check.missing | ForEach-Object { ([string]$_).ToLowerInvariant() })
+    return @{ ok = $true; groups = @($free | Where-Object { $missing -notcontains $_.ToLowerInvariant() }); checked = $true; note = '' }
+}
+
 function Global:Get-WebDeviceAppStates {
     <#
       The Devices page (2.40.0): Intune's own install state of catalog apps on one device - installed, failed (with its

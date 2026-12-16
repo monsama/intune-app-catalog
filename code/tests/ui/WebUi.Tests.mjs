@@ -227,7 +227,7 @@ try {
       await page.click('#atab-list'); await page.click('#btnAlStarter');
       await page.waitForFunction(() => document.querySelectorAll('#alRows tr').length > 20, null, { timeout: 10000 }).catch(() => {});
       const rec = await page.evaluate(() => ({ pinned: [...document.querySelectorAll('#alRows tr.grouprow > *')].some(c => getComputedStyle(c).position === 'sticky'), heads: document.querySelectorAll('#alRows tr.grouprow').length, ticked: document.querySelectorAll('#alRows input:checked').length, common: [...document.querySelectorAll('#alRows .pill')].filter(p => p.textContent === 'common').length, tv: /TeamViewer Host[\s\S]*TeamViewer QuickSupport/.test(document.getElementById('alRows').textContent), firefox: /Mozilla Firefox/.test(document.getElementById('alRows').textContent), ms: /^Microsoft 365 Apps[\s\S]*Company Portal/.test(document.querySelector('#alRows tr:not(.grouprow) td:nth-child(2)')?.textContent + ' ' + document.querySelectorAll('#alRows tr:not(.grouprow) td:nth-child(2)')[1]?.textContent), cleanup: [...document.querySelectorAll('#alRows td .mono')].filter(m => m.textContent === 'script app').length, button: document.getElementById('btnAddGo').textContent }));
-      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 25 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 11 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the twenty-one usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
+      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 25 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 12 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the twenty-one usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
       await noOverflow('Add apps (recommended)'); await unnamed('Add apps (recommended)'); await a11y('Add apps (recommended)');
       await page.evaluate(() => { const w = document.getElementById('alGrid').closest('.tablewrap'); w.scrollTop = 400; }); await shot('add-recommended');
       // 2.38.33: the list has a search - every word must match name, ID, category or what it is for; Select all ticks only what shows.
@@ -389,6 +389,16 @@ try {
         } finally { api = keep; apps = was; showView('apps'); renderApps(); }
       }).catch(e => ({ error: String(e) }));
       check(apref.button && /^false(,false)*,true/.test(apref.asked) && apref.freshAfter === false, `${label}: an app's Devices - Refresh reads the install status again, fresh, once`, JSON.stringify(apref));
+      // 2.80.8: a question with a box to tick - shown with its label, its state given back; without one, hidden.
+      const askChk = await page.evaluate(async () => {
+        const c = { checked: false, label: 'Also delete the 2 standard groups from Entra ID: a, b' };
+        const p = ask('Delete "ZZ"?\n\nIt goes.', { check: c }); await new Promise(r => setTimeout(r, 30));
+        const shown = !$('askCheckRow').hidden && $('askCheckText').textContent === c.label && !$('askCheck').checked;
+        $('askCheck').click(); $('askOk').click(); const ok = await p;
+        const p2 = ask('Delete "ZZ2"?'); await new Promise(r => setTimeout(r, 30)); const hidden = $('askCheckRow').hidden; $('askCancel').click(); await p2;
+        return { shown, ok, checked: c.checked, hidden };
+      }).catch(e => ({ error: String(e) }));
+      check(askChk.shown && askChk.ok === true && askChk.checked === true && askChk.hidden, `${label}: a question with a box to tick - its label shown, its state given back; hidden without one`, JSON.stringify(askChk));
       // 2.40.2: a list to pick one from - filtered as typed, Enter picks the first.
       const pk = await page.evaluate(async () => {
         const p = pickOne({ title: 'Pick a fruit', source: q => ['Apple', 'Banana', 'Cherry'].filter(x => x.toLowerCase().includes(q.toLowerCase())).map(x => ({ value: x, label: x })) });

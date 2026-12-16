@@ -75,6 +75,8 @@ function visibleGroups() {
   if (entraMode()) return (entraHits || []).map(h => ({ name: h.name, apps: h.apps, uses: [], kind: h.kind, entraId: h.id }));
   const q = lc($('groupSearch').value.trim()), show = $('groupShow').value;
   const re = q.includes('*') ? new RegExp('^' + q.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$') : null;
+  // 2.80.8: the empty ones (Home's health line opens this) - from the check Apps and Home read.
+  if (show === 'empty') return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && typeof groupReach !== 'undefined' && groupReach && groupReach.empty.has(lc(g.name)));
   return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && (!show || !entra || (show === 'missing') === !entra.has(lc(g.name))));
 }
 function renderGroupList() {

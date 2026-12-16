@@ -360,6 +360,7 @@ $testableFunctionNames = @(
     "ConvertTo-CanonicalLineEndings",
     # Plain-language Graph errors (Helpers.ps1)
     "Get-GraphPermissionHint",
+    "ConvertTo-HomeFailureItems",
     "Test-GraphTokenRefreshDue",
     "ConvertTo-FriendlyGraphError",
     # Graph module vs. another module's libraries (GraphModuleConflict.ps1)
@@ -1200,6 +1201,18 @@ Assert-True ($s1.status -eq 'notset' -and $s1.why -like '*Sync buttons*' -and $s
 $permL = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{}); $permL2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })
 $l1 = $permL | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.ReadWrite.All' }; $l2r = $permL2 | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.Read.All' }
 Assert-True ($l1.status -eq 'unused' -and $l2r.status -eq 'ok' -and -not @($permL2 | Where-Object { $_.status -eq 'unused' }).Count) "Get-PermissionReport (2.80.6): ManagedDevices.ReadWrite.All - not used (Collect logs is gone) unless it stands in for the inventory's Read.All" (($permL2 | ForEach-Object { "$($_.name)=$($_.status)" }) -join ', ')
+# 2.80.8: Home's failed installs - a PC failing in two apps is one item; the rest name the device and the error.
+$hfItems = @(ConvertTo-HomeFailureItems -FailApps @([pscustomobject]@{ name = 'App A'; failed = 1 }, [pscustomobject]@{ name = 'App B'; failed = 2 }, [pscustomobject]@{ name = 'App C'; failed = 3 }) -Fails @(
+        [pscustomobject]@{ app = 'App A'; device = 'PC-1'; id = 'd1'; error = '0x87D1041C (-2016345060)'; meaning = 'Not detected after install.' },
+        [pscustomobject]@{ app = 'App B'; device = 'PC-1'; id = 'd1'; error = '0x80070001 (-2147024895)'; meaning = 'The installer returned 1.' },
+        [pscustomobject]@{ app = 'App B'; device = 'PC-2'; id = 'd2'; error = '0x0000426E (17006)'; meaning = 'Office was open.' }) -ReadOk @{ 'App A' = $true; 'App B' = $true })
+$hfT = @($hfItems | ForEach-Object { "$($_.title) | $($_.text) | $(@($_.acts | ForEach-Object { $_.do }) -join ',')" })
+Assert-Equal ($hfT -join ' // ') ('PC-1: 2 failed installs | App A (0x87D1041C Not detected after install.); App B (0x80070001 The installer returned 1.) | device,syncdevice,summary // App B: 1 failed install | PC-2 - 0x0000426E Office was open. | faildevices,syncdevice // App C: 3 failed installs | Intune reports the install failed on 3 devices - its page says which and why. | faildevices') "ConvertTo-HomeFailureItems (2.80.8): a PC failing in two apps is one item; one device names it and its error; not read stays as before"
+# 2.80.8: an MSIX package (ImageGlass 10) - detected by its package family, with the version; the script still parses.
+$mxDf = Get-WingetDetectFile 'DuongDieuPhap.ImageGlass'
+$mxDet = Get-ManagedWingetDetection -WingetId 'DuongDieuPhap.ImageGlass' -Version '10.0.906.0' -NamePattern '^ImageGlass$' -DetectFile $mxDf -CompareV4
+$mxErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($mxDet, [ref]$null, [ref]$mxErr)
+Assert-True ($mxDf -eq 'msix:DuongDieuPhap.ImageGlass_dhvarhd5k2r8t' -and $mxDet -match 'Get-AppxPackage -AllUsers -Name \$PkgName' -and $mxDet -match 'Get-AppxProvisionedPackage -Online' -and -not @($mxErr).Count -and (Get-WingetDetectFile 'Vendor.Other') -eq '') "Get-WingetDetectFile / detection (2.80.8): ImageGlass by its MSIX package family, version compared; others unchanged"
 $permD2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All') -Usage @{ Devices = $true })
 Assert-True (@($permD2 | Where-Object { $_.name -eq 'Device.Read.All' -and $_.status -eq 'missing' }).Count -eq 1) "Get-PermissionReport (2.38.13): Device.Read.All is needed once apps are assigned to groups"
 $permRW = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })
@@ -3800,7 +3813,7 @@ Assert-True ($chDl.recommended -and $chDl.category -eq 'Browsers' -and -not $chW
 # 2.38.66: TeamViewer and QuickSupport fetched from TeamViewer - script apps instead of winget's (its manifests broke).
 $dlDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download'
 $dlSet = @(Get-DownloadAppSet)
-Assert-True ($dlSet.Count -eq 3 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 3 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 11) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
+Assert-True ($dlSet.Count -eq 3 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 3 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 12) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
 # 2.38.77: Windows extras - Teams for work, the Store and its parts stay; the free Teams and both Outlooks for Windows go.
 $winX = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Windows.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike 'MicrosoftTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.KeepPackages), (Test-CleanupLike 'Microsoft.OutlookForWindows' $Targets.Packages),
@@ -3814,7 +3827,12 @@ $setTxt = (@($setSet[0].files) | ForEach-Object { Get-Content -LiteralPath (Join
 $wpDef = @($setSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Setup.Wallpaper' })[0]
 $wpTxt = (@($wpDef.files) | ForEach-Object { Get-Content -LiteralPath (Join-Path $setDir $_) -Raw }) -join "`n"
 $setErr = $null; foreach ($act in 'Install', 'Detect', 'Uninstall') { foreach ($tx in $setTxt, $wpTxt) { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + $tx, [ref]$null, [ref]$pe); if ($pe.Count) { $setErr = "$act : $($pe[0].Message)" } } }
-Assert-True ($setSet.Count -eq 3 -and $setSet[0].kind -eq 'setup' -and $sIds -contains $setSet[0].id -and $sIds -contains $wpDef.id -and -not $setErr -and @($starter | Where-Object { $_.category -eq 'Windows set-up' }).Count -eq 3) "Windows desktop defaults (2.38.77) and desktop wallpaper (2.60.0): in the starter set, their scripts parse for Install, Detect and Uninstall" $setErr
+Assert-True ($setSet.Count -eq 4 -and $setSet[0].kind -eq 'setup' -and $sIds -contains $setSet[0].id -and $sIds -contains $wpDef.id -and -not $setErr -and @($starter | Where-Object { $_.category -eq 'Windows set-up' }).Count -eq 4) "Windows desktop defaults (2.38.77) and desktop wallpaper (2.60.0): in the starter set, their scripts parse for Install, Detect and Uninstall" $setErr
+# 2.80.8: ImageGlass as default for HEIC - parses in each part, needs ImageGlass, sets the policy, a sign-in task, takes no other file's place.
+$igDef = @($setSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Setup.ImageGlassDefault' })[0]
+$igTxt = Get-Content -LiteralPath (Join-Path $setDir 'ImageGlassDefault.ps1') -Raw
+$igErr = $null; foreach ($act in 'Install', 'Detect', 'Uninstall') { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + $igTxt, [ref]$null, [ref]$pe); if ($pe.Count) { $igErr = "$act`: $($pe[0].Message)" } }
+Assert-True ($igDef -and $igDef.needs -eq 'DuongDieuPhap.ImageGlass' -and $sIds -contains $igDef.id -and $sIds -contains 'DuongDieuPhap.ImageGlass' -and -not $igErr -and $igTxt.Contains('--ig-set-default-viewer') -and $igTxt.Contains('DefaultAssociationsConfiguration') -and $igTxt.Contains('ImageGlass.AssocFile.') -and $igTxt -match 'another default associations file is set' -and $igTxt.Contains("New-ScheduledTaskTrigger -AtLogOn")) "ImageGlass as default for HEIC (2.80.8): parses, needs ImageGlass, the policy and a sign-in task; another file isn't overwritten" "$igErr"
 # 2.60.0: the wallpaper is its own app - desktop defaults no longer touches the background or the lock screen picture.
 $setMain = Get-Content -LiteralPath (Join-Path $setDir 'DesktopDefaults.ps1') -Raw
 $wpNeed = @("'^wallpaper", "'0 0 0'", 'LockScreenImagePath', 'WallpaperStyle', 'WindowsWallpaper')

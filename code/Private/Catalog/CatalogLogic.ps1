@@ -1672,6 +1672,9 @@ function Global:Get-WingetDetectFile {
     param([string]$WingetId)
     switch ($WingetId) {
         'IrfanSkiljan.IrfanView.PlugIns' { return '%ProgramFiles%\IrfanView\Plugins\Avif.dll|%ProgramFiles(x86)%\IrfanView\Plugins\Avif.dll' }
+        # 2.80.8: an MSIX package (ImageGlass 10) - winget sets it up for every user: no Apps & Features entry, no folder
+        # under Program Files; Windows knows it by its package family, with the version winget gives it (10.0.906.0).
+        'DuongDieuPhap.ImageGlass' { return 'msix:DuongDieuPhap.ImageGlass_dhvarhd5k2r8t' }
     }
     return ''
 }
@@ -1696,9 +1699,17 @@ function Global:Get-ManagedWingetDetection {
     $np = ConvertTo-PsSingleQuotedContent $NamePattern
     $fileCheck = if ($DetectFile) { @"
 
-# No entry in Apps & Features for it (2.76.1): a file it installs, at this version or newer.
+# No entry in Apps & Features for it (2.76.1): a file it installs, at this version or newer - or (2.80.8, msix:) the MSIX
+# package set up for every user or installed for one, by its package family.
 `$FileToDetect = '$(ConvertTo-PsSingleQuotedContent $DetectFile)'
 foreach (`$Place in `$FileToDetect.Split('|')) {
+    if (`$Place -like 'msix:*') {
+        `$Family = `$Place.Substring(5); `$PkgName = (`$Family -split '_')[0]
+        `$Found = @(Get-AppxPackage -AllUsers -Name `$PkgName -ErrorAction SilentlyContinue | Where-Object { `$_.PackageFamilyName -eq `$Family } | ForEach-Object { [string]`$_.Version }) +
+            @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue | Where-Object { `$_.DisplayName -eq `$PkgName } | ForEach-Object { [string]`$_.Version })
+        foreach (`$PkgVersion in `$Found) { if (`$PkgVersion -and (Compare-Version `$Wanted `$PkgVersion) -ge 0) { return "Installed!" } }
+        continue
+    }
     `$File = [Environment]::ExpandEnvironmentVariables(`$Place)
     if (-not (Test-Path -LiteralPath `$File)) { continue }
     `$FileVersion = [string](Get-Item -LiteralPath `$File).VersionInfo.FileVersion
@@ -2589,6 +2600,46 @@ function Global:Test-StoreProductId {
     return [bool]([string]$Id -cmatch '^(9[0-9A-Z]{11}|XP[0-9A-Z]{12})$')
 }
 
+function Global:ConvertTo-HomeFailureItems {
+    <#
+      2.80.8: Home's failed installs, which device and why - pure. -FailApps: @{ name; failed } per app with failures;
+      -Fails: @{ app; device; id; error; meaning } per failed device (read from each app's install status); -ReadOk:
+      app name -> $true when its status was read. A PC with failures in two or more apps is one item of its own (its
+      apps and their errors; Open device, Sync, Error summary); the rest one item per app - the device and its error
+      when one, the devices and the commonest error when more, or as before when its status wasn't read.
+      Items @{ title; text; acts }.
+    #>
+    param([object[]]$FailApps, [object[]]$Fails, [hashtable]$ReadOk)
+    if (-not $ReadOk) { $ReadOk = @{} }
+    $fails = @($Fails | Where-Object { $_ })
+    $short = { param($f) $e = ([string]$f.error -split '\s')[0]; $m = [string]$f.meaning; if ($m.Length -gt 70) { $m = $m.Substring(0, 67).TrimEnd() + '...' }; (@($e, $m) | Where-Object { $_ }) -join ' ' }
+    $key = { param($f) if ($f.id) { ([string]$f.id).ToLowerInvariant() } else { ([string]$f.device).ToLowerInvariant() } }
+    $out = New-Object System.Collections.Generic.List[object]
+    $byDev = @($fails | Where-Object { $_.device } | Group-Object { & $key $_ } | Where-Object { @($_.Group | ForEach-Object { $_.app } | Select-Object -Unique).Count -ge 2 })
+    $onDevItem = @{}
+    foreach ($g in $byDev) {
+        $f0 = $g.Group[0]; $appsOn = @($g.Group | Sort-Object app -Unique)
+        foreach ($f in $g.Group) { $onDevItem["$($f.app)|$($g.Name)"] = $true }
+        $acts = @()
+        if ($f0.id) { $acts = @([ordered]@{ do = 'device'; id = [string]$f0.id; device = [string]$f0.device; label = 'Open device' }, [ordered]@{ do = 'syncdevice'; id = [string]$f0.id; device = [string]$f0.device; label = 'Sync' }, [ordered]@{ do = 'summary'; id = [string]$f0.id; device = [string]$f0.device; label = 'Error summary...' }) }
+        $out.Add([ordered]@{ title = "$($f0.device): $(Format-Count $appsOn.Count 'failed install')"; text = ((@($appsOn | ForEach-Object { "$($_.app) ($(& $short $_))" })) -join '; '); acts = $acts })
+    }
+    foreach ($x in @($FailApps | Where-Object { $_ })) {
+        $nm = [string]$x.name
+        $all = @($fails | Where-Object { $_.app -eq $nm })
+        $mine = @($all | Where-Object { -not $onDevItem["$nm|$(& $key $_)"] })
+        if ($ReadOk[$nm] -and $all.Count -and -not $mine.Count) { continue }
+        $n = if ($ReadOk[$nm] -and $mine.Count) { $mine.Count } else { [int]$x.failed }
+        $text = if (-not $ReadOk[$nm] -or -not $mine.Count) { "Intune reports the install failed on $(Format-Count ([int]$x.failed) 'device') - its page says which and why." }
+            elseif ($mine.Count -eq 1) { "$($mine[0].device) - $(& $short $mine[0])" }
+            else { $top = @($mine | Group-Object error | Sort-Object Count -Descending)[0]; "$(Format-Count $mine.Count 'device'): $((@($mine | Select-Object -First 4 | ForEach-Object { $_.device })) -join ', ')$(if ($mine.Count -gt 4) { ', ...' }) - mostly $(& $short $top.Group[0])" }
+        $acts = @([ordered]@{ do = 'faildevices'; app = $nm; label = 'See why' })
+        if ($mine.Count -eq 1 -and $mine[0].id) { $acts += [ordered]@{ do = 'syncdevice'; app = $nm; id = [string]$mine[0].id; device = [string]$mine[0].device; label = 'Sync' } }
+        $out.Add([ordered]@{ title = "$($nm): $(Format-Count $n 'failed install')"; text = $text; acts = $acts })
+    }
+    return $out.ToArray()
+}
+
 function Global:Get-PermissionReport {
     <#
       Pure: the Graph application permissions the app registration has
@@ -2987,6 +3038,11 @@ function Global:Get-SetupAppSet {
         [ordered]@{ id = 'IntuneAppCatalog.Setup.Language'; name = 'Windows language and region'; files = @('Language.ps1'); kind = 'setup'; options = 'language'
             why = 'Sets the display language, formats, region and keyboard of a PC for the welcome screen, new users and - once, at their next sign-in - the users already on it; other language packs are removed. The language is installed from Windows Update when the Windows image doesn''t have it. For Autopilot: assign it to device groups and put it on the Enrollment Status Page''s list.'
             notes = 'Chosen when it is added; the app''s page > Language and region... changes it (then Send to Intune). Installs the display language from Windows Update when it isn''t there (the PC must reach Windows Update - it tries again when it can''t), sets the system locale, region, formats and keyboard, and copies them to the welcome screen and the template for new users. Users already on the PC get the language list (only the chosen language and keyboard), formats, region and display language once, at their next sign-in (Active Setup); after that each can change them. Language packs other than the chosen ones and the one Windows was installed with are removed. Needs Windows 11 22H2 or later; it asks for a restart (3010, a soft reboot). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log.' }
+        # 2.80.8: ImageGlass opens iPhone photos for everyone - it registers itself per user, Windows' default associations
+        # policy makes it the default. needs: ImageGlass comes along and is its dependency (Intune installs it first).
+        [ordered]@{ id = 'IntuneAppCatalog.Setup.ImageGlassDefault'; name = 'ImageGlass as default for HEIC'; files = @('ImageGlassDefault.ps1'); kind = 'setup'; needs = 'DuongDieuPhap.ImageGlass'; recommended = $false
+            why = 'iPhone photos (.heic, .heif) open in ImageGlass for everyone on the PC - Windows'' own viewer needs the HEVC codec for them, which isn''t free to deploy. Needs ImageGlass, which comes along.'
+            notes = 'ImageGlass registers itself for the formats at each sign-in (a scheduled task, a minute late - its own command, no window), and Windows'' default associations policy makes it the default: from the next sign-in (the one after for a new user). Users can open a file with something else; the default comes back at the next sign-in. The policy takes one file per PC - when your organisation sets one already, this stops and its log says so.' }
     )
 }
 
@@ -3032,7 +3088,8 @@ function Global:Get-SetupStarterItem {
     param([int]$Index)
     $c = @(Get-SetupAppSet)[$Index]
     # 2.51.0: an app with a choice to make when it is added (options = 'language').
-    $item = [ordered]@{ id = $c.id; name = $c.name; category = 'Windows set-up'; recommended = $true; why = $c.why }
+    # 2.80.8: one not every PC wants (ImageGlass as default for HEIC) says recommended = $false.
+    $item = [ordered]@{ id = $c.id; name = $c.name; category = 'Windows set-up'; recommended = -not ($c.Contains('recommended') -and -not $c.recommended); why = $c.why }
     if ($c.options) { $item.options = [string]$c.options }
     return $item
 }
@@ -3073,7 +3130,7 @@ function Global:Get-StarterAppSet {
         # 2.38.58: script apps that take what PCs come with off them - see Get-CleanupAppSet.
         (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3), (Get-CleanupStarterItem 4),
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
-        (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2),
+        (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2), (Get-SetupStarterItem 3),
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox'; name = 'Mozilla Firefox'; category = 'Browsers'; recommended = $true; why = 'A second browser beside Edge - many sites and admins expect one.' },
         # 2.65.0: the recommended Chrome is the one fetched from Google (below); winget's stays for who wants it.
         (Get-DownloadStarterItem 2),

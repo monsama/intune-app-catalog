@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.80.8
+
+Home, clearer - and ImageGlass detected, and the default for iPhone photos:
+
+- New in the starter set (Windows set-up): ImageGlass as default for HEIC - .heic and .heif open in ImageGlass for everyone on the PC. ImageGlass registers itself at each sign-in (its own command, from a scheduled task) and Windows' default associations policy makes it the default from the next sign-in. ImageGlass comes along as its dependency. A script app of the starter set can need another now, as winget ones could.
+- Failed installs say which device and why right on the line ("ARGONB35 - 0x0000426E Office was open..."), with Sync beside a single device. A PC with failures in two or more apps is one line of its own - its apps and their errors, with Open device, Sync and Error summary.
+- The health line's amber items open where to look: empty or missing groups the Groups page with them listed (a new "Used, empty" filter there), Intune throttling what it means.
+- ImageGlass (10 and later) is detected as installed: winget sets it up as an MSIX package for every user - no Apps & Features entry, no Program Files folder - and its detection now asks Windows for the package (DuongDieuPhap.ImageGlass_dhvarhd5k2r8t) and its version. It failed with 0x87D1041C although it was installed.
+- Delete from Intune and catalog offers to delete the apps' standard groups too (a box to tick, off by default): only those in Entra ID that no other catalog app and no release ring names - asked again once the apps are gone.
+- The note above no longer repeats the last nightly run (the health line has it); the Shortcuts card is gone (Ctrl+K says it); on a wide screen Home keeps to 1500px.
+
 ## 2.80.7
 
 - Get error summary waits 24 hours (8 before) before it removes its temporary script and group - a laptop asleep over night no longer ends it. Asking for it also asks the device to check in now (Sync), and the device page says how to have it run at once: restart the PC, or Restart-Service IntuneManagementExtension.

@@ -14,7 +14,8 @@ const $ = id => document.getElementById(id);
 // question's first word unless -ok is given); a destructive question gets a
 // red button, and Cancel has the focus.
 // -alt (2.79.3): a third choice between Cancel and OK ("Discard" beside "Save") - answered as 'alt'.
-function ask(text, { ok = '', danger = null, input = null, alt = '' } = {}) {
+// check (2.80.8): a box to tick in the dialog - { label, title, checked }; its state is written back to check.checked.
+function ask(text, { ok = '', danger = null, input = null, alt = '', check = null } = {}) {
   const [head, ...rest] = String(text).split('\n\n');
   const first = (head.match(/^\w+/) || [''])[0];
   const verb = first === 'Permanently' ? 'Delete' : first;
@@ -28,8 +29,10 @@ function ask(text, { ok = '', danger = null, input = null, alt = '' } = {}) {
   field.hidden = input === null;
   const altBtn = $('askAlt'); if (altBtn) { altBtn.hidden = !alt; altBtn.textContent = alt || ''; }
   field.value = input === null ? '' : input;
+  const chkRow = $('askCheckRow'), chk = $('askCheck');
+  if (chkRow) { chkRow.hidden = !check; if (check) { chk.checked = !!check.checked; $('askCheckText').textContent = check.label || ''; chkRow.title = check.title || ''; } }
   return new Promise(resolve => {
-    const done = v => { dlg.removeEventListener('close', onClose); okBtn.onclick = null; $('askCancel').onclick = null; if (altBtn) altBtn.onclick = null; field.onkeydown = null; if (dlg.open) dlg.close(); resolve(v); };
+    const done = v => { if (check && chk) check.checked = chk.checked; dlg.removeEventListener('close', onClose); okBtn.onclick = null; $('askCancel').onclick = null; if (altBtn) altBtn.onclick = null; field.onkeydown = null; if (dlg.open) dlg.close(); resolve(v); };
     const onClose = () => done(input === null ? false : null);
     dlg.addEventListener('close', onClose);
     okBtn.onclick = () => done(input === null ? true : field.value);
