@@ -47,6 +47,19 @@ try {
             tables: [...document.querySelectorAll('.tablewrap')].filter(x => x.offsetParent).map(x => ({ id: (x.querySelector('table') || {}).id || '', over: x.scrollWidth - x.clientWidth })),
             // A column squeezed to nothing (2.49.0: the group's details were 30px wide on a 1000px window).
             squeezed: [...document.querySelectorAll('.gsplit > *, .devsplit > *, .pfacts > *, .homegrid > *')].filter(x => x.offsetParent && !/splitter/.test(x.className) && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().width < 160 && x.offsetWidth < x.scrollWidth + 160 && getComputedStyle(x).display !== 'none' && (x.textContent || '').trim().length > 0).map(x => (x.id || x.className) + ':' + Math.round(x.getBoundingClientRect().width)),
+            // 2.80.7: label and value of a fact row on one line - the first line of text of each, its middle, within 3px.
+            kvOff: (() => {
+              // The first thing shown in it: a line of text, or a field (a select's text is no text node of its own). A
+              // button by its text - its box is taller on some systems (Windows), its text where the eye reads it.
+              const ctl = /^(SELECT|INPUT|TEXTAREA)$/;
+              const line = n => {
+                const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, { acceptNode: t => t.nodeType === 1 ? (ctl.test(t.tagName) && t.offsetParent ? NodeFilter.FILTER_ACCEPT : t.tagName === 'SELECT' ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP) : (t.textContent.trim() && t.parentElement.offsetParent && !t.parentElement.closest('select') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+                const t = w.nextNode(); if (!t) return null;
+                let b; if (t.nodeType === 1) b = t.getBoundingClientRect(); else { const r = document.createRange(); r.selectNodeContents(t); b = r.getClientRects()[0]; }
+                return b ? (b.top + b.bottom) / 2 : null;
+              };
+              return [...document.querySelectorAll('.kv')].filter(x => x.offsetParent && x.children.length >= 2).map(x => { const a = line(x.children[0]), b = line(x.children[1]); return a == null || b == null ? null : { k: x.children[0].textContent.trim(), off: Math.round(Math.abs(a - b) * 10) / 10 }; }).filter(x => x && x.off > 3);
+            })(),
             // A card or panel wider than its parent (the members' sign-in names did that).
             boxes: [...document.querySelectorAll('.hcard, .gcard, .card, .apppanel, .tablewrap')].filter(x => x.offsetParent && x.parentElement && x.getBoundingClientRect().right > x.parentElement.getBoundingClientRect().right + 2).map(x => x.className),
           }));
@@ -58,6 +71,7 @@ try {
           }
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
+          check(!m.kvOff.length, `${label}: every fact's label on the line of its value`, JSON.stringify(m.kvOff));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
           if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
             const sz = await page.evaluate(() => [...document.querySelectorAll('#updBody td.act .btn.iconbtn.next, #gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));

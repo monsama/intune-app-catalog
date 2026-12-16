@@ -1170,8 +1170,8 @@ async function loadDevSummary(id) {
   setEnabled(b, r.state !== 'pending', 'Asked already - it comes when the PC runs the script.');
   const when = r.at ? fmtWhen(r.at) : '';
   if (r.state === 'none') { box.replaceChildren(el('p', { class: 'muted', text: 'None yet - Get error summary reads the PC at its next check-in (usually within an hour); the bell says when it is there.' })); return; }
-  if (r.state === 'pending') { box.replaceChildren(el('p', { class: 'muted', text: `Asked ${when} - waiting for the PC to run the script (usually within an hour); the bell says when it is there.` })); return; }
-  if (r.state === 'timeout') { box.replaceChildren(el('p', { class: 'muted', text: `Asked, but the PC didn't run it within 8 hours (${when}) - it may be off. Ask again when it is on.` })); return; }
+  if (r.state === 'pending') { box.replaceChildren(el('p', { class: 'muted', text: `Asked ${when} - waiting for the PC to run the script (it looks about every hour while it is awake); the bell says when it is there. Faster: restart the PC, or run Restart-Service IntuneManagementExtension on it as admin - then it usually comes within 15 minutes.` })); return; }
+  if (r.state === 'timeout') { box.replaceChildren(el('p', { class: 'muted', text: `Asked, but the PC didn't run it within 24 hours (${when}) - it may be off. Ask again when it is on.` })); return; }
   const copy = el('button', { type: 'button', class: 'btn small', text: 'Copy', onclick: () => { try { navigator.clipboard.writeText(r.text || ''); toast('Copied.'); } catch (e) { toast('Not copied.', true); } } });
   box.replaceChildren(el('div', { class: 'hrow' }, el('span', { class: 'muted small', text: `${r.state === 'failed' ? 'Failed' : 'Read'} ${when}` }), el('span', { class: 'spacer' }), copy), el('pre', { class: 'log devsumtext', text: r.text || '' }));
 }
@@ -1179,7 +1179,7 @@ $('btnDevSummary').addEventListener('click', async () => {
   if (!devCur) return;
   const d = devCur, b = $('btnDevSummary'); b.disabled = true;
   const r = await api('/api/device-summary-start', { id: d.id, name: d.name });
-  toast(r.ok ? `${d.name}: a temporary script reads it at its next check-in (usually within an hour) - the bell says when the summary is there.` : r.error, !r.ok);
+  toast(r.ok ? `${d.name}: a temporary script reads it at its next check-in${r.synced ? ' (asked to check in now too)' : ''} - keep it awake; a restart has it run at once. The bell says when the summary is there.` : r.error, !r.ok);
   if (devCur && devCur.id === d.id) { b.disabled = false; loadDevSummary(d.id); }
 });
 // 2.77.0: this device asked to check in with Intune now - once per device while the page is open (Reload shows it then).

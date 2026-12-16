@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.80.7
+
+- Get error summary waits 24 hours (8 before) before it removes its temporary script and group - a laptop asleep over night no longer ends it. Asking for it also asks the device to check in now (Sync), and the device page says how to have it run at once: restart the PC, or Restart-Service IntuneManagementExtension.
+- An app's Devices: a Refresh button reads Intune's install status again at once - waiting for a sync, F5 was the only way - and a Last sync column says when each device last checked in with Intune (after Sync now, whether it has yet). The device page has it in its head, refreshed by Reload.
+- An app's Devices fact: its label on the first line when the counts wrap (a phone, Windows fonts) - it sat a line low.
+- An app's Version: its label sits on the line of the dropdown (it was 10px low, centred on the lines under it too) - and a layout check now keeps every fact's label on the line of its value.
+
 ## 2.80.6
 
 - Devices: Collect logs and its Logs collected list are gone - Intune refuses its device diagnostics to an app's own sign-in (also with every permission granted), so they could never work here. Get error summary replaces them; "Full logs in Intune" beside it opens the device in the Intune admin center, where Collect diagnostics gives all of its logs. DeviceManagementManagedDevices.ReadWrite.All is no longer asked for (Check permissions says it can go, unless it stands in for the inventory's Read.All).

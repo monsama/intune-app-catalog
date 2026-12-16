@@ -1157,7 +1157,9 @@ dialog > #dlgTray { position: fixed; }
 .pverwrap { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .pver { width: 100%; max-width: 260px; padding: 2px 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .pverx { font-size: 12px; }
-.pfacts .kv:has(.pver) { align-items: center; }
+.pfacts .kv:has(.pver) { align-items: start; }
+/* 2.80.7: the label on the line of the version's dropdown - not in the middle of it and the lines under it (10px low). */
+.pfacts .kv:has(.pver) > .k { display: flex; align-items: center; min-height: 30px; }
 /* The editor and Add apps keep one size and place on every tab: the tab bar and the buttons don't move under the mouse. */
 dialog#dlgApp:not(.maxed) { margin-top: 4vh; height: min(90vh, 960px); }
 dialog#dlgApp > form { display: flex; flex-direction: column; }
@@ -3033,3 +3035,9 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .hrow { display: flex; align-items: center; gap: 8px; }
 .hrow h3 { margin-right: auto; }
 .devsummary .devsumtext { max-height: 340px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin-top: 6px; }
+/* 2.80.7: the app's Devices line with its Refresh. */
+.apstatrow p { margin: 0; }
+.apstatrow { margin: 6px 0 10px; }
+/* 2.80.7: a link button in a fact (Devices: "47 of 53 installed..."): its first line on the label's line - as an inline
+   block it lent the row its last line's baseline, and a wrapped one put the label a line low (Windows fonts, a phone). */
+.kv .linkbtn { vertical-align: top; }

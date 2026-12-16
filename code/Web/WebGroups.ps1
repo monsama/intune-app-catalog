@@ -1356,7 +1356,7 @@ function Global:Add-WebDeviceWatch {
     $now = [DateTime]::UtcNow
     $key = "$Kind|$Label|$((@($Devices.Keys) | Sort-Object) -join ',')"
     $Global:App.DeviceWatches[$key] = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
-        Until = $now.AddHours($(if ($Kind -eq 'summary') { 8 } else { 2 })); Done = @{} }
+        Until = $now.AddHours($(if ($Kind -eq 'summary') { 24 } else { 2 })); Done = @{} }
 }
 
 function Global:ConvertTo-WebUtcTime {
@@ -1396,10 +1396,11 @@ function Global:Watch-WebDevices {
                 Save-WebLogSummaries; Remove-WebLogSummaryParts -ScriptId $sid -GroupId ([string]$s.group); $w.Remove($key)
                 Write-Log $(if ($ok) { "[OK] Error summary of $name is ready - its device page (Devices) shows it." } else { "[FAILED] The error summary of $name couldn't be read: $($s.text)" })
             }
-            elseif ($started -and ($now - $started).TotalHours -ge 8) {
+            elseif ($started -and ($now - $started).TotalHours -ge 24) {
+                # 24 hours (2.80.7; 8 before): a laptop asleep over night isn't asked again for nothing.
                 $s.state = 'timeout'; $s.at = [DateTime]::UtcNow.ToString('o')
                 Save-WebLogSummaries; Remove-WebLogSummaryParts -ScriptId $sid -GroupId ([string]$s.group); $w.Remove($key)
-                Write-Log "[WARN] $name hasn't run the error summary in 8 hours - it may be off; the temporary script and group are removed. Ask again when it is on."
+                Write-Log "[WARN] $name hasn't run the error summary in 24 hours - it may be off; the temporary script and group are removed. Ask again when it is on - a restart (or restarting the Intune Management Extension service) has it run at once."
             }
             continue
         }
@@ -1610,7 +1611,10 @@ function Global:Start-WebDeviceLogSummary {
     Save-WebLogSummaries
     Add-WebDeviceWatch -Kind summary -Devices @{ $id = [string]$v.name }
     Write-Log "[OK] Asked $($v.name) for an error summary (a temporary platform script - it runs at the device's next check-in)."
-    return @{ ok = $true }
+    # 2.80.7: the device asked to check in now as well, so it finds the script sooner - not needed for it (without the
+    # sync permission it waits for its own check-in).
+    $sync = try { Invoke-WebSyncDevice @{ id = $id; name = [string]$v.name } } catch { @{ ok = $false } }
+    return @{ ok = $true; synced = [bool]$sync.ok }
 }
 
 function Global:Get-WebDeviceLogSummary {

@@ -376,6 +376,19 @@ try {
         apps = was; renderApps();
         return { shown, notSent, tabSel, back };
       });
+      // 2.80.7: an app's Devices - Refresh reads Intune's install status again, fresh.
+      const apref = await page.evaluate(async () => {
+        const was = apps, keep = api, asked = [];
+        apps = [{ name: 'ZZ Ref', hasAppId: true, appId: 'x', groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+        api = (path, body) => { if (path === '/api/install-status') { asked.push(String(!!(body && body.fresh))); return Promise.resolve({ ok: true, rows: [], counts: {}, topErrors: [] }); } return keep(path, body); };
+        try {
+          showView('apps'); openAppPage('ZZ Ref', 'devices'); await new Promise(r => setTimeout(r, 300));
+          const b = [...document.querySelectorAll('#apsec-devices button')].find(x => x.textContent === 'Refresh');
+          if (b) { b.click(); await new Promise(r => setTimeout(r, 300)); }
+          return { button: !!b, asked: asked.join(','), freshAfter: apFresh };
+        } finally { api = keep; apps = was; showView('apps'); renderApps(); }
+      }).catch(e => ({ error: String(e) }));
+      check(apref.button && /^false(,false)*,true/.test(apref.asked) && apref.freshAfter === false, `${label}: an app's Devices - Refresh reads the install status again, fresh, once`, JSON.stringify(apref));
       // 2.40.2: a list to pick one from - filtered as typed, Enter picks the first.
       const pk = await page.evaluate(async () => {
         const p = pickOne({ title: 'Pick a fruit', source: q => ['Apple', 'Banana', 'Cherry'].filter(x => x.toLowerCase().includes(q.toLowerCase())).map(x => ({ value: x, label: x })) });
@@ -728,7 +741,7 @@ try {
           return { a, pre: pre && pre.textContent, copy: !!document.querySelector('#devSummary button'), off: $('btnDevSummary').disabled, full: $('devFullLogs').getAttribute('href'), gone: !document.getElementById('btnDevLogs') };
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       }).catch(e => ({ error: String(e) }));
-      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off && /mdmDeviceId\/m5$/.test(dsum.full || '') && dsum.gone, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy; full logs link to the device in Intune, no Collect logs`, JSON.stringify(dsum));
+      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && /Restart-Service IntuneManagementExtension/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off && /mdmDeviceId\/m5$/.test(dsum.full || '') && dsum.gone, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy; full logs link to the device in Intune, no Collect logs`, JSON.stringify(dsum));
       // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
       const mre = await page.evaluate(() => {
         const keep = sgAdd; sgAdd = new Map();
