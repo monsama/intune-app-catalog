@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.15
+
+- The action and send cards at the bottom right: their state is one button, the same width in every state - Running · Hide while it runs, ✓ Done (green) and ✕ Failed (red) close the card, no × beside them. The head takes the state's color, and a line under it says how it ended: how long it took and its last word, or why it failed (the log's error line) - no need to open the log for it. A waiting send's button takes it out of the queue (Waiting · Remove).
+- Home: an app that devices report "not detected after install" (0x87D1041C) while Intune's inventory lists it on two or more of them - its detection is what is wrong, not the install. Said with what the devices list: under another name (Use this name - then Send settings), an older version (the install didn't update it), or its name and version (Its detection... opens the editor).
+- Home: winget apps devices list under another name than the catalog's (the name winget's manifest gives) - found by the nightly run, taken with Use these names... (as Updates > Names on devices). Nothing is changed by itself: the name is part of the detection sent to Intune.
+
 ## 2.80.14
 
 - Checks: a second Intune app under a catalog app's name (another App ID - ImageGlass made again as a dependency while the first stayed) is said - "A second app of this name in Intune", with Delete it in Intune (never the catalog's own or one of its releases). It went unnoticed and kept failing on devices.

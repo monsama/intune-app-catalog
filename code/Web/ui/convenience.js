@@ -383,6 +383,8 @@ function renderHome() {
     }],
     // 2.64.0: a pinned version winget no longer has - winget's newest released on the fast track (pilot for hours, then everyone).
     'do:releasegone': ['Release newest...', x => { const n = itemNames(x); if (n.length === 1) openRelease(n[0], { fast: true }); else { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); } }],
+    // 2.80.15: names on devices the nightly run found - the same list as Updates > Names on devices.
+    'do:invnames': ['Use these names...', () => openInventoryNames()],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:aspackage': ['Send as package...', x => { const n = itemNames(x)[0]; if (n) sendAsPackage(n); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
     'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
@@ -617,7 +619,7 @@ async function portalStore() {
 }
 
 // Home's actions on one app (2.47.0): each asks first, as from Updates.
-function homeActTitle(x) { return { device: `Open ${x.device || 'the device'}'s page - its apps, groups, Sync and Error summary`, syncdevice: `Ask ${x.device || 'the device'} to check in with Intune now - Intune tries the install again then`, summary: `Read ${x.device || 'the device'} with a temporary script at its next check-in: restart pending, failed installs and why, Office running`, release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
+function homeActTitle(x) { return { usename: `Use "${x.name || ''}" as ${x.app || 'the app'}'s name on devices - its detection and the inventory look for it then`, edit: `Open ${x.app || 'the app'} in the editor - its detection rule`, device: `Open ${x.device || 'the device'}'s page - its apps, groups, Sync and Error summary`, syncdevice: `Ask ${x.device || 'the device'} to check in with Intune now - Intune tries the install again then`, summary: `Read ${x.device || 'the device'} with a temporary script at its next check-in: restart pending, failed installs and why, Office running`, release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
 function homeAct(x) {
   // 2.80.8: a device's own steps - its page, Sync, Error summary (no app needed).
   if (x.do === 'device') { showView('devices'); openDevicePage(x.id); return; }
@@ -629,6 +631,18 @@ function homeAct(x) {
   else if (x.do === 'advance') { if (x.pilot) advanceRelease(x.app, x.pilot); else openAppPage(x.app, 'versions'); }
   else if (x.do === 'send') openDeploy([x.app]);
   else if (x.do === 'faildevices') openAppPage(x.app, 'devices');
+  // 2.80.15: the name devices list it under - taken as its name on devices (as Updates > Names on devices does), then sent.
+  else if (x.do === 'usename') {
+    ask(`Use "${x.name}" as ${x.app}'s name on devices?\n\nIts detection and the inventory then look for that name. Send settings takes it to Intune.`).then(async yes => {
+      if (!yes) return;
+      const q = await api('/api/app-quick', { name: x.app, field: 'detectedName', value: x.name });
+      if (!q.ok) { toast(q.error, true); return; }
+      await loadApps();
+      toast(`${x.app} is matched by "${x.name}" on devices now.`, false, [{ label: 'Send settings', run: () => sendSettingsNow([x.app]) }]);
+      loadHome();
+    });
+  }
+  else if (x.do === 'edit') openEditor(x.app);
   // Anything else (2.52.0: it did nothing, without a word): the app's page, where every step for it is.
   else { console.warn('Home action without a handler:', x.do); openAppPage(x.app, 'overview'); }
 }

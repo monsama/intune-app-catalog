@@ -264,6 +264,9 @@ function Global:Get-WebAttention {
     # Not yet in Intune - or Company Portal linked without its Store ID (2.38.20: the button sets that too).
     $builtIn = @($apps | Where-Object { (-not $_.appId -or (-not $_.wingetId -and (Test-CompanyPortalName $_.appName))) -and (Get-NonPackageAppHint $_) })
     $noPkg = @($apps | Where-Object { -not $_.wingetId -and -not $_.appId -and -not $_.office -and -not (Get-NonPackageAppHint $_) -and -not (Resolve-AppPackagePath -AppName $_.appName -Uncommon $true -PackagePath $_.packagePath).Found })
+    # 2.80.15: winget apps devices list under another name (found by the nightly run) - Use these names... takes them.
+    $invNames = @(); try { $invNames = @(Get-WebInventoryNameHints -Apps @((Read-WebCatalogRecords).Apps)) } catch { }
+    if ($invNames.Count) { & $add 'info' "$(Format-Count ($invNames.Count) 'app') listed under another name on devices" ((@($invNames | Select-Object -First 4 | ForEach-Object { "$($_.app) as '$($_.name)'" }) -join ', ') + $(if ($invNames.Count -gt 4) { ', ...' } else { '' }) + ' - with that name the inventory and their detection find them.') 'do:invnames' @($invNames | ForEach-Object { $_.app }) }
     if ($noPkg.Count) { & $add 'warn' "$(Format-Count ($noPkg.Count) 'custom package') not built" ((@($noPkg | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + ' - Build them builds their packages from the files in their folders.') 'do:buildpkgs' @($noPkg | ForEach-Object { $_.appName }) }
     # Company Portal can be fixed here (its Store ID); Microsoft 365 Apps by its editor (Installs from > Microsoft 365).
     $portal = @($builtIn | Where-Object { -not $_.wingetId -and (Test-CompanyPortalName $_.appName) })
@@ -389,6 +392,46 @@ function Global:Get-WebIntuneServiceHealth {
     return $value
 }
 
+function Global:Get-WebDetectionMismatchItems {
+    <#
+      2.80.15: Home's failed rows (app, device id, error) - for each app with two or more devices that report it not
+      detected after install, those devices' inventory (at most 4 per app, kept 30 minutes) against the app's detection
+      (Get-DetectionMismatchHint). @(@{ Title; Text; Acts }).
+    #>
+    param([object[]]$Fails, [object[]]$Apps, [switch]$Fresh)
+    if (-not $Global:App.DeviceInvCache) { $Global:App.DeviceInvCache = [hashtable]::Synchronized(@{}) }
+    $out = New-Object System.Collections.Generic.List[object]
+    $byApp = @(@($Fails) | Where-Object { $_ -and [string]$_.error -match '(?i)87D1041C|-2016345060' -and [string]$_.id -match '^[0-9a-fA-F-]{36}$' } | Group-Object { [string]$_.app } | Where-Object { $_.Count -ge 2 })
+    foreach ($g in @($byApp | Select-Object -First 5)) {
+        $a = @($Apps | Where-Object { [string]$_.appName -eq $g.Name }) | Select-Object -First 1
+        if (-not $a -or $a.office -or (Test-StoreProductId ([string]$a.wingetId))) { continue }
+        $rows = @($g.Group | Sort-Object { [string]$_.id } -Unique | Select-Object -First 4)
+        $need = @($rows | ForEach-Object { [string]$_.id } | Where-Object { $hit = $Global:App.DeviceInvCache[$_]; $Fresh -or -not $hit -or ((Get-Date) - $hit.At).TotalMinutes -ge 30 })
+        if ($need.Count) {
+            $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+                param($Graph)
+                $got = @{}
+                foreach ($id in $need) {
+                    $list = New-Object System.Collections.Generic.List[object]
+                    $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id/detectedApps?`$select=displayName,version&`$top=999"
+                    try { for ($p = 0; $u -and $p -lt 5; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }; $got[$id] = $list.ToArray() } catch { }
+                }
+                $got
+            }.GetNewClosure()
+            if ($read.ok -and $read.value) { foreach ($k in @($read.value.Keys)) { $Global:App.DeviceInvCache[$k] = @{ At = (Get-Date); Apps = @($read.value[$k]) } } }
+        }
+        $devs = @($rows | ForEach-Object { $hit = $Global:App.DeviceInvCache[[string]$_.id]; if ($hit) { [pscustomobject]@{ device = [string]$_.device; error = [string]$_.error; apps = @($hit.Apps) } } })
+        $h = Get-DetectionMismatchHint -AppName ([string]$a.appName) -NameOnDevices ([string]$a.detectedName) -Wanted ([string](Get-WebAppReference $a).Version) -Devices $devs
+        if (-not $h) { continue }
+        $acts = @()
+        if ($h.Kind -eq 'name') { $acts += [ordered]@{ do = 'usename'; app = [string]$a.appName; name = [string]$h.Name; label = 'Use this name' } }
+        $acts += [ordered]@{ do = 'faildevices'; app = [string]$a.appName; label = 'See devices' }
+        if ($h.Kind -eq 'rule') { $acts += [ordered]@{ do = 'edit'; app = [string]$a.appName; label = 'Its detection...' } }
+        $out.Add(@{ Title = [string]$h.Title; Text = [string]$h.Text; Acts = $acts })
+    }
+    return $out.ToArray()
+}
+
 function Global:Get-WebAttentionIntune {
     <#
       Home's part that asks Intune: the release and install counts (Get-WebUpdatesOverview without the inventory) as
@@ -460,6 +503,9 @@ function Global:Get-WebAttentionIntune {
                     if ($null -ne $rows) { $readOk[$nm] = $true; foreach ($r in $rows) { $fails.Add([pscustomobject]@{ app = $nm; device = $r.device; id = $r.id; error = $r.error; meaning = $r.meaning }) } }
                 }
                 foreach ($it in @(ConvertTo-HomeFailureItems -FailApps @($failApps | ForEach-Object { [pscustomobject]@{ name = [string]$_.name; failed = [int]$_.failed } }) -Fails @($fails) -ReadOk $readOk)) { & $add 'warn' $it.title $it.text '' @($it.acts) }
+                # 2.80.15: devices that report an app "not detected after install" (0x87D1041C) but list it in Intune's inventory -
+                # its detection is wrong, not the install: said with what devices list (and, for another name, Use this name).
+                try { foreach ($it in @(Get-WebDetectionMismatchItems -Fails @($fails) -Apps $apps -Fresh:$Fresh)) { & $add 'warn' $it.Title $it.Text '' @($it.Acts) } } catch { }
             }
         }
         catch { }

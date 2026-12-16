@@ -212,6 +212,7 @@ $testableFunctionNames = @(
     "Get-WingetDetectFile",
     "Get-WingetMsixFamily",
     "Get-PeFileVersion",
+    "Get-DetectionMismatchHint",
     "Set-ManagedAppPin",
     "Test-VersionDetectionRule",
     "Set-DetectionRuleVersion",
@@ -1232,6 +1233,13 @@ $mxI = [ordered]@{ Installers = @([ordered]@{ Architecture = 'arm64'; InstallerT
 Assert-True ((Get-WingetMsixFamily $mxM) -eq 'Vendor.Tool_abcdefghjkmnp' -and (Get-WingetMsixFamily $exeM) -eq '' -and (Get-WingetMsixFamily $mxI) -eq 'Other.App_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'Vendor.Tool_abcdefghjkmnp') -eq 'msix:Vendor.Tool_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'bad family') -eq '') "Get-WingetMsixFamily (2.80.14): an MSIX/APPX installer's package family (x64 first), none for another type; detection by it"
 $peB = [byte[]]::new(256); [Array]::Copy([byte[]](0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0, 4, 0, 10, 0, 7, 0, 3, 0), 0, $peB, 96, 16)
 Assert-True ((Get-PeFileVersion $peB) -eq '10.4.3.7' -and (Get-PeFileVersion ([byte[]]::new(256))) -eq '' -and (Get-PeFileVersion $null) -eq '') "Get-PeFileVersion (2.80.14): an .exe's file version from VS_FIXEDFILEINFO, '' without one"
+# 2.80.15: devices reporting "not detected" (0x87D1041C) that list the app anyway - the detection is what is wrong.
+$dmRow = { param($dev, $name, $ver, $err = '0x87D1041C') [pscustomobject]@{ device = $dev; error = $err; apps = @([pscustomobject]@{ displayName = $name; version = $ver }, [pscustomobject]@{ displayName = 'Other Tool'; version = '1.0' }) } }
+$dmRule = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer (x64)' '10.0'))
+$dmVer = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer' '9.1'), (& $dmRow 'PC2' 'ZZ Viewer' '9.1'))
+$dmName = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer Pro 10.0' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer Pro 10.0' '10.0'))
+$dmOne = Get-DetectionMismatchHint -AppName 'ZZ Viewer' -NameOnDevices '' -Wanted '10.0' -Devices @((& $dmRow 'PC1' 'ZZ Viewer' '10.0'), (& $dmRow 'PC2' 'ZZ Viewer' '10.0' '0x80070001'))
+Assert-True ($dmRule.Kind -eq 'rule' -and $dmRule.Devices -eq 2 -and $dmVer.Kind -eq 'version' -and $dmName.Kind -eq 'name' -and $dmName.Name -eq 'ZZ Viewer Pro' -and $null -eq $dmOne) "Get-DetectionMismatchHint (2.80.15): installed per inventory but not detected - the rule, an older version, or another name on devices; not for one device or other errors"
 $permD2 = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All') -Usage @{ Devices = $true })
 Assert-True (@($permD2 | Where-Object { $_.name -eq 'Device.Read.All' -and $_.status -eq 'missing' }).Count -eq 1) "Get-PermissionReport (2.38.13): Device.Read.All is needed once apps are assigned to groups"
 $permRW = @(Get-PermissionReport -Granted @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'DeviceManagementManagedDevices.ReadWrite.All') -Usage @{ Inventory = $true })

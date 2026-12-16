@@ -2219,6 +2219,8 @@ body:has(> #dlgTray) > .sendstack { bottom: 80px; }
 .logwrap > .logcopy:hover { background: color-mix(in srgb, var(--log) 80%, #fff); }
 /* A timed line that wraps continues under its text, not under the time. */
 pre.log .ln:has(> .lts) { padding-left: 9ch; text-indent: -9ch; }
+/* 2.80.15: a highlighted line (an error) keeps its 4px inset - its time stood 4px left of the others. */
+pre.log .ln.lerr:has(> .lts) { padding-left: calc(9ch + 4px); }
 /* History: Undo on the row's own line. */
 #histChanges .rapps .btn { margin-left: 6px; }
 /* The ready chip as tall as the footer's buttons. */
@@ -2897,7 +2899,6 @@ dialog#dlgRun .log { max-height: 34vh; }
 .sendcard .ssteps li.failed .std { color: var(--err); }
 @media (prefers-reduced-motion: reduce) { .sendcard .ssteps li.running .stm { animation: none; } }
 /* While it runs, the run card's corner button is "Hide" (it keeps running) - a word, not the × that closes (2.55.0). */
-.sendcard .sclose.stext { width: auto; padding: 0 8px; font-size: 12px; }
 
 /* ---- 2.55.1: standards - the same sizes everywhere (a layout test measures them) ---- */
 /* Every status pill one height, its text centred. */
@@ -2965,8 +2966,28 @@ dialog#dlgRun.sendcard { width: min(var(--card-w), calc(100vw - 32px)); }
 #grid .stage .next.quiet { opacity: .45; }
 #grid tr:hover .stage .next.quiet, #grid .stage .next.quiet:focus-visible { opacity: 1; }
 
-/* 2.65.0: a finished card's "Done" is its close button - in the state's green. */
-.sendcard .sdone { color: var(--ok); font-weight: 600; }
+/* 2.80.15: a card's state is its one button - one width in every state: Running · Hide (the accent's soft tone),
+   ✓ Done / Sent (green) and ✕ Failed (red) close it. The head takes the state's tone, a line under it says how it ended. */
+.sendcard .sbtn { flex: none; width: 124px; height: 26px; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; padding: 0 8px; border: 1px solid transparent; border-radius: var(--r-m); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; background: var(--bd2); color: var(--fg); }
+.sendcard.sending .sbtn { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.sendcard.waiting .sbtn { background: var(--bd2); color: var(--muted); font-weight: 500; }
+.sendcard.sent .sbtn { background: var(--ok); color: var(--surface); }
+.sendcard.sent .sbtn.stopped { background: var(--bd2); color: var(--fg); }
+.sendcard.failed .sbtn { background: var(--err); color: var(--surface); }
+.sendcard .sbtn:hover:not(:disabled) { filter: brightness(.94); }
+.sendcard.sending .sbtn:disabled { cursor: default; }
+.sendcard .sbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sendcard.sent .shead, .sendcard.failed .shead { margin: -12px -12px 0 -14px; padding: 12px 12px 10px 14px; border-radius: var(--r-l) var(--r-l) 0 0; background: var(--ok-bg); }
+.sendcard.failed .shead { background: var(--err-bg); }
+.sendcard.folded .shead { margin-top: -8px; margin-bottom: -8px; padding-top: 8px; padding-bottom: 8px; border-radius: var(--r-l); }
+.sendcard.failed { border-color: color-mix(in srgb, var(--err) 45%, var(--bd)); }
+.sendcard.failed .slast { display: none; }
+.sendcard.sent::before, .sendcard.failed::before { width: 4px; }
+.sendcard .sresult { margin: 10px 0 0; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.sendcard.sent .sresult { color: var(--ok); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sendcard.failed .sresult { color: var(--err); font-weight: 500; }
+.sendcard.folded .sresult { display: none; }
+@media (forced-colors: active) { .sendcard .sbtn { border-color: ButtonText; } }
 .apdevs .apsync { margin-left: 6px; padding: 0 8px; }
 /* 2.67.0: A user... on the Devices page. */
 .usrpick, .usrdevs { list-style: none; margin: 6px 0; padding: 0; }
@@ -3070,3 +3091,12 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 #homeList li.att.ok:only-child .body b { font-size: 15px; }
 /* 2.80.13: the bell's count readable in dark mode too (white on the dark theme's lighter red fell short of 4.5:1). */
 .bellcount { background: #c62828; color: #fff; }
+
+/* 2.80.15: the cards in the corner wider (a long app name beside the state button) and above the status bar at the
+   bottom - they covered the version. A failed send's card, its log open, as wide as the action card's then. */
+:root { --card-w: 420px; --card-bottom: 38px; }
+dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
+.sendstack { bottom: var(--card-bottom); }
+@media (min-width: 1001px) { body:has(> dialog.tray[open]) > .sendstack { bottom: var(--card-bottom); } }
+@media (max-width: 1000px) { body:has(> dialog.tray[open]) > .sendstack { bottom: var(--card-bottom); } }
+body:not(:has(> dialog.tray[open])) > .sendstack > .sendcard.failed:has(.slog[open]) { width: min(600px, calc(100vw - 32px)); }
