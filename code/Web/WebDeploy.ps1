@@ -144,6 +144,21 @@ function Global:Get-WebPackageWarnings {
     $files = @(Get-PackageFolderFiles -Folder $folder | ForEach-Object { [string]$_.path })
     $inst = $null; try { $inst = Get-WebInstallerInfo $App.appName -SetupFile ([string]$App.setupFile) } catch { }
     $w = @(Get-PackageConsistencyWarnings -Metadata $App.metadata -Files $files -Installer $(if ($inst -and $inst.found) { $inst }) -SetupFile ([string]$App.setupFile))
+    # Remove McAfee (2.80.14): McAfee's removal tool from 10.5 on doesn't run unattended - without an older one (10.4) in
+    # its packages folder the devices fetch the newest, and McAfee's suite stays. Its version read from mccleanup.exe.
+    $m = $App.metadata
+    if ($m -and $m.PSObject.Properties['starterId'] -and [string]$m.starterId -eq 'IntuneAppCatalog.Cleanup.McAfee') {
+        $tool = @(Get-ChildItem -LiteralPath $folder -Filter 'mccleanup.exe' -Recurse -File -ErrorAction SilentlyContinue | Sort-Object { ($_.FullName -split '[\\/]').Count }, FullName) | Select-Object -First 1
+        if (-not $tool) {
+            $w += 'No McAfee removal tool (MCPR) in its packages folder - the devices fetch the newest from McAfee, which from 10.5 on doesn''t run unattended, and McAfee''s suite stays. Put an MCPR 10.4 folder there and build the package.'
+        } else {
+            $ver = ''; try { $ver = Get-PeFileVersion ([IO.File]::ReadAllBytes($tool.FullName)) } catch { }
+            $pv = $null
+            if ($ver -and [version]::TryParse($ver, [ref]$pv) -and $pv -ge [version]'10.5') {
+                $w += "The McAfee removal tool in its packages folder is $ver - from 10.5 on it doesn't run unattended, and McAfee's suite stays. Put MCPR 10.4 there instead and build the package."
+            }
+        }
+    }
     # The package against its files and against Intune (2.38.64): an old package (or none in Intune) under new commands
     # fails on the devices - M-Files' install.ps1 wasn't in the package Intune had.
     $pkg = Resolve-AppPackagePath -AppName $App.appName -Uncommon $true -Index $null -PackagePath ([string]$App.packagePath)

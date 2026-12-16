@@ -102,6 +102,12 @@ function Global:Get-IntuneLinkFindings {
             -Problem $(if ($marker) { "Still has its release name in Intune" } else { "Renamed in Intune" }) -Catalog ([string]$renamed.CatalogName) -Intune ([string]$renamed.IntuneName) `
             -Actions $(if ($marker) { @("PushMetadata") } else { @("RenameFromIntune") }) -Data ([pscustomobject]@{ IntuneName = [string]$renamed.IntuneName })))
     }
+    # 2.80.14: a second Intune app under a catalog app's name - not the one the catalog sends (its App ID is another).
+    foreach ($dup in @($drift.Duplicates | Sort-Object Name)) {
+        $findings.Add((New-CheckFinding -Area "Intune link" -App ([string]$dup.CatalogName) -CatalogName ([string]$dup.CatalogName) -AppId ([string]$dup.Id) `
+            -Problem "A second app of this name in Intune" -Catalog "linked to $($dup.CatalogId)" -Intune "$($dup.Name) ($($dup.Id)) - not the catalog's; its assignments still reach devices" `
+            -Actions @("DeleteDuplicate") -Data ([pscustomobject]@{ DuplicateId = [string]$dup.Id; CatalogId = [string]$dup.CatalogId })))
+    }
     foreach ($gone in @($drift.DeletedFromIntune | Sort-Object appName)) {
         $findings.Add((New-CheckFinding -Area "Intune link" -App ([string]$gone.appName) -CatalogName ([string]$gone.appName) -AppId ([string]$gone.appId) `
             -Problem "App ID not in Intune any more" -Catalog ([string]$gone.appId) -Intune "(no such app)" `

@@ -336,6 +336,33 @@ function Global:Exit-CatalogFileLock {
     if ($Global:App.CatalogFileLock -eq $Held) { $Global:App.CatalogFileLock = $null }
 }
 
+function Global:Update-WebMsixFamilies {
+    <#
+      2.80.14: each winget app (not a Store one) looked up in winget's index - its pinned version, else the newest: an
+      MSIX/APPX installer's package family kept as msixFamily (its detection asks Windows for the package), cleared when
+      it isn't one any more. The names of the apps that changed. -Names: only these.
+    #>
+    param([string[]]$Names)
+    $changed = New-Object System.Collections.Generic.List[string]
+    # Only where winget's index can be read (sweep 2.80.14: on Windows, or in test mode, the lookup wrote an error for
+    # every app - and the nightly run under Windows PowerShell failed on it).
+    if (-not (Test-WingetIndexUsable)) { return @() }
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) -and (-not $Names -or $Names -contains $_.appName) })) {
+        # Its pinned version is metadata.appVersion (sweep 2.80.14: a record has no appVersion of its own).
+        $pin = [string]$(if ($a.metadata -and $a.metadata.PSObject.Properties['appVersion']) { $a.metadata.appVersion })
+        $m = try { Get-WingetIndexManifest -Id ([string]$a.wingetId) -Version $pin } catch { $null }
+        if (-not $m -and $pin) { $m = try { Get-WingetIndexManifest -Id ([string]$a.wingetId) } catch { $null } }
+        if (-not $m) { continue }
+        $fam = Get-WingetMsixFamily $m
+        if ($fam -ne [string]$a.msixFamily) {
+            $f = $fam
+            [void](Update-WebCatalogApp -Name ([string]$a.appName) -Change { param($x) $x | Add-Member -NotePropertyName msixFamily -NotePropertyValue $f -Force }.GetNewClosure())
+            $changed.Add([string]$a.appName)
+        }
+    }
+    return $changed.ToArray()
+}
+
 function Global:Update-WebCatalogApp {
     <#
       Changes one app's saved file: reads it, lets -Change edit the record, writes it back (with a backup) - holding
@@ -839,6 +866,8 @@ function Global:Open-WebTarget {
         { $_ -in 'repo', 'changelog', 'license', 'issues', 'security' } {
             $repo = [string]$Global:App.ReleaseRepo; if ($repo -notmatch '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$') { return @{ ok = $false; error = 'No release repository set.' } }
             $tail = @{ repo = ''; changelog = '/blob/main/CHANGELOG.md'; license = '/blob/main/LICENSE'; issues = '/issues'; security = '/blob/main/SECURITY.md' }[[string]$Data.target]
+            # 2.80.14: What's new after an update - straight to that version's section (GitHub's anchor: its digits).
+            if ([string]$Data.target -eq 'changelog' -and [string]$Data.version -match '^\d+(\.\d+){1,3}$') { $tail += '#' + ([string]$Data.version -replace '\D', '') }
             return (Open-WebUrl "https://github.com/$repo$tail")
         }
         'scripts-folder' { return (Open-WebFolder (Get-AppFolder -Kind Scripts -Create)) }

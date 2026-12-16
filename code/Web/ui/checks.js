@@ -143,7 +143,7 @@ function fixButtons(f) {
   };
   // One order on every row, so the same fix is always in the same place.
   if (comparable(f)) btn('Compare', () => openCompare([f]), 'See side by side what differs');
-  const order = ['RenameFromIntune', 'SetAppId', 'ChooseAppId', 'ClearAppId', 'AddToCatalog', 'CreateGroup', 'OpenGroup', 'Pull', 'PushMetadata', 'PushGroups', 'FindWingetId', 'ReplacePackage', 'SetNotifications', 'EditApp', 'Recheck'];
+  const order = ['RenameFromIntune', 'SetAppId', 'ChooseAppId', 'ClearAppId', 'DeleteDuplicate', 'AddToCatalog', 'CreateGroup', 'OpenGroup', 'Pull', 'PushMetadata', 'PushGroups', 'FindWingetId', 'ReplacePackage', 'SetNotifications', 'EditApp', 'Recheck'];
   for (const a of order.filter(x => (f.actions || []).includes(x))) {
     if (a === 'RenameFromIntune' && f.data && f.data.IntuneName) btn('Use Intune’s name', () => fix(a, f.data.IntuneName), f.data.IntuneName);
     else if (a === 'SetAppId' && f.data && f.data.MatchedId) btn('Link to ' + (f.data.MatchedName || 'match'), () => fix(a, f.data.MatchedId));
@@ -151,6 +151,7 @@ function fixButtons(f) {
       const sel = el('select', { 'aria-label': 'Intune app' }, ...f.data.Candidates.map(c => el('option', { value: c.id, text: c.displayName })));
       out.push(sel); btn('Link', () => fix('SetAppId', sel.value));
     }
+    else if (a === 'DeleteDuplicate' && f.data && f.data.DuplicateId) btn('Delete it in Intune', async () => { if (await ask(`Delete the second "${f.app}" in Intune?\n\n${f.data.DuplicateId} - not the one the catalog sends (${f.data.CatalogId}). Its assignments go with it; devices keep what is installed, Intune stops installing or checking it.`)) { const r = await api('/api/checks-fix', { action: 'DeleteDuplicate', catalogName: name, value: f.data.DuplicateId }); if (!r.ok) { toast(r.error, true); return; } toast('Deleted in Intune - the catalog\u2019s app stays.'); dropFinding(f); } }, 'The catalog is linked to another app of this name - this one is left over');
     else if (a === 'ClearAppId') btn('Clear App ID', async () => { if (await ask(`Clear ${f.app}'s App ID? It points at an app that no longer exists in Intune.`)) fix(a); });
     else if (a === 'CreateGroup' && f.data && f.data.Group) btn('Create group', () => createGroups([f.data.Group], dropGroupFindings), `Create "${f.data.Group}" in Entra ID as a security group`);
     else if (a === 'OpenGroup' && f.data && f.data.Group) btn('Open in Groups', () => { showView('groups'); openGroup(f.data.Group); }, 'See which apps use this group, and its members');

@@ -565,6 +565,37 @@ function Global:Invoke-WebCheckFix {
             Write-Log "[OK] $name now points at the Intune app $idText."
             return @{ ok = $true }
         }
+        'DeleteDuplicate' {
+            # 2.80.14: the second Intune app of a catalog app's name deleted - never an app the catalog is linked to (any
+            # catalog app's, its releases, an MSI app waiting to be retired), only one still named like it, and only while
+            # the catalog's own app is in Intune (else it is the one to link to). Sweep: one another app depends on isn't.
+            $dupId = [string]$Data.value
+            if ($dupId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Not an App ID.' } }
+            $all = @((Read-WebCatalogRecords).Apps)
+            $cat = @($all | Where-Object { $_.appName -eq $name }) | Select-Object -First 1
+            if (-not $cat -or -not [string]$cat.appId) { return @{ ok = $false; error = "$name isn't in the catalog with an App ID any more - Checks again." } }
+            $own = @($all | ForEach-Object { $_.appId; $_.lobToRetire; @($_.releases) | ForEach-Object { if ($_) { $_.appId } } } | Where-Object { $_ } | ForEach-Object { ([string]$_).ToLowerInvariant() })
+            if ($own -contains $dupId.ToLowerInvariant()) { return @{ ok = $false; error = 'That is a catalog app''s own app (or one of its releases) - not deleted.' } }
+            $catId = [string]$cat.appId; $want = ($name.Trim() -replace '\s+', ' ')
+            $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph)
+                $mine = $null; try { $mine = & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$catId`?`$select=id" 'GET' } catch { }
+                if (-not $mine) { throw "$want's own app ($catId) isn't in Intune - link the catalog to the other one instead (Checks)." }
+                $dup = & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$dupId`?`$select=id,displayName" 'GET'
+                if ((([string]$dup.displayName).Trim() -replace '\s+', ' ') -ne $want) { throw "It is named '$($dup.displayName)' now, not '$want' - not deleted." }
+                $rels = @((& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$dupId/relationships" 'GET').value)
+                $parents = @($rels | Where-Object { $_ -and [string]$_.targetType -eq 'parent' } | ForEach-Object { [string]$_.targetDisplayName } | Where-Object { $_ } | Sort-Object -Unique)
+                if ($parents.Count) { throw "$($parents -join ', ') still depend$(if ($parents.Count -eq 1) { 's' }) on it or supersede$(if ($parents.Count -eq 1) { 's' }) it - point $(if ($parents.Count -eq 1) { 'that app' } else { 'those apps' }) at $want's own app first." }
+                # Its own dependencies and supersedence first - Intune refuses to delete an app that has one (400).
+                if (@($rels | Where-Object { $_ -and [string]$_.targetType -ne 'parent' }).Count) { [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$dupId/updateRelationships" 'POST' @{ relationships = @() }) }
+                [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$dupId" 'DELETE')
+                $true
+            }.GetNewClosure()
+            if (-not $r.ok) { return @{ ok = $false; error = "Not deleted: $($r.error)" } }
+            $Global:App.IntuneAppsCache = $null
+            [void](Update-WebCatalogApp -Name $name -Change { param($app) Remove-WebSupersedesIds -App $app -Ids @($dupId) }.GetNewClosure())
+            Write-Log "[OK] Deleted the second Intune app named '$name' ($dupId) - the catalog's stays."
+            return @{ ok = $true }
+        }
         'ClearAppId' {
             [void](Update-WebCatalogApp -Name $name -Change { param($app) $app.appId = '' })
             Write-Log "[OK] Cleared $name's App ID (it no longer exists in Intune)."

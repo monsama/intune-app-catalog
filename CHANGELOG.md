@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.80.14
+
+- Checks: a second Intune app under a catalog app's name (another App ID - ImageGlass made again as a dependency while the first stayed) is said - "A second app of this name in Intune", with Delete it in Intune (never the catalog's own or one of its releases). It went unnoticed and kept failing on devices.
+- MSIX for any winget app: winget's manifest says which install as an MSIX/APPX package - their package family is kept (msixFamily, looked up when an app is added and by the nightly run) and their detection asks Windows for the package and its version, as ImageGlass's does.
+- Home: Intune's service health - Microsoft's own word when Intune is busy or broken, its open issues on hover (optional ServiceHealth.Read.All, offered by Add required permissions...).
+- Remove McAfee: the deploy plan warns when its packages folder has no McAfee removal tool, or one from 10.5 on (read from mccleanup.exe) - those don't run unattended and McAfee's suite stays; MCPR 10.4 does.
+- What's new: once after an update, a note says which version came and links to its section of the changelog.
+- Not built: Microsoft 365's "close open Office apps" option - Intune can't change an existing Microsoft 365 app's settings format; it would mean deleting and creating the app again.
+
+Sweep:
+- Delete it in Intune is only offered while the catalog's own app is still in Intune (otherwise the other one is the app to link to), never for an MSI app waiting to be retired or a web link. It refuses any catalog app's own app or release, an app renamed since, and one another app still depends on; it clears the app's own relationships first and takes it out of the catalog's supersedence.
+- An editor save kept the app's MSIX package family. Before, it was dropped and the detection was written without it until the nightly run.
+- The MSIX lookup reads the app's pinned version (it always read the newest).
+- The McAfee check picks the same mccleanup.exe as the devices do.
+- The MSIX lookup runs only where winget's index can be read (the server version) - elsewhere it wrote an error for every app, and the nightly run under Windows PowerShell failed.
+
 ## 2.80.13
 
 Home, full width - and the bell doesn't miss what happened:

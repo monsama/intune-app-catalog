@@ -182,6 +182,8 @@ function Global:ConvertTo-AppRecord {
         watchWinget  = $(if ([string]$Raw.watchWinget -match '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$') { [string]$Raw.watchWinget } else { Get-StarterWatchWinget $Raw })
         downloadUrl  = $(if ([string]$Raw.downloadUrl -match '^https://[^\s"<>]+$' -and ([string]$Raw.downloadUrl).Length -le 2000) { [string]$Raw.downloadUrl } else { '' })
         detectedName = $(if ([string]$Raw.detectedName -and ([string]$Raw.detectedName).Length -le 100) { ([string]$Raw.detectedName).Trim() } else { '' })
+        # 2.80.14: an MSIX package winget sets up (its package family, from the winget manifest) - detected by it.
+        msixFamily   = $(if ([string]$Raw.msixFamily -match '^[A-Za-z0-9.\-]{3,100}_[a-z0-9]{13}$') { [string]$Raw.msixFamily } else { '' })
         # Microsoft 365 Apps (2.38.21): Intune's own Office app with its settings (channel, apps left out, ...) - no package.
         office       = $(if ($null -ne $Raw.office) { ConvertTo-OfficeSettings $Raw.office } else { $null })
         metadata     = $metadata
@@ -408,6 +410,7 @@ function Global:ConvertTo-SingleAppJson {
     if ($App.watchWinget) { $fields.Add("  `"watchWinget`": $(ConvertTo-JsonStringLiteral ([string]$App.watchWinget))") }
     if ($App.office) { $fields.Add('  "office": ' + (ConvertTo-OfficeSettingsJson $App.office)) }
     if ($App.detectedName) { $fields.Add("  `"detectedName`": $(ConvertTo-JsonStringLiteral ([string]$App.detectedName))") }
+    if ($App.msixFamily) { $fields.Add("  `"msixFamily`": $(ConvertTo-JsonStringLiteral ([string]$App.msixFamily))") }
     if ($App.icon -and $App.icon.value) {
         $fields.Add("  `"icon`": { `"type`": $(ConvertTo-JsonStringLiteral ([string]$App.icon.type)), `"value`": $(ConvertTo-JsonStringLiteral ([string]$App.icon.value)) }")
     }
