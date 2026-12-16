@@ -609,11 +609,12 @@ async function portalStore() {
 }
 
 // Home's actions on one app (2.47.0): each asks first, as from Updates.
-function homeActTitle(x) { return { device: `Open ${x.device || 'the device'}'s page - its apps, groups and Sync`, syncdevice: `Ask ${x.device || 'the device'} to check in with Intune now - Intune tries the install again then`, release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
+function homeActTitle(x) { return { device: `Open ${x.device || 'the device'}'s page - its apps, groups, Sync and Error summary`, syncdevice: `Ask ${x.device || 'the device'} to check in with Intune now - Intune tries the install again then`, summary: `Read ${x.device || 'the device'} with a temporary script at its next check-in: restart pending, failed installs and why, Office running`, release: /^Update /.test(x.label || '') ? `Raise ${x.app} in Intune to the new version - nobody gets it yet, so no pilot is needed - asked first` : `Release ${x.app}'s new version ${releaseRoute()} - asked first`, promote: `Give ${x.app}'s release to all its assigned groups - asked first`, advance: `Give ${x.app}'s release to the next release ring too - asked first`, send: `Send ${x.app}'s newer installer to Intune`, faildevices: `${x.app}'s page: the devices and why installs failed` }[x.do] || ''; }
 function homeAct(x) {
-  // 2.80.8: a device's own steps - its page, Sync (no app needed).
+  // 2.80.8: a device's own steps - its page, Sync, Error summary (no app needed).
   if (x.do === 'device') { showView('devices'); openDevicePage(x.id); return; }
   if (x.do === 'syncdevice') { api('/api/device-sync', { id: x.id, name: x.device || '' }).then(r => toast(r.ok ? `${x.device || 'The device'} asked to check in now - the bell says when it has.` : r.error, !r.ok)); return; }
+  if (x.do === 'summary') { api('/api/device-summary-start', { id: x.id, name: x.device || '' }).then(r => toast(r.ok ? `${x.device || 'The device'}: a temporary script reads it at its next check-in - the bell says when the summary is there (its device page shows it).` : r.error, !r.ok)); return; }
   if (!apps.some(a => a.name === x.app)) { toast(`${x.app} isn't in the catalog any more - Reload.`, true); return; }
   if (x.do === 'release') openRelease(x.app);
   else if (x.do === 'promote') promoteRelease(x.app);

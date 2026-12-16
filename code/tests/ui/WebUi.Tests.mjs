@@ -745,14 +745,21 @@ try {
         } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       });
       check(dsync.before && dsync.after && dsync.again && dsync.other && dsync.sent === '/api/device-sync:m1', `${label}: device page - Sync now asks this device by its ID once, the next device can be asked`, JSON.stringify(dsync));
-      // 2.80.12: the device's logs - a link to its page in the Intune admin center (Error summary is gone).
-      const dfl = await page.evaluate(async () => {
-        const keep = api;
-        api = (path, body) => path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body);
-        try { await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50)); return { href: $('devFullLogs').getAttribute('href'), hidden: $('devFullLogs').hidden, gone: !document.getElementById('btnDevSummary') && !document.getElementById('btnDevLogs') }; }
-        finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
+      // 2.80.5: the device's error summary - waiting (button off), then the text as read, with Copy.
+      const dsum = await page.evaluate(async () => {
+        const keep = api; let state = 'pending';
+        api = (path, body) => path === '/api/device-summary' ? Promise.resolve(state === 'pending' ? { ok: true, state, at: '2026-12-15T19:00:00Z' } : { ok: true, state: 'ready', at: '2026-12-15T19:30:00Z', text: 'PC: PC-m5\nFailed installs Intune knows of: 1\n  ZZ App: 0x87D1041C' })
+          : path === '/api/device-logs' ? Promise.resolve({ ok: true, rows: [] })
+          : path === '/api/device-apps' ? Promise.resolve({ ok: true, device: { id: body.id, name: 'PC-' + body.id, os: 'Windows', entraId: '' }, groupsRead: false, assigned: [], other: [] }) : keep(path, body);
+        try {
+          await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50));
+          const a = { text: $('devSummary').textContent, off: $('btnDevSummary').disabled };
+          state = 'ready'; await openDevicePage('m5'); await new Promise(r => setTimeout(r, 50));
+          const pre = document.querySelector('#devSummary pre');
+          return { a, pre: pre && pre.textContent, copy: !!document.querySelector('#devSummary button'), off: $('btnDevSummary').disabled, full: $('devFullLogs').getAttribute('href'), gone: !document.getElementById('btnDevLogs') };
+        } finally { api = keep; $('devDetail').hidden = true; $('devEmpty').hidden = false; }
       }).catch(e => ({ error: String(e) }));
-      check(/mdmDeviceId\/m5$/.test(dfl.href || '') && !dfl.hidden && dfl.gone, `${label}: device page - Logs in Intune links its page in the admin center; no Collect logs, no Error summary`, JSON.stringify(dfl));
+      check(dsum.a && /waiting for the PC/.test(dsum.a.text) && /Restart-Service IntuneManagementExtension/.test(dsum.a.text) && dsum.a.off && /ZZ App: 0x87D1041C/.test(dsum.pre || '') && dsum.copy && !dsum.off && /mdmDeviceId\/m5$/.test(dsum.full || '') && dsum.gone, `${label}: device page - error summary: waiting with the button off, then the text as read with Copy; full logs link to the device in Intune, no Collect logs`, JSON.stringify(dsum));
       // 2.80.2: the member search's results follow the list to add - removed from it, a hit says Add again.
       const mre = await page.evaluate(() => {
         const keep = sgAdd; sgAdd = new Map();
@@ -770,12 +777,12 @@ try {
       const bdev = await page.evaluate(() => {
         const t = x => { const n = bellText({ text: x, kind: 'ok' }, () => {}); return n.tagName + ':' + (n.title || ''); };
         const keep = bellItems.slice(); bellItems.length = 0;
-        bellTake({ Time: '18:00:00', Text: '[OK] PC-ZZ-1 checked in with Intune after the sync.', Level: 'ok' });
+        bellTake({ Time: '18:00:00', Text: '[OK] Error summary of PC-ZZ-1 is ready - its device page (Devices) shows it.', Level: 'ok' });
         bellTake({ Time: '18:00:01', Text: '[OK] PC-ZZ-2 checked in with Intune after the sync.', Level: 'ok' });
         const kinds = bellItems.map(x => x.kind).join(','); bellItems.length = 0; bellItems.push(...keep); bellBadge();
-        return { a: t('PC-ZZ-1 checked in with Intune after the sync.'), b: t('PC-ZZ-2 checked in with Intune after the sync.'), c: t('The device checked in with Intune after the sync.'), kinds };
+        return { a: t('Error summary of PC-ZZ-1 is ready - its device page (Devices) shows it.'), b: t('PC-ZZ-2 checked in with Intune after the sync.'), c: t('The device checked in with Intune after the sync.'), kinds };
       }).catch(e => ({ error: String(e) }));
-      check(bdev.a === "BUTTON:Open PC-ZZ-1's page" && bdev.b === "BUTTON:Open PC-ZZ-2's page" && bdev.c.startsWith('SPAN') && bdev.kinds === 'ok,ok', `${label}: bell - a device checked in is a notification that opens the device's page`, JSON.stringify(bdev));
+      check(bdev.a === "BUTTON:Open PC-ZZ-1's page" && bdev.b === "BUTTON:Open PC-ZZ-2's page" && bdev.c.startsWith('SPAN') && bdev.kinds === 'ok,ok', `${label}: bell - an error summary ready and a device checked in are notifications that open the device's page`, JSON.stringify(bdev));
       // Sweep 2.78.0: a delivery to switch goes with a full send in Send all waiting (Send settings never switched it), and
       // the list's Changes to send view has it.
       const dsw = await page.evaluate(() => {

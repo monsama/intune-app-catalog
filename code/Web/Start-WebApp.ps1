@@ -187,12 +187,6 @@ $run = $true
 $lastOrphanCheck = Get-Date
 $lastScheduleCheck = Get-Date; $scheduleState = @{}
 $lastWatchCheck = Get-Date; $watchRun = $null
-# 2.80.12: what a removed feature (Get error summary) may have left in Intune - removed once, in the background.
-if (Test-Path -LiteralPath (Join-Path $Global:App.RootPath 'data\log-summaries.json')) {
-    $cps = [powershell]::Create(); $cps.RunspacePool = $pool
-    [void]$cps.AddScript('try { Clear-WebLogSummaryLeftovers } catch { Write-Log "[WARN] Error summary leftovers: $($_.Exception.Message)" }')
-    $leftoverRun = [pscustomobject]@{ PS = $cps; Handle = $cps.BeginInvoke() }
-}
 while ($run) {
     $pending = $false
     try { $pending = $listener.Server.Poll(200000, [System.Net.Sockets.SelectMode]::SelectRead) } catch { Start-Sleep -Milliseconds 50 }

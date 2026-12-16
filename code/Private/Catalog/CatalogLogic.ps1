@@ -2621,7 +2621,7 @@ function Global:ConvertTo-HomeFailureItems {
         $f0 = $g.Group[0]; $appsOn = @($g.Group | Sort-Object app -Unique)
         foreach ($f in $g.Group) { $onDevItem["$($f.app)|$($g.Name)"] = $true }
         $acts = @()
-        if ($f0.id) { $acts = @([ordered]@{ do = 'device'; id = [string]$f0.id; device = [string]$f0.device; label = 'Open device' }, [ordered]@{ do = 'syncdevice'; id = [string]$f0.id; device = [string]$f0.device; label = 'Sync' }) }
+        if ($f0.id) { $acts = @([ordered]@{ do = 'device'; id = [string]$f0.id; device = [string]$f0.device; label = 'Open device' }, [ordered]@{ do = 'syncdevice'; id = [string]$f0.id; device = [string]$f0.device; label = 'Sync' }, [ordered]@{ do = 'summary'; id = [string]$f0.id; device = [string]$f0.device; label = 'Error summary...' }) }
         $out.Add([ordered]@{ title = "$($f0.device): $(Format-Count $appsOn.Count 'failed install')"; text = ((@($appsOn | ForEach-Object { "$($_.app) ($(& $short $_))" })) -join '; '); acts = $acts })
     }
     foreach ($x in @($FailApps | Where-Object { $_ })) {
@@ -2660,7 +2660,7 @@ function Global:Get-PermissionReport {
     elseif (& $has 'Group.Read.All') { & $row 'Group.ReadWrite.All' 'partly' 'Groups: find the groups apps are assigned to (every send, Checks), create missing ones (Send groups, release rings), and on the Groups page rename them and change members and descriptions' 'Group.Read.All finds groups, but missing groups can''t be created and the Groups page can''t change them.' }
     else { & $row 'Group.ReadWrite.All' 'missing' 'Groups: find the groups apps are assigned to (every send, Checks), create missing ones, rename them, change members' 'Assignments name groups - they are looked up and created with it.' }
     $feat = @(
-        @('DeviceManagementScripts.ReadWrite.All', [bool]$Usage.Scripts, 'Platform scripts (the Scripts page): list the PowerShell scripts in Intune, upload and edit them, assign them to groups', 'There are platform scripts in the scripts folder.'),
+        @('DeviceManagementScripts.ReadWrite.All', [bool]$Usage.Scripts, 'Platform scripts (the Scripts page): list the PowerShell scripts in Intune, upload and edit them, assign them to groups - and Get error summary on a device''s page (a temporary script)', 'There are platform scripts in the scripts folder.'),
         @('DeviceManagementManagedDevices.Read.All', [bool]$Usage.Inventory, 'Intune''s app inventory (Discovered apps), read only: Updates > On older versions, Apps worth adding, and the version counts of the nightly run', 'Apps have managed updates - the Updates page reads the inventory.'),
         @('Mail.Send', [bool]$Usage.Mail, 'Email alerts from the nightly run, sent from the mailbox set under Alerts (limit it to that mailbox with an application access policy)', 'Email alerts are set up.'),
         @('User.Read.All', [bool]$Usage.GroupsPage, 'Users, read only: the Groups page searches users to add as members and shows the members'' names', 'The Groups page adds users to groups.'),
@@ -2673,7 +2673,7 @@ function Global:Get-PermissionReport {
         $isGranted = (& $has $f[0]) -or ($f[0] -match '\.Read\.All$' -and (& $has ($f[0] -replace '\.Read\.All$', '.ReadWrite.All'))) -or ($f[0] -in 'Device.Read.All', 'User.Read.All' -and (& $has 'Directory.Read.All'))
         if ($f[1]) { & $row $f[0] $(if ($isGranted) { 'ok' } else { 'missing' }) $f[2] $f[3] }
         # 2.38.13: the Scripts page reads and sends platform scripts in Intune, whether or not this folder has one yet.
-        elseif ($isGranted -and $f[0] -eq 'DeviceManagementScripts.ReadWrite.All') { & $row $f[0] 'optional' $f[2] 'For the Scripts page (platform scripts in Intune) - keep it if you use that page, remove it if you don''t.' }
+        elseif ($isGranted -and $f[0] -eq 'DeviceManagementScripts.ReadWrite.All') { & $row $f[0] 'optional' $f[2] 'For the Scripts page (platform scripts in Intune) and Get error summary on a device''s page - keep it if you use them, remove it if you don''t.' }
         # Narrow read permissions "Add required permissions" grants: kept, not "remove it" (Mail.Send can send as anyone - that one is flagged).
         # 2.70.0: the Sync buttons use it whenever someone clicks them - kept, not "remove it".
         elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'optional' $f[2] 'For the Sync buttons (a device''s page, a failed install, an error''s failed devices) - syncing after a release is off (Settings > Updates). It lets this app ask devices to check in, nothing more.' }

@@ -3,7 +3,7 @@
 ## 2.80.12
 
 - Windows language and region is detected right after it is set: its detection no longer also wants the PC's current display language - Windows shows the new one only after the restart, so Intune reported "not detected" (0x87D1041C) for a language that was set. Found = this choice applied (the marker, written last) and its display language installed. Send it again (Build package, Send to Intune) for the new detection.
-- Get error summary is gone: a platform script's output didn't come back reliably. A summary still waiting has its temporary script and group removed once. The device page's "Logs in Intune" opens the device in the Intune admin center (Collect diagnostics there).
+- Error summary, clearer: an app the catalog doesn't know is named as Intune has it ("ImageGlass (in Intune, not in the catalog)", or "no longer in Intune"); the Intune Management Extension's lines are those that say an error (it logs notes as errors too); Office's background service no longer counts as an Office program running.
 
 ## 2.80.11
 
