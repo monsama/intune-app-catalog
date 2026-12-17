@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.29
+
+- Security fixes go faster: when the known-vulnerability check is on and winget's newer version fixes a vulnerability of CVSS 9 or more in the version devices have, the nightly run releases it on the fast track (pilot for hours, then everyone) - outside the release window too. With automatic release off it is said as ready, to release by hand. The NVD is asked before the releases now, so the decision uses that night's answers.
+- Home: every problem stays shown, however many - only what is less urgent waits behind "N more".
+- Before sending opens faster: whether winget can install an app for the whole device comes from the nightly run's check (as on Home), not from the winget manifest read live; before a nightly run has looked, it isn't listed as checked.
+
 ## 2.80.28
 
 - Known problems per package: a release held in pilot for failed installs, withdrawn (by hand or by the nightly run), rolled back, or not detected on devices after the install is kept for its package (a year, shared by every app with the same winget package). The Release dialog and the app's page say it before the next release ("Before here: withdrawn 1x (2.3), held in pilot 2x ...").

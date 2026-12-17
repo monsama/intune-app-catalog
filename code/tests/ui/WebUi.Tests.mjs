@@ -292,10 +292,13 @@ try {
           const all = titles().length, back = ($('homeList').querySelector('.homemore button') || {}).textContent || '';
           homeLocal = { ...homeLocal, items: homeLocal.items.slice(0, 4) }; homeShowAll = false; renderHome();
           const four = titles().length, noMore = !$('homeList').querySelector('.homemore');
-          return { first, label, all, back, four, noMore };
+          // 2.80.29: every problem stays shown, however many.
+          homeLocal = { ...homeLocal, items: [1, 2, 3, 4, 5, 6].map(n => ({ level: n > 2 ? 'err' : 'info', title: `ZZ item ${n}`, text: 'a test item' })) }; renderHome();
+          const errs = titles().join('|'), errMore = ($('homeList').querySelector('.homemore button') || {}).textContent || '';
+          return { first, label, all, back, four, noMore, errs, errMore };
         } finally { homeLocal = keepL; homeIntune = keepI; homeShowAll = keepAll; try { localStorage.removeItem('homeShowAll'); } catch (e) { } if (keepL) renderHome(); }
       });
-      check(top3.first === 'ZZ item 5|ZZ item 1|ZZ item 2' && top3.label === '3 more - less urgent' && top3.all === 6 && top3.back === 'Show only the first three' && top3.four === 4 && top3.noMore, `${label}: Home shows the three that matter most first (a problem before the rest), the others one click away; four are all shown (2.80.28)`, JSON.stringify(top3));
+      check(top3.first === 'ZZ item 5|ZZ item 1|ZZ item 2' && top3.label === '3 more - less urgent' && top3.all === 6 && top3.back === 'Show only the first three' && top3.four === 4 && top3.noMore && top3.errs === 'ZZ item 3|ZZ item 4|ZZ item 5|ZZ item 6' && top3.errMore === '2 more - less urgent', `${label}: Home shows the three that matter most first (a problem before the rest), the others one click away; four are all shown (2.80.28); every problem stays shown (2.80.29)`, JSON.stringify(top3));
       // 2.38.6/2.38.8: connected but a permission missing - the step says which, with its long name, and every Open button
       // stays inside the card.
       await page.evaluate(`homeLocal = { ...homeLocal, setup: homeLocal.setup.map((x, i) => i === 0 ? { ...x, done: true } : x) };
