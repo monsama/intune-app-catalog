@@ -212,6 +212,8 @@ $testableFunctionNames = @(
     "Get-WingetDetectFile",
     "Get-WingetMsixFamily",
     "Find-DependencyCycle",
+    "Get-DeviceAttentionItems",
+    "New-RemovedAppDetectionScript",
     "Test-WingetScopeFree",
     "Get-PeFileVersion",
     "Get-DetectionMismatchHint",
@@ -3959,6 +3961,25 @@ Assert-True ($sxRes.a['detectionName'] -eq '^Tool$' -and $sxRes.a['detectionFile
 # 2.80.19: a circle of dependencies, said with its apps - none without one, a change counted instead of what the app has.
 $cyA = @([pscustomobject]@{ appName = 'A'; metadata = [pscustomobject]@{ dependencies = @('B') } }, [pscustomobject]@{ appName = 'B'; metadata = [pscustomobject]@{ dependencies = @() } }, [pscustomobject]@{ appName = 'C'; metadata = $null })
 Assert-True ((Find-DependencyCycle $cyA) -eq '' -and (Find-DependencyCycle $cyA @{ B = @('A') }) -eq 'A -> B -> A' -and (Find-DependencyCycle $cyA @{ B = @('C'); C = @('a') }) -eq 'A -> B -> C -> A' -and (Find-DependencyCycle $cyA @{ A = @() ; B = @('A') }) -eq '' -and (Find-DependencyCycle $cyA @{ C = @('B') }) -eq '') "Find-DependencyCycle (2.80.19): a circle among the dependencies, with its apps; none without one; changed dependencies count instead of the app's own" (Find-DependencyCycle $cyA @{ B = @('A') })
+# 2.80.27: --close - the programs stopped before winget runs (install and uninstall), read back with the other options,
+# so a new version or another context keeps it; a name with anything else in it is refused.
+$clC = Get-WingetCommandLines -WingetId 'Vendor.Tool' -Method 'Managed' -InstallContext 'System' -Version '2.0' -Options "--close 'tool, ToolHelper' --override '/qn'"
+$clBack = Get-WingetCommandOptions $clC.Install
+$clAgain = Get-WingetCommandLines -WingetId 'Vendor.Tool' -Method 'Managed' -InstallContext 'System' -Version '2.1' -Options $clBack
+$clErr = $null; foreach ($x in $clC.Install, $clC.Uninstall) { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput(($x -replace '^.*?-Command "', '' -replace '"$', ''), [ref]$null, [ref]$e); if ($e) { $clErr = $e[0].Message } }
+Assert-True ($clC.Install -match "-Command ""Get-Process -Name 'tool','ToolHelper' -ea 0 \| Stop-Process -Force -ea 0; " -and $clC.Uninstall -match 'Stop-Process -Force' -and $clC.Install -match "--override '/qn'; exit" -and $clC.Install -notmatch '--close' -and $clBack -match "--close 'tool,ToolHelper'" -and $clAgain.Install -match "--version '2\.1'" -and $clAgain.Install -match 'Stop-Process' -and (Get-AppWingetInstallMethod -WingetId 'Vendor.Tool' -InstallCommand $clC.Install -UninstallCommand $clC.Uninstall) -eq 'Managed' -and -not $clErr -and -not (ConvertTo-WingetOptionText "--close 'a;calc'").Ok -and $clC.Install.Length -le 1024) "--close (2.80.27): programs stopped first in install and uninstall, kept through a new version, the method still recognised, a bad name refused" "$clBack / $clErr"
+# 2.80.27: the nightly report's devices that need a look, and the detection of an app that removes another.
+$daNow = [datetime]::Parse('2026-12-17T10:00:00Z').ToUniversalTime()
+$daItems = @(Get-DeviceAttentionItems -Now $daNow -Devices @(
+        [pscustomobject]@{ name = 'PC-A'; lastSync = '2026-12-01T08:00:00Z'; freeGB = 120; totalGB = 256; osVersion = '10.0.26200.7462'; compliance = 'compliant' },
+        [pscustomobject]@{ name = 'PC-B'; lastSync = '2026-12-17T08:00:00Z'; freeGB = 6; totalGB = 256; osVersion = '10.0.26200.7000'; compliance = 'noncompliant' },
+        [pscustomobject]@{ name = 'PC-C'; lastSync = '2026-12-17T08:00:00Z'; freeGB = 100; totalGB = 256; osVersion = '10.0.22631.4460'; compliance = 'compliant' },
+        [pscustomobject]@{ name = 'PC-D'; lastSync = '2026-12-17T08:00:00Z'; freeGB = 100; totalGB = 256; osVersion = '10.0.26200.7462'; compliance = 'compliant' }))
+$daText = ($daItems | ForEach-Object { $_.text }) -join ' / '
+Assert-True ($daItems.Count -eq 5 -and @($daItems | Where-Object { $_.outcome -ne 'devices' }).Count -eq 0 -and $daText -match '1 not synced for 7 days or more: PC-A' -and $daText -match 'little free space: PC-B \(6 GB free\)' -and $daText -match '1 not compliant: PC-B' -and $daText -match 'older Windows build than most \(26200\): PC-C' -and $daText -match 'behind on Windows updates: PC-B \(10\.0\.26200\.7000\)' -and @(Get-DeviceAttentionItems -Devices @()).Count -eq 0 -and (Get-ManagedRunAlert -Report @{ items = $daItems; failed = 0 } -Level 'attention').Send) "Get-DeviceAttentionItems (2.80.27): not synced, little space, not compliant, older build, behind on updates - each named; an alert at attention" $daText
+$rmDet = New-RemovedAppDetectionScript "O'Brien Tool"
+$rmErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($rmDet, [ref]$null, [ref]$rmErr)
+Assert-True (-not @($rmErr).Count -and $rmDet -match 'exit 1' -and $rmDet -match "Write-Output 'Removed'") "New-RemovedAppDetectionScript (2.80.27): found when Windows no longer lists it - valid even with a quote in the name"
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"

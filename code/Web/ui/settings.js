@@ -603,7 +603,7 @@ async function loadUpdateRuns() {
   setEnabled($('btnSchedule'), !!sch.supported, 'Scheduled tasks need Windows.');
   setEnabled($('btnUnschedule'), !!sch.exists, 'There is no scheduled task.');
   $('btnSchedule').textContent = sch.exists ? 'Change' : 'Schedule';
-  const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', raised: 'ok', older: 'info', cleaned: 'ok', groups: 'ok', throttled: 'warn', skipped: 'warn', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
+  const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', devices: 'warn', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', raised: 'ok', older: 'info', cleaned: 'ok', groups: 'ok', throttled: 'warn', skipped: 'warn', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
   $('runList').replaceChildren(...(r.running ? [el('p', { class: 'muted', text: 'A run is going now - Reload shows it when it ends.' })] : []),
     ...(r.runs.length ? r.runs.map(run => {
       // What to look at (2.46.2): not what was done or is only said - the backup, a report, a clean-up that is possible, older installs.
@@ -619,7 +619,7 @@ async function loadUpdateRuns() {
     }) : [el('p', { class: 'muted', text: 'No run yet.' })]));
 }
 // The nightly run's outcomes in words (2.38.41), not its keys ("drift", "cleanup").
-const runOutcomeLabel = { withdrawn: 'Withdrawn', drift: 'Differs from Intune', health: 'Health', fixed: 'Fixed', report: 'Report', advanced: 'Next ring', promoted: 'Promoted', released: 'Released', raised: 'Raised in place', older: 'Older on devices', unmanaged: 'Not managed',
+const runOutcomeLabel = { withdrawn: 'Withdrawn', drift: 'Differs from Intune', health: 'Health', devices: 'Devices', fixed: 'Fixed', report: 'Report', advanced: 'Next ring', promoted: 'Promoted', released: 'Released', raised: 'Raised in place', older: 'Older on devices', unmanaged: 'Not managed',
   cleaned: 'Cleaned up', cleanup: 'Clean-up possible', failed: 'Failed', hold: 'On hold', ready: 'Ready', available: 'New version', groups: 'Group updated', throttled: 'Intune busy', skipped: 'Left as it is', current: 'Up to date', none: 'Nothing', wait: 'Waiting' };
 // "03:00" as this browser writes times - the same form the time field next to it shows (12- or 24-hour).
 // The server's clock in another time zone than this browser: the run's time is the server's - said so, with its offset.

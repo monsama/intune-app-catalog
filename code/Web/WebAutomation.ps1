@@ -474,6 +474,12 @@ function Global:Invoke-ManagedUpdateRun {
             [System.IO.File]::WriteAllText((Join-Path $reportDir 'noscope.json'), (ConvertTo-Json -InputObject @($ns) -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         }
         catch { Write-Log "[WARN] Managed updates: the winget manifests' scopes couldn't be checked: $($_.Exception.Message)" }
+        # 2.80.27: the devices that need a look - not synced for a week, little free space, not compliant, an older Windows
+        # build than most - in the report and the alert, once a night (not with a fast-track run).
+        if (-not $FastTrackOnly -and (Test-GraphCredentialsConfigured -Quiet)) {
+            try { $dv = Find-WebDevices @{ query = '' }; if ($dv.ok) { foreach ($it in @(Get-DeviceAttentionItems -Devices @($dv.devices))) { $items.Add($it) } } }
+            catch { Write-Log "[WARN] Managed updates: the devices couldn't be read for the report: $($_.Exception.Message)" }
+        }
     }
     $report = [ordered]@{ started = $started.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); finished = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); planOnly = [bool]$PlanOnly; fastTrackOnly = [bool]$FastTrackOnly; failed = $failed
         policy = $policy; items = $items.ToArray(); trend = $trend; fastTrack = [bool]$FastTrackOnly }
@@ -1092,7 +1098,7 @@ function Global:ConvertTo-ManagedUpdateReportHtml {
     # Pure: a run's report as a self-contained HTML page (no scripts, no outside files).
     param($Report)
     $enc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
-    $colors = @{ withdrawn = '#b54708'; drift = '#b54708'; health = '#b54708'; fixed = '#1b7f3b'; backup = '#475467'; report = '#175cd3'; advanced = '#1b7f3b'; promoted = '#1b7f3b'; released = '#1b7f3b'; cleaned = '#1b7f3b'; cleanup = '#175cd3'; failed = '#b42318'; hold = '#b54708'; ready = '#175cd3'; available = '#175cd3'; wait = '#475467'; current = '#475467'; none = '#475467' }
+    $colors = @{ withdrawn = '#b54708'; drift = '#b54708'; health = '#b54708'; devices = '#b54708'; fixed = '#1b7f3b'; backup = '#475467'; report = '#175cd3'; advanced = '#1b7f3b'; promoted = '#1b7f3b'; released = '#1b7f3b'; cleaned = '#1b7f3b'; cleanup = '#175cd3'; failed = '#b42318'; hold = '#b54708'; ready = '#175cd3'; available = '#175cd3'; wait = '#475467'; current = '#475467'; none = '#475467' }
     $rows = foreach ($i in @($Report.items)) {
         $c = if ($colors.ContainsKey([string]$i.outcome)) { $colors[[string]$i.outcome] } else { '#475467' }
         "<tr><td>$(& $enc $i.app)</td><td style=""color:$c;font-weight:600"">$(& $enc $i.outcome)</td><td>$(& $enc $i.text)</td></tr>"

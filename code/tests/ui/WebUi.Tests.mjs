@@ -777,6 +777,10 @@ try {
         const script = resetAppScript('11111111-2222-3333-4444-555555555555');
         devChips([{ osVersion: '10.0.26200.1' }, { osVersion: '10.0.26200.2' }, { osVersion: '10.0.26300.1' }]);
         const most = devNewestBuild; devOnly = ''; devChips(devAll || []);
+        devChips([{ osVersion: '10.0.26200.7000' }, { osVersion: '10.0.26200.7462' }]);
+        const behind = [devBehind({ osVersion: '10.0.26200.7000' }), devBehind({ osVersion: '10.0.26200.7462' }), devBehind({ osVersion: '10.0.22631.1' })].join(',');
+        const behindMark = devMarks({ osVersion: '10.0.26200.7000' }).map(m => m.textContent).join('|');
+        devChips(devAll || []);
         devNewestBuild = 26200;
         const marks = devMarks({ freeGB: 8, totalGB: 256, osVersion: '10.0.22631.4460', compliance: 'noncompliant' }).map(m => m.textContent).join('|');
         const none = devMarks({ freeGB: 120, totalGB: 256, osVersion: '10.0.26200.100', compliance: 'compliant' }).length;
@@ -795,13 +799,13 @@ try {
           const devs = [...$('swRows').querySelectorAll('.swdevs .chip')].map(c => c.textContent).join('|');
           swOnly = 'catalog'; drawSoftware(); const cat = $('swRows').querySelectorAll('tr.swrow').length;
           $('swDetail').hidden = true; $('devEmpty').hidden = false;
-          return { most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat };
+          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat };
         } finally { api = keep; }
       });
       check(inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
-      check(inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, not compliant marked; a healthy one not`, inv.marks);
-      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Several versions 1$/.test(inv.chips) && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions`, JSON.stringify(inv));
+      check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
+      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Several versions 1$/.test(inv.chips) && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions`, JSON.stringify(inv));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];

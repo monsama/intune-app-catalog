@@ -1112,7 +1112,7 @@ function Global:Get-WebDeviceApps {
     if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Choose a device.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
-        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName,userPrincipalName,lastSyncDateTime,azureADDeviceId,operatingSystem"
+        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$id`?`$select=id,deviceName,userPrincipalName,lastSyncDateTime,azureADDeviceId,operatingSystem,osVersion,freeStorageSpaceInBytes,totalStorageSpaceInBytes"
         # Read anew - and kept for Home's hints (2.80.16: one reader, Read-WebDeviceDetectedApps).
         $apps = @(Read-WebDeviceDetectedApps -Graph $Graph -Id $id -Fresh)
         $entra = ''
@@ -1185,7 +1185,8 @@ function Global:Get-WebDeviceApps {
             $dn = ([string]$_.displayName).Trim()
             $cat = @($pats | Where-Object { $dn -match $_.Pat } | Select-Object -First 1)
             [ordered]@{ name = $dn; version = ([string]$_.version).Trim(); publisher = ([string]$_.publisher).Trim(); app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' }) } })
-    return @{ ok = $true; device = [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; user = [string]$d.userPrincipalName; lastSync = $ls; os = [string]$d.operatingSystem; entraId = [string]$read.value.Entra }
+    return @{ ok = $true; device = [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; user = [string]$d.userPrincipalName; lastSync = $ls; os = [string]$d.operatingSystem; osVersion = [string]$d.osVersion; entraId = [string]$read.value.Entra
+            freeGB = $(if ([double]$d.totalStorageSpaceInBytes -gt 0) { [Math]::Round([double]$d.freeStorageSpaceInBytes / 1GB, 1) } else { $null }); totalGB = $(if ([double]$d.totalStorageSpaceInBytes -gt 0) { [Math]::Round([double]$d.totalStorageSpaceInBytes / 1GB, 1) } else { $null }) }
         software = $software
         older = $older.ToArray(); current = $current.ToArray(); groups = $(if ($null -ne $groups) { @($groups | Sort-Object) } else { $null }); groupsRead = ($null -ne $groups); assigned = $assigned.ToArray() }
 }

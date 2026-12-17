@@ -149,6 +149,30 @@ function Global:Find-WingetIndexPackage {
     return @($out | Sort-Object { & $rank $_ }, Name | Select-Object -First 50)
 }
 
+function Global:Find-WingetIndexByNames {
+    <#
+      2.80.27: packages in winget's source by their exact name (any case) - for a list of names at once, as @{ <lower
+      name> = @{ Id; Name; Version (the newest) } }. A name more than one package has is left out: which one a device has
+      can't be told from its name.
+    #>
+    param([string[]]$Names)
+    $names = @($Names | Where-Object { $_ } | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_.Length -ge 2 -and $_.Length -le 100 } | Select-Object -Unique)
+    $out = @{}
+    for ($i = 0; $i -lt $names.Count; $i += 200) {
+        $chunk = @($names[$i..([Math]::Min($i + 200, $names.Count) - 1)])
+        $in = (@($chunk | ForEach-Object { ConvertTo-SqlText $_.ToLowerInvariant() }) -join ',')
+        $rows = Invoke-WingetIndexQuery "SELECT i.id AS id, n.name AS name, v.version AS version FROM manifest m JOIN ids i ON i.rowid = m.id JOIN names n ON n.rowid = m.name JOIN versions v ON v.rowid = m.version WHERE lower(n.name) IN ($in)"
+        foreach ($g in @($rows | Group-Object { ([string]$_.name).ToLowerInvariant() })) {
+            $ids = @($g.Group | ForEach-Object { [string]$_.id } | Select-Object -Unique)
+            if ($ids.Count -ne 1) { continue }
+            $newest = ''
+            foreach ($r in $g.Group) { if (-not $newest -or (Compare-AppVersionText ([string]$r.version) $newest) -eq 1) { $newest = [string]$r.version } }
+            $out[$g.Name] = @{ Id = $ids[0]; Name = [string]$g.Group[0].name; Version = $newest }
+        }
+    }
+    return $out
+}
+
 function Global:Get-WingetIndexManifest {
     <#
       One version's manifest (the newest without -Version) as a hashtable, from the CDN, kept in
