@@ -1343,7 +1343,11 @@ try {
     $la2Same = Invoke-Api '/api/language-add' @{ preset = 'de-CH' }
     $la2Again = Invoke-Api '/api/language-add' @{ preset = 'fr-CH' }
     $la2Bad = Invoke-Api '/api/language-add' @{ preset = "x'; calc" }
-    Check ($la2.ok -and $la2.name -like 'Windows language and region - *' -and @($la2.others) -contains $lgName -and $la2Txt -match "\`$Locale = 'fr-CH'" -and $la2Txt -match "\`$LanguageKey = 'fr-CH'" -and (& $lgRead) -notmatch 'LanguageKey =' -and $la2Row.languageApp -and $la2Row.languagePreset -eq 'fr-CH' -and -not $la2Row.starterUpdate -and -not $la2Same.ok -and -not $la2Again.ok -and -not $la2Bad.ok) 'Another language app (2.80.17): named after its language, its own key, current scripts; not twice for one language' "$($la2.error) $($la2Same.error) / $($la2Row | ConvertTo-Json -Compress)"
+    Check ($la2.ok -and $la2.name -like 'Windows language and region - *' -and @($la2.others) -contains $lgName -and $la2Txt -match "\`$Locale = 'fr-CH'" -and $la2Txt -match "\`$LanguageKey = 'fr-CH'" -and (& $lgRead) -notmatch 'LanguageKey =' -and $la2Row.languageApp -and $la2Row.languagePreset -eq 'fr-CH' -and -not $la2Row.starterUpdate -and -not $la2Same.ok -and -not $la2Again.ok -and -not $la2Bad.ok) 'Another language app (2.80.17): named after its language, its own key, current scripts; not twice for one language' "$($la2.error) | others=$(@($la2.others) -join ',') key=$($la2Txt -match "LanguageKey = 'fr-CH'") first=$((& $lgRead) -notmatch 'LanguageKey =') app=$($la2Row.languageApp) preset=$($la2Row.languagePreset) upd=$($la2Row.starterUpdate) same=$($la2Same.ok) again=$($la2Again.ok) bad=$($la2Bad.ok)"
+    # Kept in the catalog (read back from its file): its scripts written again still carry its key.
+    $la2Upd = if ($la2.ok) { Invoke-Api '/api/starter-update' @{ name = $la2.name } }
+    $la2Txt2 = if ($la2Files -and $la2Files.folder) { Get-Content -LiteralPath (Join-Path $la2Files.folder 'Install.ps1') -Raw } else { '' }
+    Check ($la2Upd.ok -and $la2Txt2 -match "\`$LanguageKey = 'fr-CH'" -and $la2Txt2 -match "\`$Locale = 'fr-CH'") 'Another language app (2.80.17): its key is kept in the catalog - Update scripts writes them again with it' "$($la2Upd.error)"
     if ($la2.ok) { [void](Invoke-Api '/api/app-remove' @{ name = $la2.name }) }
     if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
     # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.

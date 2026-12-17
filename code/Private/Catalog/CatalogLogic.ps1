@@ -561,7 +561,7 @@ function Global:Get-MetadataLocalOnlyFields {
       fields a Store app has its own value for. One list, used wherever that matters (Pull keeps them, the sent
       fingerprint and the Intune comparison leave them out) - it was copied by hand in four places, and a Pull lost them.
     #>
-    return @('starterId', 'starterScriptHash', 'languagePreset', 'ownFields')
+    return @('starterId', 'starterScriptHash', 'languagePreset', 'languageKey', 'ownFields')
 }
 
 function Global:Copy-MetadataLocalOnlyFields {
