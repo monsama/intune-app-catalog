@@ -192,7 +192,9 @@ function Global:Invoke-WebGraph {
       after 20, 40 and 60 seconds - for a step someone waits for (By
       device), not for a page loading (that shows what it read last).
     #>
-    param([scriptblock]$Action, [string]$Permission, [switch]$Patient, [switch]$NoRefresh)
+    # -Optional (2.80.17): a permission nothing needs (service health) - not having it is said once as information, and
+    # is no "missing permission" on Home.
+    param([scriptblock]$Action, [string]$Permission, [switch]$Patient, [switch]$NoRefresh, [switch]$Optional)
     if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection in Settings first.' } }
     try {
         $test = $Global:App.TestGraph
@@ -235,13 +237,14 @@ function Global:Invoke-WebGraph {
                     catch {
                         # Counted for Home's health line (2.67.0): how often Intune throttled in the last 24 hours.
                         if ("$($_.Exception.Message)" -match '429|TooManyRequests|Too many retries') { Add-WebThrottleHit }
-                        if ($try -ge $waits.Count -or "$($_.Exception.Message)" -notmatch '429|TooManyRequests|Too many retries') { throw }
+                        # Which request (2.80.17): the Graph module's own error says only "Forbidden" - the log couldn't say what was refused.
+                        if ($try -ge $waits.Count -or "$($_.Exception.Message)" -notmatch '429|TooManyRequests|Too many retries') { throw "$($_.Exception.Message) [$Method $(($Uri -replace '\?.*$', '') -replace '^https://graph\.microsoft\.com', '')]" }
                         Write-Log "[INFO] Intune is throttling requests - trying again in $($waits[$try]) s."
                         Start-Sleep -Seconds $waits[$try]
                     }
                 }
                 $text = if ($response.Content) { $response.Content.ReadAsStringAsync().GetAwaiter().GetResult() } else { '' }
-                if (-not $response.IsSuccessStatusCode) { throw "$([int]$response.StatusCode) $($response.ReasonPhrase): $text" }
+                if (-not $response.IsSuccessStatusCode) { throw "$([int]$response.StatusCode) $($response.ReasonPhrase): $text [$Method $(($Uri -replace '\?.*$', '') -replace '^https://graph\.microsoft\.com', '')]" }
                 if ($text) { $text | ConvertFrom-Json } else { $null }
             }
         }
@@ -268,7 +271,7 @@ function Global:Invoke-WebGraph {
                 catch { Write-Log "[WARN] Signing in again for $Permission failed: $(Get-InnermostErrorMessage $_.Exception)" }
                 if ($fresh) {
                     Write-Log "[INFO] $Permission is granted now - signed in again for it and tried once more."
-                    return (Invoke-WebGraph -Action $Action -Permission $Permission -Patient:$Patient -NoRefresh)
+                    return (Invoke-WebGraph -Action $Action -Permission $Permission -Patient:$Patient -NoRefresh -Optional:$Optional)
                 }
             }
         }
@@ -285,6 +288,10 @@ function Global:Invoke-WebGraph {
         if ($Permission -and "$msg" -match '\b40[13]\b|Forbidden|Unauthorized|Authorization_RequestDenied') {
             # One short sentence on the page (the full answer from Graph goes to the log), and Home says so until it works.
             $kind = if ($Permission -match ' and ') { 'application permissions' } else { 'application permission' }
+            if ($Optional) {
+                Write-Log "[INFO] $Permission (optional) isn't granted - what it is for stays off until it is (Settings > Connection lists it; In Entra ID: Add required permissions... adds it)."
+                return @{ ok = $false; permission = $Permission; optional = $true; error = "$Permission (optional) isn't granted." }
+            }
             Write-Log "[WARN] Graph refused a request for lack of $Permission - $(Protect-LogText $msg)"
             if (-not $Global:App.MissingPermissions) { $Global:App.MissingPermissions = [hashtable]::Synchronized(@{}) }
             $Global:App.MissingPermissions[$Permission] = (Get-Date).ToString('HH:mm', [Globalization.CultureInfo]::InvariantCulture)

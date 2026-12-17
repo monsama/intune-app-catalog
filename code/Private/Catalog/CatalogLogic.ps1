@@ -3218,10 +3218,13 @@ function Global:Get-LanguagePreset {
 function Global:Get-LanguageScriptHead {
     # Pure (2.51.0): the lines at the top of "Windows language and region"'s scripts that say the choice - values from
     # the fixed list only, so nothing typed ends up in a script that runs as SYSTEM.
-    param([string]$PresetId)
+    # -Key (2.80.17): which of several language apps this is - after the choice's lines (Get-WebAppLanguagePreset reads
+    # those back as they are); none for the first, whose scripts stay as they were.
+    param([string]$PresetId, [string]$Key = '')
     $p = Get-LanguagePreset $PresetId
     if (-not $p) { $p = @(Get-LanguagePresets)[0] }
-    return ("# The choice: {0}`r`n`$DisplayLanguage = '{1}'`r`n`$UserLanguage = '{2}'`r`n`$Locale = '{3}'`r`n`$GeoId = {4}`r`n`$Keyboard = '{5}'`r`n" -f $p.label, $p.display, $p.user, $p.locale, [int]$p.geoId, $p.keyboard)
+    $k = if ($Key -match '^[A-Za-z0-9-]{1,24}$') { "`$LanguageKey = '$Key'`r`n" } else { '' }
+    return ("# The choice: {0}`r`n`$DisplayLanguage = '{1}'`r`n`$UserLanguage = '{2}'`r`n`$Locale = '{3}'`r`n`$GeoId = {4}`r`n`$Keyboard = '{5}'`r`n" -f $p.label, $p.display, $p.user, $p.locale, [int]$p.geoId, $p.keyboard) + $k
 }
 
 function Global:Get-SetupStarterItem {

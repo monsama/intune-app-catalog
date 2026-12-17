@@ -3914,6 +3914,28 @@ $ssLog = & {
     $r = @((Set-SetupValue 'HKCU:\A' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\B' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\C' 'Other' 0))
     @{ r = $r; said = @($said) } }
 Assert-True ($ssFn -and -not @($ssLog.r | Where-Object { $_ }).Count -and $ssLog.said.Count -eq 2 -and $ssLog.said[0] -eq '  Widgets protected' -and $ssLog.said[1] -like '  not set: HKCU:\C\Other (*disk full*') "Set-SetupValue (2.80.17): a protected value is said once and plainly, another refusal with its error" ($ssLog.said -join ' | ')
+# 2.80.17: several language apps - the key after the choice's lines (none for the first); a PC in two apps' groups: the
+# second time one would overwrite the other it stops; a PC moved to another group once, or the same app again, goes on.
+$lhK = Get-LanguageScriptHead 'fr-CH' -Key 'fr-CH'
+Assert-True ($lhK -like "*`$Keyboard = '*'`r`n`$LanguageKey = 'fr-CH'`r`n" -and (Get-LanguageScriptHead 'fr-CH') -notmatch 'LanguageKey' -and (Get-LanguageScriptHead 'fr-CH' -Key "x'; calc") -notmatch 'LanguageKey' -and $lhK.StartsWith((Get-LanguageScriptHead 'fr-CH'))) "Get-LanguageScriptHead -Key (2.80.17): the language app's key after the choice, only a plain one, none for the first"
+$tgFns = @('Get-LanguageHistory', 'Get-LanguageTug') | ForEach-Object { $nm = $_; $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }
+$tgRun = { param([string]$Me, [string[]]$Entries)
+    & { $Key = $Me; $MarkerKey = 'HKLM:\X'; $hist = ($Entries -join ';')
+        function Get-ItemProperty { [pscustomobject]@{ History = $hist } }
+        . ([scriptblock]::Create($tgFns -join "`n"))
+        $t = Get-LanguageTug; if ($t) { $t.Key } else { '' } } }
+$tNow = { param([int]$h) (Get-Date).AddHours(-$h).ToString('yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture) }
+$tg = @(
+    (& $tgRun 'main' @("$(& $tNow 5)|main|2|de-DE|de-CH|de-CH|223|0807:00000807", "$(& $tNow 2)|fr-CH|2|fr-FR|fr-CH|fr-CH|223|100C:0000100C")),
+    (& $tgRun 'fr-CH' @("$(& $tNow 5)|main|2|de-DE|x", "$(& $tNow 2)|fr-CH|2|fr-FR|x")),
+    (& $tgRun 'main' @("$(& $tNow 5)|main|2|de-DE|x")),
+    (& $tgRun 'fr-CH' @("$(& $tNow 5)|main|2|de-DE|x")),
+    (& $tgRun 'main' @("$(& $tNow 300)|main|2|de-DE|x", "$(& $tNow 200)|fr-CH|2|fr-FR|x")),
+    (& $tgRun 'main' @()),
+    (& $tgRun 'main' @('garbage', "$(& $tNow 1)|main|2|de"))
+)
+Assert-True ($tg[0] -eq 'fr-CH' -and $tg[1] -eq '' -and $tg[2] -eq '' -and $tg[3] -eq '' -and $tg[4] -eq '' -and $tg[5] -eq '' -and $tg[6] -eq '') "Windows language and region (2.80.17): a PC in two language apps' groups stops at the second turn; moved once, the same app again, older than 7 days or nothing noted goes on" ($tg -join ',')
+Assert-True ($lpTxt.IndexOf('$tug = Get-LanguageTug') -gt 0 -and $lpTxt.IndexOf('$tug = Get-LanguageTug') -lt $lpTxt.IndexOf('Install-Language -Language') -and $lpTxt -match "Name 'History'" -and $lpTxt.IndexOf('$entries = @(@(Get-LanguageHistory') -lt $lpTxt.IndexOf("Name 'Applied' -Value `$Wanted") -and $lpTxt -match 'if \(-not \(Test-Path -LiteralPath \$MarkerKey\)\) \{ \[void\]\(New-Item -Path \$MarkerKey -Force\) \}') "Windows language and region (2.80.17): it looks for two apps before anything is changed, and notes which app set it - read before the marker is written (New-Item -Force on a key that is there empties it)"
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"

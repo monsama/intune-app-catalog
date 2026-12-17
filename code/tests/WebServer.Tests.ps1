@@ -1334,6 +1334,17 @@ try {
     $lgSet = Invoke-Api '/api/starter-language' @{ name = $lgName; preset = 'de-CH' }
     $lgRow2 = & $row $lgName
     Check (-not $lgBad.ok -and $lgSet.ok -and (& $lgRead) -match "\`$Locale = 'de-CH'" -and (& $lgRead) -match "\`$GeoId = 223" -and $lgRow2.languagePreset -eq 'de-CH' -and -not $lgRow2.starterUpdate -and -not (Invoke-Api '/api/starter-language' @{ name = 'No such app'; preset = 'de-CH' }).ok) 'Windows language and region: another choice writes its scripts again; only a choice of the list, only for that app' (@($lgBad, $lgSet) | ConvertTo-Json -Compress)
+    # 2.80.17: another language app for other PCs - named after its language, its own key in the scripts (the first has
+    # none), its scripts this version's; not a second one for a language one already has, nor a choice off the list.
+    $la2 = Invoke-Api '/api/language-add' @{ preset = 'fr-CH' }
+    $la2Files = if ($la2.ok) { Invoke-Api '/api/package-files' @{ name = $la2.name } }
+    $la2Txt = if ($la2Files -and $la2Files.folder) { Get-Content -LiteralPath (Join-Path $la2Files.folder 'Install.ps1') -Raw } else { '' }
+    $la2Row = if ($la2.ok) { & $row $la2.name }
+    $la2Same = Invoke-Api '/api/language-add' @{ preset = 'de-CH' }
+    $la2Again = Invoke-Api '/api/language-add' @{ preset = 'fr-CH' }
+    $la2Bad = Invoke-Api '/api/language-add' @{ preset = "x'; calc" }
+    Check ($la2.ok -and $la2.name -like 'Windows language and region - *' -and @($la2.others) -contains $lgName -and $la2Txt -match "\`$Locale = 'fr-CH'" -and $la2Txt -match "\`$LanguageKey = 'fr-CH'" -and (& $lgRead) -notmatch 'LanguageKey =' -and $la2Row.languageApp -and $la2Row.languagePreset -eq 'fr-CH' -and -not $la2Row.starterUpdate -and -not $la2Same.ok -and -not $la2Again.ok -and -not $la2Bad.ok) 'Another language app (2.80.17): named after its language, its own key, current scripts; not twice for one language' "$($la2.error) $($la2Same.error) / $($la2Row | ConvertTo-Json -Compress)"
+    if ($la2.ok) { [void](Invoke-Api '/api/app-remove' @{ name = $la2.name }) }
     if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
     # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.
     $ddAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults' }) }

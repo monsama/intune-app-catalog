@@ -1057,6 +1057,7 @@ function Global:Invoke-WebApi {
         '/api/starter-update'   { return (Update-WebStarterScripts $Data) }
         '/api/starter-diff'     { return (Get-WebStarterDiff $Data) }
         '/api/starter-language' { return (Invoke-WithCatalogLock { Set-WebLanguagePreset $Data }) }
+        '/api/language-add' { return (Invoke-WithCatalogLock { Add-WebLanguageApp $Data }) }
         '/api/package-file-delete' { return (Invoke-WithCatalogLock { Remove-WebPackageFile $Data }) }
         '/api/package-setup'    { return (Invoke-WithCatalogLock { Set-WebPackageSetup $Data }) }
         '/api/retire-status'    { return (Get-WebRetireStatus $Data) }

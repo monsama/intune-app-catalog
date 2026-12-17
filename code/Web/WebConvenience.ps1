@@ -176,7 +176,8 @@ function Global:Get-WebShortGraphError {
       as "404 Not Found - <its message>", not a page of JSON. Other text stays as it is.
     #>
     param([string]$Text)
-    if ($Text -notmatch '^(?<head>[^{]*?)\s*:?\s*(?<json>\{.*\})\s*$') { return $Text }
+    # The request after it (2.80.17: " [GET /deviceManagement/...]", for the log) left out here.
+    if ($Text -notmatch '^(?<head>[^{]*?)\s*:?\s*(?<json>\{.*\})\s*(\[[A-Z]+ /[^\]]*\])?\s*$') { return $Text }
     $head = $Matches.head.Trim().TrimEnd(':').Trim(); $msg = ''
     try { $j = $Matches.json | ConvertFrom-Json; $msg = [string]$j.error.message; if (-not $msg) { $msg = [string]$j.error.code } } catch { }
     if ($msg.Length -gt 160) { $msg = $msg.Substring(0, 157) + '...' }
@@ -253,6 +254,21 @@ function Global:Get-WebAttention {
     if ($lenovoOld -and -not @($apps | Where-Object { (& $starterOf $_) -eq 'IntuneAppCatalog.Cleanup.McAfee' }).Count) {
         & $add 'warn' 'McAfee has its own clean-up app now' "Remove McAfee removes McAfee's suite on any PC; $($lenovoApp.appName) no longer does once its scripts are updated (WebAdvisor stays in it). Add Remove McAfee (Add apps > From a list > Recommended apps), put McAfee's removal tool (MCPR) in its folder, assign it like $($lenovoApp.appName) and send it - then Update scripts for $($lenovoApp.appName), and the MCPR files in its folder can go." 'add' @($lenovoApp.appName)
     }
+    # 2.80.17: two language apps that can reach the same PCs - neither's assignment excludes a group of the other's. A PC
+    # in both gets the language of the one first, the other stops there (it fails on that PC) - said before it happens.
+    try {
+        $langApps = @($apps | Where-Object { -not $_.wingetId -and @($_.requiredFor).Count } | Where-Object { $d = Get-WebStarterDefinition $_; $d -and [string]$d.options -eq 'language' })
+        $clash = New-Object System.Collections.Generic.List[string]; $clashApps = New-Object System.Collections.Generic.List[string]
+        for ($li = 0; $li -lt $langApps.Count; $li++) {
+            for ($lj = $li + 1; $lj -lt $langApps.Count; $lj++) {
+                $la = $langApps[$li]; $lb = $langApps[$lj]
+                $apart = @(@($lb.requiredFor) | Where-Object { @($la.excludeFor) -contains $_ }).Count -or @(@($la.requiredFor) | Where-Object { @($lb.excludeFor) -contains $_ }).Count
+                if (-not $apart) { $clash.Add("$($la.appName) and $($lb.appName)"); if (-not $clashApps.Contains([string]$la.appName)) { $clashApps.Add([string]$la.appName) } }
+            }
+        }
+        if ($clash.Count) { & $add 'warn' "$(Format-Count ($clash.Count) 'pair') of language apps can reach the same PCs" ("$(@($clash | Select-Object -First 3) -join '; ') - neither excludes the other's group. Exclude the group of the one for fewer PCs in the other's assignment (its editor): a PC in both keeps the language set first, the other app stops there and fails on it.") 'do:openapp' @($clashApps) }
+    }
+    catch { $null = $_ }
     # Starter set script apps with newer scripts in this version (2.54.3) - mostly fixes (a clean-up that missed something):
     # said here, not only as the app's stage on the Apps page. Changed here since added: a warning - updating replaces that.
     $newer = @($apps | Where-Object { -not $_.wingetId } | ForEach-Object { $ss = Get-WebStarterScriptState $_; if ($ss -and -not $ss.current) { [pscustomobject]@{ Name = [string]$_.appName; Edited = ($ss.edited -eq $true) } } })
@@ -370,7 +386,7 @@ function Global:Get-WebIntuneServiceHealth {
     #>
     $c = $Global:App.ServiceHealthCache
     if ($c -and ([DateTime]::UtcNow - $c.At).TotalMinutes -lt $(if ($c.NoPermission) { 360 } else { 10 })) { return $c.Value }
-    $r = Invoke-WebGraph -Permission 'ServiceHealth.Read.All' -Action {
+    $r = Invoke-WebGraph -Permission 'ServiceHealth.Read.All' -Optional -Action {
         param($Graph)
         $f = [Uri]::EscapeDataString("service eq 'Microsoft Intune'")
         $ov = @((& $Graph "https://graph.microsoft.com/v1.0/admin/serviceAnnouncement/healthOverviews?`$filter=$f&`$select=service,status").value) | Select-Object -First 1
