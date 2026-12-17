@@ -31,7 +31,7 @@ function Set-SetupUserDefaults([string]$Root, $Context) {
     [void](Set-SetupValue $adv 'ShowTaskViewButton' 0)
     [void](Set-SetupValue $adv 'TaskbarMn' 0)
     [void](Set-SetupValue $adv 'ShowCopilotButton' 0)
-    [void](Set-SetupValue $adv 'TaskbarDa' 0)
+    [void](Set-SetupValue $adv 'TaskbarDa' 0 -Protected 'Widgets button: Windows protects it in profiles already used - left as it is there (new profiles get it off; each user can turn it off in the taskbar settings).')
     [void](Set-SetupValue "$cv\Search" 'SearchboxTaskbarMode' 1)
     # Desktop: This PC and the Recycle Bin shown.
     foreach ($view in 'NewStartPanel', 'ClassicStartMenu') {

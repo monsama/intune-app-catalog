@@ -11,15 +11,24 @@ function Write-SetupLog([string]$Text) {
     try { Add-Content -LiteralPath $LogFile -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8 } catch { $null = $_ }
 }
 
-function Set-SetupValue([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord') {
-    # One registry value - said in the log when Windows refuses it (it protects a few, e.g. the Widgets button in a
-    # signed-in profile), and the rest goes on.
+$Script:SetupProtectedSaid = @{}
+function Set-SetupValue([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord', [string]$Protected = '') {
+    # One registry value - said in the log when Windows refuses it, and the rest goes on. -Protected (2.80.17): what
+    # to say instead when Windows protects it (the Widgets button in a profile already used - Windows' own guard) - once
+    # per run, not a raw error for each profile.
     try {
         if (-not (Test-Path -LiteralPath $Path)) { [void](New-Item -Path $Path -Force -ErrorAction Stop) }
         [void](New-ItemProperty -LiteralPath $Path -Name $Name -Value $Value -PropertyType $Type -Force -ErrorAction Stop)
         return $true
     }
-    catch { Write-SetupLog "  not set: $Path\$Name ($($_.Exception.Message))"; return $false }
+    catch {
+        $denied = $_.Exception -is [System.UnauthorizedAccessException] -or $_.Exception.InnerException -is [System.UnauthorizedAccessException] -or [string]$_.FullyQualifiedErrorId -match 'Unauthorized'
+        if ($Protected -and $denied) {
+            if (-not $Script:SetupProtectedSaid.ContainsKey($Name)) { $Script:SetupProtectedSaid[$Name] = $true; Write-SetupLog "  $Protected" }
+        }
+        else { Write-SetupLog "  not set: $Path\$Name ($($_.Exception.Message))" }
+        return $false
+    }
 }
 
 function Invoke-SetupOnHive([string]$File, [string]$Label, $Context) {

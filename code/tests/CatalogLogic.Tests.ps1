@@ -3901,6 +3901,19 @@ $lgRes = & {
     . ([scriptblock]::Create($lgFn.Extent.Text))
     @{ all = @(Get-LanguageIds); pack = @(Get-LanguageIds -WithPack) } }
 Assert-True ($lgFn -and ($lgRes.all -join ',') -eq 'de-DE,en-US,fr-FR,de-CH' -and ($lgRes.pack -join ',') -eq 'de-DE,en-US,fr-FR' -and $lpTxt -notmatch 'Get-InstalledLanguage -ErrorAction Stop \|') "Windows language and region (2.80.17): the installed languages each on its own, though Get-InstalledLanguage gives them as one list - with a pack, or any" "$($lgRes.all -join ',') / $($lgRes.pack -join ',')"
+# 2.80.17: a value Windows protects (the Widgets button in a used profile) - said once, plainly; another refusal as it is.
+$ssAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $setDir 'Common.ps1'), [ref]$null, [ref]$null)
+$ssFn = $ssAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Set-SetupValue' }, $true)
+$ssLog = & {
+    $said = New-Object System.Collections.Generic.List[string]
+    $Script:SetupProtectedSaid = @{}
+    function Write-SetupLog([string]$Text) { $said.Add($Text) }
+    function Test-Path { $true }
+    function New-ItemProperty { param($LiteralPath, $Name) if ($Name -eq 'Other') { throw 'disk full' }; throw (New-Object System.UnauthorizedAccessException 'denied') }
+    . ([scriptblock]::Create($ssFn.Extent.Text))
+    $r = @((Set-SetupValue 'HKCU:\A' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\B' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\C' 'Other' 0))
+    @{ r = $r; said = @($said) } }
+Assert-True ($ssFn -and -not @($ssLog.r | Where-Object { $_ }).Count -and $ssLog.said.Count -eq 2 -and $ssLog.said[0] -eq '  Widgets protected' -and $ssLog.said[1] -like '  not set: HKCU:\C\Other (*disk full*') "Set-SetupValue (2.80.17): a protected value is said once and plainly, another refusal with its error" ($ssLog.said -join ' | ')
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"
