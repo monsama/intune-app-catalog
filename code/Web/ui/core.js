@@ -699,8 +699,33 @@ function keepWidth(b) { if (b && !b.classList.contains('keepw')) { b.style.setPr
 
 // ---------------------------------------------------------------- loading placeholders
 // Grey shimmering rows in a table body (or list) while its content is read - the layout doesn't jump when it arrives.
+// A part waiting for Intune (2.80.20): busy for screen readers (aria-busy), and after 5 seconds a line under it with the
+// time so far - Intune can take half a minute for a device's inventory, and placeholders alone looked like a page that
+// hangs. done() (returned) takes both off; a part whose placeholders are replaced ends by itself (skeleton below).
+function readingFrom(target, what = 'Intune') {
+  if (!target) return () => {};
+  // Read again before the last read ended (another device, a group opened anew): the earlier one ends here.
+  if (target._readingDone) target._readingDone();
+  const host = target.closest('.tablewrap') || target.closest('table') || target;
+  target.setAttribute('aria-busy', 'true');
+  const t0 = Date.now(); let note = null, over = false;
+  const done = () => { if (over) return; over = true; clearInterval(tick); target.removeAttribute('aria-busy'); if (note) note.remove(); if (target._readingDone === done) target._readingDone = null; };
+  const tick = setInterval(() => {
+    if (!target.isConnected) { done(); return; }
+    const sec = Math.round((Date.now() - t0) / 1000); if (sec < 5) return;
+    if (!note) { note = el('p', { class: 'muted small slownote', role: 'status' }); host.after(note); }
+    note.textContent = `Still reading from ${what} - it is answering slowly (${sec} s).`;
+  }, 1000);
+  target._readingDone = done;
+  return done;
+}
+
 function skeleton(target, cols = 4, rows = 5) {
   if (!target) return;
+  // Busy until the placeholders are replaced (2.80.20) - every part shown with them, without a call at each place.
+  const done = readingFrom(target);
+  const mo = new MutationObserver(() => { if (!target.querySelector('.skel')) { mo.disconnect(); done(); } });
+  setTimeout(() => mo.observe(target, { childList: true }), 0);
   const bar = i => el('span', { class: 'sk w' + (i % 4) });
   if (target.tagName === 'TBODY') target.replaceChildren(...Array.from({ length: rows }, (_, r) => el('tr', { class: 'skel', 'aria-hidden': 'true' }, ...Array.from({ length: cols }, (_, c) => el('td', {}, bar(r + c))))));
   else target.replaceChildren(...Array.from({ length: rows }, (_, r) => el('li', { class: 'skel', 'aria-hidden': 'true' }, bar(r), el('span', { class: 'sk w3' }))));

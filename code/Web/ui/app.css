@@ -960,6 +960,8 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
 .sk { display: block; height: 10px; border-radius: var(--r-s); margin: 4px 0; background: linear-gradient(90deg, var(--bd2) 25%, color-mix(in srgb, var(--bd2) 40%, var(--surface)) 50%, var(--bd2) 75%); background-size: 200% 100%; animation: skmove 1.3s ease-in-out infinite; }
 .sk.w0 { width: 70%; } .sk.w1 { width: 45%; } .sk.w2 { width: 85%; } .sk.w3 { width: 30%; }
 li.skel { list-style: none; padding: 12px 14px; }
+/* 2.80.20: under a part still waiting for Intune after 5 s - how long so far (readingFrom). */
+.slownote { margin: 6px 0 0; }
 @keyframes skmove { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 /* Three kinds of button: primary (the one main action), normal (outlined), quiet (text in the accent colour). */

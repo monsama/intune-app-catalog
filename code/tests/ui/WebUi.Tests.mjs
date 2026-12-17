@@ -730,6 +730,26 @@ try {
         const r = [...document.querySelectorAll('#devApps td.devinv .pill')].map(p => p.textContent).join('|');
         $('devApps').replaceChildren(); $('devAppCount').textContent = ''; return r; });
       check(notListed === 'Not listed|Inventory behind|Not found', `${label}: device page - installed but not in the inventory at all is Not listed; an older one in it is behind; a failed one stays Not found`, notListed);
+      // 2.80.20: while Intune is read, no part of the device page is empty - and each is busy; after 5 s the time so far.
+      const loading = await page.evaluate(async () => {
+        const keep = api; let release; api = (path) => path === '/api/device-apps' ? new Promise(r => { release = r; }) : keep(path);
+        const realNow = Date.now;
+        try {
+          openDevicePage('00000000-0000-0000-0000-00000000aaaa');
+          await new Promise(r => setTimeout(r, 50));
+          const parts = ['devGroups', 'devApps', 'devOther'].map(id => ({ id, filled: $(id).children.length > 0, busy: $(id).getAttribute('aria-busy') === 'true' || $(id).closest('[aria-busy]') !== null }));
+          const t0 = realNow(); Date.now = () => realNow() + 7000;
+          await new Promise(r => setTimeout(r, 1200));
+          const slow = [...document.querySelectorAll('.slownote')].map(n => n.textContent);
+          Date.now = realNow;
+          release({ ok: false, error: 'stopped by the test' });
+          await new Promise(r => setTimeout(r, 100));
+          const after = { busy: document.querySelectorAll('#devApps[aria-busy], #devOther[aria-busy]').length, notes: document.querySelectorAll('.slownote').length };
+          return { parts, slow, after, waited: realNow() - t0 };
+        } finally { Date.now = realNow; api = keep; }
+      });
+      check(loading.parts.every(p => p.filled) && loading.parts.filter(p => p.id !== 'devGroups').every(p => p.busy) && loading.slow.length >= 1 && /Still reading from Intune - it is answering slowly \(\d+ s\)/.test(loading.slow[0]) && loading.after.busy === 0 && loading.after.notes === 0,
+        `${label}: device page while Intune is read - no part empty, busy for screen readers, after 5 s the time so far; all gone once it answers`, JSON.stringify(loading));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];
