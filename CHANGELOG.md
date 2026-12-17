@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.18
+
+- A failed install's Sync button no longer says the install is tried again then: a Sync makes the device check in and report, but Intune tries a failed install again only 24 hours after the failure. Its tooltip and message, and Sync the devices under "Why installs fail", say so now.
+- Try again now... under "Why installs fail": the app's package uploaded again under it (a winget app: the shared one - the same version and settings), so Intune counts the app as changed and the devices where it failed try it at their next check-in - they are asked to check in right away. Devices that have it only check it again. Not while a version is in pilot.
+
 ## 2.80.17
 
 - Windows language and region for other PCs: Add another language... on its page adds one more, named after its language (Windows language and region - French (Switzerland)), to assign to the group of the PCs that get it - the first one's assignment then excludes that group. A PC in two of their groups doesn't have them take turns for ever: the second time one would overwrite the other, it stops (it fails on that PC, its log says why) and the language set first stays. Home warns while two language apps can reach the same PCs (neither excludes the other's group). Update scripts covers each of them.

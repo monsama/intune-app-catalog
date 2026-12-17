@@ -1018,6 +1018,7 @@ function Global:Invoke-WebApi {
         '/api/deploy-plan'      { return (Get-WebDeployPlan $Data) }
         '/api/deploy-start'     { return (Start-WebDeploy $Data) }
         '/api/package-replace'  { return (Start-WebDeploy @{ name = [string]$Data.name; replacePackage = $true }) }
+        '/api/package-retry'    { return (Start-WebDeploy @{ name = [string]$Data.name; retryContent = $true }) }
         '/api/push-start'       { return (Start-WebPushGroups $Data) }
         '/api/checks-run'       { return (Invoke-WebChecks $Data) }
         '/api/checks-details'   { return (Start-WebCheckDetails $Data) }

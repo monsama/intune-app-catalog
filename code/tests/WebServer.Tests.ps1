@@ -959,6 +959,9 @@ try {
     # 2.38.64: Replace package - only for an app in Intune.
     $rp = Invoke-Api '/api/package-replace' @{ name = $scName }
     Check (-not $rp.ok -and $rp.error -like '*isn''t in Intune yet*') 'Replace package: refused for an app not in Intune' ($rp | ConvertTo-Json -Compress)
+    # 2.80.17: Try again now (its package uploaded again, so Intune doesn't wait 24 hours) - only for an app in Intune.
+    $rt = Invoke-Api '/api/package-retry' @{ name = $scName }
+    Check (-not $rt.ok -and $rt.error -like '*isn''t in Intune yet*' -and -not (Invoke-Api '/api/package-retry' @{ name = 'No such app' }).ok) 'Try again now: refused for an app not in Intune, or one not in the catalog' ($rt | ConvertTo-Json -Compress)
     # 2.38.54: a rebuild of the same files isn't a new package to send; one of changed files is.
     $buildSc = {
         $j = Invoke-Api '/api/package-start' @{ names = @($scName) }; $o = 0; $end = (Get-Date).AddSeconds(120)
