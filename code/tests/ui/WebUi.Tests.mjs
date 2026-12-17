@@ -750,6 +750,11 @@ try {
       });
       check(loading.parts.every(p => p.filled) && loading.parts.filter(p => p.id !== 'devGroups').every(p => p.busy) && loading.slow.length >= 1 && /Still reading from Intune - it is answering slowly \(\d+ s\)/.test(loading.slow[0]) && loading.after.busy === 0 && loading.after.notes === 0,
         `${label}: device page while Intune is read - no part empty, busy for screen readers, after 5 s the time so far; all gone once it answers`, JSON.stringify(loading));
+      // 2.80.20: Try again on all devices - any app with a package in Intune; not a Store app, Microsoft 365 or one Microsoft made in Intune.
+      const retryable = await page.evaluate(() => [
+        canRetryApp({ hasAppId: true, wingetId: 'Vendor.Tool' }), canRetryApp({ hasAppId: true, wingetId: '' }), canRetryApp({ hasAppId: false, wingetId: 'Vendor.Tool' }),
+        canRetryApp({ hasAppId: true, wingetId: '9NBLGGH4NNS1' }), canRetryApp({ hasAppId: true, office: { channel: 'x' } }), canRetryApp({ hasAppId: true, wingetId: '', msHint: 'x' })].join(','));
+      check(retryable === 'true,true,false,false,false,false', `${label}: Try again on all devices - for apps with a package in Intune only`, retryable);
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];

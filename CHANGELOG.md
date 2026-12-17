@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.22
+
+- Try again on all devices... beside Refresh in an app's Devices part, for any app with a package in Intune (not only from "Why installs fail"): its package uploaded again, so devices where it failed or got stuck (waiting for a report) try it at their next check-in without Intune's 24-hour wait. It doesn't reach PCs that get the app only as another app's dependency - assign it to their group for that.
+
 ## 2.80.21
 
 - Windows language and region: its sign-in step's log in each user's temp folder is written in UTF-8 - Windows' own messages in German (umlauts) came out garbled. Update scripts, then Send to Intune.

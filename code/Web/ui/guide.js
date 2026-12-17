@@ -1523,7 +1523,9 @@ async function apRenderPart(a, seq, body, tab) {
       e.currentTarget.disabled = true; apFresh = true;
       try { await Promise.all(['devices', 'overview'].map(k => { const b = document.querySelector(`#apsec-${k} .apsecbody`); return b && b.dataset.read ? apLoadPart(a, apSeq, b, k) : null; })); } finally { apFresh = false; }
     } });
-    body.replaceChildren(el('div', { class: 'hrow apstatrow' }, el('p', { class: 'muted', text: statusSummaryText(r) }), refresh),
+    // Try again on all devices (2.80.20) - beside Refresh, for any app with a package in Intune.
+    const retryAll = canRetryApp(a) ? el('button', { type: 'button', class: 'btn small', text: 'Try again on all devices...', title: "Its package uploaded again: devices where it failed or got stuck (waiting for a report) try it at their next check-in, without Intune's 24-hour wait after a failure. Devices that have it only check it again.", onclick: () => retryApp(a, '') }) : '';
+    body.replaceChildren(el('div', { class: 'hrow apstatrow' }, el('p', { class: 'muted', text: statusSummaryText(r) }), refresh, retryAll),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
@@ -1656,6 +1658,18 @@ const detectionErrors = new Set(['0x87D1041C']);
 const hashErrors = new Set(['0x8A150011', '0x80070011']);   // winget: the vendor's file changed, its manifest not yet
 const versionGoneErrors = new Set(['0x8A150017', '0x80070017', '0x8A150014']);   // winget has no manifest / package for the pinned version
 const passingErrors = new Set(['0x87D30065', '0x87D30067', '0x80070652', '0x87D1B001', '0x80070BC2', '0x80072EE2', '0x80072EFD', '0x87D300C9', '0x8A15000F', '0x8A150008']);   // a download cut off, another install, a restart pending - tried again at check-in
+// Try again now (2.80.17; 2.80.20: for any app with a package in Intune, from its Devices part too): its package uploaded
+// again (a winget app: the shared one) - Intune counts the app as changed, so devices where it failed or got stuck try it
+// at their next check-in, not 24 hours after the failure; those that have it only check it. With -hex (one error of "Why
+// installs fail"), the devices that failed with it are asked to check in now.
+function canRetryApp(a) { return !!(a && a.hasAppId && !a.office && !(a.wingetId && isStoreId(a.wingetId)) && !(a.msHint && !a.wingetId)); }
+async function retryApp(a, hex) {
+  const who = hex ? 'the devices where it failed with this error' : 'the devices where it failed or got stuck (waiting for a report)';
+  if (!(await ask(`Try ${a.name} again on ${who} - now, not 24 hours after a failure? Its package is uploaded again (the same version and settings): Intune counts the app as changed, so those devices install it at their next check-in${hex ? ' - they are asked to check in now' : ' (Sync on a device makes that now)'}. Devices that have it only check it again. It doesn't reach PCs that get it only as another app's dependency.`, { ok: 'Try again now' }))) return;
+  const steps = [{ label: 'Upload its package again', run: async ctx => { const r = await ctx.job('/api/package-retry', { name: a.name }, `Uploading ${a.name}'s package again...`); return r.ok ? { ok: true, text: 'Uploaded' } : { ok: false, error: (r.result && r.result.error) || r.error || "It wasn't uploaded - the log says why." }; } }];
+  if (hex) steps.push({ label: 'Ask the devices to check in', keepGoing: true, run: async () => { const r = await api('/api/sync-failed', { name: a.name, error: hex }); return r.ok ? { ok: true, text: nWord(r.synced, 'device') } : { ok: false, error: `${r.error} - they try it at their next check-in by themselves (within about 8 hours).` }; } });
+  runFlow(`Try again now: ${a.name}`, steps, { done: () => loadApps() });
+}
 function errFixes(a, e) {
   const hex = String(e.hex || '').toUpperCase().replace('0X', '0x'), out = [];
   const b = (text, title, run) => el('button', { type: 'button', class: 'btn small errfix', text, title, onclick: run });
@@ -1679,13 +1693,7 @@ function errFixes(a, e) {
   // changed, and the devices that failed try it at their next check-in (asked now); those that have it only check it.
   // Not where the package build above does the same, nor for apps without a package of this catalog's.
   const ownPkg = detectionErrors.has(hex) && !a.wingetId && !a.office && !a.msHint && a.hasAppId;
-  if (!ownPkg && a.hasAppId && !a.office && !(a.wingetId && isStoreId(a.wingetId)) && !(a.msHint && !a.wingetId)) out.push(b('Try again now...', `Intune waits 24 hours after a failed install before it tries again (a Sync doesn't change that). Its package uploaded again makes the app changed in Intune - the devices that failed try it at their next check-in, asked now`, async () => {
-    if (!(await ask(`Try ${a.name} again on the devices where it failed - now, not 24 hours after the failure? Its package is uploaded again (the same version and settings): Intune counts the app as changed, so the devices that failed install it at their next check-in - they are asked to check in now. Devices that have it only check it again.`, { ok: 'Try again now' }))) return;
-    runFlow(`Try again now: ${a.name}`, [
-      { label: 'Upload its package again', run: async ctx => { const r = await ctx.job('/api/package-retry', { name: a.name }, `Uploading ${a.name}'s package again...`); return r.ok ? { ok: true, text: 'Uploaded' } : { ok: false, error: (r.result && r.result.error) || r.error || "It wasn't uploaded - the log says why." }; } },
-      { label: 'Ask the devices to check in', keepGoing: true, run: async () => { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); return r.ok ? { ok: true, text: nWord(r.synced, 'device') } : { ok: false, error: `${r.error} - they try it at their next check-in by themselves (within about 8 hours).` }; } }],
-      { done: () => loadApps() });
-  }));
+  if (!ownPkg && canRetryApp(a)) out.push(b('Try again now...', `Intune waits 24 hours after a failed install before it tries again (a Sync doesn't change that). Its package uploaded again makes the app changed in Intune - the devices that failed try it at their next check-in, asked now`, () => retryApp(a, e.hex)));
   return out;
 }   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
