@@ -213,7 +213,8 @@ function Global:Start-WebRelease {
     $m = $a.metadata
     if (-not $m) { $defaults = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon $own; $m = $defaults }
     if ($own) { $why = Test-VersionDetectionRule $m.detectionRule; if ($why) { return @{ ok = $false; error = "${name}: $why" } } }
-    $next = [pscustomobject]@{ managedUpdates = $true; wingetId = $a.wingetId; appName = $a.appName; detectedName = $a.detectedName; metadata = $m.PSObject.Copy() }
+    # Its MSIX package family too (2.80.19) - the release's detection kept the MSIX check only with it.
+    $next = [pscustomobject]@{ managedUpdates = $true; wingetId = $a.wingetId; appName = $a.appName; detectedName = $a.detectedName; msixFamily = [string]$a.msixFamily; metadata = $m.PSObject.Copy() }
     $next.metadata.appVersion = $version
     [void](Set-ManagedAppPin $next -ProductCode ([string]$Data.productCode))
     # Commands edited by hand aren't re-pinned - such a release would install the old version and still count as installed.
@@ -576,6 +577,7 @@ function Global:Set-WebManagedUpdates {
     $undo = New-WebUndo "Managed updates $(if ($on) { 'on' } else { 'off' })"
     $changed = New-Object System.Collections.Generic.List[string]
     $skipped = New-Object System.Collections.Generic.List[string]
+    $pinnedIds = New-Object System.Collections.Generic.List[string]
     foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $names -contains $_.appName })) {
         if ($on -and (Test-StoreProductId ([string]$a.wingetId))) { $skipped.Add("$($a.appName) (a Microsoft Store app - the Store updates it)"); continue }
         if ($on -and $a.office -and -not $a.wingetId) { $skipped.Add("$($a.appName) (Microsoft 365 Apps - Microsoft updates it on its update channel)"); continue }
@@ -588,7 +590,9 @@ function Global:Set-WebManagedUpdates {
         $a.managedUpdates = $on
         if ($on) {
             if (-not $a.metadata) { $a.metadata = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon $false }
-            [void](Set-ManagedAppPin $a)
+            # 2.80.19: pinned commands and detection of an app in Intune are new there - they leave "Changes to send" once
+            # managed (releases own them), so they are kept as commands to send (Home) until its settings are sent.
+            if ((Set-ManagedAppPin $a) -and $a.appId) { $pinnedIds.Add(([string]$a.appId).ToLowerInvariant()) }
         }
         # Off (2.64.1): the pinned commands and detection go too - they kept installing the pinned version, which winget
         # dropped later (0x8A150017), while the catalog said "winget's newest".
@@ -597,6 +601,7 @@ function Global:Set-WebManagedUpdates {
         $changed.Add($a.appName)
     }
     Save-WebUndo $undo
+    if ($pinnedIds.Count) { Save-WebCommandsToSend (@(Read-WebCommandsToSend) + @($pinnedIds)) }
     Write-Log "[OK] Managed updates $(if ($on) { 'on' } else { 'off' }) for $(Format-Count ($changed.Count) 'app')$(if ($skipped.Count) { "; skipped: $($skipped -join ', ')" })."
     return @{ ok = $true; changed = $changed.ToArray(); skipped = $skipped.ToArray() }
 }

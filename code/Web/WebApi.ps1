@@ -1237,7 +1237,11 @@ function Global:Get-WebAppSentValues {
     $skip = @($skip) + @(Get-MetadataLocalOnlyFields) + @(Get-OwnContentFieldNames | Where-Object { -not (Test-OwnContentField $App $_) })
     # Microsoft 365 Apps (2.38.54): only what its send carries (Start-WebDeploy's Office branch) - its Win32 fields
     # (architecture, install context, return codes, ...) never go to Intune, and a Pull empties them.
-    $only = if ($App.office -and -not ([string]$App.wingetId).Trim()) { @('owner', 'developer', 'notes', 'isFeatured', 'clearedFields') + @(Get-OwnContentFieldNames) } else { $null }
+    # A Microsoft Store app (2.80.19): likewise only what its update carries - its Win32 fields (commands, detection,
+    # dependencies, Install for...) showed as Changes to send, and a send "sent" them while Intune never took them.
+    $only = if ($App.office -and -not ([string]$App.wingetId).Trim()) { @('owner', 'developer', 'notes', 'isFeatured', 'clearedFields') + @(Get-OwnContentFieldNames) }
+        elseif (Test-StoreProductId ([string]$App.wingetId)) { @('owner', 'developer', 'notes', 'isFeatured', 'clearedFields', 'description', 'publisher', 'informationUrl', 'privacyUrl') + @(Get-OwnContentFieldNames) }
+        else { $null }
     if ($m) { foreach ($p in @($m.PSObject.Properties | Sort-Object Name)) { if ($skip -notcontains $p.Name -and (-not $only -or $only -contains $p.Name)) { $o[$p.Name] = $p.Value } } }
     # Microsoft 365 Apps (2.38.21): its settings are what Intune gets - in words, so Changes to send can show them.
     if ($App.office) { $o['office'] = [string](Get-OfficeSettingsSummary $App.office) }
@@ -1245,7 +1249,46 @@ function Global:Get-WebAppSentValues {
     $g = [ordered]@{ r = (& $sort $App.requiredFor); a = (& $sort $App.availableFor); u = (& $sort $App.uninstallFor); x = (& $sort $App.excludeFor); f = [string]$App.assignmentFilter; fm = [string]$App.assignmentFilterMode }
     # What the device shows (2.38.109) - only when it isn't Intune's default, so what was sent before stays the same.
     $nt = Get-WebAppNotifications $App; if ($nt -and $nt -ne 'showAll') { $g['n'] = $nt }
-    return @{ s = $o; g = $g }
+    return @{ s = $o; g = $g; x = (Get-WebAppSentExtras $App) }
+}
+
+function Global:Get-WebAppSentExtras {
+    <#
+      2.80.19: what a settings send carries that part s leaves out - kept beside its fingerprint (sx) from the next send on,
+      and compared key by key, only the keys both have: an app last sent before 2.80.19 (no sx) has nothing new to send,
+      so nothing shows up only because of the update. A managed app's return codes, the name its detection looks for and
+      its winget options (releases own the rest); the version of one raised in place (nobody gets it, no release - a send
+      that failed left it in the catalog only); the icon; Microsoft 365 Apps' "remove older versions".
+    #>
+    param($App)
+    $x = [ordered]@{}
+    $m = $App.metadata
+    $store = Test-StoreProductId ([string]$App.wingetId)
+    $office = $App.office -and -not ([string]$App.wingetId).Trim()
+    if ($office) { $os = ConvertTo-OfficeSettings $App.office; if ($os) { $x['removeOlder'] = [string][bool]$os.removeOlder }; return $x }
+    if ($store) { return $x }
+    # An icon set (removing one isn't sent: Intune keeps the one it has).
+    if ($App.icon -and [string]$App.icon.value) { $x['icon'] = (Get-WebTextSha256 ([string]$App.icon.value)).Substring(0, 16) }
+    if ($App.managedUpdates -and $m) {
+        $x['returnCodes'] = (@(@($m.returnCodes) | Where-Object { $_ } | ForEach-Object { "$([int]$_.returnCode):$([string]$_.type)" } | Sort-Object) -join ',')
+        if ($m.detectionRule -and [string]$m.detectionRule.Type -eq 'Script') {
+            $np = Get-DetectionNamePattern ([string]$m.detectionRule.Script_Content); if ($np) { $x['detectionName'] = $np }
+            # The file or MSIX package family it looks for (a package family found by the nightly run, say).
+            $fm = [regex]::Match([string]$m.detectionRule.Script_Content, "(?m)^\`$FileToDetect = '((?:[^']|'')*)'"); $x['detectionFile'] = $(if ($fm.Success) { $fm.Groups[1].Value -replace "''", "'" } else { '' })
+        }
+        if ($App.wingetId) { $x['wingetOptions'] = [string](Get-WingetCommandOptions ([string]$m.installCommand)) }
+        if ((Get-Command Test-WebReleaseInPlace -ErrorAction SilentlyContinue) -and (Test-WebReleaseInPlace $App)) { $x['version'] = [string]$m.appVersion }
+    }
+    return $x
+}
+
+function Global:Get-WebSentExtraDiffs {
+    # 2.80.19: the keys of Get-WebAppSentExtras that differ from those sent (-Was: the JSON kept as sx) - only keys both have.
+    param([string]$Was, $Now)
+    if (-not $Was -or -not $Now) { return @() }
+    try { $w = $Was | ConvertFrom-Json } catch { return @() }
+    $rows = foreach ($k in @($Now.Keys)) { if ($w.PSObject.Properties[$k] -and [string]$w.$k -cne [string]$Now[$k]) { @{ k = $k; sent = [string]$w.$k; now = [string]$Now[$k] } } }
+    return @($rows)
 }
 
 function Global:Read-WebSentStamps {
@@ -1254,7 +1297,7 @@ function Global:Read-WebSentStamps {
     # PowerShell 7 reads an ISO time as a date (2.38.115): written back as text it lost its zone and became 12/01/2026 ...
     $iso = { param($x) if ($x -is [datetime]) { $x.ToUniversalTime().ToString('o') } else { [string]$x } }
     if (Test-Path -LiteralPath $file) {
-        try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $map[$p.Name] = @{ s = [string]$p.Value.s; g = [string]$p.Value.g; sv = [string]$p.Value.sv; gv = [string]$p.Value.gv; si = [string]$p.Value.si; gi = [string]$p.Value.gi; st = (& $iso $p.Value.st); gt = (& $iso $p.Value.gt); pt = (& $iso $p.Value.pt) } } } catch { }
+        try { foreach ($p in (Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json).PSObject.Properties) { $map[$p.Name] = @{ sx = [string]$p.Value.sx; s = [string]$p.Value.s; g = [string]$p.Value.g; sv = [string]$p.Value.sv; gv = [string]$p.Value.gv; si = [string]$p.Value.si; gi = [string]$p.Value.gi; st = (& $iso $p.Value.st); gt = (& $iso $p.Value.gt); pt = (& $iso $p.Value.pt) } } } catch { }
     }
     return $map
 }
@@ -1263,7 +1306,7 @@ function Global:ConvertTo-WebSentStampFile {
     # sent.json as it is written - with when settings, groups and the package were last sent (st, gt, pt - 2.38.106).
     param([hashtable]$Map)
     $o = [ordered]@{}
-    foreach ($k in @($Map.Keys | Sort-Object)) { $m = $Map[$k]; $o[$k] = [ordered]@{ s = [string]$m.s; g = [string]$m.g; sv = [string]$m.sv; gv = [string]$m.gv; si = [string]$m.si; gi = [string]$m.gi; st = [string]$m.st; gt = [string]$m.gt; pt = [string]$m.pt } }
+    foreach ($k in @($Map.Keys | Sort-Object)) { $m = $Map[$k]; $o[$k] = [ordered]@{ s = [string]$m.s; g = [string]$m.g; sv = [string]$m.sv; gv = [string]$m.gv; si = [string]$m.si; gi = [string]$m.gi; st = [string]$m.st; gt = [string]$m.gt; pt = [string]$m.pt }; if ([string]$m.sx) { $o[$k]['sx'] = [string]$m.sx } }
     return $o
 }
 
@@ -1391,6 +1434,8 @@ function Global:Set-WebSentStamp {
         $map[$key]["$($Part)i"] = ([string]$a.appId).Trim().ToLowerInvariant()
         # The values too - "Changes to send" shows them next to the catalog's.
         $map[$key]["$($Part)v"] = (ConvertTo-Json -InputObject $v[$Part] -Compress -Depth 10)
+        # What part s leaves out but the send carried (2.80.19, Get-WebAppSentExtras) - as the send started, like the rest.
+        if ($Part -eq 's') { $xs = if ($snap -and $snap.ContainsKey('x')) { $snap.x } else { (Get-WebAppSentValues $a).x }; $map[$key]['sx'] = $(if ($xs -and @($xs.Keys).Count) { ConvertTo-Json -InputObject $xs -Compress } else { '' }) }
     }
     $o = ConvertTo-WebSentStampFile $map
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'sent.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
@@ -1416,7 +1461,7 @@ function Global:Get-WebSentFieldDiffs {
                 else { $_ } }) -join '; '
     }
     $notSent = @(Get-MetadataLocalOnlyFields) + @(Get-OwnContentFieldNames) + @('appVersion', 'installCommand', 'uninstallCommand', 'detectionRule', 'returnCodes')
-    $isOffice = [bool]$App.office -and -not ([string]$App.wingetId).Trim()
+    $isOffice = ([bool]$App.office -and -not ([string]$App.wingetId).Trim()) -or (Test-StoreProductId ([string]$App.wingetId))
     $rows = New-Object System.Collections.Generic.List[object]
     $keys = @(@($Was.PSObject.Properties.Name) + @($Now.PSObject.Properties.Name) | Select-Object -Unique)
     foreach ($k in $keys) {
@@ -1490,6 +1535,9 @@ function Global:Get-WebUnsentDiff {
             if ($l -cne $r) { $rows.Add([ordered]@{ part = 'history'; field = (& $label $k); sent = $l; now = $r }) }
         }
     }
+    # 2.80.19: what part s leaves out, from a send that kept it.
+    $xl = @{ returnCodes = 'Return codes'; detectionName = 'Name its detection looks for'; detectionFile = 'File or MSIX package its detection looks for'; wingetOptions = 'Winget options'; version = 'App version'; icon = 'Icon'; removeOlder = 'Remove older versions' }
+    if ($st -and [string]$st['sx']) { foreach ($d in @(Get-WebSentExtraDiffs -Was ([string]$st['sx']) -Now (Get-WebAppSentExtras $a))) { $rows.Add([ordered]@{ part = 'settings'; field = $(if ($xl.ContainsKey($d.k)) { $xl[$d.k] } else { $d.k }); sent = $(if ($d.k -eq 'icon') { 'the one sent' } else { $d.sent }); now = $(if ($d.k -eq 'icon') { 'another one' } else { $d.now }) }) } }
     # Notifications in words (2.38.115) - none recorded is Intune's default, Show all.
     $nw = @{ showAll = 'Show all'; showReboot = 'Only restarts'; hideAll = 'Hide all' }
     foreach ($r in $rows) { if ($r.field -eq 'Notifications on the device') { foreach ($k in 'sent', 'now') { $v = ([string]$r[$k]).Trim('"'); $r[$k] = $(if ($nw.ContainsKey($v)) { $nw[$v] } else { 'Show all' }) } } }
@@ -1514,5 +1562,7 @@ function Global:Get-WebUnsent {
         }
         catch { return $true }
     }
-    return (@($(if (& $differs 's') { 'settings' }), $(if (& $differs 'g') { 'groups' })) | Where-Object { $_ }) -join ','
+    # 2.80.19: and what part s leaves out (Get-WebAppSentExtras) - from a send that kept it on, only keys both have.
+    $extra = [string]$st['sx'] -and @(Get-WebSentExtraDiffs -Was ([string]$st['sx']) -Now (Get-WebAppSentExtras $App)).Count
+    return (@($(if ((& $differs 's') -or $extra) { 'settings' }), $(if (& $differs 'g') { 'groups' })) | Where-Object { $_ }) -join ','
 }

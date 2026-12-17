@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.80.19
+
+Every change reaches Intune - a sweep of editing, saving and sending:
+- An MSIX app's detection (its package family) went to Intune as a name-only one on every send and release - the catalog kept the right one. Now sent as it is.
+- An app whose dependency isn't in Intune yet is refused (Send settings, a send without the plan) instead of sent without it and noted as sent - Send to Intune with both sends them in order.
+- Name on devices typed in the editor reaches a managed app's detection too (only the quick edit did).
+- Changes to send now also shows what a settings send carries beyond the settings list: a managed app's return codes, the name and the file or MSIX package its detection looks for, its winget options and - raised in place, where a send failed - its version; the icon; Microsoft 365 Apps' Remove older versions. Compared from the next send on, so nothing shows up only because of the update.
+- Managed updates turned on for an app in Intune: its pinned commands and detection are kept as commands to send (Home) until its settings are sent.
+- Install for changed on an app in Intune is refused when sent, with what to do instead - Intune can't change it and refused the whole send, every time after. The editor says so on the field.
+- A Microsoft Store app compares only what its update carries - its Win32 fields showed as Changes to send and were then "sent" though Intune never took them.
+- An App version emptied by a quick edit (Unpin, none) is emptied in Intune on the next send too.
+- Restore and Undo keep what sends noted since (the package sent, delivery, releases) - an Undo after Save and send uploaded the package again; Earlier versions also tell copies apart by managed updates, release settings, name on devices, icon and Microsoft 365 settings.
+- A renamed app keeps what its package was built from - a rebuild of the same files no longer uploads it again.
+
 ## 2.80.18
 
 - A failed install's Sync button no longer says the install is tried again then: a Sync makes the device check in and report, but Intune tries a failed install again only 24 hours after the failure. Its tooltip and message, and Sync the devices under "Why installs fail", say so now.

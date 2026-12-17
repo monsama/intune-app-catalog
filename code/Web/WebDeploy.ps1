@@ -363,18 +363,35 @@ function Global:Start-WebDeploy {
     $defaults = $null
     $m = $a.metadata
     if (-not $m) { $defaults = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon $unc; $m = $defaults }
+    # Its dependencies must be in Intune first (2.80.19): one that isn't was left out of the send but noted as sent - the
+    # app had no "Changes to send" while Intune had it without the dependency (Send settings, a send without the plan).
+    $noDep = @(@($m.dependencies) | Where-Object { $_ } | ForEach-Object { $dn = [string]$_; $d = $catalog.Apps | Where-Object { $_.appName -eq $dn } | Select-Object -First 1; if (-not $d) { "$dn (not in the catalog)" } elseif (-not $d.appId) { $dn } })
+    if ($noDep.Count) { return @{ ok = $false; error = "$name needs $($noDep -join ', ') first, which $(if ($noDep.Count -eq 1) { "isn't" } else { "aren't" }) in Intune yet - send $(if ($noDep.Count -eq 1) { 'it' } else { 'them' }) first (Send to Intune with both sends them in order), or take $(if ($noDep.Count -eq 1) { 'it' } else { 'them' }) off its dependencies." } }
     # Managed: deployed pinned to its App version, whatever the file's commands say.
     if ($a.managedUpdates -and $a.wingetId) {
         if (-not (Test-ReleaseVersionText ([string]$m.appVersion))) { return @{ ok = $false; error = "$name has managed updates, so it is deployed at a fixed version - set its App version first (Pin newest in its side panel)." } }
         # The name too: the detection script looks for the app under its name in Windows' list of installed apps
         # (detectedName, else appName) - a copy without it got an empty pattern, and every send put that in Intune.
-        $pinned = [pscustomobject]@{ managedUpdates = $true; wingetId = $a.wingetId; appName = $a.appName; detectedName = $a.detectedName; metadata = $m.PSObject.Copy() }
+        # And its MSIX package family (2.80.19): without it the copy's detection lost the MSIX check - every send and release
+        # put a name-only detection in Intune while the catalog kept the right one.
+        $pinned = [pscustomobject]@{ managedUpdates = $true; wingetId = $a.wingetId; appName = $a.appName; detectedName = $a.detectedName; msixFamily = [string]$a.msixFamily; metadata = $m.PSObject.Copy() }
         [void](Set-ManagedAppPin $pinned)
         $m = $pinned.metadata
     }
     if (-not $m.detectionRule) { return @{ ok = $false; error = "$name has no detection rule - set one in the editor's Detection." } }
     $resultPath = Join-Path $env:TEMP (".intunepkg_createapp_result_" + [guid]::NewGuid().ToString('N') + ".json")
     $config = New-WebCreateAppConfig -Catalog $catalog -App $a -Metadata $m -Defaults $defaults -PackagePath $pkg.Path -ResultPath $resultPath
+    # Install for can't change on an app in Intune (2.80.19): Graph refuses to patch runAsAccount, and the whole send failed -
+    # every later one too. What was sent last is what Intune has: a send with another one is refused here, with what to do
+    # instead (a managed app's next release is a new app in Intune, which takes it).
+    if ($a.appId) {
+        $stIc = Get-WebSentStampFor $a (Read-WebSentStamps)
+        $sentIc = if ($stIc -and [string]$stIc.sv) { try { [string](([string]$stIc.sv | ConvertFrom-Json).installContext) } catch { '' } } else { '' }
+        $nowIc = if ([string]$m.installContext -eq 'User') { 'User' } else { 'System' }
+        if ($sentIc -in 'User', 'System' -and $sentIc -ne $nowIc) {
+            return @{ ok = $false; error = "${name}: Install for is $sentIc in Intune - Intune can't change it on an app it has (it refuses the whole send, and the install command already says $nowIc). Set it back to $sentIc, or $(if ($a.managedUpdates) { 'release a new version (a new app in Intune takes it)' } else { 'remove the app from Intune and send it again as a new one' })." }
+        }
+    }
     # An own package already in Intune: a package newer than the one last uploaded goes up again - otherwise the
     # devices would keep the old installer under the new version and detection. (Managed updates: a new package
     # goes through Release new version, pilot first - never under the current app.)
