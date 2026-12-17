@@ -5,7 +5,7 @@
 - Close programs before installing: a winget app's Extra winget options take --close 'NEGui, vlc' - those programs are stopped before winget installs, updates or uninstalls it (an update over a running program failed, as NetExtender's exit code 15, or left the old version). It stays through new versions and releases like the other options.
 - Devices > Software, a program not in the catalog: Remove from devices... adds a script app that runs its own uninstaller silently (an MSI by its product code) and counts as installed once Windows lists it no more - assign it to the devices' group, then send it.
 - Devices > Software: what winget has newer for programs not in the catalog (by their name in winget's source) - "x.y in winget" beside the versions, an Outdated view, and Add to the catalog... (managed updates) to keep them current from now on.
-- The nightly report (and its Teams or email alert) lists the devices that need a look: not synced for a week, little free space, not compliant, an older Windows build than most, behind on Windows updates.
+- The nightly report lists the devices that need a look: not synced for a week, little free space, not compliant, an older Windows build than most, behind on Windows updates. Only what is new since the night before raises an alert at the attention level (some PC is always short of space); the daily summary lists them all.
 - Behind on Windows updates: the device list marks a device whose update level is older than the newest of your devices on the same build (they all get the same monthly update), with a view of its own; a device's page shows its Windows version and free space.
 
 ## 2.80.26

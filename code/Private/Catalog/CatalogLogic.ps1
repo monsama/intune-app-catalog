@@ -2272,7 +2272,7 @@ function Global:Get-ManagedRunAlert {
     if ($Level -eq 'summary' -and $Report.fastTrack) { $Level = 'attention' }
     if ($Level -eq 'summary') {
         $quiet = @('current', 'available', 'wait', 'skipped', 'cleanup', 'unmanaged', 'older', 'backup', 'none')
-        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health', 'devices')
+        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health', 'devices', 'devices known')
         $counts = @($order | ForEach-Object { $o = $_; $n = @($items | Where-Object { [string]$_.outcome -eq $o }).Count; if ($n) { "$n $o" } })
         $did = @($items | Where-Object { $quiet -notcontains [string]$_.outcome })
         $avail = @($items | Where-Object { [string]$_.outcome -eq 'available' }).Count
