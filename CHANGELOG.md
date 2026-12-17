@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.25
+
+- One Try again: "Try again on all devices..." both beside Refresh and under "Why installs fail" - the same upload of its package (every device checks the app again); from an error it also asks the devices that failed with it to check in now. "Try again now" sounded like only the failed ones.
+- A dependency added to an app in Intune: the editor says that devices that have the app already don't get it - Intune installs a dependency only along with the app - and how to reach them (assign it to the app's groups too).
+- A new installer uploaded for an app in Intune offers Build and send (it offered only Package, and the new installer waited for a send).
+
 ## 2.80.24
 
 - Update scripts on an app's own page offers Build and send right after, as Home's "apps with newer scripts" already did - one step instead of three (scripts, package, send), so the package isn't left out.

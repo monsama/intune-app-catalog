@@ -486,7 +486,14 @@ function Global:Save-WebAppHeld {
     if ($existing -and $existing.appName -cne $record.appName) { Rename-WebAppReferences -Old $existing.appName -New $record.appName -Record $record -Before $existing }
     if ($null -ne $markerTo) { [void](Update-WebMarkerVersion -Name $record.appName -Version $markerTo) }
     Write-Log "[OK] $(if ($existing) { 'Saved' } else { 'Added' }): $($record.appName)$(if ($existing -and $existing.appName -ne $record.appName) { " (was $($existing.appName))" })."
-    return @{ ok = $true; name = $record.appName }
+    # Dependencies added to an app in Intune (2.80.25): Intune installs one only along with the app - devices that have
+    # the app already never get it (the Infor firewall rules). Said back, so the page can say what reaches them.
+    $addedDeps = @()
+    if ($existing -and $existing.appId -and $record.metadata) {
+        $was = @(@($(if ($existing.metadata) { $existing.metadata.dependencies })) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        $addedDeps = @(@($record.metadata.dependencies) | Where-Object { $_ } | ForEach-Object { [string]$_ } | Where-Object { $was -notcontains $_ })
+    }
+    return @{ ok = $true; name = $record.appName; addedDeps = $addedDeps }
 }
 
 function Global:Remove-WebApp {
@@ -639,7 +646,7 @@ function Global:Get-WebChangeSource {
     # The first that fits (2.51.2): a request matching a name and a wildcard below it got both ("Build package
     # Packages folder") - the specific names come first.
     $hit = @(switch -Wildcard ($Path) {
-        '/api/starter-language' { 'Language and region' } '/api/language-add' { 'Another language app' } '/api/package-retry' { 'Try again now' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
+        '/api/starter-language' { 'Language and region' } '/api/language-add' { 'Another language app' } '/api/package-retry' { 'Try again on all devices' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
         '/api/app-save' { 'Editor' } '/api/app-quick' { 'Side panel' } '/api/app-restore' { 'Earlier versions (restore)' } '/api/history-undo' { 'History (undo)' }
         '/api/batch-*' { 'Batch edit' } '/api/replace-group' { 'Replace group' } '/api/assignments-set' { 'Groups x apps' } '/api/undo-last' { 'Undo' }
         '/api/pull-apply' { 'Pull from Intune' } '/api/csv-import' { 'CSV import' } '/api/add-*' { 'Add apps' } '/api/checks-fix' { 'Checks (fix)' }

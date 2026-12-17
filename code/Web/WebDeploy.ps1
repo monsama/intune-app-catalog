@@ -409,12 +409,12 @@ function Global:Start-WebDeploy {
         if ($pilot) { return @{ ok = $false; error = "Version $($pilot.version) of $name is in pilot - the package built here is that version's. Promote or withdraw it first." } }
         $upload = $true
     }
-    # Try again now (2.80.17): the package it has (a winget app: the shared one) uploaded again under the app as it is -
+    # Try again on all devices (2.80.17): the package it has (a winget app: the shared one) uploaded again under the app as it is -
     # Intune counts the app as changed, so devices where it failed try it at their next check-in instead of 24 hours
     # after the failure. Same version, same settings.
     if ($Data.retryContent) {
         if (-not $a.appId) { return @{ ok = $false; error = "$name isn't in Intune yet - send it first." } }
-        if ($metadataOnly) { return @{ ok = $false; error = 'Try again now uploads the package - not with settings only.' } }
+        if ($metadataOnly) { return @{ ok = $false; error = 'Try again on all devices uploads the package - not with settings only.' } }
         $pilot = Get-WebAppRelease $a
         if ($pilot) { return @{ ok = $false; error = "Version $($pilot.version) of $name is in pilot - its devices try it as the release goes on. Promote or withdraw it first." } }
         $upload = $true

@@ -811,6 +811,8 @@ async function editorUpload(pick) {
   const what = `${f.folder ? `${nWord(r.files, 'file')} from ${r.fileName}` : r.fileName} in its packages folder${r.filled.length ? ' - filled in ' + r.filled.join(', ') : ''}.`;
   // Managed and in Intune (2.38.42): the new installer goes out as a release - pilot first - not by Package and Send.
   if (r.release) toast(`${what} Release new version builds and sends it.`, false, [{ label: 'Release new version', run: () => { $('dlgApp').close(); openRelease(name); } }]);
+  // In Intune (2.80.25): built and sent in one go offered first - built only, the new installer waited for a send.
+  else if ((apps.find(x => x.name === name) || {}).hasAppId) toast(`${what} Build and send puts it in Intune.`, false, [{ label: 'Build and send', run: () => { $('dlgApp').close(); buildSendNamed(name); } }, { label: 'Package only', run: () => { $('dlgApp').close(); buildAdded(name); } }]);
   else toast(`${what} Package builds it next.`, false, [{ label: 'Package now', run: () => { $('dlgApp').close(); buildAdded(name); } }]);
   await loadApps(); $('dlgApp').close(); openEditor(name);
 }
@@ -1138,6 +1140,9 @@ async function saveAppForm(opts = {}) {
     return '';
   }
   $('dlgApp').close();
+  // 2.80.25: a dependency added to an app in Intune reaches only devices that install the app from now on - those that
+  // have it already don't get it (Intune installs a dependency along with the app, never afterwards). Said once, with how.
+  if ((r.addedDeps || []).length) setTimeout(() => toast(`${r.addedDeps.join(', ')}: devices that already have ${r.name} don't get ${r.addedDeps.length === 1 ? 'it' : 'them'} - Intune installs a dependency only along with the app. To reach them, assign ${r.addedDeps.length === 1 ? 'it' : 'them'} to ${r.name}'s groups too.`, false, [{ label: `Open ${r.addedDeps[0]}`, run: () => openAppPage(r.addedDeps[0], 'overview') }]), 1500);
   // Renamed with its page open (2.40.0 sweep): the page follows the new name.
   if (typeof apName !== 'undefined' && savedFrom && apName === savedFrom && r.name !== savedFrom) apName = r.name;
   selected.clear(); selected.add(r.name); lastClicked = r.name;
