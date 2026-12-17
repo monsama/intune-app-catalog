@@ -1500,12 +1500,13 @@ async function apRenderPart(a, seq, body, tab) {
       const rows = all.slice(0, limit);
       more.hidden = all.length <= limit; more.textContent = `Show all ${all.length} devices`;
       tbody.replaceChildren(...(rows.length ? rows.map(x => { const cls = stateClass(x.state, x.waiting);
-        // A failed one (2.67.0): Sync beside it - the device checks in now and Intune tries the install again.
+        // A failed one (2.67.0): Sync beside it - the device checks in and reports now. 2.80.17: a failed install isn't tried
+        // again by it - Intune waits 24 hours after a failure (Try again now under "Why installs fail" skips that).
         // Asked once, said so while the list is redrawn (sweep 2.72.0: a filter keystroke brought Sync back).
         const asked = apSynced.has(x.deviceId);
-        const sync = kindOf(x) === 'failed' && x.deviceId ? el('button', { type: 'button', class: 'btn small apsync', text: asked ? 'Asked' : 'Sync', disabled: asked || null, 'aria-label': `Sync ${x.device || 'this device'}`, title: `Ask ${x.device || 'this device'} to check in with Intune now - the install is tried again then`,
+        const sync = kindOf(x) === 'failed' && x.deviceId ? el('button', { type: 'button', class: 'btn small apsync', text: asked ? 'Asked' : 'Sync', disabled: asked || null, 'aria-label': `Sync ${x.device || 'this device'}`, title: `Ask ${x.device || 'this device'} to check in with Intune and report its state now - a failed install is tried again once Intune's 24-hour wait since the failure is over (or right away if the app changed: Try again now, under Why installs fail)`,
           onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId, name: x.device || '' }); if (s.ok) apSynced.add(x.deviceId);
-            toast(s.ok ? `${x.device || 'The device'} asked to check in now - the install is tried again then; its state here follows in a few minutes.` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
+            toast(s.ok ? `${x.device || 'The device'} asked to check in now - it reports its state within minutes. A failed install is tried again once Intune's 24-hour wait since the failure is over (Try again now, under Why installs fail, skips it).` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
         const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
         return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
@@ -1667,10 +1668,21 @@ function errFixes(a, e) {
     flowSendStep('package', [a.name])], { done: () => loadApps() })));
   // 2.65.3: winget's "installer hash mismatch" - passes once winget's manifest catches up; Chrome has a download app.
   if (hashErrors.has(hex) && a.wingetId === 'Google.Chrome') out.push(b("Use Google's Chrome...", "Google replaces Chrome's MSI at the same address before winget's manifest follows - Google Chrome from the recommended apps is downloaded from Google itself", () => { if (openAdd('list')) { const s = $('btnAlStarter'); if (s) s.click(); } }));
-  if (passingErrors.has(hex) || versionGoneErrors.has(hex) || hashErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune now - it tries the install again then. Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
+  if (passingErrors.has(hex) || versionGoneErrors.has(hex) || hashErrors.has(hex)) out.push(b('Sync the devices', 'Ask the devices that failed with this error to check in with Intune and report now - they try the install again once Intune\'s 24-hour wait since the failure is over (Try again now skips it). Needs DeviceManagementManagedDevices.PrivilegedOperations.All', async ev => {
     const btn = ev.currentTarget; btn.disabled = true;
-    try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - the install is tried again then; the list shows it in a few minutes.` : r.error, !r.ok); }
+    try { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - they report within minutes; the install is tried again once Intune's 24-hour wait since the failure is over.` : r.error, !r.ok); }
     finally { btn.disabled = false; }
+  }));
+  // 2.80.17: tried again now, not 24 hours after the failure - its package (a winget app: the shared one) uploaded again: Intune counts the app as
+  // changed, and the devices that failed try it at their next check-in (asked now); those that have it only check it.
+  // Not where the package build above does the same, nor for apps without a package of this catalog's.
+  const ownPkg = detectionErrors.has(hex) && !a.wingetId && !a.office && !a.msHint && a.hasAppId;
+  if (!ownPkg && a.hasAppId && !a.office && !(a.wingetId && isStoreId(a.wingetId)) && !(a.msHint && !a.wingetId)) out.push(b('Try again now...', `Intune waits 24 hours after a failed install before it tries again (a Sync doesn't change that). Its package uploaded again makes the app changed in Intune - the devices that failed try it at their next check-in, asked now`, async () => {
+    if (!(await ask(`Try ${a.name} again on the devices where it failed - now, not 24 hours after the failure? Its package is uploaded again (the same version and settings): Intune counts the app as changed, so the devices that failed install it at their next check-in - they are asked to check in now. Devices that have it only check it again.`, { ok: 'Try again now' }))) return;
+    runFlow(`Try again now: ${a.name}`, [
+      { label: 'Upload its package again', run: async ctx => { const r = await ctx.job('/api/package-retry', { name: a.name }, `Uploading ${a.name}'s package again...`); return r.ok ? { ok: true, text: 'Uploaded' } : { ok: false, error: (r.result && r.result.error) || r.error || "It wasn't uploaded - the log says why." }; } },
+      { label: 'Ask the devices to check in', keepGoing: true, run: async () => { const r = await api('/api/sync-failed', { name: a.name, error: e.hex }); return r.ok ? { ok: true, text: nWord(r.synced, 'device') } : { ok: false, error: `${r.error} - they try it at their next check-in by themselves (within about 8 hours).` }; } }],
+      { done: () => loadApps() });
   }));
   return out;
 }   // a jump's own scrolling doesn't re-mark the bar
