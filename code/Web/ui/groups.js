@@ -1134,7 +1134,7 @@ function drawSoftware() {
         return el('div', { class: 'swver' }, el('span', { class: 'mono', text: v.version || '(no version)' }), el('span', { class: 'muted', text: nWord(v.devices, 'device') }), btn, list);
       }));
       // 2.80.27: winget has it - into the catalog with managed updates, so the devices get its newer versions from now on.
-      if (!x.app && x.winget) box.append(el('div', { class: 'swver' }, el('button', { type: 'button', class: 'btn small', text: `Add to the catalog (${x.winget.id})...`, title: `winget's ${x.winget.id}, newest ${x.winget.version} - added with managed updates (pinned, released through the rings)`, onclick: async e => {
+      if (!x.app && x.winget) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Add to the catalog (${x.winget.id})...`, title: `winget's ${x.winget.id}, newest ${x.winget.version} - added with managed updates (pinned, released through the rings)`, onclick: async e => {
         e.stopPropagation();
         if (!(await ask(`Add ${x.winget.id} to the catalog with managed updates?\n\nwinget's newest is ${x.winget.version}${x.outdated ? ` - ${nWord(x.outdated, 'device')} have an older one` : ''}. It is added without groups: assign it (its Required groups) to keep those devices current. Nothing is sent yet.`, { ok: 'Add' }))) return;
         const r = await api('/api/add-winget', { items: [{ id: x.winget.id }], managed: true });
@@ -1145,7 +1145,7 @@ function drawSoftware() {
         openSoftware(true);
       } })));
       // 2.80.27: off the devices - an app of its own that runs its uninstaller (not for a catalog app: its Uninstall for does that).
-      if (!x.app) box.append(el('div', { class: 'swver' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
+      if (!x.app) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
         e.stopPropagation();
         if (!(await ask(`Add an app that takes ${x.name} off devices?\n\nIt runs the uninstaller Windows lists for it, silently (an MSI by its product code), and counts as installed once Windows lists ${x.name} no more. It is added without groups - its editor opens to choose the group of the devices it should go from. Nothing is sent yet.`, { ok: 'Add the app' }))) return;
         const r = await api('/api/software-remove', { name: x.name });
