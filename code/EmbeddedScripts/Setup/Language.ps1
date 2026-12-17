@@ -155,7 +155,7 @@ try {
     $user = @(
         '# Intune App Catalog: Windows language and region - this user''s settings, run once at sign-in (Active Setup).'
         "`$log = Join-Path `$env:TEMP 'IntuneAppCatalog-WindowsLanguage.log'"
-        "function Step([string]`$what, [scriptblock]`$do) { try { & `$do; Add-Content -LiteralPath `$log -Value ('{0} {1}: done' -f (Get-Date -Format s), `$what) } catch { Add-Content -LiteralPath `$log -Value ('{0} {1}: {2}' -f (Get-Date -Format s), `$what, `$_.Exception.Message) } }"
+        "function Step([string]`$what, [scriptblock]`$do) { try { & `$do; Add-Content -LiteralPath `$log -Value ('{0} {1}: done' -f (Get-Date -Format s), `$what) -Encoding UTF8 } catch { Add-Content -LiteralPath `$log -Value ('{0} {1}: {2}' -f (Get-Date -Format s), `$what, `$_.Exception.Message) -Encoding UTF8 } }"
         "Step 'language list' { `$list = New-WinUserLanguageList -Language '$UserLanguage'; `$list[0].InputMethodTips.Clear(); `$list[0].InputMethodTips.Add('$Keyboard'); Set-WinUserLanguageList -LanguageList `$list -Force -ErrorAction Stop }"
         "Step 'formats' { Set-Culture -CultureInfo '$Locale' -ErrorAction Stop }"
         "Step 'region' { Set-WinHomeLocation -GeoId $([int]$GeoId) -ErrorAction Stop }"
