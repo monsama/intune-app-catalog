@@ -26,6 +26,21 @@ function Write-LanguageLog([string]$Text) {
     try { Add-Content -LiteralPath $LogFile -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8 } catch { $null = $_ }
 }
 
+function Get-LanguageIds([switch]$WithPack) {
+    # The installed languages, each on its own (2.80.17). Get-InstalledLanguage hands its list on as ONE object: piped on,
+    # $_ was the whole list and its LanguageId every language in one string ("de-DE en-US fr-FR") - no language ever
+    # counted as installed: installed again each time, the detection never found it (Intune installed it again and again),
+    # and the removal got them all as one name. -WithPack: only with a language pack (one with only a keyboard - its
+    # typing features - is listed too).
+    foreach ($list in @(Get-InstalledLanguage -ErrorAction Stop)) {
+        foreach ($l in $list) {
+            if ($WithPack -and [string]$l.LanguagePacks -notmatch 'LpCab|Lxp') { continue }
+            $id = [string]$l.LanguageId
+            if ($id -match '^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$') { $id }
+        }
+    }
+}
+
 function Test-LanguageSet {
     # Found: this choice was applied here (the marker - written last, only when every step worked) and its display
     # language is installed. 2.80.12: not the PC's current display language as well - Windows shows the new one only
@@ -37,8 +52,7 @@ function Test-LanguageSet {
     }
     catch { return $false }
     try {
-        $have = @(Get-InstalledLanguage -ErrorAction Stop | ForEach-Object { [string]$_.LanguageId })
-        return ($have -contains $DisplayLanguage)
+        return (@(Get-LanguageIds) -contains $DisplayLanguage)
     }
     catch { return $true }
 }
@@ -68,7 +82,7 @@ foreach ($c in 'Install-Language', 'Get-InstalledLanguage', 'Set-SystemPreferred
 }
 try {
     # Installed means with its language pack - a language with only a keyboard (its typing features) is listed too.
-    $have = @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })
+    $have = @(Get-LanguageIds -WithPack)
     if ($have -notcontains $DisplayLanguage) {
         Write-LanguageLog "Installing $DisplayLanguage from Windows Update (can take several minutes)..."
         [void](Install-Language -Language $DisplayLanguage -CopyToSettings -ErrorAction Stop)
@@ -143,7 +157,7 @@ try {
     $base = ''
     try { $lcid = [Convert]::ToInt32([string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\Language' -Name InstallLanguage -ErrorAction Stop).InstallLanguage, 16); $base = [Globalization.CultureInfo]::GetCultureInfo($lcid).Name } catch { $base = '' }
     $keep = @($DisplayLanguage, $UserLanguage, $base) | Where-Object { $_ }
-    foreach ($l in @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })) {
+    foreach ($l in @(Get-LanguageIds -WithPack)) {
         if ($keep -contains $l) { continue }
         if ((Get-Date) -gt $deadline) { Write-LanguageLog "  $l not removed - time is up; it stays (it can be removed in Settings, Time and language)."; continue }
         Write-LanguageLog "  removing the language $l..."

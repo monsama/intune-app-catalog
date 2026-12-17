@@ -3892,6 +3892,15 @@ $presets = @(Get-LanguagePresets)
 $lpTxt = Get-Content -LiteralPath (Join-Path $setDir 'Language.ps1') -Raw
 $lpErr = $null; foreach ($p in $presets) { foreach ($act in 'Install', 'Detect', 'Uninstall') { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + (Get-LanguageScriptHead $p.id) + $lpTxt, [ref]$null, [ref]$pe); if ($pe.Count) { $lpErr = "$($p.id) $act : $($pe[0].Message)" } } }
 Assert-True ($lang.id -eq 'IntuneAppCatalog.Setup.Language' -and $lang.options -eq 'language' -and $sIds -contains $lang.id -and @($starter | Where-Object { $_.id -eq $lang.id -and $_.options -eq 'language' }).Count -eq 1 -and -not $lpErr) "Windows language and region (2.51.0): in the starter set with its choice; its script parses with every choice" $lpErr
+# 2.80.17: Get-InstalledLanguage hands its list on as one object - each language is read on its own (it was one string
+# "de-DE en-US ...": never installed, detection never found it - Intune installed it in a loop - and removed as one name).
+$lgAst = [System.Management.Automation.Language.Parser]::ParseInput($lpTxt, [ref]$null, [ref]$null)
+$lgFn = $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-LanguageIds' }, $true)
+$lgRes = & {
+    function Get-InstalledLanguage { $l = New-Object 'System.Collections.Generic.List[object]'; foreach ($x in @(@('de-DE', 'LpCab, BasicTyping'), @('en-US', 'LpCab'), @('fr-FR', 'Lxp'), @('de-CH', 'BasicTyping'))) { $l.Add([pscustomobject]@{ LanguageId = $x[0]; LanguagePacks = $x[1] }) }; Write-Output $l -NoEnumerate }
+    . ([scriptblock]::Create($lgFn.Extent.Text))
+    @{ all = @(Get-LanguageIds); pack = @(Get-LanguageIds -WithPack) } }
+Assert-True ($lgFn -and ($lgRes.all -join ',') -eq 'de-DE,en-US,fr-FR,de-CH' -and ($lgRes.pack -join ',') -eq 'de-DE,en-US,fr-FR' -and $lpTxt -notmatch 'Get-InstalledLanguage -ErrorAction Stop \|') "Windows language and region (2.80.17): the installed languages each on its own, though Get-InstalledLanguage gives them as one list - with a pack, or any" "$($lgRes.all -join ',') / $($lgRes.pack -join ',')"
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"

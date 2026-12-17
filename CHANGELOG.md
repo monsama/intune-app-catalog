@@ -2,6 +2,7 @@
 
 ## 2.80.17
 
+- Windows language and region installed itself again and again: Windows hands its installed languages over as one list, and the script read them as one name ("de-DE en-US fr-FR ...") - so the chosen language never counted as installed, the detection never found it (since 2.80.12 it asks for it) and Intune ran the install again; the removal of the other languages got them all as one name as well. Each language is now read on its own. Home's "apps with newer scripts" offers the update for it in Intune.
 - Home's "winget can't install for the whole device" no longer counts MSIX, portable and font packages (ImageGlass 10): winget ignores their manifest's scope and installs them for the device all the same - the warning was wrong for them, and "Send as package" can't take an MSIX anyway. The list from an older nightly run is set aside until the next one.
 - Where an app really has no installer for the device and can't go as a package either (a .zip with an installer inside, for one), the hint says so and why, and offers its page instead of Send as package.
 
