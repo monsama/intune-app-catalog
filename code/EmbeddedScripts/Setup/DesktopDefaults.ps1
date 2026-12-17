@@ -4,6 +4,7 @@
 #                Copilot button; aligned left.
 #   Desktop    - no shortcuts on the shared desktop; This PC and the Recycle Bin shown; Edge doesn't put its shortcut back.
 #   Look       - dark mode for Windows and apps.
+#   Explorer   - file name extensions shown (2.80.23).
 #   Lock screen- no Windows spotlight, no "fun facts, tips, tricks".
 #   Suggestions- no tips, suggestions, "finish setting up" pages or apps installed by Windows on its own.
 # The wallpaper and the lock screen picture are their own app since 2.60.0: Windows desktop wallpaper.
@@ -33,6 +34,9 @@ function Set-SetupUserDefaults([string]$Root, $Context) {
     [void](Set-SetupValue $adv 'ShowCopilotButton' 0)
     [void](Set-SetupValue $adv 'TaskbarDa' 0 -Protected 'Widgets button: Windows protects it in profiles already used - left as it is there (new profiles get it off; each user can turn it off in the taskbar settings).')
     [void](Set-SetupValue "$cv\Search" 'SearchboxTaskbarMode' 1)
+    # File Explorer shows file name extensions (2.80.23) - "Rechnung.pdf.exe" isn't taken for a PDF. Not a new
+    # $SettingsVersion: PCs set up already keep what they have (the other defaults would come back there too).
+    [void](Set-SetupValue $adv 'HideFileExt' 0)
     # Desktop: This PC and the Recycle Bin shown.
     foreach ($view in 'NewStartPanel', 'ClassicStartMenu') {
         $k = "$cv\Explorer\HideDesktopIcons\$view"
