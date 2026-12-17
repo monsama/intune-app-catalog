@@ -245,7 +245,9 @@ function Global:Get-WebAppCheck {
         if ($kind -eq 'package') { $facts.Silent = Get-SilentInstallWarning -Command ([string]$(if ($m) { $m.installCommand })) -SetupFile ([string]$a.setupFile) }
     }
     if ($m) { $facts.Restart = [string]$m.deviceRestartBehavior }
-    if ($kind -eq 'winget') { try { $facts.Scope = Get-WebNoMachineScope -App $a -Version ([string](Get-WebCveVersion $a)) } catch { } }
+    # 2.80.29: whether winget can install it for the whole device - from the nightly run's check (noscope.json), as Home
+    # reads it: asked live, the winget manifest made the app's page wait. Not checked before a nightly run looked.
+    if ($kind -eq 'winget') { $facts.Scope = Get-WebNightlyNoScope $a; if ($null -eq $facts.Scope) { $facts.Remove('Scope'); $facts.NoScopeCheck = $true } }
     $facts.Cycle = Find-DependencyCycle -Apps @($catalog.Apps)
     if ($facts.Cycle -and $facts.Cycle -notmatch [regex]::Escape([string]$a.appName)) { $facts.Cycle = '' }
     $facts.Issues = Get-WebPackageIssueText $a
@@ -254,6 +256,37 @@ function Global:Get-WebAppCheck {
     $facts.NoGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
     $r = Get-AppSendCheck -Facts $facts
     return @{ ok = $true; level = $r.Level; items = @($r.Items); checked = @($r.Checked); cves = $cves; cveOn = [bool]$Global:App.ReleasePolicy.CveCheck }
+}
+
+function Global:Get-WebCveUrgentFix {
+    # 2.80.29: whether -Version of -App fixes a critical known vulnerability of the version devices have (Get-CveUrgentFix) - from the kept NVD answers; never when the check is off.
+    param($App, [string]$Version)
+    $none = @{ Urgent = $false; Ids = @(); Max = 0; Text = '' }
+    try {
+        if (-not ($Global:App.ReleasePolicy -and $Global:App.ReleasePolicy.CveCheck) -or -not $Version) { return $none }
+        $cur = Get-WebAppCves $App
+        if (-not $cur -or -not $cur.checked -or [double]$cur.max -lt 9) { return $none }
+        $e = (Get-WebCveCache)[$cur.product]
+        $all = @(Get-CveFindings -Items @($e.items) -Product $cur.product -Version ([string]$cur.version))
+        $next = @(Get-CveFindings -Items @($e.items) -Product $cur.product -Version $Version)
+        return (Get-CveUrgentFix -Current $all -Next $next)
+    }
+    catch { return $none }
+}
+
+function Global:Get-WebNightlyNoScope {
+    <#
+      2.80.29: the nightly run's word on whether winget can install -App for the whole device (noscope.json, version 2):
+      its text when it can't, '' when it can (or it is sent as a package), $null when no nightly run has looked yet.
+    #>
+    param($App)
+    if ([string]$App.delivery -eq 'package') { return '' }
+    $f = Join-Path (Join-Path (Get-AppFolder -Kind Logs) 'reports') 'noscope.json'
+    if (-not (Test-Path -LiteralPath $f)) { return $null }
+    try { $raw = Get-Content -LiteralPath $f -Raw | ConvertFrom-Json } catch { return $null }
+    $hit = @($raw | Where-Object { $_ -and [string]$_.app -eq [string]$App.appName -and [int]$_.v -ge 2 }) | Select-Object -First 1
+    if ($hit) { return [string]$hit.text }
+    return ''
 }
 
 function Global:Invoke-WebCveNow {

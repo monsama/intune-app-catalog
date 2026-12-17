@@ -392,7 +392,8 @@ function renderHome() {
   // 2.80.28: the three that matter most first (problems, then what to look at) - the rest one click away, so Home reads
   // as "today: these" rather than a long list. A busy row stays shown wherever it is.
   const HOME_TOP = 3;
-  const shown = homeShowAll || items.length <= HOME_TOP + 1 ? items : items.filter((i, n) => n < HOME_TOP || homeRunning.has(i.go));
+  // 2.80.29: every problem stays shown, however many - only what is less urgent waits behind the line.
+  const shown = homeShowAll || items.length <= HOME_TOP + 1 ? items : items.filter((i, n) => n < HOME_TOP || i.level === 'err' || homeRunning.has(i.go));
   const hiddenN = items.length - shown.length;
   $('homeList').replaceChildren(...(items.length ? shown.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);

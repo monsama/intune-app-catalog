@@ -223,6 +223,7 @@ $testableFunctionNames = @(
     "ConvertTo-CveCacheItems",
     "Get-CveFindings",
     "Get-AppCredentialHealth",
+    "Get-CveUrgentFix",
     "New-RemovedAppDetectionScript",
     "Test-WingetScopeFree",
     "Get-PeFileVersion",
@@ -4423,6 +4424,16 @@ $cpeApp = ConvertTo-AppRecord ([pscustomobject]@{ appName = 'Tool'; wingetId = '
 $cpeJson = ConvertTo-SingleAppJson $cpeApp
 $cpeBack = ConvertTo-AppRecord ($cpeJson | ConvertFrom-Json)
 Assert-True ($cpeBack.cpe -eq 'notepad-plus-plus:notepad\+\+' -and -not (ConvertTo-AppRecord ([pscustomobject]@{ appName = 'X'; cpe = 'Has Spaces' })).cpe) "App file (2.80.28): its NVD product (cpe) written and read back; one that isn't vendor:product dropped" $cpeJson
+
+# 2.80.29: a newer version that fixes a critical known vulnerability of the current one is urgent - one it still has, or a
+# lower score, isn't; and an app's install scope is only said as checked once the nightly run looked.
+$ufCur = @([pscustomobject]@{ id = 'CVE-1'; score = 9.8 }, [pscustomobject]@{ id = 'CVE-2'; score = 9.1 }, [pscustomobject]@{ id = 'CVE-3'; score = 7.5 })
+$ufYes = Get-CveUrgentFix -Current $ufCur -Next @([pscustomobject]@{ id = 'CVE-2'; score = 9.1 })
+$ufStill = Get-CveUrgentFix -Current $ufCur[1] -Next @($ufCur[1])
+$ufLow = Get-CveUrgentFix -Current @($ufCur[2]) -Next @()
+$ufNone = Get-CveUrgentFix -Current @() -Next @()
+$nsCheck = Get-AppSendCheck -Facts @{ Kind = 'winget'; NoScopeCheck = $true }
+Assert-True ($ufYes.Urgent -and @($ufYes.Ids) -join ',' -eq 'CVE-1' -and $ufYes.Max -eq 9.8 -and $ufYes.Text -match '1 known vulnerability .*CVSS 9 or more \(CVE-1; highest 9\.8\)' -and -not $ufStill.Urgent -and -not $ufLow.Urgent -and -not $ufNone.Urgent -and (Get-CveUrgentFix -Current @($ufCur[2]) -Next @() -Min 7).Urgent -and @($nsCheck.Checked) -notcontains 'install scope' -and $nsCheck.Level -eq 'ok') "Urgent fix (2.80.29): a newer version fixing a critical vulnerability is urgent - not one it still has, nor a lower score; install scope only once checked" $ufYes.Text
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

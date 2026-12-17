@@ -97,6 +97,12 @@ function Global:Invoke-ManagedUpdateRun {
             # 2.80.15: winget apps devices list under another name (winget's manifest names it) - kept for Home, which offers
             # to use those names; nothing is changed by itself (the name is part of the detection sent to Intune).
             if (-not $FastTrackOnly -and -not $PlanOnly -and (Test-GraphCredentialsConfigured -Quiet)) { try { Update-WebInventoryNameHints } catch { Write-Log "[WARN] Names on devices not read: $($_.Exception.Message)" } }
+            # 2.80.29: the NVD asked before the releases below (a new version that fixes a critical one goes on the fast track).
+            $cveUpdate = $null
+            if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.CveCheck) {
+                try { $cveUpdate = Update-WebCveData -Max 15 }
+                catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }
+            }
             # Pinned Winget versions whose download is gone: new devices can't install them. Such an app gets winget's
             # current version released to pilot below even with automatic release off or outside the release window
             # (2.38.37) - still through the pilot, never straight to everyone.
@@ -282,7 +288,10 @@ function Global:Invoke-ManagedUpdateRun {
                         if (@($a.blockedVersions) -contains $latest -or (Compare-AppVersionText $current $latest) -ne 1) { & $say $a.appName 'available' "The test tenant has $latest (now $current) - not released by itself: $(if (@($a.blockedVersions) -contains $latest) { 'it was withdrawn or rolled back here before' } else { 'not newer than the current one' })."; continue }
                     }
                     $urgent = $dlGone.ContainsKey([string]$a.appName)
-                    if ($PlanOnly) { & $say $a.appName 'available' "winget offers $latest (now $current).$(if ($urgent) { " $current can no longer be downloaded - this run would release $latest to pilot." })"; continue }
+                    # 2.80.29: the new version fixes a critical known vulnerability (CVSS 9+) of the current one - released on the
+                    # fast track (pilot for hours, then everyone) and outside the release window; automatic release off still asks a person.
+                    $cveFix = Get-WebCveUrgentFix -App $a -Version $latest
+                    if ($PlanOnly) { & $say $a.appName 'available' "winget offers $latest (now $current).$(if ($urgent) { " $current can no longer be downloaded - this run would release $latest to pilot." })$(if ($cveFix.Urgent) { " $latest - $($cveFix.Text): this run would release it on the fast track." })"; continue }
                     # Nobody gets it (2.43.0): raised in place - the same app in Intune, the new version - there is no one to release it to.
                     if (Test-WebReleaseInPlace $a) {
                         if (-not $policy.AutoRaiseUnused) { & $say $a.appName 'available' "winget offers $latest (now $current) - nobody gets it: Release new version > Update to new version raises it (automatic raising is off)."; continue }
@@ -299,12 +308,15 @@ function Global:Invoke-ManagedUpdateRun {
                     }
                     # Nowhere to go (2.38.133): held with why - it failed with the same refusal every night.
                     if (Test-WebReleaseHasNoGroups $a) { & $say $a.appName 'available' "winget offers $latest (now $current) - not released: $(Get-WebReleaseNoGroupsText -App $a)"; continue }
-                    if (-not $policy.AutoRelease -and -not $urgent) { & $say $a.appName 'available' "winget offers $latest (now $current). Release it to pilot (automatic release is off)."; continue }
-                    if (-not $window.Open -and -not $urgent) { & $say $a.appName 'available' "$latest is ready to release (now $current) - waiting for the release window: $($window.Reason)."; continue }
+                    if (-not $policy.AutoRelease -and -not $urgent) {
+                        if ($cveFix.Urgent) { & $say $a.appName 'ready' "winget offers $latest (now $current) - $($cveFix.Text). Release it soon, on the fast track (automatic release is off)."; continue }
+                        & $say $a.appName 'available' "winget offers $latest (now $current). Release it to pilot (automatic release is off)."; continue
+                    }
+                    if (-not $window.Open -and -not $urgent -and -not $cveFix.Urgent) { & $say $a.appName 'available' "$latest is ready to release (now $current) - waiting for the release window: $($window.Reason)."; continue }
                     # 2.64.0: on the fast track when the version everyone has can no longer be downloaded - new devices fail with
                     # 0x8A150017 until the new one reaches everyone, so it goes on in hours (with automatic promotion off too).
-                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $latest; fastTrack = [bool]($urgent -and -not $noPilot) })
-                    . $released $a $latest $made $(if ($urgent) { $(if ($noPilot) { "; $current could no longer be downloaded" } else { " - by itself because $current can no longer be downloaded: new devices couldn't install it" }) } else { '' })
+                    $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $latest; fastTrack = [bool](($urgent -or $cveFix.Urgent) -and -not $noPilot) })
+                    . $released $a $latest $made $(if ($urgent) { $(if ($noPilot) { "; $current could no longer be downloaded" } else { " - by itself because $current can no longer be downloaded: new devices couldn't install it" }) } elseif ($cveFix.Urgent) { " - on the fast track: $($cveFix.Text)" } else { '' })
                     continue
                 }
                 # Own packages: a newer installer - downloaded from the app's address, when it has one - released by itself when the app says so.
@@ -502,8 +514,8 @@ function Global:Invoke-ManagedUpdateRun {
         # whose answer is a week old; an app with one of CVSS 7 or more is said - alerted only when new since last night.
         if ($policy.CveCheck) {
             try {
-                $cu = Update-WebCveData -Max 15
-                if (@($cu.failed).Count) { & $say '(vulnerabilities)' 'health' "The NVD couldn't be asked for $(@($cu.failed).Count) product(s) - tried again at the next run: $(@($cu.failed | Select-Object -First 3) -join '; ')" }
+                $cu = $cveUpdate
+                if ($cu -and @($cu.failed).Count) { & $say '(vulnerabilities)' 'health' "The NVD couldn't be asked for $(@($cu.failed).Count) product(s) - tried again at the next run: $(@($cu.failed | Select-Object -First 3) -join '; ')" }
                 foreach ($c in @(Get-WebCveReport -ReportDir $reportDir -PlanOnly:$PlanOnly)) { $items.Add($c) }
             }
             catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }

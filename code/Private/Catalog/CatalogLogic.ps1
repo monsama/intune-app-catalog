@@ -5229,7 +5229,8 @@ function Global:Get-AppSendCheck {
         if ([string]$Facts.Restart -eq 'force') { & $add 'warn' 'It restarts devices without asking after the install (Device restart behavior: force) - people can lose unsaved work.' 'edit' }
         elseif ([string]$Facts.Restart -eq 'allow') { & $add 'info' 'Devices may restart after the install when the installer asks for it (Device restart behavior: allow).' 'edit' }
     }
-    if ($kind -eq 'winget') {
+    # Its install scope (2.80.29: the nightly run's check) - not said as checked before a nightly run looked.
+    if ($kind -eq 'winget' -and -not $Facts.NoScopeCheck) {
         $checked.Add('install scope')
         if ([string]$Facts.Scope) { & $add 'err' ([string]$Facts.Scope) 'delivery' }
     }
@@ -5360,4 +5361,19 @@ function Global:Get-AppCredentialHealth {
     if ($left -le 30) { return @{ Level = 'warn'; Text = "The app registration's last valid certificate or secret in Entra ID expires in $left day$(if ($left -ne 1) { 's' }) ($when) - upload a new one before then (Settings > Connection)." } }
     $soon = @($all | Where-Object { $_.end -gt $Now.ToUniversalTime() -and ($_.end - $Now.ToUniversalTime()).TotalDays -le 30 })
     return @{ Level = 'ok'; Text = "The app registration has a certificate or secret valid until $when$(if ($soon.Count) { " ($($soon.Count) other$(if ($soon.Count -ne 1) { 's' }) expiring sooner - can be removed in Entra ID)" })." }
+}
+
+function Global:Get-CveUrgentFix {
+    <#
+      Pure (2.80.29): whether a newer version fixes a known vulnerability of the current one of CVSS -Min or more
+      (critical, by default) - -Current / -Next: Get-CveFindings for each version. A vulnerability the newer version
+      still has is no reason. @{ Urgent; Ids; Max; Text }.
+    #>
+    param($Current, $Next, [double]$Min = 9)
+    $nextIds = @(@($Next) | Where-Object { $_ } | ForEach-Object { [string]$_.id })
+    $fixed = @(@($Current) | Where-Object { $_ -and [double]$_.score -ge $Min -and $nextIds -notcontains [string]$_.id })
+    if (-not $fixed.Count) { return @{ Urgent = $false; Ids = @(); Max = 0; Text = '' } }
+    $max = [double](@($fixed | ForEach-Object { [double]$_.score }) | Measure-Object -Maximum).Maximum
+    $ids = @($fixed | ForEach-Object { [string]$_.id })
+    return @{ Urgent = $true; Ids = $ids; Max = $max; Text = "it fixes $($fixed.Count) known vulnerabilit$(if ($fixed.Count -eq 1) { 'y' } else { 'ies' }) of the current version with CVSS $Min or more ($(@($ids | Select-Object -First 3) -join ', ')$(if ($ids.Count -gt 3) { ', ...' }); highest $max)" }
 }
