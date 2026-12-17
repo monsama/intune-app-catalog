@@ -3920,7 +3920,7 @@ $lhK = Get-LanguageScriptHead 'fr-CH' -Key 'fr-CH'
 Assert-True ($lhK -like "*`$Keyboard = '*'`r`n`$LanguageKey = 'fr-CH'`r`n" -and (Get-LanguageScriptHead 'fr-CH') -notmatch 'LanguageKey' -and (Get-LanguageScriptHead 'fr-CH' -Key "x'; calc") -notmatch 'LanguageKey' -and $lhK.StartsWith((Get-LanguageScriptHead 'fr-CH'))) "Get-LanguageScriptHead -Key (2.80.17): the language app's key after the choice, only a plain one, none for the first"
 $tgFns = @('Get-LanguageHistory', 'Get-LanguageTug') | ForEach-Object { $nm = $_; $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }
 $tgRun = { param([string]$Me, [string[]]$Entries)
-    & { $Key = $Me; $MarkerKey = 'HKLM:\X'; $hist = ($Entries -join ';')
+    & { Set-Variable -Name Key -Value $Me; Set-Variable -Name MarkerKey -Value 'HKLM:\X'; $hist = ($Entries -join ';')
         function Get-ItemProperty { [pscustomobject]@{ History = $hist } }
         . ([scriptblock]::Create($tgFns -join "`n"))
         $t = Get-LanguageTug; if ($t) { $t.Key } else { '' } } }
