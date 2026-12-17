@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.21
+
+- Windows language and region: its sign-in step's log in each user's temp folder is written in UTF-8 - Windows' own messages in German (umlauts) came out garbled. Update scripts, then Send to Intune.
+
 ## 2.80.20
 
 - While Intune is read, no part of a page stands empty: the device page (its groups, apps and other apps), a group's members, a user's apps, devices and groups and the app page's parts show placeholders or "Reading...", are marked busy for screen readers, and after 5 seconds say how long it has taken so far ("Still reading from Intune - it is answering slowly (12 s)") - a slow Intune no longer looks like a page that hangs.
