@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.26
+
+Seeing what is on the devices, and which of them need a look:
+- A device's page lists all software on it from Intune's inventory - name, version, publisher, filtered as you type, the catalog app it is linked (below "Other catalog apps found on it").
+- Devices > Software: everything Intune's inventory lists on your Windows devices, by name - on how many devices, its versions; a version opens the devices it is on. Chips for In the catalog, Not in the catalog and Several versions. Kept an hour (Refresh reads anew); Intune renews a device's inventory about once a week, so it isn't live.
+- Stuck devices: on an app's Devices part a device that checked in more than a day after its last state for the app (or after the app's groups were sent, when it never reported - and joined Intune more than a day ago) and still hasn't moved is marked "Stuck?" - its Intune agent keeps a broken state, which a sync or Try again doesn't change. A line above the list says how many, and Copy reset script gives the script that starts the app over on the PC (and, commented, the reset of every app's state there).
+- The device list says what needs a look: little free space (under 15 GB or 10 %), an older Windows build than most of your devices have, not compliant - marked beside the name and as views to filter by.
+
 ## 2.80.25
 
 - One Try again: "Try again on all devices..." both beside Refresh and under "Why installs fail" - the same upload of its package (every device checks the app again); from an error it also asks the devices that failed with it to check in now. "Try again now" sounded like only the failed ones.

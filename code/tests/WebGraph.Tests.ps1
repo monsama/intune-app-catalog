@@ -110,11 +110,17 @@ $answers = [ordered]@{
     "GET beta/deviceManagement/managedDevices/$md3" = @{ id = $md3; deviceName = 'PC-OLD-3'; azureADDeviceId = $oldDev3 }
     "GET v1.0/devices?`$filter=deviceId eq '$oldDev1'&`$select=id" = @{ value = @(@{ id = $oldEntra1 }) }
     # 2.38.101: Updates > By device - the devices whose name starts with what is typed, and one device's apps.
+    "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem,osVersion,freeStorageSpaceInBytes,totalStorageSpaceInBytes,complianceState&`$top=20" = @{ value = @(
+            @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     "GET beta/deviceManagement/managedDevices?`$filter=startswith(deviceName,'PC-OLD')&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     # 2.45.5: found by the primary user's sign-in name.
+    "GET beta/deviceManagement/managedDevices?`$filter=startswith(userPrincipalName,'three')&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem,osVersion,freeStorageSpaceInBytes,totalStorageSpaceInBytes,complianceState&`$top=20" = @{ value = @(
+            @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }) }
     "GET beta/deviceManagement/managedDevices?`$filter=startswith(userPrincipalName,'three')&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem&`$top=20" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }) }
+    "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem,osVersion,freeStorageSpaceInBytes,totalStorageSpaceInBytes,complianceState&`$top=999" = @{ value = @(
+            @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     "GET beta/deviceManagement/managedDevices?`$filter=operatingSystem eq 'Windows'&`$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem&`$top=999" = @{ value = @(
             @{ id = $md3; deviceName = 'PC-OLD-3'; userPrincipalName = 'three@example.test'; lastSyncDateTime = '2026-11-21T08:00:00Z' }, @{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'one@example.test'; lastSyncDateTime = '0001-01-01T00:00:00Z' }) }
     # 2.39.0: the Devices page - the device's groups, and the catalog apps they give it.
@@ -131,6 +137,13 @@ $answers = [ordered]@{
     "PATCH v1.0/groups/$olderGroupId" = $null
     "POST v1.0/groups/$olderGroupId/members/`$ref" = $null
     "DELETE v1.0/groups/$olderGroupId/members/$oldEntraDone/`$ref" = $null
+    # 2.80.26: Devices > Software - the whole inventory by name, Windows only; one version's devices.
+    'GET beta/deviceManagement/detectedApps?$select=id,displayName,version,publisher,deviceCount,platform&$top=999' = @{ value = @(
+            @{ id = 'sw-1'; displayName = 'ZZ Tool'; version = '1.0'; publisher = 'ZZ Corp'; deviceCount = 3; platform = 'windows' },
+            @{ id = 'sw-2'; displayName = 'ZZ Tool'; version = '2.0'; publisher = ''; deviceCount = 1; platform = 'windows' },
+            @{ id = 'sw-3'; displayName = $linkedName; version = '1.0'; publisher = 'Vendor'; deviceCount = 8; platform = 'windows' },
+            @{ id = 'sw-4'; displayName = 'ZZ Phone App'; version = '5'; publisher = 'Phone'; deviceCount = 9; platform = 'ios' }) }
+    'GET beta/deviceManagement/detectedApps/sw-1/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'a@x'; lastSyncDateTime = '2026-12-01T08:00:00Z' }) }
     # Apps worth adding: the whole inventory - one app the catalog lacks, one it has.
     'GET beta/deviceManagement/detectedApps?$select=id,displayName,version,deviceCount&$top=999' = @{ value = @(
             @{ displayName = 'ZZ Suggest Me'; version = '1.0'; deviceCount = 4 }, @{ displayName = 'ZZ Suggest Me (x64)'; version = '1.1'; deviceCount = 2 },
@@ -723,6 +736,11 @@ try {
     Check (-not $invName.ok) 'inventory (2.46.0): a name on devices with control characters is refused'
     $dvUser = Invoke-Api '/api/device-find' @{ query = 'three' }
     Check ($dvUser.ok -and (@($dvUser.devices).name -join ',') -eq 'PC-OLD-3' -and @($dvUser.devices)[0].user -eq 'three@example.test') 'devices (2.45.5): found by the primary user''s sign-in name - filters Intune doesn''t answer are left out' ($dvUser | ConvertTo-Json -Compress -Depth 4)
+    $swList = Invoke-Api '/api/software' @{ fresh = $true }
+    $swTool = @($swList.items | Where-Object { $_.name -eq 'ZZ Tool' })[0]
+    $swLinked = @($swList.items | Where-Object { $_.name -eq $linkedName })[0]
+    $swDev = Invoke-Api '/api/software-devices' @{ id = 'sw-1' }
+    Check ($swList.ok -and $swTool -and $swTool.devices -eq 4 -and $swTool.publisher -eq 'ZZ Corp' -and (@($swTool.versions | ForEach-Object { $_.version }) -join ',') -eq '1.0,2.0' -and -not $swTool.app -and $swLinked.app -eq $linkedName -and -not @($swList.items | Where-Object { $_.name -eq 'ZZ Phone App' }).Count -and $swDev.ok -and @($swDev.devices).Count -eq 1 -and $swDev.devices[0].name -eq 'PC-OLD-1' -and -not (Invoke-Api '/api/software-devices' @{ id = '../x' }).ok) 'software (2.80.26): every program by name with its versions and devices, Windows only, the catalog app it is; one version''s devices' "$($swList | ConvertTo-Json -Compress -Depth 5) / $($swDev | ConvertTo-Json -Compress -Depth 4)"
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
     # 2.80.4: Sync now watched by the server - the bell's line once the device checked in.
     $logFrom = [int](Invoke-Api '/api/log' @{ from = 0 }).next

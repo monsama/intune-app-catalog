@@ -559,7 +559,7 @@ function Global:Clear-WebIntuneCaches {
     if ($All) {
         # Emptied, not taken away (sweep 2.80.16): a read running meanwhile writes into them afterwards.
         foreach ($k in 'InventoryCache', 'DeviceInvCache', 'HomeFailCache', 'InstalledCache', 'OlderReadCache', 'ParentRowsCache') { $c = $Global:App.$k; if ($c -is [hashtable]) { $c.Clear() } }
-        $Global:App.EntraGroupsCache = $null; $Global:App.LastInstallOverview = $null
+        $Global:App.EntraGroupsCache = $null; $Global:App.LastInstallOverview = $null; $Global:App.SoftwareCache = $null
     }
 }
 
@@ -1117,6 +1117,8 @@ function Global:Invoke-WebApi {
         '/api/older-group'      { return (Start-WebOlderGroup $Data) }
         '/api/older-group-remove' { return (Remove-WebOlderGroup $Data) }
         '/api/device-find'      { return (Find-WebDevices $Data) }
+        '/api/software'         { return (Get-WebSoftware $Data) }
+        '/api/software-devices' { return (Get-WebSoftwareDevices $Data) }
         '/api/app-inventory'    { return (Get-WebAppReadCached 'inventory' $Data { Get-WebAppInventory $Data }) }
         '/api/app-inventory-devices' { return (Get-WebAppInventoryDevices $Data) }
         '/api/device-apps'      { return (Get-WebDeviceApps $Data) }

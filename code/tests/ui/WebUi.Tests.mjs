@@ -755,6 +755,53 @@ try {
         canRetryApp({ hasAppId: true, wingetId: 'Vendor.Tool' }), canRetryApp({ hasAppId: true, wingetId: '' }), canRetryApp({ hasAppId: false, wingetId: 'Vendor.Tool' }),
         canRetryApp({ hasAppId: true, wingetId: '9NBLGGH4NNS1' }), canRetryApp({ hasAppId: true, office: { channel: 'x' } }), canRetryApp({ hasAppId: true, wingetId: '', msHint: 'x' })].join(','));
       check(retryable === 'true,true,false,false,false,false', `${label}: Try again on all devices - for apps with a package in Intune only`, retryable);
+      // 2.80.26: all software on a device (filtered, the catalog app linked); stuck devices; the device list's health marks;
+      // the software on all devices (by name, its versions, chips).
+      const inv = await page.evaluate(async () => {
+        devSw = [{ name: 'ZZ Alpha', version: '1.0', publisher: 'A Corp', app: 'ZZ Alpha' }, { name: 'ZZ Beta', version: '2.0', publisher: 'B Corp', app: '' }];
+        $('devSwFilter').value = ''; drawDevSoftware();
+        const all = $('devSoftware').querySelectorAll('tr').length, count = $('devSwCount').textContent, link = !!$('devSoftware').querySelector('button.linkbtn');
+        $('devSwFilter').value = 'b corp'; drawDevSoftware();
+        const one = [...$('devSoftware').querySelectorAll('tr')].map(r => r.cells[0].textContent).join('|'), count2 = $('devSwCount').textContent;
+        $('devSwFilter').value = ''; devSw = []; drawDevSoftware();
+        const now = Date.now(), iso = ms => new Date(ms).toISOString();
+        const app = { sentAt: { g: iso(now - 3 * 864e5) } };
+        const stuck = [
+          isStuck({ state: 'Waiting for report', waiting: true, lastSync: iso(now - 3600e3) }, app),
+          isStuck({ state: 'Waiting for report', waiting: true, lastSync: iso(now - 3600e3) }, { sentAt: { g: iso(now - 3600e3 * 2) } }),
+          isStuck({ state: 'Install Pending', lastSeen: iso(now - 2 * 864e5), lastSync: iso(now - 3600e3) }, app),
+          isStuck({ state: 'Install Pending', lastSeen: iso(now - 7200e3), lastSync: iso(now - 3600e3) }, app),
+          isStuck({ state: 'Failed', lastSeen: iso(now - 2 * 864e5), lastSync: iso(now - 3600e3) }, app),
+          isStuck({ state: 'Waiting for report', waiting: true }, app),
+          isStuck({ state: 'Waiting for report', waiting: true, lastSync: iso(now - 3600e3), enrolled: iso(now - 5 * 3600e3) }, app)].join(',');
+        const script = resetAppScript('11111111-2222-3333-4444-555555555555');
+        devChips([{ osVersion: '10.0.26200.1' }, { osVersion: '10.0.26200.2' }, { osVersion: '10.0.26300.1' }]);
+        const most = devNewestBuild; devOnly = ''; devChips(devAll || []);
+        devNewestBuild = 26200;
+        const marks = devMarks({ freeGB: 8, totalGB: 256, osVersion: '10.0.22631.4460', compliance: 'noncompliant' }).map(m => m.textContent).join('|');
+        const none = devMarks({ freeGB: 120, totalGB: 256, osVersion: '10.0.26200.100', compliance: 'compliant' }).length;
+        const keep = api;
+        api = path => path === '/api/software' ? Promise.resolve({ ok: true, at: new Date().toISOString(), items: [
+          { name: 'ZZ Tool', publisher: 'ZZ Corp', devices: 4, versions: [{ id: 'sw-1', version: '1.0', devices: 3 }, { id: 'sw-2', version: '2.0', devices: 1 }], app: '' },
+          { name: 'ZZ Linked', publisher: 'V', devices: 8, versions: [{ id: 'sw-3', version: '1.0', devices: 8 }], app: 'ZZ Linked' }] })
+          : path === '/api/software-devices' ? Promise.resolve({ ok: true, devices: [{ id: 'd9', name: 'PC-9', user: 'n@x', lastSync: '' }] }) : keep(path);
+        try {
+          swAll = null; swOnly = ''; swOpen = '';
+          await openSoftware(true);
+          const rows = $('swRows').querySelectorAll('tr.swrow').length, chips = [...$('swChips').children].map(c => c.textContent).join('|'), shown = !$('swDetail').hidden;
+          $('swRows').querySelector('tr.swrow').click();
+          const vers = $('swRows').querySelectorAll('.swver').length;
+          $('swRows').querySelector('.swver button').click(); await new Promise(r => setTimeout(r, 50));
+          const devs = [...$('swRows').querySelectorAll('.swdevs .chip')].map(c => c.textContent).join('|');
+          swOnly = 'catalog'; drawSoftware(); const cat = $('swRows').querySelectorAll('tr.swrow').length;
+          $('swDetail').hidden = true; $('devEmpty').hidden = false;
+          return { most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat };
+        } finally { api = keep; }
+      });
+      check(inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
+      check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
+      check(inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, not compliant marked; a healthy one not`, inv.marks);
+      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Several versions 1$/.test(inv.chips) && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions`, JSON.stringify(inv));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];

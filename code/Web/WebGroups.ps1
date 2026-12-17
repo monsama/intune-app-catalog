@@ -1039,7 +1039,8 @@ function Global:Find-WebDevices {
     if ($q -and ($q.Length -gt 80 -or $q -notmatch '^[\w.\-@ ]+$')) { return @{ ok = $false; error = 'Search with letters, digits, dots, dashes, @ and spaces only.' } }
     $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
-        $sel = '&$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem'
+        # 2.80.26: its health too - free space, Windows build, compliance (the list's views and marks).
+        $sel = '&$select=id,deviceName,userPrincipalName,userDisplayName,lastSyncDateTime,operatingSystem,osVersion,freeStorageSpaceInBytes,totalStorageSpaceInBytes,complianceState'
         if ($q) {
             $lit = $q.Replace("'", "''")
             $byName = New-Object System.Collections.Generic.List[object]
@@ -1077,7 +1078,9 @@ function Global:Find-WebDevices {
             $ls = $_.lastSyncDateTime
             $ls = if ($ls -is [datetime]) { $ls.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture) } else { [string]$ls }
             $t = [datetime]::MinValue; if ([datetime]::TryParse($ls, [ref]$t) -and $t.Year -le 2001) { $ls = '' }
-            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; userName = [string]$_.userDisplayName; lastSync = $ls; os = [string]$_.operatingSystem } } | Sort-Object { $_.name })
+            $free = [double]$(if ($null -ne $_.freeStorageSpaceInBytes) { $_.freeStorageSpaceInBytes } else { 0 }); $total = [double]$(if ($null -ne $_.totalStorageSpaceInBytes) { $_.totalStorageSpaceInBytes } else { 0 })
+            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; userName = [string]$_.userDisplayName; lastSync = $ls; os = [string]$_.operatingSystem
+                osVersion = [string]$_.osVersion; freeGB = $(if ($total -gt 0) { [Math]::Round($free / 1GB, 1) } else { $null }); totalGB = $(if ($total -gt 0) { [Math]::Round($total / 1GB, 1) } else { $null }); compliance = [string]$_.complianceState } } | Sort-Object { $_.name })
     return @{ ok = $true; devices = $list; truncated = $more }
 }
 
@@ -1092,7 +1095,7 @@ function Global:Read-WebDeviceDetectedApps {
     $hit = $Global:App.DeviceInvCache[$Id]
     if (-not $Fresh -and $hit -and ((Get-Date) - $hit.At).TotalMinutes -lt $MaxAgeMinutes) { return @($hit.Apps) }
     $list = New-Object System.Collections.Generic.List[object]
-    $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$Id/detectedApps?`$select=displayName,version&`$top=999"
+    $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$Id/detectedApps?`$select=displayName,version,publisher&`$top=999"
     for ($p = 0; $u -and $p -lt 10; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }
     $Global:App.DeviceInvCache[$Id] = @{ At = (Get-Date); Apps = $list.ToArray() }
     return $list.ToArray()
@@ -1173,7 +1176,17 @@ function Global:Get-WebDeviceApps {
             }
         }
     }
+    # Everything Intune's inventory lists on it (2.80.26) - the catalog app it is, when one matches by its name on devices.
+    $pats = @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.office } | ForEach-Object { @{ Name = [string]$_.appName; Pat = (Get-InstalledNamePattern $(if ($_.detectedName) { [string]$_.detectedName } else { [string]$_.appName })) } })
+    $seenSw = @{}
+    $software = @(@($read.value.Apps) | Where-Object { ([string]$_.displayName).Trim() } | Sort-Object { [string]$_.displayName }, { [string]$_.version } | ForEach-Object {
+            $k = ([string]$_.displayName).Trim().ToLowerInvariant() + '|' + ([string]$_.version).Trim()
+            if ($seenSw.ContainsKey($k)) { return }; $seenSw[$k] = $true
+            $dn = ([string]$_.displayName).Trim()
+            $cat = @($pats | Where-Object { $dn -match $_.Pat } | Select-Object -First 1)
+            [ordered]@{ name = $dn; version = ([string]$_.version).Trim(); publisher = ([string]$_.publisher).Trim(); app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' }) } })
     return @{ ok = $true; device = [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; user = [string]$d.userPrincipalName; lastSync = $ls; os = [string]$d.operatingSystem; entraId = [string]$read.value.Entra }
+        software = $software
         older = $older.ToArray(); current = $current.ToArray(); groups = $(if ($null -ne $groups) { @($groups | Sort-Object) } else { $null }); groupsRead = ($null -ne $groups); assigned = $assigned.ToArray() }
 }
 

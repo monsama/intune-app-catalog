@@ -855,6 +855,31 @@ function Global:Get-WebInstallStatus {
             state = $(if ($old) { "Has $beforeVersion" } else { 'Waiting for report' })
             detail = "In $(@($_.Groups) -join ', ')$(if ($old) { " - $beforeVersion is installed; it is updated when the device checks in (Company Portal > Sync speeds it up)" })"
             error = ''; version = $(if ($old) { $beforeVersion } else { '' }); lastSeen = ''; meaning = ''; fix = ''; waiting = $true; previous = [bool]$old } })
+    # 2.80.26: the last sync of devices that never reported too (up to 50, by name) - a device that checked in a day after
+    # the app's groups were sent and still hasn't reported is stuck, not waiting (the page says so).
+    $wNames = @($waiting | Where-Object { $_.device -and -not $_.previous } | ForEach-Object { [string]$_.device } | Select-Object -Unique -First 50)
+    if ($wNames.Count) {
+        $wl = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+            param($Graph)
+            $out = @{}
+            for ($i = 0; $i -lt $wNames.Count; $i += 20) {
+                $chunk = @($wNames[$i..([Math]::Min($i + 20, $wNames.Count) - 1)]); $k = 0
+                $body = @{ requests = @($chunk | ForEach-Object { $k++; @{ id = "$k"; method = 'GET'; url = "/deviceManagement/managedDevices?`$filter=" + [Uri]::EscapeDataString("deviceName eq '$($_.Replace("'", "''"))'") + '&$select=deviceName,lastSyncDateTime,enrolledDateTime' } }) }
+                $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+                foreach ($y in @($res.responses)) { if ([int]$y.status -lt 300 -and $y.body) { foreach ($d in @($y.body.value)) { if ($d.deviceName) { $out[([string]$d.deviceName).ToLowerInvariant()] = @{ Sync = $d.lastSyncDateTime; Enrolled = $d.enrolledDateTime } } } } }
+            }
+            $out
+        }.GetNewClosure()
+        if ($wl.ok) {
+            foreach ($row in $waiting) {
+                if (-not $row.device) { continue }
+                $w = $wl.value[([string]$row.device).ToLowerInvariant()]; if (-not $w) { continue }
+                $u = ConvertTo-WebUtcTime $w.Sync; if ($u -and $u.Year -gt 2000) { $row['lastSync'] = $u.ToString('o') }
+                # When it joined Intune: a device set up a few hours ago isn't stuck, only new.
+                $e = ConvertTo-WebUtcTime $w.Enrolled; if ($e -and $e.Year -gt 2000) { $row['enrolled'] = $e.ToString('o') }
+            }
+        }
+    }
     return @{ ok = $true; app = $name; rows = @($rows) + @($waiting); waiting = $waiting.Count; onPrevious = @($waiting | Where-Object { $_.previous }).Count; previousVersion = $beforeVersion; truncated = [bool]$report.Truncated; summary = (Format-InstallStatusSummary @($report.Rows))
         targetNotes = @($exp.Notes)
         # 2.79.4: the apps that need it (its rows say which PCs have them) - '' when it isn't a dependency.
