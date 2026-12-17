@@ -1,0 +1,284 @@
+# Intune App Catalog - web interface: safer releases (2.80.28) - known problems per package, the check before sending,
+# known vulnerabilities (NVD) and the app registration's credentials.
+
+<#
+  2.80.28: what makes a release safer before it reaches devices - each package's known problems here (kept when a
+  release is held, withdrawn or rolled back, or devices don't detect it), one check of an app before it is sent or
+  released, the deployed versions' known vulnerabilities (NVD), a copy of the catalog's backup in a second place and
+  the app registration's own certificates and secrets in Entra ID.
+#>
+
+# ---------------------------------------------------------------- known problems per package
+
+function Global:Get-WebPackageIssues {
+    # The kept problems: key (Get-PackageIssueKey) -> entries. Read once, then kept in memory.
+    if ($Global:App.PackageIssues) { return $Global:App.PackageIssues }
+    $h = [hashtable]::Synchronized(@{})
+    $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'package-issues.json'
+    if (Test-Path -LiteralPath $file) {
+        try { $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($p in $j.PSObject.Properties) { $h[$p.Name] = @($p.Value) } } catch { Write-Log "[WARN] package-issues.json couldn't be read: $($_.Exception.Message)" }
+    }
+    $Global:App.PackageIssues = $h
+    return $h
+}
+
+function Global:Add-WebPackageIssue {
+    # One problem with -App's package, kept for every app with the same package (Add-PackageIssue). Never throws.
+    param($App, [string]$Kind, [string]$Version, [string]$Text)
+    try {
+        $key = Get-PackageIssueKey $App
+        if (-not $key) { return }
+        $store = Get-WebPackageIssues
+        [System.Threading.Monitor]::Enter($store.SyncRoot)
+        try {
+            # Said again within a day (Home asks every minute): kept as it is, the file not written again.
+            $same = @(@($store[$key]) | Where-Object { $_ -and [string]$_.kind -eq $Kind -and [string]$_.version -eq $Version -and $(try { ([DateTime]::UtcNow - ([datetime]::Parse([string]$_.at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()).TotalHours -lt 24 } catch { $false }) })
+            if ($same.Count -and ($Kind -eq 'detection' -or [string]$same[0].text -eq $Text)) { return }
+            [void](Add-PackageIssue -Store $store -Key $key -Kind $Kind -Version $Version -Text $Text -Now (Get-Date))
+            $plain = [ordered]@{}; foreach ($k in @($store.Keys | Sort-Object)) { $plain[$k] = @($store[$k]) }
+            $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'package-issues.json'
+            $tmp = "$file.tmp"
+            [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $plain -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+            Move-Item -LiteralPath $tmp -Destination $file -Force
+        }
+        finally { [System.Threading.Monitor]::Exit($store.SyncRoot) }
+    }
+    catch { Write-Log "[WARN] A known problem of $($App.appName) wasn't kept: $($_.Exception.Message)" }
+}
+
+function Global:Remove-WebPackageIssue {
+    # A kept problem taken back - a withdrawal that wasn't the package's fault (its download was gone from winget). Never throws.
+    param($App, [string]$Kind, [string]$Version)
+    try {
+        $key = Get-PackageIssueKey $App; $store = Get-WebPackageIssues
+        if (-not $key -or -not $store.ContainsKey($key)) { return }
+        [System.Threading.Monitor]::Enter($store.SyncRoot)
+        try {
+            $store[$key] = @(@($store[$key]) | Where-Object { $_ -and -not ([string]$_.kind -eq $Kind -and [string]$_.version -eq $Version) })
+            $plain = [ordered]@{}; foreach ($k in @($store.Keys | Sort-Object)) { if (@($store[$k]).Count) { $plain[$k] = @($store[$k]) } }
+            $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'package-issues.json'
+            [System.IO.File]::WriteAllText("$file.tmp", (ConvertTo-Json -InputObject $plain -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
+            Move-Item -LiteralPath "$file.tmp" -Destination $file -Force
+        }
+        finally { [System.Threading.Monitor]::Exit($store.SyncRoot) }
+    }
+    catch { Write-Log "[WARN] A known problem of $($App.appName) wasn't taken back: $($_.Exception.Message)" }
+}
+
+function Global:Get-WebPackageIssueText {
+    # What went wrong with -App's package here before ('' when nothing in the last year).
+    param($App)
+    try { return [string](Get-PackageIssueSummary -Entries @((Get-WebPackageIssues)[(Get-PackageIssueKey $App)]) -Now (Get-Date)).Text } catch { return '' }
+}
+
+# ---------------------------------------------------------------- known vulnerabilities (NVD)
+
+function Global:Get-WebCveCache {
+    # NVD's answers kept per product ("vendor:product" -> @{ at; total; error; items }) - read once, then in memory.
+    if ($Global:App.CveCache) { return $Global:App.CveCache }
+    $h = [hashtable]::Synchronized(@{})
+    $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'cve-cache.json'
+    if (Test-Path -LiteralPath $file) {
+        try { $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($p in $j.PSObject.Properties) { $h[$p.Name] = $p.Value } } catch { Write-Log "[WARN] cve-cache.json couldn't be read: $($_.Exception.Message)" }
+    }
+    $Global:App.CveCache = $h
+    return $h
+}
+
+function Global:Save-WebCveCache {
+    $h = Get-WebCveCache
+    $plain = [ordered]@{}; foreach ($k in @($h.Keys | Sort-Object)) { $plain[$k] = $h[$k] }
+    $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'cve-cache.json'
+    $tmp = "$file.tmp"
+    [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $plain -Depth 8 -Compress), (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $file -Force
+}
+
+function Global:Read-WebNvdProduct {
+    <#
+      Every vulnerability the NVD lists for -Product ("vendor:product") - its answers, page by page (2000 each, at most
+      five pages), kept small (ConvertTo-CveCacheItems). Without an API key the NVD takes 5 requests in 30 seconds, so
+      pages are 6.5 seconds apart. Throws with the reason. In test mode the test answers' "nvd" part answers (per product).
+    #>
+    param([string]$Product)
+    $pages = New-Object System.Collections.Generic.List[object]
+    if ($Global:App.TestGraph) {
+        $t = $Global:App.TestGraph.Answers.nvd
+        $one = if ($t) { $t.$Product } else { $null }
+        if (-not $one) { throw "404 Not Found (the test answers have no NVD product $Product)" }
+        $pages.Add($one)
+    }
+    else {
+        $start = 0
+        for ($n = 0; $n -lt 5; $n++) {
+            if ($n -or $Global:App.NvdLastCall) {
+                $wait = 6500 - [int]([DateTime]::UtcNow - [datetime]$(if ($Global:App.NvdLastCall) { $Global:App.NvdLastCall } else { [DateTime]::MinValue })).TotalMilliseconds
+                if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+            }
+            $uri = "https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=$([Uri]::EscapeDataString("cpe:2.3:a:$($Product):*:*:*:*:*:*:*:*"))&resultsPerPage=2000&startIndex=$start&noRejected"
+            $Global:App.NvdLastCall = [DateTime]::UtcNow
+            $bytes = Invoke-WebHttpsGet -Uri $uri -MaxBytes 96MB -TimeoutSec 120
+            $page = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+            $pages.Add($page)
+            $start += [int]$page.resultsPerPage
+            if (-not [int]$page.resultsPerPage -or $start -ge [int]$page.totalResults) { break }
+        }
+    }
+    $items = New-Object System.Collections.Generic.List[object]
+    $total = 0
+    foreach ($p in $pages) { $total = [Math]::Max($total, [int]$p.totalResults); foreach ($i in @(ConvertTo-CveCacheItems -Response $p -Product $Product)) { $items.Add($i) } }
+    return @{ total = $total; items = $items.ToArray() }
+}
+
+function Global:Get-WebCveVersion {
+    # The version of -App devices are given: the catalog's (pinned) version, else winget's newest.
+    param($App)
+    $v = [string]$(if ($App.metadata) { $App.metadata.appVersion })
+    if (-not $v -and $App.wingetId -and $Global:App.WingetLatest) { $v = [string]$Global:App.WingetLatest[([string]$App.wingetId).ToLowerInvariant()] }
+    return $v
+}
+
+function Global:Update-WebCveData {
+    <#
+      The NVD asked again for the catalog's deployed apps (in Intune, not being retired) whose answer is older than 7 days
+      (or -Force), oldest first, at most -Max products a run. @{ looked; failed = @(product: reason) }.
+    #>
+    param([int]$Max = 15, [switch]$Force, [string[]]$Names = @())
+    $cache = Get-WebCveCache
+    $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and -not $_.retiringSince -and (-not $Names.Count -or $Names -contains [string]$_.appName) })
+    $products = @($apps | ForEach-Object { Get-CpeProduct $_ } | Where-Object { $_ } | Sort-Object -Unique)
+    $age = { param($p) $e = $cache[$p]; if (-not $e -or -not [string]$e.at) { return [double]::MaxValue }; try { return ([DateTime]::UtcNow - ([datetime]::Parse([string]$e.at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()).TotalDays } catch { return [double]::MaxValue } }
+    $due = @($products | Where-Object { $Force -or (& $age $_) -ge 7 } | Sort-Object { & $age $_ } -Descending | Select-Object -First $Max)
+    $failed = New-Object System.Collections.Generic.List[string]
+    foreach ($p in $due) {
+        try {
+            $r = Read-WebNvdProduct -Product $p
+            $cache[$p] = [ordered]@{ at = [DateTime]::UtcNow.ToString('o'); total = [int]$r.total; error = ''; items = @($r.items) }
+        }
+        catch {
+            $why = Get-InnermostErrorMessage $_.Exception
+            $failed.Add("${p}: $why")
+            # What was read before stays - only the error is new; asked again at the next run.
+            $old = $cache[$p]
+            $cache[$p] = [ordered]@{ at = $(if ($old) { [string]$old.at } else { '' }); total = $(if ($old) { [int]$old.total } else { 0 }); error = $why; items = @($(if ($old) { $old.items })) }
+        }
+    }
+    if ($due.Count) { try { Save-WebCveCache } catch { $failed.Add("cve-cache.json: $($_.Exception.Message)") } }
+    return @{ looked = $due.Count; failed = $failed.ToArray() }
+}
+
+function Global:Get-WebAppCves {
+    <#
+      -App's known vulnerabilities from the kept NVD answers: @{ product; version; checked; at; error; nvdEmpty; count;
+      max; ids; items (the first 10) } - $null when it has no NVD product (an own package without one, a Store app).
+    #>
+    param($App)
+    $product = Get-CpeProduct $App
+    if (-not $product) { return $null }
+    $version = Get-WebCveVersion $App
+    $e = (Get-WebCveCache)[$product]
+    if (-not $e -or -not [string]$e.at) { return @{ product = $product; version = $version; checked = $false; error = $(if ($e) { [string]$e.error } else { '' }); count = 0; max = 0; ids = @(); items = @() } }
+    # Judged once per product, version and answer (Home asks every minute; a product can have thousands of entries).
+    if (-not $Global:App.CveFound) { $Global:App.CveFound = [hashtable]::Synchronized(@{}) }
+    $memo = "$product|$version|$([string]$e.at)"
+    $found = $Global:App.CveFound[$memo]
+    if ($null -eq $found) {
+        $found = @(Get-CveFindings -Items @($e.items) -Product $product -Version $version)
+        if ($Global:App.CveFound.Count -gt 500) { $Global:App.CveFound.Clear() }
+        $Global:App.CveFound[$memo] = $found
+    }
+    $found = @($found)
+    return @{ product = $product; version = $version; checked = $true; at = [string]$e.at; error = [string]$e.error; nvdEmpty = ([int]$e.total -eq 0)
+        count = $found.Count; max = $(if ($found.Count) { [double]$found[0].score } else { 0 }); ids = @($found | ForEach-Object { $_.id })
+        items = @($found | Select-Object -First 10 | ForEach-Object { [ordered]@{ id = $_.id; score = $_.score; severity = $_.severity; text = $_.text } }) }
+}
+
+function Global:Get-WebCveReport {
+    <#
+      The nightly run's lines: each deployed app with a known vulnerability of CVSS 7 or more in the version devices
+      get - 'cve' when it is new since the last run (kept in the reports folder), 'cve known' when it was said before.
+    #>
+    param([string]$ReportDir, [switch]$PlanOnly)
+    $out = New-Object System.Collections.Generic.List[object]
+    $now = @{}
+    foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })) {
+        $c = Get-WebAppCves $a
+        if (-not $c -or -not $c.checked -or -not $c.count -or [double]$c.max -lt 7) { continue }
+        $high = @($c.items | Where-Object { [double]$_.score -ge 7 })
+        $key = "$($a.appName)|$($c.version)"
+        $now[$key] = @($high | ForEach-Object { $_.id })
+        $out.Add([ordered]@{ app = [string]$a.appName; key = $key; ids = @($high | ForEach-Object { $_.id }); text = "$($c.version) has $(Format-Count $c.count 'known vulnerability') (NVD, $($c.product)) - highest CVSS $($c.max): $(@($high | Select-Object -First 4 | ForEach-Object { "$($_.id) ($($_.score))" }) -join ', ')$(if ($high.Count -gt 4) { ', ...' }). A newer version may fix them - its page lists them." })
+    }
+    $file = Join-Path $ReportDir 'cve-known.json'
+    $before = @{}
+    if (Test-Path -LiteralPath $file) { try { $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($p in $j.PSObject.Properties) { $before[$p.Name] = @($p.Value) } } catch { } }
+    $lines = foreach ($o in $out) {
+        $old = @($before[$o.key])
+        $new = @($o.ids | Where-Object { $old -notcontains $_ })
+        [ordered]@{ app = $o.app; outcome = $(if ($new.Count) { 'cve' } else { 'cve known' }); text = $o.text }
+    }
+    if (-not $PlanOnly) { try { Set-Content -LiteralPath $file -Value (ConvertTo-Json -InputObject $now -Depth 4) -Encoding UTF8 } catch { } }
+    return @($lines)
+}
+
+# ---------------------------------------------------------------- one app's check before it is sent
+
+function Global:Get-WebAppCheck {
+    <#
+      2.80.28: -Data.name's check before it is sent or released (Get-AppSendCheck) - detection, silent install, restart,
+      install scope, dependencies, known problems, known vulnerabilities (a package to build again is said by the page).
+      @{ ok; level; items; checked; cves }.
+    #>
+    param($Data)
+    $catalog = Read-WebCatalogRecords
+    $a = $catalog.Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
+    $m = $a.metadata
+    $wid = [string]$a.wingetId
+    $kind = if ($a.office -and -not $wid) { 'office' } elseif ($wid -and (Test-StoreProductId $wid)) { 'store' } elseif ($wid) { 'winget' } elseif (($m -and $m.PSObject.Properties['starterId'] -and [string]$m.starterId) -or ($m -and [string]$m.installCommand -match '(?i)\.ps1\b|powershell')) { 'script' } else { 'package' }
+    $facts = @{ Kind = $kind }
+    $installer = $null
+    if ($kind -in 'package', 'script') {
+        if ($a.managedUpdates) { $facts.Detection = Test-VersionDetectionRule $(if ($m) { $m.detectionRule }) }
+        try { $installer = Get-WebInstallerInfo $a.appName -SetupFile ([string]$a.setupFile) } catch { }
+        if ($installer -and $installer.found) { $facts.Preflight = @(Get-ReleasePreflight -App $a -Installer $installer) }
+        if ($kind -eq 'package') { $facts.Silent = Get-SilentInstallWarning -Command ([string]$(if ($m) { $m.installCommand })) -SetupFile ([string]$a.setupFile) }
+    }
+    if ($m) { $facts.Restart = [string]$m.deviceRestartBehavior }
+    if ($kind -eq 'winget') { try { $facts.Scope = Get-WebNoMachineScope -App $a -Version ([string](Get-WebCveVersion $a)) } catch { } }
+    $facts.Cycle = Find-DependencyCycle -Apps @($catalog.Apps)
+    if ($facts.Cycle -and $facts.Cycle -notmatch [regex]::Escape([string]$a.appName)) { $facts.Cycle = '' }
+    $facts.Issues = Get-WebPackageIssueText $a
+    $cves = Get-WebAppCves $a
+    if ($cves -and $cves.checked) { $facts.Cves = @{ Count = $cves.count; Max = $cves.max; Ids = @($cves.ids) } }
+    $facts.NoGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
+    $r = Get-AppSendCheck -Facts $facts
+    return @{ ok = $true; level = $r.Level; items = @($r.Items); checked = @($r.Checked); cves = $cves; cveOn = [bool]$Global:App.ReleasePolicy.CveCheck }
+}
+
+function Global:Invoke-WebCveNow {
+    # "Look up now" on an app's page: the NVD asked for this app's product at once (not waiting for the nightly run).
+    param($Data)
+    $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
+    $p = Get-CpeProduct $a
+    if (-not $p) { return @{ ok = $false; error = "$($a.appName) has no NVD product to look up - set one (vendor:product) on its page." } }
+    $cache = Get-WebCveCache
+    try { $r = Read-WebNvdProduct -Product $p; $cache[$p] = [ordered]@{ at = [DateTime]::UtcNow.ToString('o'); total = [int]$r.total; error = ''; items = @($r.items) }; Save-WebCveCache }
+    catch { return @{ ok = $false; error = "The NVD couldn't be asked: $(Get-InnermostErrorMessage $_.Exception)" } }
+    return @{ ok = $true; cves = (Get-WebAppCves $a) }
+}
+
+# ---------------------------------------------------------------- the app registration's credentials
+
+function Global:Get-WebAppCredentialCheck {
+    # The app registration's certificates and secrets in Entra ID (Application.Read.All, optional): @{ Level; Text }, $null when it can't be read.
+    $cid = [string]$Global:App.GraphClientId
+    if (-not $cid -or $cid -notmatch '^[0-9a-fA-F-]{36}$') { return $null }
+    $r = Invoke-WebGraph -Permission 'Application.Read.All' -Optional -Action { param($Graph) & $Graph "https://graph.microsoft.com/v1.0/applications(appId='$cid')?`$select=keyCredentials,passwordCredentials" }.GetNewClosure()
+    if ($Global:App.MissingPermissions -and $Global:App.MissingPermissions.ContainsKey('Application.Read.All')) { $Global:App.MissingPermissions.Remove('Application.Read.All') }
+    if (-not $r.ok -or -not $r.value) { return $null }
+    $h = Get-AppCredentialHealth -KeyCredentials @($r.value.keyCredentials) -PasswordCredentials @($r.value.passwordCredentials) -Now (Get-Date)
+    if (-not $h.Text) { return $null }
+    return $h
+}

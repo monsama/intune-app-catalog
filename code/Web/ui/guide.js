@@ -386,6 +386,8 @@ async function fillPanel(a, into) {
       // Opened right here (the same click reaching the page would close the menu again at once).
       btn('More ▾', 'Every action for this app', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); })));
   panelSections(p, s, !!into);
+  // 2.80.28: on the app's page, one look before it is sent or released (read after the rest - it may ask the network).
+  if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck); } }
   p.hidden = false;
   if (panelRefocus) { const t = [...p.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === panelRefocus); panelRefocus = ''; if (t) t.focus(); }
 }
@@ -393,6 +395,51 @@ async function fillPanel(a, into) {
 // ---------------------------------------------------------------- the release timeline: Pilot > rings > Everyone
 // The side panel in blocks (2.40.2): its stage and next step as one card in the stage's colour, then its facts under
 // three small headings - the version, Intune, who gets it - instead of one long list.
+// 2.80.28: an app's check before it is sent or released - detection, silent install, restart, install scope,
+// dependencies, what went wrong with its package here before, and the known vulnerabilities of its version (NVD).
+async function fillAppCheck(a, box) {
+  const r = await api('/api/app-check', { name: a.name });
+  if (!box.isConnected) return;
+  box.removeAttribute('aria-busy');
+  const head = el('h3', { text: 'Before sending' });
+  if (!r.ok) { box.replaceChildren(head, el('p', { class: 'muted', text: r.error })); return; }
+  const word = { ok: ['ok', 'Looks fine'], warn: ['warn', 'Worth a look'], err: ['err', 'Problem'] }[r.level] || ['ok', 'Looks fine'];
+  const fixBtn = i => i.fix === 'edit' ? el('button', { type: 'button', class: 'linkbtn', text: 'Edit...', onclick: () => openEditor(a.name) })
+    : i.fix === 'delivery' && typeof changeDelivery === 'function' ? el('button', { type: 'button', class: 'linkbtn', text: 'Change delivery...', onclick: () => changeDelivery(a) }) : '';
+  const items = (r.items || []).filter(i => i.fix !== 'cve').map(i => el('li', { class: 'ckitem ' + i.level }, el('span', { class: 'pill fixw ' + (i.level === 'info' ? 'info' : i.level), text: i.level === 'err' ? 'Problem' : i.level === 'warn' ? 'Look' : 'Note' }), el('span', { class: 'cktext', text: i.text }), ' ', fixBtn(i)));
+  const cv = r.cves;
+  let cve = '';
+  if (cv) {
+    const setProduct = async () => {
+      const v = await ask(`NVD product for ${a.name}\n\nHow the National Vulnerability Database names it - vendor:product, as in its CPE names (cpe:2.3:a:vendor:product:...). For example google:chrome, mozilla:firefox, 7-zip:7-zip, notepad-plus-plus:notepad\\+\\+.\n\nEmpty: the one its winget ID gives.`, { ok: 'Save', input: cv.product, danger: false });
+      if (v === null || v === undefined || v === false) return;
+      const q = await api('/api/app-quick', { name: a.name, field: 'cpe', value: v.trim() });
+      if (!q.ok) { toast(q.error, true); return; }
+      toast(`Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.`); fillAppCheck(a, box);
+    };
+    const lookNow = async e => {
+      const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking the NVD...';
+      const q = await api('/api/app-cve-now', { name: a.name });
+      if (!q.ok) { toast(q.error, true); b.disabled = false; b.textContent = 'Look up now'; return; }
+      fillAppCheck(a, box);
+    };
+    const state = !cv.checked ? (r.cveOn ? 'not looked up yet - the nightly run does it' : 'not looked up - Settings > Automation turns it on for every night')
+      : cv.error && !cv.count ? `the NVD couldn't be asked: ${cv.error}`
+      : cv.nvdEmpty ? `the NVD lists nothing under ${cv.product} - if that isn't how it names this app, set its product`
+      : cv.count ? `${cv.count} known vulnerabilit${cv.count === 1 ? 'y' : 'ies'} in ${cv.version || 'its version'} - highest CVSS ${cv.max}`
+      : `none known in ${cv.version || 'its version'}`;
+    cve = el('div', { class: 'ckcve' },
+      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Vulnerabilities' }), el('span', {}, el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }),
+        cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : '')),
+      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'NVD product' }), el('span', {}, el('code', { text: cv.product }), ' ',
+        el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
+        el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }))),
+      (cv.items || []).length ? el('ul', { class: 'cvelist' }, ...cv.items.map(c => el('li', {}, el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: c.id }),
+        el('span', { class: 'pill ' + (c.score >= 7 ? 'err' : c.score >= 4 ? 'warn' : 'info'), text: `CVSS ${c.score}` }), el('span', { class: 'muted', text: ' ' + c.text })))) : '');
+  }
+  box.replaceChildren(head, el('p', { class: 'ckhead' }, el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', el('span', { class: 'muted', text: `Checked: ${(r.checked || []).join(', ')}.` })),
+    items.length ? el('ul', { class: 'cklist' }, ...items) : '', cve);
+}
 function panelSections(p, s, into) {
   const card = el('div', { class: 'pcard ' + (s.cls || 'muted') });
   // On the app's page (2.57.0): its words in one box beside the round mark - centred on it whether they take one line

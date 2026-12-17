@@ -279,6 +279,23 @@ try {
       // 2.31.0: said once - in Getting started, not again in Needs attention or the banner; no zero tiles.
       check(!/Not connected/.test(await page.textContent('#homeList')) && !(await page.isVisible('#setupBanner')) && !(await page.isVisible('#homeStats')), `${label}: Home says "not connected" once, in Getting started`, await page.textContent('#homeList'));
       await noOverflow('Home'); await unnamed('Home'); await a11y('Home'); await shot('home');
+      // 2.80.28: the three that matter most first - the rest behind one line, which shows them all (and back).
+      const top3 = await page.evaluate(() => {
+        const keepL = homeLocal, keepI = homeIntune, keepAll = homeShowAll;
+        try {
+          homeShowAll = false; homeIntune = null;
+          homeLocal = { ...(keepL || {}), connected: true, items: [1, 2, 3, 4, 5, 6].map(n => ({ level: n === 5 ? 'err' : 'info', title: `ZZ item ${n}`, text: 'a test item' })), setup: [], apps: 1, deployed: 0, managed: 0, health: null, refused: [] };
+          renderHome();
+          const titles = () => [...$('homeList').querySelectorAll('li.att:not(.aside) .body b')].map(b => b.textContent);
+          const first = titles().join('|'), more = $('homeList').querySelector('.homemore button'), label = more ? more.textContent : '';
+          if (more) more.click();
+          const all = titles().length, back = ($('homeList').querySelector('.homemore button') || {}).textContent || '';
+          homeLocal = { ...homeLocal, items: homeLocal.items.slice(0, 4) }; homeShowAll = false; renderHome();
+          const four = titles().length, noMore = !$('homeList').querySelector('.homemore');
+          return { first, label, all, back, four, noMore };
+        } finally { homeLocal = keepL; homeIntune = keepI; homeShowAll = keepAll; try { localStorage.removeItem('homeShowAll'); } catch (e) { } if (keepL) renderHome(); }
+      });
+      check(top3.first === 'ZZ item 5|ZZ item 1|ZZ item 2' && top3.label === '3 more - less urgent' && top3.all === 6 && top3.back === 'Show only the first three' && top3.four === 4 && top3.noMore, `${label}: Home shows the three that matter most first (a problem before the rest), the others one click away; four are all shown (2.80.28)`, JSON.stringify(top3));
       // 2.38.6/2.38.8: connected but a permission missing - the step says which, with its long name, and every Open button
       // stays inside the card.
       await page.evaluate(`homeLocal = { ...homeLocal, setup: homeLocal.setup.map((x, i) => i === 0 ? { ...x, done: true } : x) };
@@ -421,6 +438,22 @@ try {
       await page.waitForTimeout(150);
       await noOverflow('an app\'s page'); await unnamed('an app\'s page'); await a11y('an app\'s page'); await shot('apppage');
       await page.evaluate(() => { $('btnApBack').click(); apps = window.__apWas; renderApps(); });
+      // 2.80.28: Before sending on an app's page - its findings (a vulnerability not listed twice), its version's known
+      // vulnerabilities linked to the NVD, the product it is looked up by.
+      const ckUi = await page.evaluate(async () => {
+        const wasApi = api;
+        api = (path, body) => path === '/api/app-check' ? Promise.resolve({ ok: true, level: 'err', checked: ['detection', 'restart', 'vulnerabilities'], cveOn: true,
+          items: [{ level: 'warn', text: 'Before here: held in pilot 1x (2.1).', fix: '' }, { level: 'err', text: '1 known vulnerability in this version', fix: 'cve' }, { level: 'warn', text: 'Restarts devices', fix: 'edit' }],
+          cves: { product: 'vendor:tool', version: '2.0', checked: true, at: new Date().toISOString(), count: 1, max: 9.8, ids: ['CVE-2026-1'], items: [{ id: 'CVE-2026-1', score: 9.8, severity: 'CRITICAL', text: 'Bad.' }] } }) : wasApi(path, body);
+        try {
+          const box = el('section', { class: 'psec pcheck' }); $('viewApps').append(box);
+          await fillAppCheck({ name: 'ZZ Check' }, box);
+          const out = { head: box.querySelector('.ckhead .pill').textContent, items: box.querySelectorAll('.cklist li').length, edit: [...box.querySelectorAll('.cklist button')].map(b => b.textContent).join('|'),
+            cve: box.querySelector('.cvelist a').getAttribute('href'), state: box.querySelector('.ckcve .pill').textContent, product: box.querySelector('.ckcve code').textContent };
+          box.remove(); return out;
+        } finally { api = wasApi; }
+      });
+      check(ckUi.head === 'Problem' && ckUi.items === 2 && ckUi.edit === 'Edit...' && ckUi.cve === 'https://nvd.nist.gov/vuln/detail/CVE-2026-1' && /^1 known vulnerability in 2\.0 - highest CVSS 9\.8$/.test(ckUi.state) && ckUi.product === 'vendor:tool', `${label}: an app's page - Before sending lists its findings and its version's known vulnerabilities, linked to the NVD (2.80.28)`, JSON.stringify(ckUi));
       // 2.47.0: back and forward move between the pages; with a dialog open, back closes it and the page stays.
       await page.evaluate(() => { showView('groups'); showView('checks'); });
       await page.goBack({ waitUntil: 'commit' }).catch(() => {}); await page.waitForTimeout(150);
@@ -785,7 +818,7 @@ try {
         const marks = devMarks({ freeGB: 8, totalGB: 256, osVersion: '10.0.22631.4460', compliance: 'noncompliant' }).map(m => m.textContent).join('|');
         const none = devMarks({ freeGB: 120, totalGB: 256, osVersion: '10.0.26200.100', compliance: 'compliant' }).length;
         const keep = api;
-        api = path => path === '/api/software' ? Promise.resolve({ ok: true, at: new Date().toISOString(), items: [
+        api = path => path === '/api/software' ? Promise.resolve({ ok: true, at: new Date().toISOString(), wingetRead: true, items: [
           { name: 'ZZ Tool', publisher: 'ZZ Corp', devices: 4, versions: [{ id: 'sw-1', version: '1.0', devices: 3 }, { id: 'sw-2', version: '2.0', devices: 1 }], app: '' },
           { name: 'ZZ Linked', publisher: 'V', devices: 8, versions: [{ id: 'sw-3', version: '1.0', devices: 8 }], app: 'ZZ Linked' }] })
           : path === '/api/software-devices' ? Promise.resolve({ ok: true, devices: [{ id: 'd9', name: 'PC-9', user: 'n@x', lastSync: '' }] }) : keep(path);
@@ -795,17 +828,18 @@ try {
           const rows = $('swRows').querySelectorAll('tr.swrow').length, chips = [...$('swChips').children].map(c => c.textContent).join('|'), shown = !$('swDetail').hidden;
           $('swRows').querySelector('tr.swrow').click();
           const vers = $('swRows').querySelectorAll('.swver').length;
+          const ownPkg = [...$('swRows').querySelectorAll('.swact button')].some(b => b.textContent === 'Add as own package...');
           $('swRows').querySelector('.swver button').click(); await new Promise(r => setTimeout(r, 50));
           const devs = [...$('swRows').querySelectorAll('.swdevs .chip')].map(c => c.textContent).join('|');
           swOnly = 'catalog'; drawSoftware(); const cat = $('swRows').querySelectorAll('tr.swrow').length;
           $('swDetail').hidden = true; $('devEmpty').hidden = false;
-          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat };
+          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg };
         } finally { api = keep; }
       });
       check(inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
-      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Several versions 1$/.test(inv.chips) && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions`, JSON.stringify(inv));
+      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28)`, JSON.stringify(inv));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];

@@ -423,6 +423,12 @@ try {
     $sgNow = (Invoke-Api '/api/prefs').releasePolicy.StandardGroupName
     Check ($sgOk.ok -and $sgAfter.ok -and $sgNow -eq 'win-{target}-{app}-{role}') 'standard groups name: saved on its own and kept by a release-rule save' "now: $sgNow"
     $null = Invoke-Api '/api/prefs-save' @{ standardGroupName = 'win-{target}-{app}-{role}' }
+    # 2.80.28: the vulnerability check and the backup's second place - saved, a path that isn't full refused.
+    $bcBad = Invoke-Api '/api/prefs-save' @{ releasePolicy = @{ Days = 3; BackupCopyTo = 'backups\here' } }
+    $bcOk = Invoke-Api '/api/prefs-save' @{ releasePolicy = @{ Days = 3; BackupCopyTo = '/mnt/ica-backup'; CveCheck = $true } }
+    $bcNow = (Invoke-Api '/api/prefs').releasePolicy
+    $null = Invoke-Api '/api/prefs-save' @{ releasePolicy = @{ Days = 3 } }
+    Check (-not $bcBad.ok -and $bcBad.error -like 'Copy the backup to*' -and $bcOk.ok -and $bcNow.BackupCopyTo -eq '/mnt/ica-backup' -and $bcNow.CveCheck -and -not (Invoke-Api '/api/prefs').releasePolicy.CveCheck) 'nightly settings (2.80.28): vulnerability check and the backup''s second place saved; a relative path refused' ($bcBad | ConvertTo-Json -Compress)
     # 2.55.0: each catalog row says which of its own standard groups it has (Remove standard groups) - by the pattern in
     # Settings, a name in other capitals too, not another group that only looks alike.
     $sgApp = 'zz Std ' + [guid]::NewGuid().ToString('N').Substring(0, 6); $sgSlug = ($sgApp.ToLowerInvariant() -replace '[^a-z0-9]+', '-')
@@ -1372,6 +1378,9 @@ try {
     $rmApp = Invoke-Api '/api/software-remove' @{ name = 'ZZ Leftover Tool' }
     $rmGet = if ($rmApp.ok) { (Invoke-Api '/api/app-get' @{ name = $rmApp.name }).app }
     Check ($rmApp.ok -and $rmApp.name -eq 'Remove ZZ Leftover Tool' -and [string]$rmGet.deploy.detection.script -match "Write-Output 'Removed'" -and -not (Invoke-Api '/api/software-remove' @{ name = '' }).ok) 'remove from devices (2.80.27): a script app named after the program, found once it is gone' "$($rmApp | ConvertTo-Json -Compress)"
+    # 2.80.28: the check before sending - a script app has no NVD product and no groups yet (a note, not a problem).
+    $rmCheck = if ($rmApp.ok) { Invoke-Api '/api/app-check' @{ name = $rmApp.name } }
+    Check ($rmCheck.ok -and $rmCheck.level -eq 'ok' -and -not $rmCheck.cves -and @($rmCheck.checked) -contains 'detection' -and @($rmCheck.checked) -notcontains 'silent install' -and @($rmCheck.items | Where-Object { $_.level -eq 'info' -and $_.text -match 'No group' }).Count -eq 1 -and -not (Invoke-Api '/api/app-check' @{ name = 'ZZ No Such App' }).ok -and -not (Invoke-Api '/api/app-cve-now' @{ name = $rmApp.name }).ok) 'check before sending (2.80.28): a script app - detection, restart, dependencies looked at; no NVD product; no groups said as a note' ($rmCheck | ConvertTo-Json -Depth 5 -Compress)
     if ($rmApp.ok) { [void](Invoke-Api '/api/app-remove' @{ name = $rmApp.name }) }
     # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.
     $ddAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults' }) }

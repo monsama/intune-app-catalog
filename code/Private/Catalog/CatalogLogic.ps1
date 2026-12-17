@@ -1016,6 +1016,7 @@ function Global:ConvertTo-TemplateAppRecord {
         managedUpdates   = [bool]$App.managedUpdates
         releaseRule      = $App.releaseRule
         detectedName     = [string]$App.detectedName
+        cpe              = [string]$App.cpe
         autoRelease      = [bool]$App.autoRelease
         downloadUrl      = [string]$App.downloadUrl
         watchWinget      = [string]$App.watchWinget
@@ -2265,14 +2266,14 @@ function Global:Get-ManagedRunAlert {
     #>
     param($Report, [string]$Level)
     $items = @($Report.items)
-    $loud = @('failed', 'hold', 'ready', 'promoted', 'released', 'advanced', 'advance', 'withdrawn', 'drift', 'fixed', 'health', 'devices')
+    $loud = @('failed', 'hold', 'ready', 'promoted', 'released', 'advanced', 'advance', 'withdrawn', 'drift', 'fixed', 'health', 'devices', 'cve')
     $hits = @($items | Where-Object { $loud -contains [string]$_.outcome })
     # summary (2.45.0): after every run, short - how many of each outcome, then only the apps something happened to.
     # A fast-track run (every 2 hours while one is in pilot) sends only what needs a look - the summary is the nightly run's.
     if ($Level -eq 'summary' -and $Report.fastTrack) { $Level = 'attention' }
     if ($Level -eq 'summary') {
         $quiet = @('current', 'available', 'wait', 'skipped', 'cleanup', 'unmanaged', 'older', 'backup', 'none')
-        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health', 'devices', 'devices known')
+        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health', 'devices', 'devices known', 'cve', 'cve known')
         $counts = @($order | ForEach-Object { $o = $_; $n = @($items | Where-Object { [string]$_.outcome -eq $o }).Count; if ($n) { "$n $o" } })
         $did = @($items | Where-Object { $quiet -notcontains [string]$_.outcome })
         $avail = @($items | Where-Object { [string]$_.outcome -eq 'available' }).Count
@@ -2899,6 +2900,8 @@ function Global:Get-PermissionReport {
         @('DeviceManagementManagedDevices.PrivilegedOperations.All', [bool]$Usage.SyncDevices, 'Sync devices: ask devices to check in with Intune now - Sync now on a device''s page, Sync beside a failed install (an app''s Devices tab), Sync the devices of an error (Why installs fail), and right after a release the devices of its ring (Settings > Updates)', 'Releases sync the devices of their ring (Settings > Updates).'),
         # 2.80.14: Microsoft's service health of Intune on Home - optional, read only.
         @('ServiceHealth.Read.All', $false, 'Intune''s service health on Home (Microsoft''s own word when Intune is busy or broken), read only', ''),
+        # 2.80.28: the app registration's own certificates and secrets in Entra ID - when the last one expires - optional, read only.
+        @('Application.Read.All', $false, 'App registrations, read only: when this app''s own certificates and client secrets in Entra ID expire (the nightly run''s health check and Home warn 30 days ahead)', ''),
         @('Device.Read.All', [bool]$Usage.Devices, 'Devices, read only: install status lists the devices in an app''s groups that haven''t reported yet, and the Groups page shows device members by name', 'Apps are assigned to groups - install status lists their devices that haven''t reported yet; without it Graph gives those devices no name.')
     )
     foreach ($f in $feat) {
@@ -2911,13 +2914,14 @@ function Global:Get-PermissionReport {
         # 2.70.0: the Sync buttons use it whenever someone clicks them - kept, not "remove it".
         elseif ($isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'optional' $f[2] 'For the Sync buttons (a device''s page, a failed install, an error''s failed devices) - syncing after a release is off (Settings > Updates). It lets this app ask devices to check in, nothing more.' }
         elseif (-not $isGranted -and $f[0] -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All') { & $row $f[0] 'notset' $f[2] 'Needed for the Sync buttons (a device''s page, beside a failed install, an error''s failed devices) - without it they say it is missing. Add it if you want to sync devices from here.' }
+        elseif ($f[0] -eq 'Application.Read.All') { & $row $f[0] $(if ($isGranted) { 'optional' } else { 'notset' }) $f[2] $(if ($isGranted) { 'The nightly run warns 30 days before the app registration''s last certificate or secret expires.' } else { 'Optional - with it the nightly run warns before the app registration''s certificates and secrets in Entra ID expire (this computer''s certificate is checked either way).' }) }
         elseif ($f[0] -eq 'ServiceHealth.Read.All') { & $row $f[0] $(if ($isGranted) { 'optional' } else { 'notset' }) $f[2] $(if ($isGranted) { 'Home''s health line says how Microsoft sees Intune.' } else { 'Optional - with it Home says when Microsoft reports Intune busy or broken.' }) }
         elseif ($isGranted -and $f[0] -ne 'Mail.Send') { & $row $f[0] 'optional' $f[2] 'Read only - nothing here uses it yet; it is used as soon as you do. Fine to keep.' }
         elseif ($isGranted) { & $row $f[0] 'unused' $f[2] $(if ($f[0] -eq 'Mail.Send') { 'No email alerts are set up - and Mail.Send can send as any mailbox: remove it, or limit it with an application access policy.' } else { 'Nothing here uses it yet.' }) }
         # Not there and not needed yet (2.38.45): its own status - "Optional" alone read the same as one that is there.
         else { & $row $f[0] 'notset' $f[2] 'Not needed yet - add it once you use this.' }
     }
-    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'ServiceHealth.Read.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
+    $known = @('DeviceManagementApps.ReadWrite.All', 'Group.ReadWrite.All', 'Group.Read.All', 'DeviceManagementScripts.ReadWrite.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All', 'ServiceHealth.Read.All', 'Application.Read.All', 'Mail.Send', 'User.Read.All', 'DeviceManagementConfiguration.Read.All', 'Device.Read.All')
     # Directory.Read.All covers Device.Read.All and User.Read.All - known (not "remove it") when it stands in for it.
     if (($Usage.Devices -and -not (& $has 'Device.Read.All')) -or ($Usage.GroupsPage -and -not (& $has 'User.Read.All'))) { $known += 'Directory.Read.All' }
     # ReadWrite stands in for Read.All when filters are used; otherwise it's a broad one never needed (below).
@@ -5126,4 +5130,234 @@ if ($codes -contains `$code) { Write-PackageLog "Exit code `$code is one of the 
 Write-PackageLog "Finished with exit code `$code."
 exit `$code
 "@
+}
+
+# ---------------------------------------------------------------- 2.80.28: known problems, send check, vulnerabilities, credentials
+
+function Global:Get-PackageIssueKey {
+    # Pure (2.80.28): the key an app's known problems are kept under - its winget package (every app with it shares them), else its name.
+    param($App)
+    if (-not $App) { return '' }
+    $w = [string]$App.wingetId
+    if ($w) { return 'winget:' + $w.ToLowerInvariant() }
+    return 'app:' + ([string]$App.appName).ToLowerInvariant()
+}
+
+function Global:Add-PackageIssue {
+    <#
+      Pure (2.80.28): -Store (key -> entries) with one problem added: the same kind and version once (its newest text
+      and time kept), entries older than 365 days dropped, at most 20 per key. Kinds: held (a release's pilot held for
+      failed installs), withdrawn, rolledback, detection (installed but not detected). Returns the store.
+    #>
+    param([hashtable]$Store, [string]$Key, [string]$Kind, [string]$Version, [string]$Text, [datetime]$Now)
+    if (-not $Store) { $Store = @{} }
+    if (-not $Key -or -not $Kind) { return $Store }
+    $keep = @(@($Store[$Key]) | Where-Object {
+            $_ -and -not ([string]$_.kind -eq $Kind -and [string]$_.version -eq $Version) -and
+            $(try { ($Now.ToUniversalTime() - ([datetime]::Parse([string]$_.at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()).TotalDays -le 365 } catch { $false }) })
+    $t = ([string]$Text).Trim(); if ($t.Length -gt 400) { $t = $t.Substring(0, 397) + '...' }
+    $keep += [ordered]@{ kind = $Kind; version = [string]$Version; text = $t; at = $Now.ToUniversalTime().ToString('o') }
+    $Store[$Key] = @($keep | Select-Object -Last 20)
+    return $Store
+}
+
+function Global:Get-PackageIssueSummary {
+    <#
+      Pure (2.80.28): what went wrong with a package here before - @{ Count; Text; Last } ('' Text when nothing in the
+      last 365 days). "Before here: withdrawn 1x (2.3), held in pilot 2x (2.1, 2.2). Last (2024-05-01): ..."
+    #>
+    param($Entries, [datetime]$Now)
+    $recent = @(@($Entries) | Where-Object { $_ -and [string]$_.kind } | ForEach-Object {
+            $at = $null; try { $at = [datetime]::Parse([string]$_.at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind) } catch { }
+            if ($at -and ($Now.ToUniversalTime() - $at.ToUniversalTime()).TotalDays -le 365) { [pscustomobject]@{ kind = [string]$_.kind; version = [string]$_.version; text = [string]$_.text; at = $at } } } | Sort-Object at)
+    if (-not $recent.Count) { return @{ Count = 0; Text = ''; Last = $null } }
+    $words = [ordered]@{ withdrawn = 'withdrawn'; rolledback = 'rolled back'; held = 'held in pilot'; detection = 'not detected after install' }
+    $parts = foreach ($k in $words.Keys) {
+        $hit = @($recent | Where-Object { $_.kind -eq $k })
+        if ($hit.Count) { $v = @($hit | ForEach-Object { $_.version } | Where-Object { $_ } | Select-Object -Unique); "$($words[$k]) $($hit.Count)x$(if ($v.Count) { " ($($v -join ', '))" })" }
+    }
+    $last = $recent[-1]
+    return @{ Count = $recent.Count; Text = "Before here: $(@($parts) -join ', '). Last ($($last.at.ToString('yyyy-MM-dd'))): $($last.text)"; Last = $last }
+}
+
+function Global:Get-SilentInstallWarning {
+    <#
+      Pure (2.80.28): whether an own package's install command may wait for a person ('' when it looks silent). An
+      msiexec without /q, or a setup .exe without a silent switch that installers commonly take: Intune runs it
+      without a desktop, so a window that waits makes the install time out (0x87D300C9 after 60 minutes).
+    #>
+    param([string]$Command, [string]$SetupFile)
+    $c = ([string]$Command).Trim()
+    if (-not $c) { return 'It has no install command.' }
+    if ($c -match '(?i)\.ps1\b|powershell(\.exe)?\b|pwsh\b|\.cmd\b|\.bat\b|cmd(\.exe)?\s+/c|wscript|cscript') { return '' }
+    if ($c -match '(?i)\bmsiexec(\.exe)?\b') {
+        if ($c -match '(?i)(^|\s)[/-]q(n|b|r|f)?[+-]?!?(\s|$)|(^|\s)[/-]quiet(\s|$)|(^|\s)[/-]passive(\s|$)') { return '' }
+        return 'Its msiexec command has no /qn (or /quiet) - the installer window waits for a click that never comes on a device without anyone signed in.'
+    }
+    $exe = ([string]$SetupFile -match '(?i)\.exe$') -or ($c -match '(?i)\.exe\b')
+    if (-not $exe) { return '' }
+    if ($c -match '(?i)(^|\s|")(/|-{1,2})(s|q|qn|qb|qb-|silent|verysilent|veryquiet|quiet|passive|unattended|exenoui|sall)(\s|$|=|")|--mode\s+unattended') { return '' }
+    return "Its install command has no silent switch that installers commonly take (/S, /silent, /verysilent, /quiet, /qn, --silent) - check the vendor's switches: a window that waits makes the install time out on devices."
+}
+
+function Global:Get-AppSendCheck {
+    <#
+      Pure (2.80.28): one app's check before it is sent or released - @{ Level = ok|warn|err; Items = @(@{ level; text; fix }) ;
+      Checked }. -Facts: what the server looked up (all optional): Detection (Test-VersionDetectionRule's text for a managed
+      own package), Preflight (Get-ReleasePreflight's lines), Silent (Get-SilentInstallWarning), Restart
+      (deviceRestartBehavior), Scope (Get-WebNoMachineScope), Cycle (Find-DependencyCycle), Issues (Get-PackageIssueSummary's
+      text), Cves (@{ Count; Max; Ids }), CveCpe (the product looked up, or '' when it isn't), Stale (files changed since the
+      package was built), NoGroups, Kind (winget, store, office, package, script).
+    #>
+    param($Facts)
+    $items = New-Object System.Collections.Generic.List[object]
+    $add = { param($l, $t, $f) $items.Add([ordered]@{ level = $l; text = $t; fix = [string]$f }) }
+    $checked = New-Object System.Collections.Generic.List[string]
+    $kind = [string]$Facts.Kind
+    if ($kind -in 'package', 'script', 'winget') {
+        $checked.Add('detection')
+        if ([string]$Facts.Detection) { & $add 'warn' ([string]$Facts.Detection) 'edit' }
+        foreach ($p in @($Facts.Preflight | Where-Object { $_ })) { & $add 'warn' ([string]$p) 'edit' }
+    }
+    if ($kind -eq 'package') {
+        $checked.Add('silent install')
+        if ([string]$Facts.Silent) { & $add 'warn' ([string]$Facts.Silent) 'edit' }
+        if ($Facts.Stale) { & $add 'warn' 'Its files changed since the package was built - build it again before sending.' 'build' }
+    }
+    if ($kind -in 'package', 'script', 'winget') {
+        $checked.Add('restart')
+        if ([string]$Facts.Restart -eq 'force') { & $add 'warn' 'It restarts devices without asking after the install (Device restart behavior: force) - people can lose unsaved work.' 'edit' }
+        elseif ([string]$Facts.Restart -eq 'allow') { & $add 'info' 'Devices may restart after the install when the installer asks for it (Device restart behavior: allow).' 'edit' }
+    }
+    if ($kind -eq 'winget') {
+        $checked.Add('install scope')
+        if ([string]$Facts.Scope) { & $add 'err' ([string]$Facts.Scope) 'delivery' }
+    }
+    $checked.Add('dependencies')
+    if ([string]$Facts.Cycle) { & $add 'err' "Its dependencies go round in a circle ($($Facts.Cycle)) - Intune refuses it." 'edit' }
+    $checked.Add('known problems')
+    if ([string]$Facts.Issues) { & $add 'warn' ([string]$Facts.Issues) '' }
+    if ($Facts.Cves) {
+        $checked.Add('vulnerabilities')
+        $n = [int]$Facts.Cves.Count
+        if ($n) {
+            $max = [double]$Facts.Cves.Max
+            & $add $(if ($max -ge 7) { 'err' } else { 'warn' }) "$n known vulnerabilit$(if ($n -eq 1) { 'y' } else { 'ies' }) in this version (highest CVSS $max): $(@($Facts.Cves.Ids | Select-Object -First 5) -join ', ')$(if ($n -gt 5) { ', ...' }) - a newer version may fix $(if ($n -eq 1) { 'it' } else { 'them' })." 'cve'
+        }
+    }
+    if ($Facts.NoGroups) { & $add 'info' 'No group gets it yet - sending it makes it ready in Intune, nobody installs it.' 'groups' }
+    $rank = @{ ok = 0; info = 0; warn = 1; err = 2 }
+    $worst = 0; foreach ($i in $items) { if ($rank[$i.level] -gt $worst) { $worst = $rank[$i.level] } }
+    return @{ Level = @('ok', 'warn', 'err')[$worst]; Items = $items.ToArray(); Checked = $checked.ToArray() }
+}
+
+function Global:Get-CpeProduct {
+    <#
+      Pure (2.80.28): the vendor:product an app's vulnerabilities are looked up by in the NVD - the app's own (cpe,
+      "vendor:product"), else guessed from its winget ID ("Google.Chrome" -> google:chrome, "Mozilla.Firefox.ESR" ->
+      mozilla:firefox_esr). '' when there is none: an own package without one, or a Store app.
+    #>
+    param($App)
+    $own = ([string]$App.cpe).Trim().ToLowerInvariant()
+    if ($own) { if ($own -match '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { return $own } else { return '' } }
+    $w = [string]$App.wingetId
+    if (-not $w -or (Test-StoreProductId $w) -or $w -notmatch '\.') { return '' }
+    $parts = $w.ToLowerInvariant() -split '\.'
+    $vendor = $parts[0] -replace '[^a-z0-9_\-]', ''
+    $product = (@($parts[1..($parts.Count - 1)]) -join '_') -replace '[^a-z0-9_\-]', ''
+    if (-not $vendor -or -not $product) { return '' }
+    return "${vendor}:$product"
+}
+
+function Global:Test-CpeMatchVersion {
+    <#
+      Pure (2.80.28): whether an NVD cpeMatch (criteria "cpe:2.3:a:vendor:product:version:...", versionStart/End
+      Including/Excluding) names -Product ("vendor:product") at -Version.
+    #>
+    param($Match, [string]$Product, [string]$Version)
+    if (-not $Match -or $Match.vulnerable -eq $false) { return $false }
+    $f = ([string]$Match.criteria) -split ':'
+    if ($f.Count -lt 6 -or $f[2] -ne 'a' -or "$($f[3]):$($f[4])".ToLowerInvariant() -ne $Product.ToLowerInvariant()) { return $false }
+    $v = $f[5] -replace '\\', ''
+    if ($v -notin '*', '-', '') { return ((Compare-AppVersionText $v $Version) -eq 0) }
+    $cmp = { param($a, $b) Compare-AppVersionText $a $b }
+    if ([string]$Match.versionStartIncluding -and (& $cmp ([string]$Match.versionStartIncluding) $Version) -notin 0, 1) { return $false }
+    if ([string]$Match.versionStartExcluding -and (& $cmp ([string]$Match.versionStartExcluding) $Version) -ne 1) { return $false }
+    if ([string]$Match.versionEndIncluding -and (& $cmp $Version ([string]$Match.versionEndIncluding)) -notin 0, 1) { return $false }
+    if ([string]$Match.versionEndExcluding -and (& $cmp $Version ([string]$Match.versionEndExcluding)) -ne 1) { return $false }
+    # No range and no version: every version (NVD says so for products it lists without one).
+    return $true
+}
+
+function Global:ConvertTo-CveCacheItems {
+    <#
+      Pure (2.80.28): an NVD answer (cves/2.0, -Response) for -Product ("vendor:product") kept small - each vulnerability
+      that isn't rejected, with its highest CVSS score (v4.0, else v3.1, v3.0, v2), its English text (shortened) and only
+      the cpeMatch entries that name the product (vulnerable ones). @(@{ id; score; severity; text; matches }).
+    #>
+    param($Response, [string]$Product)
+    $out = New-Object System.Collections.Generic.List[object]
+    $want = $Product.ToLowerInvariant()
+    foreach ($v in @($Response.vulnerabilities)) {
+        $c = $v.cve
+        if (-not $c -or [string]$c.vulnStatus -match '(?i)reject') { continue }
+        $ms = New-Object System.Collections.Generic.List[object]
+        foreach ($cfg in @($c.configurations)) { foreach ($node in @($cfg.nodes)) {
+                if ($node.negate) { continue }
+                foreach ($m in @($node.cpeMatch)) {
+                    if (-not $m -or $m.vulnerable -eq $false) { continue }
+                    $f = ([string]$m.criteria) -split ':'
+                    if ($f.Count -ge 6 -and $f[2] -eq 'a' -and "$($f[3]):$($f[4])".ToLowerInvariant() -eq $want) {
+                        $e = [ordered]@{ criteria = [string]$m.criteria }
+                        foreach ($k in 'versionStartIncluding', 'versionStartExcluding', 'versionEndIncluding', 'versionEndExcluding') { if ([string]$m.$k) { $e[$k] = [string]$m.$k } }
+                        $ms.Add($e)
+                    }
+                } } }
+        if (-not $ms.Count) { continue }
+        $score = 0.0; $sev = ''
+        foreach ($k in 'cvssMetricV40', 'cvssMetricV31', 'cvssMetricV30', 'cvssMetricV2') {
+            $mm = @(@($c.metrics.$k) | Where-Object { $_ }) | Select-Object -First 1
+            if ($mm -and $mm.cvssData -and $null -ne $mm.cvssData.baseScore) { $score = [double]$mm.cvssData.baseScore; $sev = [string]$(if ($mm.cvssData.baseSeverity) { $mm.cvssData.baseSeverity } else { $mm.baseSeverity }); break }
+        }
+        $d = @(@($c.descriptions) | Where-Object { [string]$_.lang -eq 'en' } | Select-Object -First 1)
+        $text = if ($d.Count) { [string]$d[0].value } else { '' }
+        if ($text.Length -gt 200) { $text = $text.Substring(0, 197) + '...' }
+        $out.Add([ordered]@{ id = [string]$c.id; score = $score; severity = $sev; text = $text; matches = $ms.ToArray() })
+    }
+    return $out.ToArray()
+}
+
+function Global:Get-CveFindings {
+    <#
+      Pure (2.80.28): the vulnerabilities among -Items (ConvertTo-CveCacheItems) that name -Product at -Version - the
+      version ranges checked here. @(@{ id; score; severity; text }), highest score first.
+    #>
+    param($Items, [string]$Product, [string]$Version)
+    if (-not $Version) { return @() }
+    $hits = foreach ($i in @($Items)) {
+        if (-not $i) { continue }
+        $hit = $false
+        foreach ($m in @($i.matches)) { if (Test-CpeMatchVersion -Match $m -Product $Product -Version $Version) { $hit = $true; break } }
+        if ($hit) { [pscustomobject]@{ id = [string]$i.id; score = [double]$i.score; severity = [string]$i.severity; text = [string]$i.text } }
+    }
+    return @(@($hits) | Sort-Object @{ Expression = { [double]$_.score }; Descending = $true }, @{ Expression = { [string]$_.id }; Descending = $true })
+}
+
+function Global:Get-AppCredentialHealth {
+    <#
+      Pure (2.80.28): the app registration's own certificates and client secrets in Entra ID (keyCredentials,
+      passwordCredentials with endDateTime) - @{ Level = ok|warn|failed; Text }. What counts is the one that lasts
+      longest: a newer one uploaded beside an expiring one is fine. Warns from 30 days ahead.
+    #>
+    param($KeyCredentials, $PasswordCredentials, [datetime]$Now)
+    $all = @(@($KeyCredentials) + @($PasswordCredentials) | Where-Object { $_ -and [string]$_.endDateTime } | ForEach-Object {
+            try { [pscustomobject]@{ end = ([datetime]::Parse([string]$_.endDateTime, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime(); name = [string]$_.displayName; secret = [bool]($_.PSObject.Properties.Name -contains 'hint' -or $_.PSObject.Properties.Name -contains 'secretText') } } catch { } })
+    if (-not $all.Count) { return @{ Level = 'ok'; Text = '' } }
+    $best = @($all | Sort-Object end -Descending)[0]
+    $left = [Math]::Floor(($best.end - $Now.ToUniversalTime()).TotalDays)
+    $when = $best.end.ToString('yyyy-MM-dd')
+    if ($left -lt 0) { return @{ Level = 'failed'; Text = "Every certificate and secret of the app registration in Entra ID has expired (the last on $when) - signing in fails. Upload a new certificate (Settings > Connection)." } }
+    if ($left -le 30) { return @{ Level = 'warn'; Text = "The app registration's last valid certificate or secret in Entra ID expires in $left day$(if ($left -ne 1) { 's' }) ($when) - upload a new one before then (Settings > Connection)." } }
+    $soon = @($all | Where-Object { $_.end -gt $Now.ToUniversalTime() -and ($_.end - $Now.ToUniversalTime()).TotalDays -le 30 })
+    return @{ Level = 'ok'; Text = "The app registration has a certificate or secret valid until $when$(if ($soon.Count) { " ($($soon.Count) other$(if ($soon.Count -ne 1) { 's' }) expiring sooner - can be removed in Entra ID)" })." }
 }

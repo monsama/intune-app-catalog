@@ -489,9 +489,12 @@ try {
       check(await page.isVisible('#appMenu') && !(await page.isVisible('#appMenu [data-act="catalog"]')), `${label}: the right-click menu has no Whole catalog`);
       await page.keyboard.press('Escape');
       // Home: one button per row, the rest and Put aside in its ⋯ menu.
-      await page.evaluate(() => showView('home')); await page.waitForTimeout(900);
+      // All of them (2.80.28: Home shows the first three, the rest one click away).
+      await page.evaluate(() => { showView('home'); homeShowAll = true; }); await page.waitForTimeout(900);
+      await page.evaluate(() => renderHome());
       const rows = await page.evaluate(() => [...document.querySelectorAll('#homeList li.att:not(.aside)')].map(li => ({ t: li.querySelector('b') && li.querySelector('b').textContent, btns: li.querySelectorAll(':scope > .btn:not(.attmore), :scope .attacts .btn').length, more: !!li.querySelector('.attmore') })));
       check(rows.length > 3 && rows.every(r => r.btns <= 1 && r.more), `${label}: each Home row has one button and a ⋯ menu`, JSON.stringify(rows.filter(r => r.btns > 1 || !r.more)));
+      await page.evaluate(() => { homeShowAll = false; try { localStorage.removeItem('homeShowAll'); } catch (e) { } renderHome(); });
       const first = rows[0].t;
       await page.click('#homeList li.att .attmore'); await page.waitForTimeout(200);
       const items = await page.evaluate(() => [...document.querySelectorAll('.menu.pop button')].map(b => b.textContent));

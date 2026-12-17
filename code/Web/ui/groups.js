@@ -1096,21 +1096,24 @@ function drawDevSoftware() {
 }
 $('devSwFilter').addEventListener('input', drawDevSoftware);
 // Software on all devices (2.80.26): each program by name, its versions and on how many devices - a version opens its devices.
-let swAll = null, swOnly = '', swOpen = '';
+let swAll = null, swOnly = '', swOpen = '', swWinget = false;
 async function openSoftware(fresh) {
   $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = true; $('swDetail').hidden = false;
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });
   if (!r.ok) { $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'formerror', text: r.error }))); return; }
-  swAll = r.items || [];
+  swAll = r.items || []; swWinget = !!r.wingetRead;
   $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`;
   drawSoftware();
 }
 function drawSoftware() {
   if (!swAll) return;
   const q = ($('swFilter').value || '').trim().toLowerCase();
-  const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['outdated', 'Outdated', x => x.outdated > 0], ['multi', 'Several versions', x => x.versions.length > 1]];
+  const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['outdated', 'Outdated', x => x.outdated > 0],
+    // 2.80.28: in neither the catalog nor winget - the programs only an own package keeps current (when winget's index was read).
+    ...(swWinget ? [['nowinget', 'Not in winget', x => !x.app && !x.winget]] : []), ['multi', 'Several versions', x => x.versions.length > 1]];
+  if (swOnly === 'nowinget' && !swWinget) swOnly = '';
   $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${swAll.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })));
   const f = (views.find(v => v[0] === swOnly) || views[0])[2];
   const rows = swAll.filter(f).filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
@@ -1145,6 +1148,9 @@ function drawSoftware() {
         openSoftware(true);
       } })));
       // 2.80.27: off the devices - an app of its own that runs its uninstaller (not for a catalog app: its Uninstall for does that).
+      // 2.80.28: not in winget either - only an own package (its installer, uploaded) keeps it current.
+      if (!x.app && !x.winget && swWinget) box.append(el('div', { class: 'swact' }, el('span', { class: 'muted', text: 'winget doesn\'t have it (under this name) - an own package keeps it current: ' }),
+        el('button', { type: 'button', class: 'btn small', text: 'Add as own package...', title: 'Add an app with its own installer (the vendor\'s .msi or .exe)', onclick: e => { e.stopPropagation(); if (typeof openAdd === 'function') openAdd('installer'); } })));
       if (!x.app) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
         e.stopPropagation();
         if (!(await ask(`Add an app that takes ${x.name} off devices?\n\nIt runs the uninstaller Windows lists for it, silently (an MSI by its product code), and counts as installed once Windows lists ${x.name} no more. It is added without groups - its editor opens to choose the group of the devices it should go from. Nothing is sent yet.`, { ok: 'Add the app' }))) return;

@@ -247,6 +247,12 @@ $answers = [ordered]@{
 $answersFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::NewGuid().ToString('N') + ".json")
 # The other pages read the app list without publishingState (2.38.106: Checks asks for it) - the same answer.
 $answers['GET beta/deviceAppManagement/mobileApps?$select=id,displayName&$top=999'] = $answers['GET beta/deviceAppManagement/mobileApps?$select=id,displayName,publishingState&$top=999']
+# 2.80.28: the NVD's answer for the managed test apps' product (Vendor.ZZManaged -> vendor:zzmanaged) - one vulnerability before 2.0.
+$answers['nvd'] = @{ 'vendor:zzmanaged' = @{ totalResults = 2; resultsPerPage = 2; vulnerabilities = @(
+            @{ cve = @{ id = 'CVE-2026-1111'; vulnStatus = 'Analyzed'; descriptions = @(@{ lang = 'en'; value = 'A flaw in ZZ Managed before 2.0.' }); metrics = @{ cvssMetricV31 = @(@{ cvssData = @{ baseScore = 8.1; baseSeverity = 'HIGH' } }) }
+                    configurations = @(@{ nodes = @(@{ operator = 'OR'; negate = $false; cpeMatch = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:vendor:zzmanaged:*:*:*:*:*:*:*:*'; versionEndExcluding = '2.0' }) }) }) } },
+            @{ cve = @{ id = 'CVE-2026-2222'; vulnStatus = 'Analyzed'; descriptions = @(@{ lang = 'en'; value = 'Another product.' }); metrics = @{}
+                    configurations = @(@{ nodes = @(@{ operator = 'OR'; negate = $false; cpeMatch = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:other:zzmanaged:*:*:*:*:*:*:*:*' }) }) }) } }) } }
 Set-Content -LiteralPath $answersFile -Value ($answers | ConvertTo-Json -Depth 20) -Encoding UTF8
 
 $hostExe = (Get-Process -Id $PID).Path
@@ -827,6 +833,20 @@ try {
     $rb = Invoke-Api '/api/release-rolledback' @{ name = $relOldName }
     $rbApp = (Invoke-Api '/api/app-get' @{ name = $relOldName }).app
     Check ($rb.ok -and $rbApp.appId -eq $relPrevB -and $rbApp.metadata.appVersion -eq '1.5' -and $rbApp.metadata.installCommand -like "*--version '1.5'*" -and @($rbApp.releases | Where-Object { $_.appId -eq $relCur3 -and $_.state -eq 'rolledback' }).Count -eq 1 -and @($rbApp.blockedVersions) -contains '2.0') 'rollback: 1.5 is current again, pinned; 2.0 kept as rolled back (never a rollback target) and not released again by itself' ($rbApp | ConvertTo-Json -Compress -Depth 5)
+    # 2.80.28: the rollback is kept as a known problem of its package (said by the check and the Release dialog); its
+    # version's known vulnerabilities looked up in the NVD (the test answers) and judged for 1.5; the NVD product set by hand.
+    $ckBefore = Invoke-Api '/api/app-check' @{ name = $relOldName }
+    $cvNow = Invoke-Api '/api/app-cve-now' @{ name = $relOldName }
+    $ckAfter = Invoke-Api '/api/app-check' @{ name = $relOldName }
+    $relInfo = Invoke-Api '/api/release-info' @{ name = $relOldName }
+    $cpeSet = Invoke-Api '/api/app-quick' @{ name = $relOldName; field = 'cpe'; value = 'cpe:2.3:a:Other:Name:1.0' }
+    $cpeBad = Invoke-Api '/api/app-quick' @{ name = $relOldName; field = 'cpe'; value = 'no colon here' }
+    $cpeCheck = Invoke-Api '/api/app-check' @{ name = $relOldName }
+    $cpeReset = Invoke-Api '/api/app-quick' @{ name = $relOldName; field = 'cpe'; value = '' }
+    Check ($ckBefore.ok -and @($ckBefore.items | Where-Object { $_.level -eq 'warn' -and $_.text -match 'rolled back 1x \(2\.0\)' }).Count -eq 1 -and -not $ckBefore.cves.checked -and $ckBefore.cves.product -eq 'vendor:zzmanaged' -and
+        $cvNow.ok -and $cvNow.cves.count -eq 1 -and $cvNow.cves.max -eq 8.1 -and $ckAfter.level -eq 'err' -and @($ckAfter.items | Where-Object { $_.level -eq 'err' -and $_.text -match 'CVE-2026-1111' }).Count -eq 1 -and @($ckAfter.checked) -contains 'vulnerabilities' -and
+        @($relInfo.preflight | Where-Object { $_ -match 'Before here: .*rolled back' }).Count -eq 1 -and
+        $cpeSet.ok -and $cpeSet.cpe -eq 'other:name' -and -not $cpeBad.ok -and $cpeCheck.cves.product -eq 'other:name' -and -not $cpeCheck.cves.checked -and $cpeReset.ok -and $cpeReset.cpe -eq 'vendor:zzmanaged' -and -not (Invoke-Api '/api/app-get' @{ name = $relOldName }).app.cpe) 'check before sending (2.80.28): the rollback a known problem (check and Release dialog), the NVD asked and its version judged, the NVD product set, refused and reset' "$($ckAfter | ConvertTo-Json -Depth 6 -Compress) / $($relInfo.preflight -join ' | ')"
     $clPlan = Invoke-Api '/api/release-cleanup' @{ name = $relOldName; planOnly = $true }
     Check ($clPlan.ok -and @($clPlan.plan) -contains '2.0' -and @($clPlan.kept).Count -eq 0) 'clean-up: the rolled-back 2.0 would be deleted too; nothing superseded is left to keep' ($clPlan | ConvertTo-Json -Compress)
     # 2.38.96: never the app's own current release - an App ID set (by hand) to one of its old releases isn't deleted.

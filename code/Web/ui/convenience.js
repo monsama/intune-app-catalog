@@ -288,7 +288,8 @@ async function loadHome(fresh) {
 }
 let homeIntuneWaiting = false;
 // Put aside on Home (2.48.2): an item someone has seen stays away until what it says changes (kept in this browser).
-let homeAck = new Set(), homeShowAck = false;
+let homeAck = new Set(), homeShowAck = false, homeShowAll = false;
+try { homeShowAll = localStorage.getItem('homeShowAll') === '1'; } catch (e) { homeShowAll = false; }
 try { homeAck = new Set(JSON.parse(localStorage.getItem('homeAck') || '[]')); } catch (e) { homeAck = new Set(); }
 // One app's item by what it is (sweep 2.49.0) - its title names the app, version and kind; the text holds live counts.
 const homeAckKey = i => (i.app ? `${i.level}|${i.title}` : `${i.level}|${i.title}|${i.text}`).slice(0, 300);
@@ -388,7 +389,12 @@ function renderHome() {
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:aspackage': ['Send as package...', x => { const n = itemNames(x)[0]; if (n) sendAsPackage(n); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
     'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
-  $('homeList').replaceChildren(...(items.length ? items.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
+  // 2.80.28: the three that matter most first (problems, then what to look at) - the rest one click away, so Home reads
+  // as "today: these" rather than a long list. A busy row stays shown wherever it is.
+  const HOME_TOP = 3;
+  const shown = homeShowAll || items.length <= HOME_TOP + 1 ? items : items.filter((i, n) => n < HOME_TOP || homeRunning.has(i.go));
+  const hiddenN = items.length - shown.length;
+  $('homeList').replaceChildren(...(items.length ? shown.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);
     // 2.56.0: one button per row - its main action (a release to give out first, else the first action, else where to
     // fix it) - and the rest in a ⋯ menu with Put aside (the row had up to three buttons and an ✕).
@@ -411,6 +417,7 @@ function renderHome() {
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : asideAll.length ? 'Seen' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : asideAll.length ? 'Nothing new' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : asideAll.length ? 'Everything left is put aside - it shows again when it changes.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
   // Getting started hidden with steps left (sweep 2.49.0): one quiet line says so, with the way back.
   if (setupHidden && setupLeft) $('homeList').prepend(el('li', { class: 'att aside' }, el('span', { class: 'muted', text: `Getting started is hidden - ${nWord(setupLeft, 'step')} left. ` }), el('button', { type: 'button', class: 'linkbtn', text: 'Show', onclick: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } renderHome(); } })));
+  if (hiddenN > 0 || (homeShowAll && items.length > HOME_TOP + 1)) $('homeList').append(el('li', { class: 'att aside homemore' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAll ? 'Show only the first three' : `${hiddenN} more - less urgent`, 'aria-expanded': String(homeShowAll), onclick: () => { homeShowAll = !homeShowAll; try { localStorage.setItem('homeShowAll', homeShowAll ? '1' : '0'); } catch (e) { } renderHome(); } })));
   // What was put aside: one line to see it again (2.48.2).
   if (asideAll.length) $('homeList').append(el('li', { class: 'att aside' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAck ? 'Hide the ones put aside' : `Show ${asideAll.length} put aside`, onclick: () => { homeShowAck = !homeShowAck; renderHome(); } })));
 }

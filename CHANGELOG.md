@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.80.28
+
+- Known problems per package: a release held in pilot for failed installs, withdrawn (by hand or by the nightly run), rolled back, or not detected on devices after the install is kept for its package (a year, shared by every app with the same winget package). The Release dialog and the app's page say it before the next release ("Before here: withdrawn 1x (2.3), held in pilot 2x ...").
+- Before sending, on an app's page: one check of what tends to go wrong on devices - detection that can follow a new version, an install command without a silent switch (an own package's .exe without /S, /quiet, /verysilent..., msiexec without /qn), forced restarts, a winget package that can't install for the whole device, dependencies in a circle, known problems and known vulnerabilities - as Looks fine, Worth a look or Problem, each with where to fix it.
+- Known vulnerabilities (NVD): Settings > Automation can look up the versions in Intune in the National Vulnerability Database once a week (services.nvd.nist.gov, products guessed from the winget ID - Google.Chrome is google:chrome - or set on the app's page). The app's page lists them with their CVSS score and a link; one of CVSS 7 or more is on Home and in the nightly report, and alerted when new. Look up now asks at once.
+- Devices > Software: a Not in winget view - programs neither in the catalog nor in winget, the ones only an own package keeps current - with Add as own package... in the row.
+- Backup in a second place: Settings > Automation copies the nightly catalog backup to a share or another disk too (the last 30 kept); a copy that fails is a failure in the report.
+- The app registration's own certificates and client secrets in Entra ID: the nightly health check warns 30 days before the last one expires (with Application.Read.All, optional - offered by Add required permissions). This computer's certificate was checked before already.
+- Home shows the three items that matter most first (problems before the rest); the others are one click away.
+- Pilot stop: a release whose pilot or ring has more failed installs than Settings > Updates allows was already held there (and can be withdrawn by itself); such a hold is now also kept as a known problem of the package.
+
 ## 2.80.27
 
 - Close programs before installing: a winget app's Extra winget options take --close 'NEGui, vlc' - those programs are stopped before winget installs, updates or uninstalls it (an update over a running program failed, as NetExtender's exit code 15, or left the old version). It stays through new versions and releases like the other options.

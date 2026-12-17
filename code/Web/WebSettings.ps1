@@ -261,6 +261,9 @@ function Global:Get-WebPermissionChoice {
     # 2.80.14: Intune's service health on Home - optional, read only.
     $sh = 'ServiceHealth.Read.All'
     if ($required -notcontains $sh -and $optional -notcontains $sh) { $optional += $sh; $purpose[$sh] = 'Intune''s service health on Home - Microsoft''s own word when Intune is busy or broken' }
+    # 2.80.28: when the app registration's own certificates and secrets expire - optional, read only.
+    $ar = 'Application.Read.All'
+    if ($required -notcontains $ar -and $optional -notcontains $ar) { $optional += $ar; $purpose[$ar] = 'when this app registration''s own certificates and client secrets in Entra ID expire - warned 30 days ahead' }
     return @{
         ok       = $true
         required = @($required | ForEach-Object { [ordered]@{ name = $_; purpose = $purpose[$_] } })
@@ -482,6 +485,9 @@ function Global:Save-WebPrefs {
         if ($ogn -and -not (Test-OlderGroupNamePattern $ogn)) { return @{ ok = $false; error = 'Name of new update groups: put {app} in it once - otherwise only letters, digits, dots, dashes and underscores.' } }
         $sgn = ([string]$Data.releasePolicy.StandardGroupName).Trim()
         if ($sgn -and -not (Test-StandardGroupNamePattern $sgn)) { return @{ ok = $false; error = 'Name of standard groups: put {app} and {role} in it once each ({target} at most once) - otherwise only letters, digits, dots, dashes and underscores.' } }
+        # 2.80.28: the backup's second place - said when it isn't a full path, not quietly dropped.
+        $bct = ([string]$Data.releasePolicy.BackupCopyTo).Trim()
+        if ($bct -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ BackupCopyTo = $bct })).BackupCopyTo -ne $bct) { return @{ ok = $false; error = 'Copy the backup to: a full path - C:\..., \\server\share\... or /mnt/... (no * ? " < > |).' } }
         $rp = ConvertTo-ReleasePolicy $Data.releasePolicy
         # The schedule (on/off, the time) is set by Schedule only (/api/update-schedule): a page that loaded the
         # settings before it was changed would otherwise put the old time back, or turn the server's run off. The standard

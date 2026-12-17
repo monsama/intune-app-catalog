@@ -255,6 +255,16 @@ function Global:Get-WebAttention {
         & $add 'warn' 'McAfee has its own clean-up app now' "Remove McAfee removes McAfee's suite on any PC; $($lenovoApp.appName) no longer does once its scripts are updated (WebAdvisor stays in it). Add Remove McAfee (Add apps > From a list > Recommended apps), put McAfee's removal tool (MCPR) in its folder, assign it like $($lenovoApp.appName) and send it - then Update scripts for $($lenovoApp.appName), and the MCPR files in its folder can go." 'add' @($lenovoApp.appName)
     }
     # 2.80.19: a circle of dependencies already in the catalog (saved before it was refused) - Intune can't install it.
+    # 2.80.28: a version in Intune with a known vulnerability of CVSS 7 or more (the NVD answers the nightly run keeps).
+    if ($Global:App.ReleasePolicy -and $Global:App.ReleasePolicy.CveCheck) {
+        try {
+            foreach ($a in @($apps | Where-Object { $_.appId -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })) {
+                $cv = Get-WebAppCves $a
+                if ($cv -and $cv.checked -and [double]$cv.max -ge 7) { & $add $(if ([double]$cv.max -ge 9) { 'err' } else { 'warn' }) "$($a.appName) $($cv.version): $($cv.count) known vulnerabilit$(if ($cv.count -eq 1) { 'y' } else { 'ies' }) (CVSS up to $($cv.max))" "$(@($cv.ids | Select-Object -First 3) -join ', ')$(if ($cv.count -gt 3) { ', ...' }) - a newer version may fix $(if ($cv.count -eq 1) { 'it' } else { 'them' }). Its page lists them." 'do:openapp' @([string]$a.appName) }
+            }
+        }
+        catch { $null = $_ }
+    }
     try { $circle = Find-DependencyCycle -Apps @($apps); if ($circle) { & $add 'warn' 'Dependencies go round in a circle' "$circle - Intune can't install that (each waits for the other), and refuses it at the send. Take one of them off in its editor." 'do:openapp' @(($circle -split ' -> ')[0]) } } catch { $null = $_ }
     # 2.80.17: two language apps that can reach the same PCs - neither's assignment excludes a group of the other's. A PC
     # in both gets the language of the one first, the other stops there (it fails on that PC) - said before it happens.
@@ -445,6 +455,8 @@ function Global:Get-WebDetectionMismatchItems {
         $mn = @(); try { $mn = @(Get-WebManifestInstalledNames $a) } catch { }
         $h = Get-DetectionMismatchHint -AppName ([string]$a.appName) -NameOnDevices ([string]$a.detectedName) -Pattern $sentPattern -OtherNames $others -ManifestNames $mn -Wanted ([string](Get-WebAppReference $a).Version) -Devices $devs
         if (-not $h) { continue }
+        # 2.80.28: kept as a known problem of its package (said before its next release and on its page).
+        Add-WebPackageIssue -App $a -Kind 'detection' -Version ([string](Get-WebAppReference $a).Version) -Text "$($g.Count) devices installed it but didn't detect it: $($h.Title)"
         $acts = @()
         # Its name on devices taken but not sent (the detection in Intune still looks for the old one): Send settings.
         if ($sentPattern -and $sentPattern -ne $ownPattern -and $h.Kind -eq 'name' -and (Get-InstalledNamePattern ([string]$h.Name)) -eq $ownPattern) {

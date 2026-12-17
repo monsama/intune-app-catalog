@@ -10,7 +10,7 @@
   This file has the route table (Invoke-WebApi) and what every page
   shares: reading the catalog, the catalog lock, step jobs and their
   completion, the Activity log. The pages: WebEditor.ps1, WebDeploy.ps1,
-  WebSettings.ps1, WebChecks.ps1, WebBatch.ps1, WebBulk.ps1, WebLibrary.ps1, WebTenant.ps1, WebReleases.ps1, WebDelivery.ps1, WebAutomation.ps1, WebAdd.ps1, WebConvenience.ps1, WebGroups.ps1,
+  WebSettings.ps1, WebChecks.ps1, WebBatch.ps1, WebBulk.ps1, WebLibrary.ps1, WebTenant.ps1, WebReleases.ps1, WebDelivery.ps1, WebAutomation.ps1, WebSafety.ps1, WebAdd.ps1, WebConvenience.ps1, WebGroups.ps1,
   WebScripts.ps1, WebSetup.ps1; Graph reads go through WebGraph.ps1.
 #>
 
@@ -1128,6 +1128,9 @@ function Global:Invoke-WebApi {
         '/api/app-icons'        { return (Get-WebAppIcons $Data) }
         '/api/app-icon-intune'  { return (Get-WebIntuneIcon $Data) }
         '/api/app-compare'      { return (Get-WebAppVersionCompare $Data) }
+        # 2.80.28: one app's check before it is sent; its known vulnerabilities looked up now.
+        '/api/app-check'        { return (Get-WebAppCheck $Data) }
+        '/api/app-cve-now'      { return (Invoke-WebCveNow $Data) }
         '/api/undo-last'        { return (Invoke-WithCatalogLock { Invoke-WebUndo }) }
         '/api/csv-export'       { return (Export-WebCatalogCsv) }
         '/api/library-export'   { return (Start-WebLibraryExport $Data) }

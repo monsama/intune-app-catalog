@@ -185,6 +185,8 @@ function Global:ConvertTo-AppRecord {
         downloadUrl  = $(if ([string]$Raw.downloadUrl -match '^https://[^\s"<>]+$' -and ([string]$Raw.downloadUrl).Length -le 2000) { [string]$Raw.downloadUrl } else { '' })
         detectedName = $(if ([string]$Raw.detectedName -and ([string]$Raw.detectedName).Length -le 100) { ([string]$Raw.detectedName).Trim() } else { '' })
         # 2.80.14: an MSIX package winget sets up (its package family, from the winget manifest) - detected by it.
+        # 2.80.28: the NVD product its known vulnerabilities are looked up by ("vendor:product"), when not the one its winget ID gives.
+        cpe          = $(if ([string]$Raw.cpe -match '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { [string]$Raw.cpe } else { '' })
         msixFamily   = $(if ([string]$Raw.msixFamily -match '^[A-Za-z0-9.\-]{3,100}_[a-z0-9]{13}$') { [string]$Raw.msixFamily } else { '' })
         # Microsoft 365 Apps (2.38.21): Intune's own Office app with its settings (channel, apps left out, ...) - no package.
         office       = $(if ($null -ne $Raw.office) { ConvertTo-OfficeSettings $Raw.office } else { $null })
@@ -412,6 +414,7 @@ function Global:ConvertTo-SingleAppJson {
     if ($App.watchWinget) { $fields.Add("  `"watchWinget`": $(ConvertTo-JsonStringLiteral ([string]$App.watchWinget))") }
     if ($App.office) { $fields.Add('  "office": ' + (ConvertTo-OfficeSettingsJson $App.office)) }
     if ($App.detectedName) { $fields.Add("  `"detectedName`": $(ConvertTo-JsonStringLiteral ([string]$App.detectedName))") }
+    if ($App.cpe) { $fields.Add("  `"cpe`": $(ConvertTo-JsonStringLiteral ([string]$App.cpe))") }
     if ($App.msixFamily) { $fields.Add("  `"msixFamily`": $(ConvertTo-JsonStringLiteral ([string]$App.msixFamily))") }
     if ($App.icon -and $App.icon.value) {
         $fields.Add("  `"icon`": { `"type`": $(ConvertTo-JsonStringLiteral ([string]$App.icon.type)), `"value`": $(ConvertTo-JsonStringLiteral ([string]$App.icon.value)) }")

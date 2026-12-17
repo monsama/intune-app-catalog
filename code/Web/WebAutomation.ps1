@@ -214,6 +214,8 @@ function Global:Invoke-ManagedUpdateRun {
                     if ($PlanOnly) { & $say $a.appName 'available' "$($pilot.version) in pilot can no longer be downloaded - this run would withdraw it and release $($rep.Version) to pilot."; continue }
                     $w1 = Wait-WebStepJob (Start-WebReleaseFlow @{ name = $a.appName; flow = 'withdraw' })
                     if (-not ($w1.after -and $w1.after.flowDone -and $w1.after.ok -ne $false)) { & $say $a.appName 'failed' "$($pilot.version) in pilot can no longer be downloaded, but withdrawing it failed - nothing else changed: $(if ($w1.after -and $w1.after.error) { $w1.after.error } else { $w1.error })"; $failed++; continue }
+                    # 2.80.28: not the package's fault (winget dropped its download) - no known problem kept for it.
+                    Remove-WebPackageIssue -App $a -Kind 'withdrawn' -Version ([string]$pilot.version)
                     $made = Wait-WebStepJob (Start-WebRelease @{ name = $a.appName; version = $rep.Version; fastTrack = [bool]$dlGone.ContainsKey([string]$a.appName) })
                     . $released $a $rep.Version $made " - replacing $($pilot.version) in pilot, which can no longer be downloaded$(if (-not $w1.after.deleted) { " ($($pilot.version) couldn't be deleted from Intune: $($w1.after.error))" })"
                     continue
@@ -238,9 +240,14 @@ function Global:Invoke-ManagedUpdateRun {
                         if (-not ($w1.after -and $w1.after.flowDone -and $w1.after.ok -ne $false)) { & $say $a.appName 'failed' "Withdrawing $($pilot.version) failed: $(if ($w1.after -and $w1.after.error) { $w1.after.error } else { $w1.error })"; $failed++; continue }
                         $w2 = $w1.after
                         & $say $a.appName 'withdrawn' "$($pilot.version) withdrawn automatically - at least $($policy.AutoWithdrawPercent) % of devices failed ($($st.reason))$(if ($why) { " Why: $why" })$(if (-not $w2.deleted) { " It couldn't be deleted from Intune: $($w2.error)" })"
+                        Add-WebPackageIssue -App $a -Kind 'withdrawn' -Version ([string]$pilot.version) -Text "$($pilot.version) withdrawn by the nightly run - $($st.reason)$(if ($why) { " Why: $why" })"
                         continue
                     }
-                    if ($st.action -eq 'hold') { $why = Get-WebHoldReason $pilot; if ($why) { $st.reason = "$($st.reason) Why: $why" } }
+                    if ($st.action -eq 'hold') {
+                        $why = Get-WebHoldReason $pilot; if ($why) { $st.reason = "$($st.reason) Why: $why" }
+                        # 2.80.28: held for failed installs - kept as a known problem of its package (not a hold for too few devices).
+                        if ($st.reason -match '% failed, more than' -and -not $PlanOnly) { Add-WebPackageIssue -App $a -Kind 'held' -Version ([string]$pilot.version) -Text "$($pilot.version) held in pilot - $($st.reason)" }
+                    }
                     # A fast-track release was marked urgent by a person: it goes on when ready even with automatic promotion off.
                     $auto = $policy.AutoPromote -or $st.fastTrack
                     # Outside the release window, nothing is given out by itself (a fast-track release doesn't wait).
@@ -491,6 +498,16 @@ function Global:Invoke-ManagedUpdateRun {
             }
             catch { Write-Log "[WARN] Managed updates: the devices couldn't be read for the report: $($_.Exception.Message)" }
         }
+        # 2.80.28: the deployed versions' known vulnerabilities (NVD, Settings > Automation) - NVD asked again for the products
+        # whose answer is a week old; an app with one of CVSS 7 or more is said - alerted only when new since last night.
+        if ($policy.CveCheck) {
+            try {
+                $cu = Update-WebCveData -Max 15
+                if (@($cu.failed).Count) { & $say '(vulnerabilities)' 'health' "The NVD couldn't be asked for $(@($cu.failed).Count) product(s) - tried again at the next run: $(@($cu.failed | Select-Object -First 3) -join '; ')" }
+                foreach ($c in @(Get-WebCveReport -ReportDir $reportDir -PlanOnly:$PlanOnly)) { $items.Add($c) }
+            }
+            catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }
+        }
     }
     $report = [ordered]@{ started = $started.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); finished = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); planOnly = [bool]$PlanOnly; fastTrackOnly = [bool]$FastTrackOnly; failed = $failed
         policy = $policy; items = $items.ToArray(); trend = $trend; fastTrack = [bool]$FastTrackOnly }
@@ -546,6 +563,8 @@ function Global:Get-WebHealthChecks {
     }
     $probe = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) [void](& $Graph 'https://graph.microsoft.com/beta/deviceAppManagement/mobileApps?$select=id&$top=1'); $true }
     if ($probe.ok) { & $add 'ok' 'Signing in to Microsoft Graph works.' } else { & $add 'failed' "Signing in to Microsoft Graph failed: $($probe.error)" }
+    # 2.80.28: the app registration's own certificates and secrets in Entra ID - when the last one expires (Application.Read.All, optional).
+    if ($probe.ok) { try { $ch = Get-WebAppCredentialCheck; if ($ch) { & $add $ch.Level $ch.Text } } catch { } }
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates })
     if (@($apps | Where-Object { $_.wingetId }).Count) { [void](Initialize-SharedWingetPackage) }
     if (@($apps | Where-Object { $_.wingetId }).Count -and -not (Test-Path -LiteralPath (Get-SharedPackagePath))) { & $add 'warn' "The shared Winget package (init.intunewin) is missing - Winget releases can't be created. Settings > Packaging & folders builds it." }
@@ -663,6 +682,9 @@ function Global:Invoke-WebCatalogBackup {
     catch { return @{ ok = $false; text = "The catalog backup failed: $($_.Exception.Message)" } }
     @(Get-ChildItem -LiteralPath $dir -Filter 'catalog-*.zip' -File | Sort-Object Name -Descending | Select-Object -Skip 30) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
     $text = "Backed up $(Format-Count ($files.Count) 'app file') to $zip."
+    # 2.80.28: a copy in a second place (Settings > Automation: a share or another disk) - a lost server keeps its catalog.
+    $copy = Copy-WebBackupElsewhere -Zip $zip -To ([string]$Global:App.ReleasePolicy.BackupCopyTo)
+    if ($copy) { if (-not $copy.ok) { return @{ ok = $false; text = "$text $($copy.text)" } }; $text += " $($copy.text)" }
     $gitDir = Join-Path $cat '.git'
     if ($Global:App.ReleasePolicy.BackupGit -and (Test-Path -LiteralPath $gitDir) -and (Get-Command git -ErrorAction SilentlyContinue)) {
         # Only a repository this user owns, with no hooks, fsmonitor or filters of its own: on a share, someone
@@ -682,6 +704,21 @@ function Global:Invoke-WebCatalogBackup {
         Remove-Item -LiteralPath $hooks -Recurse -Force -ErrorAction SilentlyContinue
     }
     return @{ ok = $true; text = $text }
+}
+
+function Global:Copy-WebBackupElsewhere {
+    # The backup zip copied to -To (the last 30 kept there); $null without a folder, else @{ ok; text }.
+    param([string]$Zip, [string]$To)
+    if (-not $To) { return $null }
+    try {
+        if (-not (Test-Path -LiteralPath $To -PathType Container)) { throw "the folder $To isn't there (or can't be reached)" }
+        $dest = Join-Path $To (Split-Path $Zip -Leaf)
+        Copy-Item -LiteralPath $Zip -Destination $dest -Force -ErrorAction Stop
+        if ((Get-Item -LiteralPath $dest).Length -ne (Get-Item -LiteralPath $Zip).Length) { throw 'the copy has another size than the backup' }
+        @(Get-ChildItem -LiteralPath $To -Filter 'catalog-*.zip' -File | Sort-Object Name -Descending | Select-Object -Skip 30) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
+        return @{ ok = $true; text = "Copied to $To." }
+    }
+    catch { return @{ ok = $false; text = "Copying it to the second place failed: $(Get-InnermostErrorMessage $_.Exception) - the backup in the Backups folder is fine." } }
 }
 
 function Global:Read-WebCatalogFolder {
@@ -1109,7 +1146,7 @@ function Global:ConvertTo-ManagedUpdateReportHtml {
     # Pure: a run's report as a self-contained HTML page (no scripts, no outside files).
     param($Report)
     $enc = { param($t) [System.Net.WebUtility]::HtmlEncode([string]$t) }
-    $colors = @{ withdrawn = '#b54708'; drift = '#b54708'; health = '#b54708'; devices = '#b54708'; 'devices known' = '#475467'; fixed = '#1b7f3b'; backup = '#475467'; report = '#175cd3'; advanced = '#1b7f3b'; promoted = '#1b7f3b'; released = '#1b7f3b'; cleaned = '#1b7f3b'; cleanup = '#175cd3'; failed = '#b42318'; hold = '#b54708'; ready = '#175cd3'; available = '#175cd3'; wait = '#475467'; current = '#475467'; none = '#475467' }
+    $colors = @{ withdrawn = '#b54708'; drift = '#b54708'; health = '#b54708'; devices = '#b54708'; 'devices known' = '#475467'; cve = '#b42318'; 'cve known' = '#475467'; fixed = '#1b7f3b'; backup = '#475467'; report = '#175cd3'; advanced = '#1b7f3b'; promoted = '#1b7f3b'; released = '#1b7f3b'; cleaned = '#1b7f3b'; cleanup = '#175cd3'; failed = '#b42318'; hold = '#b54708'; ready = '#175cd3'; available = '#175cd3'; wait = '#475467'; current = '#475467'; none = '#475467' }
     $rows = foreach ($i in @($Report.items)) {
         $c = if ($colors.ContainsKey([string]$i.outcome)) { $colors[[string]$i.outcome] } else { '#475467' }
         "<tr><td>$(& $enc $i.app)</td><td style=""color:$c;font-weight:600"">$(& $enc $i.outcome)</td><td>$(& $enc $i.text)</td></tr>"

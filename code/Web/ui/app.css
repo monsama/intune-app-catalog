@@ -3124,3 +3124,9 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 /* Sweep 2.80.15: up to 1000px the stack is one column - as wide as its cards, never cutting them off on the left. */
 @media (max-width: 1000px) { .sendstack { max-width: min(var(--card-w), calc(100vw - 32px)); } .sendstack > .sendcard { width: 100%; } }
 
+/* 2.80.28: an app's check before sending - its findings and its version's known vulnerabilities */
+.pcheck .cklist, .pcheck .cvelist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.pcheck .ckitem, .pcheck .cvelist li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.pcheck .cktext { flex: 1 1 240px; min-width: 0; }
+.pcheck .ckhead { margin: 4px 0; overflow-wrap: anywhere; }
+.pcheck .ckcve { margin-top: 8px; }
