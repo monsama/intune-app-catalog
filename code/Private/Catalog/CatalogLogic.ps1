@@ -1707,6 +1707,20 @@ function Global:Get-PeFileVersion {
     return ''
 }
 
+function Global:Test-WingetScopeFree {
+    <#
+      Pure (2.80.17): whether winget sets up -Installer (Select-WingetManifestInstaller's) for the device whatever scope its
+      manifest gives - winget ignores the manifest's scope for MSIX/APPX, portable, font and Store installers (its own
+      DoesInstallerTypeIgnoreScopeFromManifest; a .zip by the installer inside): --scope machine finds them all the same
+      (MSIX: provisioned for every user). Not "no applicable installer" for them.
+    #>
+    param($Installer)
+    if (-not $Installer) { return $false }
+    $type = ([string]$Installer['InstallerType']).ToLowerInvariant()
+    if ($type -eq 'zip') { $type = ([string]$Installer['NestedInstallerType']).ToLowerInvariant() }
+    return ($type -in 'msix', 'appx', 'portable', 'font', 'msstore')
+}
+
 function Global:Get-WingetMsixFamily {
     # Pure (2.80.14): an MSIX/APPX package's family from a winget manifest (ConvertFrom-WingetManifestYaml) - when winget
     # installs it as one (the installer winget picks for x64, else the first) - '' for any other installer.

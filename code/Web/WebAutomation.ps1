@@ -470,7 +470,7 @@ function Global:Invoke-ManagedUpdateRun {
         # Winget apps winget can't install for the whole device (2.75.0: a manifest without a scope) - kept for Home, which
         # offers Send as package. Read each night (the manifests are the network), not each time Home opens.
         try {
-            $ns = @(@((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates -and $_.wingetId -and $_.appId }) | ForEach-Object { $t = Get-WebNoMachineScope -App $_; if ($t) { [ordered]@{ app = [string]$_.appName; text = $t } } })
+            $ns = @(@((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates -and $_.wingetId -and $_.appId }) | ForEach-Object { $t = Get-WebNoMachineScope -App $_; if ($t) { [ordered]@{ app = [string]$_.appName; text = $t; v = 2 } } })
             [System.IO.File]::WriteAllText((Join-Path $reportDir 'noscope.json'), (ConvertTo-Json -InputObject @($ns) -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         }
         catch { Write-Log "[WARN] Managed updates: the winget manifests' scopes couldn't be checked: $($_.Exception.Message)" }

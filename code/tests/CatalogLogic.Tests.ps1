@@ -211,6 +211,7 @@ $testableFunctionNames = @(
     "Get-ManagedWingetDetection",
     "Get-WingetDetectFile",
     "Get-WingetMsixFamily",
+    "Test-WingetScopeFree",
     "Get-PeFileVersion",
     "Get-DetectionMismatchHint",
     "Set-DetectionNamePattern",
@@ -1233,6 +1234,9 @@ $mxM = [ordered]@{ InstallerType = 'msix'; PackageFamilyName = 'Vendor.Tool_abcd
 $exeM = [ordered]@{ InstallerType = 'exe'; Installers = @([ordered]@{ Architecture = 'x64' }) }
 $mxI = [ordered]@{ Installers = @([ordered]@{ Architecture = 'arm64'; InstallerType = 'exe' }, [ordered]@{ Architecture = 'x64'; InstallerType = 'appx'; PackageFamilyName = 'Other.App_abcdefghjkmnp' }) }
 Assert-True ((Get-WingetMsixFamily $mxM) -eq 'Vendor.Tool_abcdefghjkmnp' -and (Get-WingetMsixFamily $exeM) -eq '' -and (Get-WingetMsixFamily $mxI) -eq 'Other.App_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'Vendor.Tool_abcdefghjkmnp') -eq 'msix:Vendor.Tool_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'bad family') -eq '') "Get-WingetMsixFamily (2.80.14): an MSIX/APPX installer's package family (x64 first), none for another type; detection by it"
+# 2.80.17: winget ignores the manifest's scope for MSIX/APPX, portable, font (a .zip by what is inside) - no 0x8A150010 for them.
+$sfMsix = Select-WingetManifestInstaller -Manifest ([ordered]@{ InstallerType = 'msix'; Installers = @([ordered]@{ Architecture = 'x64' }) }) -Architecture 'x64'
+Assert-True ((Test-WingetScopeFree $sfMsix) -and (Test-WingetScopeFree @{ InstallerType = 'appx' }) -and (Test-WingetScopeFree @{ InstallerType = 'zip'; NestedInstallerType = 'portable' }) -and -not (Test-WingetScopeFree @{ InstallerType = 'zip'; NestedInstallerType = 'exe' }) -and -not (Test-WingetScopeFree @{ InstallerType = 'msi' }) -and -not (Test-WingetScopeFree @{ InstallerType = 'exe'; Scope = 'user' }) -and -not (Test-WingetScopeFree $null)) "Test-WingetScopeFree (2.80.17): MSIX/APPX, portable, font install for the device whatever the manifest's scope; exe, msi, a .zip with an exe don't"
 $peB = [byte[]]::new(256); [Array]::Copy([byte[]](0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0, 4, 0, 10, 0, 7, 0, 3, 0), 0, $peB, 96, 16)
 Assert-True ((Get-PeFileVersion $peB) -eq '10.4.3.7' -and (Get-PeFileVersion ([byte[]]::new(256))) -eq '' -and (Get-PeFileVersion $null) -eq '') "Get-PeFileVersion (2.80.14): an .exe's file version from VS_FIXEDFILEINFO, '' without one"
 # 2.80.15: devices reporting "not detected" (0x87D1041C) that list the app anyway - the detection is what is wrong.

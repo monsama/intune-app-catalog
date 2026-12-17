@@ -316,8 +316,9 @@ function Global:Get-WebAttention {
             # Read into a variable first (sweep 2.78.0): Windows PowerShell's ConvertFrom-Json gives the array as one object, and
             # @() around it kept it so - every entry was the whole list, none matched an app.
             $nsRaw = Get-Content -LiteralPath $nsf -Raw | ConvertFrom-Json
-            $nsl = @($nsRaw | Where-Object { $_ -and $_.app } | Where-Object { $n = [string]$_.app; @($apps | Where-Object { $_.appName -eq $n -and [string]$_.delivery -ne 'package' }).Count })
-            if ($nsl.Count) { & $add 'warn' "$(Format-Count ($nsl.Count) 'Winget app') winget can't install for the whole device" ((@($nsl | Select-Object -First 3 | ForEach-Object { "$($_.app): $($_.text)" }) -join ' ')) 'do:aspackage' @($nsl | ForEach-Object { [string]$_.app }) }
+            # v 2 (2.80.17): read since MSIX/portable aren't counted (they install for the device) - an older night's list waits.
+            $nsl = @($nsRaw | Where-Object { $_ -and $_.app -and [int]$_.v -ge 2 } | Where-Object { $n = [string]$_.app; @($apps | Where-Object { $_.appName -eq $n -and [string]$_.delivery -ne 'package' }).Count })
+            if ($nsl.Count) { & $add 'warn' "$(Format-Count ($nsl.Count) 'Winget app') winget can't install for the whole device" ((@($nsl | Select-Object -First 3 | ForEach-Object { "$($_.app): $($_.text)" }) -join ' ')) $(if (@($nsl | Where-Object { [string]$_.text -match 'As a package it installs' }).Count) { 'do:aspackage' } else { 'do:openapp' }) @($nsl | ForEach-Object { [string]$_.app }) }
         }
     }
     catch { $null = $_ }

@@ -295,8 +295,13 @@ function Global:Get-WebNoMachineScope {
     if (-not $inst) { return '' }
     $scope = ([string]$inst['Scope']).ToLowerInvariant()
     if ($scope -eq 'machine') { return '' }
+    # 2.80.17: MSIX, portable, font: winget ignores the manifest's scope - they install for the device (ImageGlass 10).
+    if (Test-WingetScopeFree $inst) { return '' }
     $what = if ($scope -eq 'user') { 'gives its installer only for one user' } else { 'gives its installer no scope' }
-    return "Its winget manifest ($v) $what - winget on the device finds no installer for an install for the whole device (0x8A150010). As a package it installs: the installer goes into its Intune package."
+    # "As a package" only where it can go as one (2.80.17) - otherwise the way that is left.
+    $pk = Get-WingetPackageDelivery -Installer $inst -WingetId ([string]$App.wingetId) -Version $v
+    $fix = if ($pk.ok) { 'As a package it installs: the installer goes into its Intune package.' } else { "It can't go as a package either ($($pk.reason.TrimEnd('.'))) - install it for the signed-in user instead (Install for, in its side panel)." }
+    return "Its winget manifest ($v) $what - winget on the device finds no installer for an install for the whole device (0x8A150010). $fix"
 }
 
 function Global:Get-WebScopeCheck {
