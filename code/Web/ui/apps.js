@@ -442,6 +442,8 @@ function fillEditor(a) {
   for (const [k, id] of Object.entries(metaIds)) $(id).value = (a.metadata && a.metadata[k]) || '';
   $('metaNote').textContent = a.hasMetadata ? '' : '(not set yet - the defaults are used when it is deployed)';
   fillDeploy(a.deploy);
+  // 2.80.19: Intune can't change Install for on an app it has - said where it is chosen (a send with another one is refused).
+  $('xContext').title = a.appId ? `${a.name || 'This app'} is in Intune: Intune can't change Install for on it - a send with another one is refused.${a.managedUpdates ? ' Its next release (a new app in Intune) takes it.' : ' Remove it from Intune and send it as a new app to change it.'}` : '';
   setEditorIcon(a.icon || null, 'keep');
   $('aManaged').checked = !!a.managedUpdates;
   $('aSelfUpd').checked = !!a.updatesItself; editorSelfKnown = !!a.updatesItself;

@@ -565,6 +565,17 @@ try {
     Check ($sw.ok -and $after.wingetId -eq 'Vendor.WebTestNew' -and ($before.metadata.installCommand -notlike '*Vendor.WebTest*' -or $after.metadata.installCommand -like '*Vendor.WebTestNew*')) 'checks fix: Set Winget ID, the install command follows' ($after | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/add-from-intune' @{ apps = @(@{ id = 'nope'; name = 'X' }) }).ok) 'add to catalog: an id that is not a GUID is refused'
     Check (-not (Invoke-Api '/api/deploy-start' @{ name = $rn; metadataOnly = $true }).ok) 'push settings: refused for an app not in Intune'
+    # 2.80.19: a dependency not in Intune yet - the send is refused before anything goes out (it was left out of the send
+    # and noted as sent: Intune had the app without it, and nothing showed as a change to send).
+    $depName = "$testName dep"
+    $depAdd = Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $depName; wingetId = 'Vendor.WebTestDep'; appId = ''; requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @(); metadata = @{ description = 'dependency' } } }
+    $d = $deployBase.Clone(); $d.detection = @{ type = 'File'; path = 'C:\Program Files\Vendor'; name = 'app.exe'; detectionType = 'version'; operator = 'greaterThanOrEqual'; value = '1.2'; check32Bit = $false }; $d.dependencies = @($depName)
+    $withDep = Invoke-Api '/api/app-save' (New-DeployEdit $d)
+    $depSend = Invoke-Api '/api/deploy-start' @{ name = $rn }
+    Check ($depAdd.ok -and $withDep.ok -and -not $depSend.ok -and $depSend.error -like "*needs $depName first*") 'send: refused while a dependency isn''t in Intune yet - not sent without it' "$($depAdd.error) $($withDep.error) / $($depSend | ConvertTo-Json -Compress)"
+    # Back as it was (the file detection saved above - the batch edit checks below keep it).
+    $d = $deployBase.Clone(); $d.detection = @{ type = 'File'; path = 'C:\Program Files\Vendor'; name = 'app.exe'; detectionType = 'version'; operator = 'greaterThanOrEqual'; value = '1.2'; check32Bit = $false }; [void](Invoke-Api '/api/app-save' (New-DeployEdit $d))
+    [void](Invoke-Api '/api/app-remove' @{ name = $depName })
     Check (-not (Invoke-Api '/api/batch-edit' @{ names = @($rn); changes = @{} }).ok) 'batch edit: nothing ticked is refused'
     Check (-not (Invoke-Api '/api/batch-edit' @{ names = @($rn); changes = @{ appId = 'x' } }).ok) 'batch edit: a field it does not offer is refused'
     Check (-not (Invoke-Api '/api/batch-edit' @{ names = @($rn); changes = @{ dependencies = @('No Such App') } }).ok) 'batch edit: an unknown dependency is refused'

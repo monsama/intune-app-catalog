@@ -416,6 +416,17 @@ function Global:Save-WebAppHeld {
             $record.metadata.installContext = $(if ([string]$edit.deploy.installContext -eq 'User') { 'User' } else { 'System' })
         }
     }
+    # 2.80.19: a new name on devices typed in the editor reaches a managed app's detection too, as the quick edit's does -
+    # its script kept the pattern of the name before (Set-ManagedAppPin keeps it), so devices were found by the old one.
+    # Only while the script still looks for that old name: a pattern changed by hand in the same save stays.
+    if ($existing -and $record.managedUpdates -and ([string]$existing.detectedName).Trim() -ne ([string]$record.detectedName).Trim() -and $record.metadata -and $record.metadata.detectionRule -and [string]$record.metadata.detectionRule.Type -eq 'Script') {
+        $oldPat = Get-InstalledNamePattern $(if (([string]$existing.detectedName).Trim()) { ([string]$existing.detectedName).Trim() } else { [string]$existing.appName })
+        $curPat = Get-DetectionNamePattern ([string]$record.metadata.detectionRule.Script_Content)
+        if ($curPat -and $curPat -eq $oldPat) {
+            $newPat = Get-InstalledNamePattern $(if (([string]$record.detectedName).Trim()) { ([string]$record.detectedName).Trim() } else { [string]$record.appName })
+            $record.metadata.detectionRule.Script_Content = Set-DetectionNamePattern ([string]$record.metadata.detectionRule.Script_Content) $newPat
+        }
+    }
     # A new Winget ID: the generated commands and the detection follow it (hand-edited ones stay).
     if ($existing -and $existing.wingetId -and $record.wingetId -and $existing.wingetId -ne $record.wingetId) { [void](Set-AppWingetIdCommands -App $record -OldId ([string]$existing.wingetId)) }
     # A managed app's commands and detection follow its App version (pinned).
@@ -549,6 +560,10 @@ function Global:Get-WebAppBackups {
                     foreach ($k in 'appName', 'appId', 'wingetId', 'requiredFor', 'availableFor', 'uninstallFor', 'excludeFor', 'assignmentFilter', 'assignmentFilterMode', 'notifications', 'retiringSince') {
                         if ((@($old.$k) -join '|') -ne (@($app.$k) -join '|')) { $changed += $k }
                     }
+                    # 2.80.19: the rest one edits too - a copy differing only there read "nothing - same as now", and Restore was off.
+                    foreach ($k in 'managedUpdates', 'releaseRule', 'autoRelease', 'detectedName', 'downloadUrl', 'watchWinget', 'delivery', 'selfUpdating', 'blockedVersions', 'icon', 'office') {
+                        if ((ConvertTo-Json -InputObject $old.$k -Depth 6 -Compress) -ne (ConvertTo-Json -InputObject $app.$k -Depth 6 -Compress)) { $changed += $k }
+                    }
                     $oldMeta = if ($old.metadata) { $old.metadata | ConvertTo-Json -Depth 8 -Compress } else { '' }
                     $nowMeta = if ($app.metadata) { $app.metadata | ConvertTo-Json -Depth 8 -Compress } else { '' }
                     if ($oldMeta -ne $nowMeta) { $changed += 'settings' }
@@ -586,6 +601,11 @@ function Global:Restore-WebAppBackup {
     if ((Get-SafeFileNameForApp -Name $old.appName) + '.json' -ne $leaf) { return @{ ok = $false; error = "That copy is of '$($old.appName)' - rename the app back first." } }
     $problem = Test-WebAppEdit -Record $old -OriginalName $app.appName -Others @($catalog.Apps)
     if ($problem) { return @{ ok = $false; error = "It can't go back as it was: $problem" } }
+    # What sends and releases noted since (2.80.19) stays as it is now - it says what Intune has, not an edit: an Undo
+    # after Save and send put the package back to "not sent" (uploaded again), and forgot the delivery and releases.
+    foreach ($k in 'packageStamp', 'deliverySent', 'deliveryVersion', 'releases', 'intuneAppType', 'intuneAppVersion') {
+        if ($app.PSObject.Properties[$k]) { if ($old.PSObject.Properties[$k]) { $old.$k = $app.$k } else { $old | Add-Member -NotePropertyName $k -NotePropertyValue $app.$k } }
+    }
     $file = Join-Path (Get-AppFolder -Kind Catalog) $leaf
     Backup-WebAppFile $file
     try { Save-WebAppJson -File $file -App $old -Text "Restored the version from $($id.Split('/')[0] -replace 'app-edit_', '')" }
@@ -807,7 +827,10 @@ function Global:Update-WebAppQuick {
         [void](Update-WebCatalogApp -Name $name -Change {
             param($x)
             if (-not $x.metadata) { $x.metadata = Get-DefaultAppMetadata -AppName $x.appName -WingetId $x.wingetId -Uncommon $false }
+            # Emptied here (2.80.19, Unpin, "none"): noted as emptied, as the editor does - the send left Intune's version as it was.
+            $before = $x.metadata.PSObject.Copy()
             if ($x.metadata.PSObject.Properties['appVersion']) { $x.metadata.appVersion = $(if ($v) { $v } else { $null }) } else { $x.metadata | Add-Member -NotePropertyName appVersion -NotePropertyValue $v }
+            Set-ClearedFields -Old $before -New $x.metadata
             [void](Set-ManagedAppPin $x)
             [void](Clear-ManagedAppPin $x)
         }.GetNewClosure())
@@ -868,6 +891,13 @@ function Global:Rename-WebAppReferences {
     # What was last sent to Intune (2.38.126) - kept under the app's name: renamed, nothing was known of it, and the new
     # name (the app's name in Intune) didn't show as a change to send.
     try { Rename-WebSentStamp -Old $Old -New $New -App $Record -Before $Before } catch { Write-Log "[WARN] What was sent of $New is still kept under $($Old): $($_.Exception.Message)" }
+    # What its package was built from (2.80.19) - kept under its name too: renamed, a rebuild of the same files counted
+    # as new, and the package went up again for nothing.
+    try {
+        $ps = Read-WebPackageSources; $pf = Get-SafeFileNameForApp -Name $Old; $pt = Get-SafeFileNameForApp -Name $New
+        if ($pf -ne $pt -and $ps.ContainsKey($pf)) { $ps[$pt] = $ps[$pf]; [void]$ps.Remove($pf); Save-WebPackageSources $ps }
+    }
+    catch { Write-Log "[WARN] What $New's package was built from is still kept under $($Old): $($_.Exception.Message)" }
     foreach ($o in @((Read-WebCatalogRecords).Apps | Where-Object { $_.metadata -and @($_.metadata.dependencies) -contains $Old })) {
         $o.metadata.dependencies = @(@($o.metadata.dependencies) | ForEach-Object { if ([string]$_ -eq $Old) { $New } else { [string]$_ } })
         $file = Join-Path $folder ((Get-SafeFileNameForApp -Name $o.appName) + '.json')

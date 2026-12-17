@@ -3918,7 +3918,7 @@ Assert-True ($ssFn -and -not @($ssLog.r | Where-Object { $_ }).Count -and $ssLog
 # second time one would overwrite the other it stops; a PC moved to another group once, or the same app again, goes on.
 $lhK = Get-LanguageScriptHead 'fr-CH' -Key 'fr-CH'
 Assert-True ($lhK -like "*`$Keyboard = '*'`r`n`$LanguageKey = 'fr-CH'`r`n" -and (Get-LanguageScriptHead 'fr-CH') -notmatch 'LanguageKey' -and (Get-LanguageScriptHead 'fr-CH' -Key "x'; calc") -notmatch 'LanguageKey' -and $lhK.StartsWith((Get-LanguageScriptHead 'fr-CH'))) "Get-LanguageScriptHead -Key (2.80.17): the language app's key after the choice, only a plain one, none for the first"
-$tgFns = @('Get-LanguageHistory', 'Get-LanguageTug') | ForEach-Object { $nm = $_; $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }
+$tgFns = @('Get-LanguageHistory', 'Get-LanguageTug') | ForEach-Object { $nm = $_; $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($n.Name -eq $nm -or $n.Name -eq "Global:$nm") }, $true).Extent.Text }
 $tgRun = { param([string]$Me, [string[]]$Entries)
     & { Set-Variable -Name Key -Value $Me; Set-Variable -Name MarkerKey -Value 'HKLM:\X'; $hist = ($Entries -join ';')
         function Get-ItemProperty { [pscustomobject]@{ History = $hist } }
@@ -3936,6 +3936,25 @@ $tg = @(
 )
 Assert-True ($tg[0] -eq 'fr-CH' -and $tg[1] -eq '' -and $tg[2] -eq '' -and $tg[3] -eq '' -and $tg[4] -eq '' -and $tg[5] -eq '' -and $tg[6] -eq '') "Windows language and region (2.80.17): a PC in two language apps' groups stops at the second turn; moved once, the same app again, older than 7 days or nothing noted goes on" ($tg -join ',')
 Assert-True ($lpTxt.IndexOf('$tug = Get-LanguageTug') -gt 0 -and $lpTxt.IndexOf('$tug = Get-LanguageTug') -lt $lpTxt.IndexOf('Install-Language -Language') -and $lpTxt -match "Name 'History'" -and $lpTxt.IndexOf('$entries = @(@(Get-LanguageHistory') -lt $lpTxt.IndexOf("Name 'Applied' -Value `$Wanted") -and $lpTxt -match 'if \(-not \(Test-Path -LiteralPath \$MarkerKey\)\) \{ \[void\]\(New-Item -Path \$MarkerKey -Force\) \}') "Windows language and region (2.80.17): it looks for two apps before anything is changed, and notes which app set it - read before the marker is written (New-Item -Force on a key that is there empties it)"
+# 2.80.19: what a settings send carries beyond part s - compared only on keys both sides have (sent before: nothing new).
+$sxAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebApi.ps1'), [ref]$null, [ref]$null)
+$sxFns = @('Get-WebAppSentExtras', 'Get-WebSentExtraDiffs') | ForEach-Object { $nm = $_; $sxAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and ($n.Name -eq $nm -or $n.Name -eq "Global:$nm") }, $true).Extent.Text }
+$sxRes = & {
+    function Get-WebTextSha256([string]$t) { ([System.BitConverter]::ToString([System.Security.Cryptography.SHA256]::Create().ComputeHash([System.Text.Encoding]::UTF8.GetBytes($t))) -replace '-', '').ToLowerInvariant() }
+    function Test-WebReleaseInPlace($App) { [bool]$App.inPlace }
+    . ([scriptblock]::Create((($sxFns -join "`n") -replace 'function Global:', 'function ')))
+    $script = "`$AppToDetect = 'Vendor.Tool'`n`$Wanted = '1.0'`n`$NamePattern = '^Tool$'`n`$FileToDetect = 'msix:Vendor.Tool_abcdefghjkmnp'`n"
+    $mk = { param($codes, $pat, $inPlace, $ver, $icon) [pscustomobject]@{ wingetId = 'Vendor.Tool'; managedUpdates = $true; inPlace = $inPlace; icon = $(if ($icon) { @{ type = 'image/png'; value = $icon } }); office = $null
+        metadata = [pscustomobject]@{ appVersion = $ver; installCommand = 'winget install --id Vendor.Tool'; returnCodes = @($codes | ForEach-Object { @{ returnCode = $_; type = 'success' } }); detectionRule = [pscustomobject]@{ Type = 'Script'; Script_Content = ($script -replace '\^Tool\$', $pat) } } } }
+    $a = Get-WebAppSentExtras (& $mk @(0) '^Tool$' $false '1.0' 'AAAA')
+    $b = Get-WebAppSentExtras (& $mk @(0, 1707) '^Tool Pro$' $true '1.1' 'BBBB')
+    $wasA = ConvertTo-Json -InputObject $a -Compress
+    $d = @(Get-WebSentExtraDiffs -Was $wasA -Now $b | ForEach-Object { $_.k } | Sort-Object)
+    $store = Get-WebAppSentExtras ([pscustomobject]@{ wingetId = '9NBLGGH4NNS1'; managedUpdates = $false; icon = @{ value = 'x' }; metadata = $null })
+    $off = Get-WebAppSentExtras ([pscustomobject]@{ wingetId = ''; office = @{ removeOlder = $false }; metadata = $null })
+    @{ a = $a; d = $d; none = @(Get-WebSentExtraDiffs -Was '' -Now $b).Count; same = @(Get-WebSentExtraDiffs -Was $wasA -Now $a).Count; store = @($store.Keys).Count; office = [string]$off['removeOlder'] }
+}
+Assert-True ($sxRes.a['detectionName'] -eq '^Tool$' -and $sxRes.a['detectionFile'] -eq 'msix:Vendor.Tool_abcdefghjkmnp' -and $sxRes.a['returnCodes'] -eq '0:success' -and -not $sxRes.a.Contains('version') -and ($sxRes.d -join ',') -eq 'detectionName,icon,returnCodes' -and $sxRes.none -eq 0 -and $sxRes.same -eq 0 -and $sxRes.store -eq 0 -and $sxRes.office -eq 'False') "Get-WebAppSentExtras (2.80.19): a managed app's return codes, detection name and file, the icon; compared only on keys both have - a version in place only when sent in place; none for a Store app; Microsoft 365's remove older" "$($sxRes.d -join ',') / $($sxRes.a | ConvertTo-Json -Compress)"
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"
