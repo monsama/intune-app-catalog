@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.24
+
+- Update scripts on an app's own page offers Build and send right after, as Home's "apps with newer scripts" already did - one step instead of three (scripts, package, send), so the package isn't left out.
+
 ## 2.80.23
 
 - Windows desktop defaults: File Explorer shows file name extensions (a file called "Invoice.pdf.exe" isn't taken for a PDF). For PCs set up from now on - its settings version stays, so PCs that have it keep what they have (Update scripts, then Send to Intune).

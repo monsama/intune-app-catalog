@@ -1293,8 +1293,11 @@ async function updateStarterScripts(a, quiet) {
   const r = await api('/api/starter-update', { name: a.name });
   if (!r.ok) { toast(r.error, true); return false; }
   if (quiet) return true;
-  toast(`${a.name}: the newer scripts are in - send it to Intune.`, false, [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }]);
-  loadApps();
+  await loadApps();
+  // Built and sent in one go from its own page too (2.80.24), as from Home - a step left out (the package not built and
+  // replaced) put the new detection in Intune with the old scripts in its package.
+  if (a.hasAppId && await ask(`${a.name}: the newer scripts are in.\n\nBuild its package and send it to Intune now (package and settings)?`, { ok: 'Build and send' })) { buildSendNamed(a.name); return true; }
+  toast(`${a.name}: the newer scripts are in${a.hasAppId ? ' - Send to Intune builds and sends them.' : '.'}`, false, a.hasAppId ? [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }] : []);
   return true;
 }
 // Several from Home (2.54.3): each one's changes shown and put in, one after another - then one Send to Intune for them.
