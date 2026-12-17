@@ -282,8 +282,14 @@ function Global:ConvertTo-ReleasePolicy {
         # device with an older version in it - devices that have the app without being in one of its groups included.
         AutoOlderGroups = $false
         # The server version (the container): its own schedule instead of Windows' scheduled tasks.
-        ServerSchedule = $false }
+        ServerSchedule = $false
+        # 2.80.28: the deployed versions' known vulnerabilities (NVD), looked up by the nightly run; and a folder elsewhere
+        # (a share, a mounted disk) the catalog's backup zip is copied to.
+        CveCheck = $false; BackupCopyTo = '' }
     if (-not $Raw) { return $p }
+    if ($null -ne $Raw.CveCheck) { $p.CveCheck = [bool]$Raw.CveCheck }
+    $bct = ([string]$Raw.BackupCopyTo).Trim()
+    if ($bct -and $bct.Length -le 260 -and $bct -notmatch '[*?"<>|]' -and ($bct -match '^[A-Za-z]:\\' -or $bct -match '^\\\\[^\\]+\\' -or $bct -match '^/')) { $p.BackupCopyTo = $bct }
     if ($null -ne $Raw.ReleaseDays) {
         $d = @(@($Raw.ReleaseDays) | Where-Object { "$_" -match '^[0-6]$' } | ForEach-Object { [int]"$_" } | Sort-Object -Unique)
         if ($d.Count) { $p.ReleaseDays = $d }

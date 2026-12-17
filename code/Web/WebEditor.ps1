@@ -239,6 +239,7 @@ function Global:Merge-WebAppEdit {
         intuneAppVersion = $(if ($Existing) { [string]$Existing.intuneAppVersion } else { '' })
         packagePath      = $(if ($Existing) { [string]$Existing.packagePath } else { '' })
         # Sweep 2.80.14: its MSIX package family (from winget's manifest) stays - lost, a save wrote its detection without it.
+        cpe              = $(if ($Existing) { [string]$Existing.cpe } else { '' })
         msixFamily       = $(if ($Existing -and $Existing.PSObject.Properties['msixFamily'] -and ([string]$Existing.wingetId).Trim() -eq ([string]$Edit.wingetId).Trim()) { [string]$Existing.msixFamily } else { '' })
         # Managed updates: what the editor says (only a Winget app can have them), else what the app had - or, for a new app, the default install method.
         managedUpdates   = $(if ($null -ne $Edit.managedUpdates) { [bool]$Edit.managedUpdates } elseif ($Existing) { [bool]$Existing.managedUpdates } else { ([string]$Edit.wingetId).Trim() -and -not (Test-StoreProductId ([string]$Edit.wingetId).Trim()) -and [string]$Global:App.DefaultAppSettings.WingetInstallMethod -eq 'Managed' })
@@ -573,7 +574,7 @@ function Global:Get-WebAppBackups {
                         if ((@($old.$k) -join '|') -ne (@($app.$k) -join '|')) { $changed += $k }
                     }
                     # 2.80.19: the rest one edits too - a copy differing only there read "nothing - same as now", and Restore was off.
-                    foreach ($k in 'managedUpdates', 'releaseRule', 'autoRelease', 'detectedName', 'downloadUrl', 'watchWinget', 'delivery', 'selfUpdating', 'blockedVersions', 'icon', 'office') {
+                    foreach ($k in 'managedUpdates', 'releaseRule', 'autoRelease', 'detectedName', 'cpe', 'downloadUrl', 'watchWinget', 'delivery', 'selfUpdating', 'blockedVersions', 'icon', 'office') {
                         if ((ConvertTo-Json -InputObject $old.$k -Depth 6 -Compress) -ne (ConvertTo-Json -InputObject $app.$k -Depth 6 -Compress)) { $changed += $k }
                     }
                     $oldMeta = if ($old.metadata) { $old.metadata | ConvertTo-Json -Depth 8 -Compress } else { '' }
@@ -861,6 +862,14 @@ function Global:Update-WebAppQuick {
                 if ($x.managedUpdates -and $x.metadata -and $x.metadata.detectionRule -and [string]$x.metadata.detectionRule.Type -eq 'Script' -and (Get-DetectionNamePattern ([string]$x.metadata.detectionRule.Script_Content))) {
                     $x.metadata.detectionRule.Script_Content = Set-DetectionNamePattern ([string]$x.metadata.detectionRule.Script_Content) $pat } }.GetNewClosure())
         return @{ ok = $true }
+    }
+    # 2.80.28: the NVD product its known vulnerabilities are looked up by - "vendor:product", empty for the one its winget ID gives.
+    if ($field -eq 'cpe') {
+        $v = ([string]$Data.value).Trim().ToLowerInvariant() -replace '^cpe:2\.3:a:', '' -replace '^([^:]+:[^:]+):.*$', '$1'
+        if ($v -and $v -notmatch '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { return @{ ok = $false; error = 'Type it as vendor:product, the way the NVD names it (e.g. google:chrome).' } }
+        if ($v -eq (Get-CpeProduct ([pscustomobject]@{ wingetId = [string]$a.wingetId; cpe = '' }))) { $v = '' }
+        [void](Update-WebCatalogApp -Name $name -Change { param($x) $x | Add-Member -NotePropertyName cpe -NotePropertyValue $v -Force }.GetNewClosure())
+        return @{ ok = $true; cpe = $(if ($v) { $v } else { Get-CpeProduct ([pscustomobject]@{ wingetId = [string]$a.wingetId; cpe = '' }) }) }
     }
     return @{ ok = $false; error = 'That field cannot be changed here.' }
 }

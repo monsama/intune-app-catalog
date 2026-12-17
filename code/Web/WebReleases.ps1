@@ -116,9 +116,11 @@ function Global:Get-WebReleaseInfo {
         kind = $(if ($own) { 'package' } else { 'winget' }); installer = $installer; pilotStatus = $status
         detectionProblem = $(if ($own) { Test-VersionDetectionRule $(if ($a.metadata) { $a.metadata.detectionRule }) } else { '' })
         # Only with a newer installer in the folder (sweep 2.74.0) - the one released already was checked by the devices.
-        preflight = @($(if ($installer -and $installer.version -and (Compare-AppVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })) ([string]$installer.version)) -eq 1) { Get-ReleasePreflight -App $a -Installer $installer })
+        preflight = @(@($(if ($installer -and $installer.version -and (Compare-AppVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })) ([string]$installer.version)) -eq 1) { Get-ReleasePreflight -App $a -Installer $installer })
             # A Winget app's next version (2.75.0): winget on the device can't install it for the whole device - say so.
-            $(if (-not $own -and $latest) { try { $ns = Get-WebNoMachineScope -App $a -Version $latest; if ($ns) { "$ns Its side panel: Delivery > Send as package." } } catch { } }))
+            $(if (-not $own -and $latest) { try { $ns = Get-WebNoMachineScope -App $a -Version $latest; if ($ns) { "$ns Its side panel: Delivery > Send as package." } } catch { } })
+            # 2.80.28: what went wrong with this package here before - held, withdrawn, rolled back, not detected.
+            $(Get-WebPackageIssueText $a)) | Where-Object { $_ })
         current = [string]$(if ($a.metadata) { $a.metadata.appVersion }); latest = $latest
         pilot = $(if ($pilot) { @{ version = $pilot.version; appId = $pilot.appId; at = $pilot.at; ring = [int]$pilot.ring; fastTrack = [bool]$pilot.fastTrack } } else { $null })
         previous = @(Get-WebPreviousReleases $a | ForEach-Object { @{ version = $_.version; appId = $_.appId; at = $_.at } })
@@ -565,6 +567,8 @@ function Global:Complete-WebWithdrawal {
     $a.blockedVersions = @(@($a.blockedVersions) + [string]$pilot.version | Where-Object { $_ } | Select-Object -Unique)
     Write-WebAppFile -App $a
     Clear-WebIntuneCaches
+    # 2.80.28: kept as a known problem of its package - said before the next release and on its page.
+    Add-WebPackageIssue -App $a -Kind 'withdrawn' -Version ([string]$pilot.version) -Text $(if ([string]$Data.why) { "$($pilot.version) withdrawn: $($Data.why)" } else { "$($pilot.version) withdrawn from pilot." })
     Write-Log "[OK] $($a.appName) $($pilot.version) withdrawn$(if (-not $del.ok) { " - but it couldn't be deleted from Intune ($($del.error)); it has no assignments any more" })."
     return @{ ok = $true; deleted = [bool]$del.ok; error = $(if ($del.ok) { '' } else { [string]$del.error }) }
 }
@@ -755,6 +759,8 @@ function Global:Complete-WebRollback {
     Set-WebAppField -App $a -Name 'deliverySent' -Value ([string]$prev.delivery)
     Set-WebAppField -App $a -Name 'deliveryVersion' -Value $(if ([string]$prev.delivery -eq 'package') { [string]$prev.version } else { '' })
     Write-WebAppFile -App $a -Undo $undo
+    # 2.80.28: kept as a known problem of its package.
+    Add-WebPackageIssue -App $a -Kind 'rolledback' -Version $oldVersion -Text "$oldVersion rolled back to $($prev.version)."
     # No Undo here: Intune has already moved the assignments and renamed the apps - an Undo of the catalog alone would point it at the wrong app. Roll back (or promote again) instead.
     Clear-WebIntuneCaches
     # The release rolled back to has the settings it had then - not what was sent to the newer one since: those are forgotten.

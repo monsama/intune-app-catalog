@@ -213,6 +213,16 @@ $testableFunctionNames = @(
     "Get-WingetMsixFamily",
     "Find-DependencyCycle",
     "Get-DeviceAttentionItems",
+    "Get-PackageIssueKey",
+    "Add-PackageIssue",
+    "Get-PackageIssueSummary",
+    "Get-SilentInstallWarning",
+    "Get-AppSendCheck",
+    "Get-CpeProduct",
+    "Test-CpeMatchVersion",
+    "ConvertTo-CveCacheItems",
+    "Get-CveFindings",
+    "Get-AppCredentialHealth",
     "New-RemovedAppDetectionScript",
     "Test-WingetScopeFree",
     "Get-PeFileVersion",
@@ -4346,6 +4356,73 @@ $swallowed = @(foreach ($f in @(Get-ChildItem -LiteralPath (Join-Path $repoRoot 
     }
 })
 Assert-True (-not $swallowed.Count) "Code files (2.78.0): every function line is a function PowerShell sees - none swallowed by a stray quote" ($swallowed -join ', ')
+
+# 2.80.28: known problems per package - kept per winget package (else per app), one entry per kind and version, old ones dropped.
+$piNow = [datetime]'2026-06-01T12:00:00Z'
+$piStore = @{}
+[void](Add-PackageIssue -Store $piStore -Key (Get-PackageIssueKey ([pscustomobject]@{ appName = 'Tool'; wingetId = 'Vendor.Tool' })) -Kind 'held' -Version '2.1' -Text 'held 1' -Now $piNow.AddDays(-2))
+[void](Add-PackageIssue -Store $piStore -Key 'winget:vendor.tool' -Kind 'held' -Version '2.1' -Text 'held again' -Now $piNow.AddDays(-1))
+[void](Add-PackageIssue -Store $piStore -Key 'winget:vendor.tool' -Kind 'withdrawn' -Version '2.2' -Text '2.2 withdrawn: 4 failed' -Now $piNow)
+[void](Add-PackageIssue -Store $piStore -Key 'winget:vendor.tool' -Kind 'detection' -Version '1.0' -Text 'old one' -Now $piNow.AddDays(-400))
+$piSum = Get-PackageIssueSummary -Entries $piStore['winget:vendor.tool'] -Now $piNow
+for ($i = 0; $i -lt 25; $i++) { [void](Add-PackageIssue -Store $piStore -Key 'app:own' -Kind 'held' -Version "1.$i" -Text 'x' -Now $piNow) }
+Assert-True ((Get-PackageIssueKey ([pscustomobject]@{ appName = 'Own App'; wingetId = '' })) -eq 'app:own app' -and @($piStore['winget:vendor.tool']).Count -eq 3 -and $piSum.Count -eq 2 -and $piSum.Text -match '^Before here: withdrawn 1x \(2\.2\), held in pilot 1x \(2\.1\)\. Last \(2026-06-01\): 2\.2 withdrawn: 4 failed$' -and @($piStore['app:own']).Count -eq 20 -and (Get-PackageIssueSummary -Entries @() -Now $piNow).Text -eq '') "Known problems (2.80.28): kept per package, the same kind and version once, a year at most, 20 per package, said in one line" $piSum.Text
+
+# 2.80.28: an install command that may wait for a person on the device.
+$siOk = @("msiexec /i app.msi /qn", 'msiexec.exe /i "a b.msi" /quiet /norestart', 'setup.exe /S', 'setup.exe /VERYSILENT /SUPPRESSMSGBOXES', 'setup.exe --silent', 'setup.exe -q', 'powershell.exe -ExecutionPolicy Bypass -File .\Install.ps1', 'Setup.exe /s /v"/qn"') | Where-Object { Get-SilentInstallWarning -Command $_ -SetupFile 'setup.exe' }
+$siBad = @('msiexec /i app.msi', 'setup.exe', 'setup.exe /norestart', '') | Where-Object { -not (Get-SilentInstallWarning -Command $_ -SetupFile 'setup.exe') }
+Assert-True (-not @($siOk).Count -and -not @($siBad).Count) "Silent install check (2.80.28): /qn, /quiet, /S, /VERYSILENT, --silent, -q and scripts pass; msiexec without /q, a bare setup.exe and no command are said" "passed wrongly: $(@($siBad) -join ' | '); said wrongly: $(@($siOk) -join ' | ')"
+
+# 2.80.28: one app's check before sending - the worst finding decides its colour; vulnerabilities of CVSS 7+ are a problem.
+$scOk = Get-AppSendCheck -Facts @{ Kind = 'winget'; Restart = 'basedOnReturnCode' }
+$scWarn = Get-AppSendCheck -Facts @{ Kind = 'package'; Silent = 'no switch'; Issues = 'Before here: held in pilot 1x (2.1).'; Restart = 'force'; NoGroups = $true; Cves = @{ Count = 2; Max = 5.3; Ids = @('CVE-2026-1', 'CVE-2026-2') } }
+$scErr = Get-AppSendCheck -Facts @{ Kind = 'winget'; Scope = 'no machine scope'; Cycle = 'A -> B -> A'; Cves = @{ Count = 1; Max = 9.8; Ids = @('CVE-2026-9') } }
+$scStore = Get-AppSendCheck -Facts @{ Kind = 'store' }
+Assert-True ($scOk.Level -eq 'ok' -and -not $scOk.Items.Count -and @($scOk.Checked) -contains 'install scope' -and $scWarn.Level -eq 'warn' -and $scWarn.Items.Count -eq 5 -and @($scWarn.Items | Where-Object { $_.text -match '2 known vulnerabilities .*CVSS 5\.3.*CVE-2026-1, CVE-2026-2' }).Count -eq 1 -and @($scWarn.Items | Where-Object { $_.level -eq 'info' -and $_.text -match 'No group' }).Count -eq 1 -and $scErr.Level -eq 'err' -and @($scErr.Items | Where-Object { $_.level -eq 'err' }).Count -eq 3 -and $scStore.Level -eq 'ok' -and @($scStore.Checked) -notcontains 'detection') "Check before sending (2.80.28): fine, worth a look (silent switch, restart, known problems, CVSS under 7), a problem (scope, circle, CVSS 7+); a Store app isn't asked about detection" (($scWarn.Items | ForEach-Object { "$($_.level): $($_.text)" }) -join ' | ')
+
+# 2.80.28: the NVD product - the app's own, else from its winget ID; and a cpeMatch's version range checked here.
+$cpeCases = @(
+    @([pscustomobject]@{ wingetId = 'Google.Chrome' }, 'google:chrome'), @([pscustomobject]@{ wingetId = 'Mozilla.Firefox.ESR' }, 'mozilla:firefox_esr'),
+    @([pscustomobject]@{ wingetId = 'Notepad++.Notepad++'; cpe = 'notepad-plus-plus:notepad\+\+' }, 'notepad-plus-plus:notepad\+\+'), @([pscustomobject]@{ wingetId = '9WZDNCRFJ3PZ' }, ''),
+    @([pscustomobject]@{ wingetId = '' }, ''), @([pscustomobject]@{ wingetId = 'A.B'; cpe = 'bad value' }, ''))
+$cpeBad = @($cpeCases | Where-Object { (Get-CpeProduct $_[0]) -ne $_[1] } | ForEach-Object { "$($_[0].wingetId) -> $(Get-CpeProduct $_[0])" })
+$m1 = [pscustomobject]@{ criteria = 'cpe:2.3:a:vendor:tool:*:*:*:*:*:*:*:*'; versionStartIncluding = '2.0'; versionEndExcluding = '2.5.1' }
+$m2 = [pscustomobject]@{ criteria = 'cpe:2.3:a:vendor:tool:1.4:*:*:*:*:*:*:*' }
+$m3 = [pscustomobject]@{ criteria = 'cpe:2.3:a:vendor:tool:*:*:*:*:*:*:*:*'; versionEndIncluding = '3.0'; vulnerable = $false }
+$m4 = [pscustomobject]@{ criteria = 'cpe:2.3:a:other:tool:*:*:*:*:*:*:*:*' }
+$rangeOk = (Test-CpeMatchVersion $m1 'vendor:tool' '2.0') -and (Test-CpeMatchVersion $m1 'vendor:tool' '2.5.0.9') -and -not (Test-CpeMatchVersion $m1 'vendor:tool' '2.5.1') -and -not (Test-CpeMatchVersion $m1 'vendor:tool' '1.9') -and (Test-CpeMatchVersion $m2 'vendor:tool' '1.4') -and -not (Test-CpeMatchVersion $m2 'vendor:tool' '1.5') -and -not (Test-CpeMatchVersion $m3 'vendor:tool' '1.0') -and -not (Test-CpeMatchVersion $m4 'vendor:tool' '1.0')
+Assert-True (-not $cpeBad.Count -and $rangeOk) "NVD product and ranges (2.80.28): guessed from the winget ID or the app's own, none for Store apps; start/end including/excluding, an exact version, not-vulnerable and other products" ($cpeBad -join ', ')
+
+# 2.80.28: an NVD answer kept small and judged for a version - rejected ones and other products left out, highest score first.
+$nvd = '{"totalResults":4,"resultsPerPage":4,"vulnerabilities":[
+ {"cve":{"id":"CVE-2026-0001","vulnStatus":"Analyzed","descriptions":[{"lang":"en","value":"Overflow in Tool."}],"metrics":{"cvssMetricV31":[{"cvssData":{"baseScore":9.8,"baseSeverity":"CRITICAL"}}]},"configurations":[{"nodes":[{"operator":"OR","negate":false,"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:vendor:tool:*:*:*:*:*:*:*:*","versionEndExcluding":"2.4"}]}]}]}},
+ {"cve":{"id":"CVE-2026-0002","vulnStatus":"Analyzed","descriptions":[{"lang":"en","value":"Old bug."}],"metrics":{"cvssMetricV2":[{"cvssData":{"baseScore":4.3},"baseSeverity":"MEDIUM"}]},"configurations":[{"nodes":[{"operator":"OR","negate":false,"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:vendor:tool:*:*:*:*:*:*:*:*","versionEndIncluding":"1.0"}]}]}]}},
+ {"cve":{"id":"CVE-2026-0003","vulnStatus":"Rejected","descriptions":[],"metrics":{},"configurations":[{"nodes":[{"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:vendor:tool:*:*:*:*:*:*:*:*"}]}]}]}},
+ {"cve":{"id":"CVE-2026-0004","vulnStatus":"Analyzed","descriptions":[{"lang":"en","value":"Plugin."}],"metrics":{"cvssMetricV40":[{"cvssData":{"baseScore":6.1,"baseSeverity":"MEDIUM"}}]},"configurations":[{"nodes":[{"operator":"AND","negate":false,"cpeMatch":[{"vulnerable":true,"criteria":"cpe:2.3:a:vendor:tool:2.3:*:*:*:*:*:*:*"},{"vulnerable":false,"criteria":"cpe:2.3:o:microsoft:windows:-:*:*:*:*:*:*:*"}]}]}]}}]}' | ConvertFrom-Json
+$cvItems = @(ConvertTo-CveCacheItems -Response $nvd -Product 'vendor:tool')
+$cv23 = @(Get-CveFindings -Items $cvItems -Product 'vendor:tool' -Version '2.3')
+$cv25 = @(Get-CveFindings -Items $cvItems -Product 'vendor:tool' -Version '2.5')
+$cvRt = @(Get-CveFindings -Items @(($cvItems | ConvertTo-Json -Depth 6 | ConvertFrom-Json)) -Product 'vendor:tool' -Version '0.9')
+Assert-True ($cvItems.Count -eq 3 -and $cv23.Count -eq 2 -and $cv23[0].id -eq 'CVE-2026-0001' -and $cv23[0].score -eq 9.8 -and $cv23[1].id -eq 'CVE-2026-0004' -and $cv23[1].score -eq 6.1 -and -not $cv25.Count -and $cvRt.Count -eq 2 -and @($cvRt | Where-Object { $_.id -eq 'CVE-2026-0002' -and $_.score -eq 4.3 -and $_.severity -eq 'MEDIUM' }).Count -eq 1 -and @(Get-CveFindings -Items $cvItems -Product 'vendor:tool' -Version '').Count -eq 0) "Known vulnerabilities (2.80.28): an NVD answer kept small (rejected left out), judged for a version (range, exact, v4.0 / v3.1 / v2 scores) - also after the kept JSON is read back" (($cv23 | ForEach-Object { "$($_.id) $($_.score)" }) -join ', ')
+
+# 2.80.28: the app registration's certificates and secrets - the one that lasts longest counts.
+$crNow = [datetime]'2026-06-01T00:00:00Z'
+$crOk = Get-AppCredentialHealth -KeyCredentials @([pscustomobject]@{ endDateTime = '2026-06-10T00:00:00Z' }, [pscustomobject]@{ endDateTime = '2027-06-01T00:00:00Z' }) -PasswordCredentials @() -Now $crNow
+$crWarn = Get-AppCredentialHealth -KeyCredentials @() -PasswordCredentials @([pscustomobject]@{ endDateTime = '2026-06-20T00:00:00Z'; hint = 'abc' }) -Now $crNow
+$crGone = Get-AppCredentialHealth -KeyCredentials @([pscustomobject]@{ endDateTime = '2026-05-01T00:00:00Z' }) -PasswordCredentials $null -Now $crNow
+$crNone = Get-AppCredentialHealth -KeyCredentials @() -PasswordCredentials @() -Now $crNow
+Assert-True ($crOk.Level -eq 'ok' -and $crOk.Text -match 'valid until 2027-06-01 \(1 other expiring sooner' -and $crWarn.Level -eq 'warn' -and $crWarn.Text -match 'in 19 days \(2026-06-20\)' -and $crGone.Level -eq 'failed' -and $crNone.Level -eq 'ok' -and -not $crNone.Text) "App registration credentials (2.80.28): the longest-lasting counts; warned 30 days ahead; all expired is a failure; none read says nothing" "$($crOk.Text) / $($crWarn.Text)"
+
+# 2.80.28: the release policy keeps the vulnerability check and the backup's second place; a path it can't take is dropped.
+$rpC = ConvertTo-ReleasePolicy ([pscustomobject]@{ CveCheck = $true; BackupCopyTo = '\\nas\backup\ica' })
+$rpD = ConvertTo-ReleasePolicy ([pscustomobject]@{ BackupCopyTo = 'relative\path' })
+Assert-True ($rpC.CveCheck -and $rpC.BackupCopyTo -eq '\\nas\backup\ica' -and -not $rpD.CveCheck -and $rpD.BackupCopyTo -eq '' -and (ConvertTo-ReleasePolicy $null).BackupCopyTo -eq '' -and (ConvertTo-ReleasePolicy ([pscustomobject]@{ BackupCopyTo = '/mnt/backup' })).BackupCopyTo -eq '/mnt/backup') "Release policy (2.80.28): CveCheck and BackupCopyTo kept; a relative path dropped"
+
+# 2.80.28: an app's NVD product is kept in its file.
+$cpeApp = ConvertTo-AppRecord ([pscustomobject]@{ appName = 'Tool'; wingetId = 'Notepad++.Notepad++'; cpe = 'notepad-plus-plus:notepad\+\+' })
+$cpeJson = ConvertTo-SingleAppJson $cpeApp
+$cpeBack = ConvertTo-AppRecord ($cpeJson | ConvertFrom-Json)
+Assert-True ($cpeBack.cpe -eq 'notepad-plus-plus:notepad\+\+' -and -not (ConvertTo-AppRecord ([pscustomobject]@{ appName = 'X'; cpe = 'Has Spaces' })).cpe) "App file (2.80.28): its NVD product (cpe) written and read back; one that isn't vendor:product dropped" $cpeJson
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

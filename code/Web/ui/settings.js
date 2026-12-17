@@ -490,7 +490,7 @@ async function loadPrefs() {
   const rdays = rp.ReleaseDays || [0, 1, 2, 3, 4, 5, 6];
   for (const c of document.querySelectorAll('[data-rday]')) c.checked = rdays.includes(+c.dataset.rday);
   $('rpSkipLast').checked = !!rp.SkipLastWeek; $('rpWithdraw').value = rp.AutoWithdrawPercent ?? 0;
-  $('rpDrift').checked = rp.DriftCheck !== false; $('rpDriftFix').checked = !!rp.DriftFix; $('rpBackup').checked = rp.BackupCatalog !== false; $('rpBackupGit').checked = !!rp.BackupGit; $('rpMonthly').checked = !!rp.MonthlyReport; $('rpWatchScripts').checked = !!rp.AutoWatchScripts; $('rpWeekly').checked = !!rp.WeeklyDigest; $('rpGate').value = rp.GatePath || '';
+  $('rpDrift').checked = rp.DriftCheck !== false; $('rpDriftFix').checked = !!rp.DriftFix; $('rpBackup').checked = rp.BackupCatalog !== false; $('rpBackupGit').checked = !!rp.BackupGit; $('rpMonthly').checked = !!rp.MonthlyReport; $('rpWatchScripts').checked = !!rp.AutoWatchScripts; $('rpWeekly').checked = !!rp.WeeklyDigest; $('rpGate').value = rp.GatePath || ''; $('rpBackupCopy').value = rp.BackupCopyTo || ''; $('rpCve').checked = !!rp.CveCheck;
   $('rpFastHours').value = rp.FastTrackHours ?? 4; $('rpDeadline').value = rp.DeadlineDays ?? 0; $('rpGrace').value = rp.RestartGraceMinutes ?? 0; $('rpNotif').value = rp.Notifications || 'showAll';
   $('releaseRings').value = (p.releaseRings || []).map(r => `${r.name}: ${r.groups.join(', ')}`).join('\n');
   const al = p.alerts || {};
@@ -533,7 +533,7 @@ $('btnSaveFolders').addEventListener('click', () => savePrefs({ folders: Object.
 const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), releaseRingsText: $('releaseRings').value, releasePolicy: { Days: $('rpDays').value, MaxFailedPercent: $('rpFailed').value, MinInstalled: $('rpMin').value,
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
-  DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, AutoWatchScripts: $('rpWatchScripts').checked, WeeklyDigest: $('rpWeekly').checked, GatePath: $('rpGate').value.trim(), DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
+  DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, AutoWatchScripts: $('rpWatchScripts').checked, WeeklyDigest: $('rpWeekly').checked, GatePath: $('rpGate').value.trim(), BackupCopyTo: $('rpBackupCopy').value.trim(), CveCheck: $('rpCve').checked, DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
   AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, AutoRaiseUnused: $('rpAutoRaise').checked, SyncPilot: $('rpSyncPilot').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 // A refused save opens Advanced (2.43.0): the field it names may be in there.
 $('btnSavePilot').addEventListener('click', async () => { if (!(await savePolicy('Managed updates saved.'))) $('rpAdvanced').open = true; });
@@ -603,7 +603,7 @@ async function loadUpdateRuns() {
   setEnabled($('btnSchedule'), !!sch.supported, 'Scheduled tasks need Windows.');
   setEnabled($('btnUnschedule'), !!sch.exists, 'There is no scheduled task.');
   $('btnSchedule').textContent = sch.exists ? 'Change' : 'Schedule';
-  const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', devices: 'warn', 'devices known': 'muted', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', raised: 'ok', older: 'info', cleaned: 'ok', groups: 'ok', throttled: 'warn', skipped: 'warn', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
+  const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', devices: 'warn', 'devices known': 'muted', cve: 'err', 'cve known': 'muted', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', raised: 'ok', older: 'info', cleaned: 'ok', groups: 'ok', throttled: 'warn', skipped: 'warn', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
   $('runList').replaceChildren(...(r.running ? [el('p', { class: 'muted', text: 'A run is going now - Reload shows it when it ends.' })] : []),
     ...(r.runs.length ? r.runs.map(run => {
       // What to look at (2.46.2): not what was done or is only said - the backup, a report, a clean-up that is possible, older installs.
@@ -619,7 +619,7 @@ async function loadUpdateRuns() {
     }) : [el('p', { class: 'muted', text: 'No run yet.' })]));
 }
 // The nightly run's outcomes in words (2.38.41), not its keys ("drift", "cleanup").
-const runOutcomeLabel = { withdrawn: 'Withdrawn', drift: 'Differs from Intune', health: 'Health', devices: 'Devices', 'devices known': 'Devices (as last night)', fixed: 'Fixed', report: 'Report', advanced: 'Next ring', promoted: 'Promoted', released: 'Released', raised: 'Raised in place', older: 'Older on devices', unmanaged: 'Not managed',
+const runOutcomeLabel = { withdrawn: 'Withdrawn', drift: 'Differs from Intune', health: 'Health', devices: 'Devices', 'devices known': 'Devices (as last night)', cve: 'Vulnerability', 'cve known': 'Vulnerability (as last night)', fixed: 'Fixed', report: 'Report', advanced: 'Next ring', promoted: 'Promoted', released: 'Released', raised: 'Raised in place', older: 'Older on devices', unmanaged: 'Not managed',
   cleaned: 'Cleaned up', cleanup: 'Clean-up possible', failed: 'Failed', hold: 'On hold', ready: 'Ready', available: 'New version', groups: 'Group updated', throttled: 'Intune busy', skipped: 'Left as it is', current: 'Up to date', none: 'Nothing', wait: 'Waiting' };
 // "03:00" as this browser writes times - the same form the time field next to it shows (12- or 24-hour).
 // The server's clock in another time zone than this browser: the run's time is the server's - said so, with its offset.
