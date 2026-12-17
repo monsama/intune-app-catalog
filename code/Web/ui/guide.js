@@ -1460,7 +1460,9 @@ async function apRender() {
 function apLoadPart(a, seq, box, k) {
   box.dataset.read = '1';
   if (!box.firstChild) box.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
-  return apRenderPart(a, seq, box, k).catch(e => { if (seq === apSeq && box.isConnected) box.replaceChildren(el('p', { class: 'formerror', text: `It couldn't be shown: ${(e && e.message) || e}` })); });
+  // Busy while it reads (2.80.20) - with the time so far once Intune is slow.
+  const done = readingFrom(box);
+  return apRenderPart(a, seq, box, k).finally(done).catch(e => { if (seq === apSeq && box.isConnected) box.replaceChildren(el('p', { class: 'formerror', text: `It couldn't be shown: ${(e && e.message) || e}` })); });
 }
 function apRefreshPart(k) {
   const a = apps.find(x => x.name === apName), box = document.querySelector(`#apsec-${k} .apsecbody`);

@@ -878,6 +878,37 @@ function Global:Resolve-AppPackagePath {
     return @{ Path = (Join-Path $uncommonRoot "$safeName\$safeName.intunewin"); Found = $false }
 }
 
+function Global:Find-DependencyCycle {
+    <#
+      Pure (2.80.19): a circle among the catalog's dependencies - "A -> B -> A" - or ''. -Apps: the catalog; -Changed: the
+      dependencies some apps get now (name -> list), in place of theirs. Intune can't install a circle (each waits for the
+      other): saved, it was refused only by Intune, at the send.
+    #>
+    param([object[]]$Apps, [hashtable]$Changed = @{})
+    $deps = @{}
+    foreach ($a in @($Apps)) { if ($a -and $a.appName) { $deps[([string]$a.appName).ToLowerInvariant()] = @(@($(if ($a.metadata) { $a.metadata.dependencies })) | Where-Object { $_ } | ForEach-Object { [string]$_ }) } }
+    $label = @{}; foreach ($a in @($Apps)) { if ($a -and $a.appName) { $label[([string]$a.appName).ToLowerInvariant()] = [string]$a.appName } }
+    foreach ($k in @($Changed.Keys)) { $deps[([string]$k).ToLowerInvariant()] = @(@($Changed[$k]) | Where-Object { $_ } | ForEach-Object { [string]$_ }); if (-not $label.ContainsKey(([string]$k).ToLowerInvariant())) { $label[([string]$k).ToLowerInvariant()] = [string]$k } }
+    $state = @{}
+    $path = New-Object System.Collections.Generic.List[string]
+    $res = @{ found = $null }
+    $visit = $null
+    $visit = {
+        param([string]$n)
+        if ($res.found) { return }
+        $state[$n] = 1; $path.Add($n)
+        foreach ($d in @($deps[$n])) {
+            $dl = ([string]$d).ToLowerInvariant()
+            if ($state[$dl] -eq 1) { $i = $path.IndexOf($dl); $res.found = @($path[$i..($path.Count - 1)]) + $dl; return }
+            if (-not $state[$dl] -and $deps.ContainsKey($dl)) { & $visit $dl; if ($res.found) { return } }
+        }
+        $state[$n] = 2; $path.RemoveAt($path.Count - 1)
+    }
+    foreach ($n in @($deps.Keys | Sort-Object)) { if (-not $state[$n]) { & $visit $n }; if ($res.found) { break } }
+    if (-not $res.found) { return '' }
+    return (@($res.found | ForEach-Object { if ($label.ContainsKey($_)) { $label[$_] } else { $_ } }) -join ' -> ')
+}
+
 function Global:Get-DependencyOrderedApps {
     param($Apps)
 

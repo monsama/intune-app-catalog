@@ -254,6 +254,8 @@ function Global:Get-WebAttention {
     if ($lenovoOld -and -not @($apps | Where-Object { (& $starterOf $_) -eq 'IntuneAppCatalog.Cleanup.McAfee' }).Count) {
         & $add 'warn' 'McAfee has its own clean-up app now' "Remove McAfee removes McAfee's suite on any PC; $($lenovoApp.appName) no longer does once its scripts are updated (WebAdvisor stays in it). Add Remove McAfee (Add apps > From a list > Recommended apps), put McAfee's removal tool (MCPR) in its folder, assign it like $($lenovoApp.appName) and send it - then Update scripts for $($lenovoApp.appName), and the MCPR files in its folder can go." 'add' @($lenovoApp.appName)
     }
+    # 2.80.19: a circle of dependencies already in the catalog (saved before it was refused) - Intune can't install it.
+    try { $circle = Find-DependencyCycle -Apps @($apps); if ($circle) { & $add 'warn' 'Dependencies go round in a circle' "$circle - Intune can't install that (each waits for the other), and refuses it at the send. Take one of them off in its editor." 'do:openapp' @(($circle -split ' -> ')[0]) } } catch { $null = $_ }
     # 2.80.17: two language apps that can reach the same PCs - neither's assignment excludes a group of the other's. A PC
     # in both gets the language of the one first, the other stops there (it fails on that PC) - said before it happens.
     try {

@@ -403,6 +403,11 @@ function Global:Save-WebAppHeld {
     if ($edit.deploy) {
         $deploy = ConvertTo-WebDeploySettings -Form $edit.deploy -AppNames @($catalog.Apps | ForEach-Object { $_.appName }) -Self $record.appName -SelfAppId $record.appId
         if ($deploy.Error) { return @{ ok = $false; error = $deploy.Error } }
+        # A circle of dependencies (2.80.19) - only Intune refused it, at the send.
+        if ($deploy.Values.Contains('dependencies')) {
+            $circle = Find-DependencyCycle -Apps @($catalog.Apps) -Changed @{ ([string]$record.appName) = @($deploy.Values['dependencies']) }
+            if ($circle) { return @{ ok = $false; error = "These dependencies go round in a circle ($circle) - Intune can't install that: each would wait for the other. Take one of them off." } }
+        }
         # Deploy settings make an app's metadata exist, with the defaults underneath.
         if (-not $record.metadata) {
             $base = if ($defaults) { $defaults } else { try { Get-DefaultAppMetadata -AppName $record.appName -WingetId $record.wingetId -Uncommon (-not $record.wingetId) } catch { $null } }

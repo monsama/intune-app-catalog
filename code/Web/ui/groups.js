@@ -282,7 +282,7 @@ async function openGroup(name, again, keepLog, expect) {
   if (![...gSel].some(x => lc(x) === lc(name))) { gSel = new Set([name]); gLast = name; }
   renderGroupList();
   $('gName').textContent = name; $('gState').className = 'pill muted'; $('gState').textContent = 'Reading...';
-  $('gNote').textContent = ''; $('gMissing').hidden = true; $('gDesc').value = ''; $('gMembers').replaceChildren(); $('gCount').textContent = '';
+  $('gNote').textContent = ''; $('gMissing').hidden = true; $('gDesc').value = ''; skeleton($('gMembers'), 4, 3); $('gCount').textContent = '';
   const local = groups.find(g => lc(g.name) === lc(name));
   renderUses(local ? local.uses : []);
   setGroupBusy(true);
@@ -966,12 +966,13 @@ async function openUserLookup(q) {
   const seq = ++usrSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = false;
   $('usrName').textContent = q; $('usrMeta').textContent = 'Reading from Entra ID and Intune...'; $('usrPick').replaceChildren();
-  for (const id of ['usrApps', 'usrDevices', 'usrGroups']) $(id).replaceChildren(); for (const id of ['usrAppCount', 'usrDevCount', 'usrGroupCount']) $(id).textContent = '';
+  skeleton($('usrApps'), 4, 3); for (const id of ['usrDevices', 'usrGroups']) $(id).replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); for (const id of ['usrAppCount', 'usrDevCount', 'usrGroupCount']) $(id).textContent = '';
   const r = await api('/api/user-apps', { q });
   if (seq !== usrSeq) return;
-  if (!r.ok) { $('usrMeta').textContent = r.error; return; }
+  if (!r.ok) { $('usrMeta').textContent = r.error; for (const id of ['usrApps', 'usrDevices', 'usrGroups']) $(id).replaceChildren(); return; }
   if (r.users) {
     $('usrMeta').textContent = `${nWord(r.users.length, 'user')} match "${q}"${r.users.length >= 10 ? ' (the first 10 - type more of the name)' : ''} - pick one:`;
+    for (const id of ['usrApps', 'usrDevices', 'usrGroups']) $(id).replaceChildren();
     $('usrPick').replaceChildren(el('ul', { class: 'usrpick' }, ...r.users.map(u => el('li', {}, el('button', { type: 'button', class: 'linkbtn', text: `${u.name} (${u.upn})`, onclick: () => openUserLookup(u.upn) })))));
     return;
   }
@@ -1065,10 +1066,10 @@ async function openDevicePage(id) {
   setEnabled($('btnDevSync'), false, 'Reading the device...'); 
   setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('btnDevSummary').textContent = 'Error summary...'; $('btnDevSummary').classList.remove('hasdot'); devSum = null;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
-  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(); skeleton($('devApps'), 4, 6); $('devOther').replaceChildren();
+  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); skeleton($('devApps'), 4, 6); skeleton($('devOther'), 3, 2);
   const r = await api('/api/device-apps', { id });
   if (seq !== devOpenSeq) return;   // another device opened meanwhile
-  if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); return; }
+  if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); $('devOther').replaceChildren(); $('devGroups').replaceChildren(); return; }
   devCur = r.device;
   const d = r.device;
   $('devName').textContent = d.name;
