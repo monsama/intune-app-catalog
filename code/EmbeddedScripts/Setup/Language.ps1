@@ -14,16 +14,35 @@
 # Install.ps1, Uninstall.ps1 and the detection script are the same text: $Action says which part runs; the choice is
 # at the top ($DisplayLanguage, $UserLanguage, $Locale, $GeoId, $Keyboard - the app's page > Language and region...
 # changes it).
+# 2.80.17: several of these apps, one per language, each for its own device group ($LanguageKey says which app this
+# is - the first has none). A PC in two of their groups would have them take turns for ever (each makes the other's
+# detection fail): the second time one would overwrite the other, it stops and says so - the language there stays.
 # Log: C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log
 
 $SettingsVersion = '2'
 $MarkerKey = 'HKLM:\SOFTWARE\IntuneAppCatalog\Setup\WindowsLanguage'
 $LogFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { [System.IO.Path]::GetTempPath() }) 'Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log'
 $Wanted = "$SettingsVersion|$DisplayLanguage|$UserLanguage|$Locale|$GeoId|$Keyboard"
+$Key = if ($LanguageKey) { [string]$LanguageKey } else { 'main' }
 
 function Write-LanguageLog([string]$Text) {
     if ($Action -eq 'Detect') { return }
     try { Add-Content -LiteralPath $LogFile -Value ('{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) -Encoding UTF8 } catch { $null = $_ }
+}
+
+function Get-LanguageIds([switch]$WithPack) {
+    # The installed languages, each on its own (2.80.17). Get-InstalledLanguage hands its list on as ONE object: piped on,
+    # $_ was the whole list and its LanguageId every language in one string ("de-DE en-US fr-FR") - no language ever
+    # counted as installed: installed again each time, the detection never found it (Intune installed it again and again),
+    # and the removal got them all as one name. -WithPack: only with a language pack (one with only a keyboard - its
+    # typing features - is listed too).
+    foreach ($list in @(Get-InstalledLanguage -ErrorAction Stop)) {
+        foreach ($l in $list) {
+            if ($WithPack -and [string]$l.LanguagePacks -notmatch 'LpCab|Lxp') { continue }
+            $id = [string]$l.LanguageId
+            if ($id -match '^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$') { $id }
+        }
+    }
 }
 
 function Test-LanguageSet {
@@ -37,8 +56,7 @@ function Test-LanguageSet {
     }
     catch { return $false }
     try {
-        $have = @(Get-InstalledLanguage -ErrorAction Stop | ForEach-Object { [string]$_.LanguageId })
-        return ($have -contains $DisplayLanguage)
+        return (@(Get-LanguageIds) -contains $DisplayLanguage)
     }
     catch { return $true }
 }
@@ -61,14 +79,40 @@ if ($Action -eq 'Uninstall') {
     exit 0
 }
 
+function Get-LanguageHistory {
+    # Which of these apps set the language here, and when (2.80.17): "time|key|choice" entries, the newest last.
+    $raw = try { [string](Get-ItemProperty -LiteralPath $MarkerKey -Name 'History' -ErrorAction Stop).History } catch { '' }
+    foreach ($e in @($raw -split ';' | Where-Object { $_ })) {
+        $f = $e -split '\|', 3
+        $t = [datetime]::MinValue
+        if ($f.Count -eq 3 -and [datetime]::TryParseExact($f[0], 'yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$t)) { [pscustomobject]@{ Time = $t; Key = $f[1]; Choice = $f[2] } }
+    }
+}
+
+function Get-LanguageTug {
+    # Another of these apps set it after this one did, in the last 7 days (2.80.17): this PC is in both apps' groups -
+    # setting it again would have them take turns for ever. The entry of the other app then, else $null. A PC moved
+    # to another group once isn't one: the app before doesn't come back.
+    $h = @(Get-LanguageHistory | Where-Object { $_.Time -gt (Get-Date).AddDays(-7) })
+    if (-not $h.Count) { return $null }
+    $last = $h[-1]
+    if ($last.Key -ne $Key -and @($h | Where-Object { $_.Key -eq $Key -and $_.Time -le $last.Time }).Count) { return $last }
+    return $null
+}
+
 # Install.
-Write-LanguageLog "Start: display language $DisplayLanguage, formats $Locale, region $GeoId, keyboard $Keyboard."
+Write-LanguageLog "Start: display language $DisplayLanguage, formats $Locale, region $GeoId, keyboard $Keyboard$(if ($Key -ne 'main') { " (language app $Key)" })."
+$tug = Get-LanguageTug
+if ($tug) {
+    Write-LanguageLog "Stopped: another language app ($($tug.Key): $((($tug.Choice -split '\|')[1..3]) -join ', ')) set this PC's language after this one did - the PC is in both apps' groups. Its language stays. Take the PC out of one of the groups (or exclude the other's group in one of the apps); then this one sets its language again."
+    exit 1
+}
 foreach ($c in 'Install-Language', 'Get-InstalledLanguage', 'Set-SystemPreferredUILanguage', 'Copy-UserInternationalSettingsToSystem', 'Set-WinSystemLocale', 'Set-WinHomeLocation', 'Set-Culture', 'New-WinUserLanguageList', 'Set-WinUserLanguageList') {
     if (-not (Get-Command $c -ErrorAction SilentlyContinue)) { Write-LanguageLog "Failed: $c is missing - Windows 11 22H2 or later is needed."; exit 1 }
 }
 try {
     # Installed means with its language pack - a language with only a keyboard (its typing features) is listed too.
-    $have = @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })
+    $have = @(Get-LanguageIds -WithPack)
     if ($have -notcontains $DisplayLanguage) {
         Write-LanguageLog "Installing $DisplayLanguage from Windows Update (can take several minutes)..."
         [void](Install-Language -Language $DisplayLanguage -CopyToSettings -ErrorAction Stop)
@@ -132,8 +176,12 @@ try {
     Write-LanguageLog '  every user gets it at their next sign-in (Active Setup).'
 }
 catch { Write-LanguageLog "  the users' sign-in step couldn't be set: $($_.Exception.Message) - new users get it all the same." }
-[void](New-Item -Path $MarkerKey -Force)
+# Which app set it, and when (2.80.17) - the last 6; read before the key is made anew (New-Item -Force empties it).
+$entries = @(@(Get-LanguageHistory | ForEach-Object { '{0}|{1}|{2}' -f $_.Time.ToString('yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture), $_.Key, $_.Choice }) + ('{0}|{1}|{2}' -f (Get-Date).ToString('yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture), $Key, $Wanted))
+if (-not (Test-Path -LiteralPath $MarkerKey)) { [void](New-Item -Path $MarkerKey -Force) }
 [void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -Value $Wanted -PropertyType String -Force)
+try { [void](New-ItemProperty -LiteralPath $MarkerKey -Name 'History' -Value (@($entries | Select-Object -Last 6) -join ';') -PropertyType String -Force) }
+catch { Write-LanguageLog "  which app set it couldn't be noted: $($_.Exception.Message)" }
 
 # Language packs not chosen: removed after the marker (2.55.0) - a removal that takes long or fails doesn't undo the
 # rest, and they stop after 20 minutes (the Enrollment Status Page waits for this app). Kept: the display language,
@@ -143,7 +191,7 @@ try {
     $base = ''
     try { $lcid = [Convert]::ToInt32([string](Get-ItemProperty -LiteralPath 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\Language' -Name InstallLanguage -ErrorAction Stop).InstallLanguage, 16); $base = [Globalization.CultureInfo]::GetCultureInfo($lcid).Name } catch { $base = '' }
     $keep = @($DisplayLanguage, $UserLanguage, $base) | Where-Object { $_ }
-    foreach ($l in @(Get-InstalledLanguage -ErrorAction Stop | Where-Object { [string]$_.LanguagePacks -match 'LpCab|Lxp' } | ForEach-Object { [string]$_.LanguageId })) {
+    foreach ($l in @(Get-LanguageIds -WithPack)) {
         if ($keep -contains $l) { continue }
         if ((Get-Date) -gt $deadline) { Write-LanguageLog "  $l not removed - time is up; it stays (it can be removed in Settings, Time and language)."; continue }
         Write-LanguageLog "  removing the language $l..."

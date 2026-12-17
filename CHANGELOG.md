@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.80.17
+
+- Windows language and region for other PCs: Add another language... on its page adds one more, named after its language (Windows language and region - French (Switzerland)), to assign to the group of the PCs that get it - the first one's assignment then excludes that group. A PC in two of their groups doesn't have them take turns for ever: the second time one would overwrite the other, it stops (it fails on that PC, its log says why) and the language set first stays. Home warns while two language apps can reach the same PCs (neither excludes the other's group). Update scripts covers each of them.
+- Intune's service health needs ServiceHealth.Read.All, which is optional: not having it is no warning in the log any more (said once as information), and Diagnostics says it isn't granted, as it does for the Sync buttons' permission.
+- A request Graph refuses is named in the log (GET /deviceManagement/...): the Graph module's own error said only "Forbidden", not what was refused.
+- Windows language and region installed itself again and again: Windows hands its installed languages over as one list, and the script read them as one name ("de-DE en-US fr-FR ...") - so the chosen language never counted as installed, the detection never found it (since 2.80.12 it asks for it) and Intune ran the install again; the removal of the other languages got them all as one name as well. Each language is now read on its own. Home's "apps with newer scripts" offers the update for it in Intune.
+- Home's "winget can't install for the whole device" no longer counts MSIX, portable and font packages (ImageGlass 10): winget ignores their manifest's scope and installs them for the device all the same - the warning was wrong for them, and "Send as package" can't take an MSIX anyway. The list from an older nightly run is set aside until the next one.
+- Windows desktop defaults: the Widgets button Windows protects in profiles already used is said once and plainly in its log ("left as it is there") - not an "unauthorized operation" error for each profile.
+- Where an app really has no installer for the device and can't go as a package either (a .zip with an installer inside, for one), the hint says so and why, and offers its page instead of Send as package.
+
 ## 2.80.16
 
 Tidied up inside - nothing looks or works differently:

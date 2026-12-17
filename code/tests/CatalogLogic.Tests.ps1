@@ -211,6 +211,7 @@ $testableFunctionNames = @(
     "Get-ManagedWingetDetection",
     "Get-WingetDetectFile",
     "Get-WingetMsixFamily",
+    "Test-WingetScopeFree",
     "Get-PeFileVersion",
     "Get-DetectionMismatchHint",
     "Set-DetectionNamePattern",
@@ -1233,6 +1234,9 @@ $mxM = [ordered]@{ InstallerType = 'msix'; PackageFamilyName = 'Vendor.Tool_abcd
 $exeM = [ordered]@{ InstallerType = 'exe'; Installers = @([ordered]@{ Architecture = 'x64' }) }
 $mxI = [ordered]@{ Installers = @([ordered]@{ Architecture = 'arm64'; InstallerType = 'exe' }, [ordered]@{ Architecture = 'x64'; InstallerType = 'appx'; PackageFamilyName = 'Other.App_abcdefghjkmnp' }) }
 Assert-True ((Get-WingetMsixFamily $mxM) -eq 'Vendor.Tool_abcdefghjkmnp' -and (Get-WingetMsixFamily $exeM) -eq '' -and (Get-WingetMsixFamily $mxI) -eq 'Other.App_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'Vendor.Tool_abcdefghjkmnp') -eq 'msix:Vendor.Tool_abcdefghjkmnp' -and (Get-WingetDetectFile 'Vendor.Tool' 'bad family') -eq '') "Get-WingetMsixFamily (2.80.14): an MSIX/APPX installer's package family (x64 first), none for another type; detection by it"
+# 2.80.17: winget ignores the manifest's scope for MSIX/APPX, portable, font (a .zip by what is inside) - no 0x8A150010 for them.
+$sfMsix = Select-WingetManifestInstaller -Manifest ([ordered]@{ InstallerType = 'msix'; Installers = @([ordered]@{ Architecture = 'x64' }) }) -Architecture 'x64'
+Assert-True ((Test-WingetScopeFree $sfMsix) -and (Test-WingetScopeFree @{ InstallerType = 'appx' }) -and (Test-WingetScopeFree @{ InstallerType = 'zip'; NestedInstallerType = 'portable' }) -and -not (Test-WingetScopeFree @{ InstallerType = 'zip'; NestedInstallerType = 'exe' }) -and -not (Test-WingetScopeFree @{ InstallerType = 'msi' }) -and -not (Test-WingetScopeFree @{ InstallerType = 'exe'; Scope = 'user' }) -and -not (Test-WingetScopeFree $null)) "Test-WingetScopeFree (2.80.17): MSIX/APPX, portable, font install for the device whatever the manifest's scope; exe, msi, a .zip with an exe don't"
 $peB = [byte[]]::new(256); [Array]::Copy([byte[]](0xBD, 0x04, 0xEF, 0xFE, 0, 0, 1, 0, 4, 0, 10, 0, 7, 0, 3, 0), 0, $peB, 96, 16)
 Assert-True ((Get-PeFileVersion $peB) -eq '10.4.3.7' -and (Get-PeFileVersion ([byte[]]::new(256))) -eq '' -and (Get-PeFileVersion $null) -eq '') "Get-PeFileVersion (2.80.14): an .exe's file version from VS_FIXEDFILEINFO, '' without one"
 # 2.80.15: devices reporting "not detected" (0x87D1041C) that list the app anyway - the detection is what is wrong.
@@ -3888,6 +3892,50 @@ $presets = @(Get-LanguagePresets)
 $lpTxt = Get-Content -LiteralPath (Join-Path $setDir 'Language.ps1') -Raw
 $lpErr = $null; foreach ($p in $presets) { foreach ($act in 'Install', 'Detect', 'Uninstall') { $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = '$act'`n" + (Get-LanguageScriptHead $p.id) + $lpTxt, [ref]$null, [ref]$pe); if ($pe.Count) { $lpErr = "$($p.id) $act : $($pe[0].Message)" } } }
 Assert-True ($lang.id -eq 'IntuneAppCatalog.Setup.Language' -and $lang.options -eq 'language' -and $sIds -contains $lang.id -and @($starter | Where-Object { $_.id -eq $lang.id -and $_.options -eq 'language' }).Count -eq 1 -and -not $lpErr) "Windows language and region (2.51.0): in the starter set with its choice; its script parses with every choice" $lpErr
+# 2.80.17: Get-InstalledLanguage hands its list on as one object - each language is read on its own (it was one string
+# "de-DE en-US ...": never installed, detection never found it - Intune installed it in a loop - and removed as one name).
+$lgAst = [System.Management.Automation.Language.Parser]::ParseInput($lpTxt, [ref]$null, [ref]$null)
+$lgFn = $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-LanguageIds' }, $true)
+$lgRes = & {
+    function Get-InstalledLanguage { $l = New-Object 'System.Collections.Generic.List[object]'; foreach ($x in @(@('de-DE', 'LpCab, BasicTyping'), @('en-US', 'LpCab'), @('fr-FR', 'Lxp'), @('de-CH', 'BasicTyping'))) { $l.Add([pscustomobject]@{ LanguageId = $x[0]; LanguagePacks = $x[1] }) }; Write-Output $l -NoEnumerate }
+    . ([scriptblock]::Create($lgFn.Extent.Text))
+    @{ all = @(Get-LanguageIds); pack = @(Get-LanguageIds -WithPack) } }
+Assert-True ($lgFn -and ($lgRes.all -join ',') -eq 'de-DE,en-US,fr-FR,de-CH' -and ($lgRes.pack -join ',') -eq 'de-DE,en-US,fr-FR' -and $lpTxt -notmatch 'Get-InstalledLanguage -ErrorAction Stop \|') "Windows language and region (2.80.17): the installed languages each on its own, though Get-InstalledLanguage gives them as one list - with a pack, or any" "$($lgRes.all -join ',') / $($lgRes.pack -join ',')"
+# 2.80.17: a value Windows protects (the Widgets button in a used profile) - said once, plainly; another refusal as it is.
+$ssAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $setDir 'Common.ps1'), [ref]$null, [ref]$null)
+$ssFn = $ssAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Set-SetupValue' }, $true)
+$ssLog = & {
+    $said = New-Object System.Collections.Generic.List[string]
+    $Script:SetupProtectedSaid = @{}
+    function Write-SetupLog([string]$Text) { $said.Add($Text) }
+    function Test-Path { $true }
+    function New-ItemProperty { param($LiteralPath, $Name) if ($Name -eq 'Other') { throw 'disk full' }; throw (New-Object System.UnauthorizedAccessException 'denied') }
+    . ([scriptblock]::Create($ssFn.Extent.Text))
+    $r = @((Set-SetupValue 'HKCU:\A' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\B' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\C' 'Other' 0))
+    @{ r = $r; said = @($said) } }
+Assert-True ($ssFn -and -not @($ssLog.r | Where-Object { $_ }).Count -and $ssLog.said.Count -eq 2 -and $ssLog.said[0] -eq '  Widgets protected' -and $ssLog.said[1] -like '  not set: HKCU:\C\Other (*disk full*') "Set-SetupValue (2.80.17): a protected value is said once and plainly, another refusal with its error" ($ssLog.said -join ' | ')
+# 2.80.17: several language apps - the key after the choice's lines (none for the first); a PC in two apps' groups: the
+# second time one would overwrite the other it stops; a PC moved to another group once, or the same app again, goes on.
+$lhK = Get-LanguageScriptHead 'fr-CH' -Key 'fr-CH'
+Assert-True ($lhK -like "*`$Keyboard = '*'`r`n`$LanguageKey = 'fr-CH'`r`n" -and (Get-LanguageScriptHead 'fr-CH') -notmatch 'LanguageKey' -and (Get-LanguageScriptHead 'fr-CH' -Key "x'; calc") -notmatch 'LanguageKey' -and $lhK.StartsWith((Get-LanguageScriptHead 'fr-CH'))) "Get-LanguageScriptHead -Key (2.80.17): the language app's key after the choice, only a plain one, none for the first"
+$tgFns = @('Get-LanguageHistory', 'Get-LanguageTug') | ForEach-Object { $nm = $_; $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq $nm }, $true).Extent.Text }
+$tgRun = { param([string]$Me, [string[]]$Entries)
+    & { Set-Variable -Name Key -Value $Me; Set-Variable -Name MarkerKey -Value 'HKLM:\X'; $hist = ($Entries -join ';')
+        function Get-ItemProperty { [pscustomobject]@{ History = $hist } }
+        . ([scriptblock]::Create($tgFns -join "`n"))
+        $t = Get-LanguageTug; if ($t) { $t.Key } else { '' } } }
+$tNow = { param([int]$h) (Get-Date).AddHours(-$h).ToString('yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture) }
+$tg = @(
+    (& $tgRun 'main' @("$(& $tNow 5)|main|2|de-DE|de-CH|de-CH|223|0807:00000807", "$(& $tNow 2)|fr-CH|2|fr-FR|fr-CH|fr-CH|223|100C:0000100C")),
+    (& $tgRun 'fr-CH' @("$(& $tNow 5)|main|2|de-DE|x", "$(& $tNow 2)|fr-CH|2|fr-FR|x")),
+    (& $tgRun 'main' @("$(& $tNow 5)|main|2|de-DE|x")),
+    (& $tgRun 'fr-CH' @("$(& $tNow 5)|main|2|de-DE|x")),
+    (& $tgRun 'main' @("$(& $tNow 300)|main|2|de-DE|x", "$(& $tNow 200)|fr-CH|2|fr-FR|x")),
+    (& $tgRun 'main' @()),
+    (& $tgRun 'main' @('garbage', "$(& $tNow 1)|main|2|de"))
+)
+Assert-True ($tg[0] -eq 'fr-CH' -and $tg[1] -eq '' -and $tg[2] -eq '' -and $tg[3] -eq '' -and $tg[4] -eq '' -and $tg[5] -eq '' -and $tg[6] -eq '') "Windows language and region (2.80.17): a PC in two language apps' groups stops at the second turn; moved once, the same app again, older than 7 days or nothing noted goes on" ($tg -join ',')
+Assert-True ($lpTxt.IndexOf('$tug = Get-LanguageTug') -gt 0 -and $lpTxt.IndexOf('$tug = Get-LanguageTug') -lt $lpTxt.IndexOf('Install-Language -Language') -and $lpTxt -match "Name 'History'" -and $lpTxt.IndexOf('$entries = @(@(Get-LanguageHistory') -lt $lpTxt.IndexOf("Name 'Applied' -Value `$Wanted") -and $lpTxt -match 'if \(-not \(Test-Path -LiteralPath \$MarkerKey\)\) \{ \[void\]\(New-Item -Path \$MarkerKey -Force\) \}') "Windows language and region (2.80.17): it looks for two apps before anything is changed, and notes which app set it - read before the marker is written (New-Item -Force on a key that is there empties it)"
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"

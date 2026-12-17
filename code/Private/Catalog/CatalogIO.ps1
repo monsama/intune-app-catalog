@@ -23,6 +23,8 @@ function Global:ConvertTo-AppRecord {
             starterScriptHash = $(if ([string]$Raw.metadata.starterScriptHash -match '^[0-9a-f]{64}$') { [string]$Raw.metadata.starterScriptHash } else { '' })
             # Windows language and region's choice (2.51.0) - only a choice of the list.
             languagePreset    = $(if ([string]$Raw.metadata.languagePreset -match '^[a-z]{2}-[A-Z]{2}$') { [string]$Raw.metadata.languagePreset } else { '' })
+            # 2.80.17: which of several language apps (Get-WebAppLanguageKey) - none for the first.
+            languageKey       = $(if ([string]$Raw.metadata.languageKey -match '^[A-Za-z0-9-]{1,24}$') { [string]$Raw.metadata.languageKey } else { '' })
             # A Store app's or Microsoft 365 Apps' description, publisher or links changed here (2.38.52) - see Test-OwnContentField.
             ownFields        = @(@($Raw.metadata.ownFields) | Where-Object { [string]$_ -in 'description', 'publisher', 'informationUrl', 'privacyUrl' } | ForEach-Object { [string]$_ } | Select-Object -Unique)
             # Intune's "App version" (displayVersion) and "Show this as a
@@ -455,6 +457,7 @@ function Global:ConvertTo-SingleAppJson {
         if ($m.starterId) { $metaFields.Add("    `"starterId`": $(ConvertTo-JsonStringLiteral ([string]$m.starterId))") }
         if ($m.starterScriptHash) { $metaFields.Add("    `"starterScriptHash`": $(ConvertTo-JsonStringLiteral ([string]$m.starterScriptHash))") }
         if ($m.languagePreset) { $metaFields.Add("    `"languagePreset`": $(ConvertTo-JsonStringLiteral ([string]$m.languagePreset))") }
+        if ($m.PSObject.Properties['languageKey'] -and $m.languageKey) { $metaFields.Add("    `"languageKey`": $(ConvertTo-JsonStringLiteral ([string]$m.languageKey))") }
         if (@($m.ownFields | Where-Object { $_ }).Count) { $metaFields.Add("    `"ownFields`": $(ConvertTo-JsonStringArray -Items @($m.ownFields | Where-Object { $_ }) -IndentLevel 2)") }
         # null stays null - see ConvertTo-AppRecord
         $metaFields.Add("    `"appVersion`": $(if ($null -ne $m.appVersion) { ConvertTo-JsonStringLiteral ([string]$m.appVersion) } else { 'null' })")

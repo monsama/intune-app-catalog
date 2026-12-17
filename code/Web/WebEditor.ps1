@@ -614,7 +614,7 @@ function Global:Get-WebChangeSource {
     # The first that fits (2.51.2): a request matching a name and a wildcard below it got both ("Build package
     # Packages folder") - the specific names come first.
     $hit = @(switch -Wildcard ($Path) {
-        '/api/starter-language' { 'Language and region' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
+        '/api/starter-language' { 'Language and region' } '/api/language-add' { 'Another language app' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
         '/api/app-save' { 'Editor' } '/api/app-quick' { 'Side panel' } '/api/app-restore' { 'Earlier versions (restore)' } '/api/history-undo' { 'History (undo)' }
         '/api/batch-*' { 'Batch edit' } '/api/replace-group' { 'Replace group' } '/api/assignments-set' { 'Groups x apps' } '/api/undo-last' { 'Undo' }
         '/api/pull-apply' { 'Pull from Intune' } '/api/csv-import' { 'CSV import' } '/api/add-*' { 'Add apps' } '/api/checks-fix' { 'Checks (fix)' }

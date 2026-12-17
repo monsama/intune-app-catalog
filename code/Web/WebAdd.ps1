@@ -171,7 +171,8 @@ function Global:Add-WebWingetApps {
 function Global:Get-WebCleanupScripts {
     # A clean-up app's scripts (2.38.58): @{ Install; Detect; Uninstall } - Install.ps1 and the detection script are the
     # same files, the detection one only looks ($DetectOnly).
-    param($Definition, [string]$Preset)
+    # -LanguageKey (2.80.17): which language app (Get-WebAppLanguageKey) - '' for the first.
+    param($Definition, [string]$Preset, [string]$LanguageKey = '')
     # The ones fetched from their vendor and (2.38.77) the Windows set-up ones run by $Action; the clean-up ones by $DetectOnly.
     # A choice made when it was added (2.51.0: Windows language and region) - its lines go under $Action, in all three.
     $download = [string]$Definition.kind -in 'download', 'setup'
@@ -179,7 +180,7 @@ function Global:Get-WebCleanupScripts {
     $dir = Join-Path (Join-Path (Join-Path $Global:App.RootPath 'code') 'EmbeddedScripts') $sub
     $body = (@($Definition.files) | ForEach-Object { (Get-Content -LiteralPath (Join-Path $dir $_) -Raw -Encoding UTF8).TrimEnd() }) -join "`r`n`r`n"
     $head = "# $($Definition.name) - from Intune App Catalog's starter set. Runs as SYSTEM.`r`n"
-    if ([string]$Definition.options -eq 'language') { $body = (Get-LanguageScriptHead $Preset) + "`r`n" + $body }
+    if ([string]$Definition.options -eq 'language') { $body = (Get-LanguageScriptHead $Preset -Key $LanguageKey) + "`r`n" + $body }
     # 2.63.0: an app fetched from its vendor asks for at least winget's newest version of it (when one is known) - devices
     # with an older one get the newest. A newer one from winget makes these scripts "newer scripts" (Update scripts).
     if ($Definition.watch -and $Global:App.WingetLatest) {
@@ -211,15 +212,17 @@ function Global:Test-WebScriptStarterMatch($App, $Definition) {
 
 function Global:Add-WebCleanupApp {
     # One of the starter set's clean-up apps (Get-CleanupAppSet) as a script app, with the groups the dialog chose.
+    # $Data.languageKey (2.80.17: Add-WebLanguageApp): another language app beside the first, under $Data.name.
     param($Definition, $Data, [object[]]$Apps)
+    $lkey = if ([string]$Definition.options -eq 'language' -and [string]$Data.languageKey -match '^[A-Za-z0-9-]{1,24}$') { [string]$Data.languageKey } else { '' }
     $twin = @($Apps | Where-Object { Test-WebScriptStarterMatch $_ $Definition }) | Select-Object -First 1
-    if ($twin) { return @{ ok = $false; error = "already in the catalog as $($twin.appName)" } }
+    if ($twin -and -not $lkey) { return @{ ok = $false; error = "already in the catalog as $($twin.appName)" } }
     # Its name taken by another app (sweep 2.65.5: the winget Google Chrome) - added beside it under another name.
-    $name = [string]$Definition.name
+    $name = if ($lkey -and [string]$Data.name) { [string]$Data.name } else { [string]$Definition.name }
     if (@($Apps | Where-Object { ([string]$_.appName) -eq $name }).Count) { $name = "$name ($(if ([string]$Definition.kind -eq 'download') { 'download' } else { 'script' }))" }
     # The choice (2.51.0): the one asked for, when it is one of the list - else the list's first.
     $preset = if ([string]$Definition.options -eq 'language') { $p = Get-LanguagePreset ([string]$Data.languagePreset); if ($p) { [string]$p.id } else { [string]@(Get-LanguagePresets)[0].id } } else { '' }
-    $sc = Get-WebCleanupScripts $Definition $preset
+    $sc = Get-WebCleanupScripts $Definition $preset $lkey
     $r = Add-WebScriptApp @{ name = $name; publisher = $(if ($Definition.publisher) { [string]$Definition.publisher } else { 'IT' }); version = ''; description = $Definition.why
         install = $sc.Install; uninstall = $sc.Uninstall; detectScript = $sc.Detect; managed = $false
         requiredFor = @($Data.requiredFor); availableFor = @($Data.availableFor); excludeFor = @($Data.excludeFor) }
@@ -234,7 +237,8 @@ function Global:Add-WebCleanupApp {
     $starterId = [string]$Definition.id; $hash = Get-WebScriptTextHash @($sc.Install, $sc.Uninstall, $sc.Detect)
     if ($r.ok) { [void](Update-WebCatalogApp -Name $r.name -Change { param($a) $a.metadata.notes = [string]$Definition.notes; $a.metadata | Add-Member -NotePropertyName installTimeMinutes -NotePropertyValue $minutes -Force
         $a.metadata | Add-Member -NotePropertyName starterId -NotePropertyValue $starterId -Force; $a.metadata | Add-Member -NotePropertyName starterScriptHash -NotePropertyValue $hash -Force
-        if ($preset) { $a.metadata | Add-Member -NotePropertyName languagePreset -NotePropertyValue $preset -Force } }.GetNewClosure()) }
+        if ($preset) { $a.metadata | Add-Member -NotePropertyName languagePreset -NotePropertyValue $preset -Force }
+        if ($lkey) { $a.metadata | Add-Member -NotePropertyName languageKey -NotePropertyValue $lkey -Force } }.GetNewClosure()) }
     # 2.60.0: the wallpaper was Windows desktop defaults' - the picture in its packages folder comes along to the new app.
     if ($r.ok -and $starterId -eq 'IntuneAppCatalog.Setup.Wallpaper') {
         try {
@@ -266,6 +270,38 @@ function Global:Get-WebAppLanguagePreset {
         foreach ($p in @(Get-LanguagePresets)) { if ($d.Contains(((((Get-LanguageScriptHead $p.id) -replace "`r", '') -split "`n", 2)[1]).Trim())) { return [string]$p.id } }
     }
     return ''
+}
+
+function Global:Get-WebAppLanguageKey {
+    # Which language app it is (2.80.17): the key a further one was added with - '' for the first (and any other app).
+    param($App)
+    if ($App -and $App.metadata -and $App.metadata.PSObject.Properties['languageKey'] -and [string]$App.metadata.languageKey -match '^[A-Za-z0-9-]{1,24}$') { return [string]$App.metadata.languageKey }
+    return ''
+}
+
+function Global:Add-WebLanguageApp {
+    <#
+      /api/language-add (2.80.17): another "Windows language and region" for other PCs - one per language, each assigned
+      to its own device group (the first one's assignment then excludes that group). Named after its language, added
+      without groups: they are chosen in its editor. Not a second app for a language one already has.
+    #>
+    param($Data)
+    $p = Get-LanguagePreset ([string]$Data.preset)
+    if (-not $p) { return @{ ok = $false; error = 'Choose one of the list.' } }
+    $apps = @((Read-WebCatalogRecords).Apps)
+    $def = @(Get-ScriptStarterAppSet | Where-Object { [string]$_.options -eq 'language' }) | Select-Object -First 1
+    if (-not $def) { return @{ ok = $false; error = 'This version has no Windows language and region.' } }
+    $langApps = @($apps | Where-Object { $d = Get-WebStarterDefinition $_; $d -and [string]$d.options -eq 'language' })
+    $same = @($langApps | Where-Object { (Get-WebAppLanguagePreset $_) -eq [string]$p.id }) | Select-Object -First 1
+    if ($same) { return @{ ok = $false; error = "$($same.appName) sets $($p.label) already - assign it to those PCs' group too." } }
+    $keys = @($langApps | ForEach-Object { Get-WebAppLanguageKey $_ })
+    $key = [string]$p.id; $n = 2; while ($keys -contains $key) { $key = "$($p.id)-$n"; $n++ }
+    $name = "$($def.name) - $($p.label)"; $n = 2
+    while (@($apps | Where-Object { [string]$_.appName -eq $name }).Count) { $name = "$($def.name) - $($p.label) ($n)"; $n++ }
+    $r = Add-WebCleanupApp $def @{ languagePreset = [string]$p.id; languageKey = $key; name = $name; requiredFor = @(); availableFor = @(); excludeFor = @() } $apps
+    if ($r.ok) { Write-Log "[OK] $($r.name) added - assign it to the group of the PCs that get $($p.label), and exclude that group in the other language app$(if ($langApps.Count -gt 1) { 's' }) ($((@($langApps | ForEach-Object { $_.appName })) -join ', '))." }
+    if ($r.ok) { $r.others = @($langApps | ForEach-Object { [string]$_.appName }) }
+    return $r
 }
 
 function Global:Set-WebLanguagePreset {
@@ -320,7 +356,7 @@ function Global:Get-WebStarterScriptState {
     # A language app whose choice isn't known: not compared (it would be with another language's scripts).
     $lp = Get-WebAppLanguagePreset $App
     if ([string]$def.options -eq 'language' -and -not $lp) { return @{ id = [string]$def.id; name = [string]$def.name; current = $true; edited = $null } }
-    $sc = Get-WebCleanupScripts $def $lp
+    $sc = Get-WebCleanupScripts $def $lp (Get-WebAppLanguageKey $App)
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)
     $read = { param($f) $p = Join-Path $folder $f; if (Test-Path -LiteralPath $p -PathType Leaf) { [System.IO.File]::ReadAllText($p) } else { '' } }
     $det = if ($App.metadata -and $App.metadata.detectionRule -and $App.metadata.detectionRule.PSObject.Properties['Script_Content']) { [string]$App.metadata.detectionRule.Script_Content } else { '' }
@@ -341,7 +377,7 @@ function Global:Get-WebStarterDiff {
     if (-not $app) { return @{ ok = $false; error = "No app called '$name' in the catalog." } }
     $def = Get-WebStarterDefinition $app
     if (-not $def) { return @{ ok = $false; error = "$name isn't one of the starter set's script apps." } }
-    $sc = Get-WebCleanupScripts $def (Get-WebAppLanguagePreset $app)
+    $sc = Get-WebCleanupScripts $def (Get-WebAppLanguagePreset $app) (Get-WebAppLanguageKey $app)
     $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $app.appName)
     $read = { param($f) $p = Join-Path $folder $f; if ((Test-Path -LiteralPath $p -PathType Leaf) -and -not (Test-WebPathThroughLink $p)) { [System.IO.File]::ReadAllText($p) } else { '' } }
     $detNow = [string]$(if ($app.metadata -and $app.metadata.detectionRule -and [string]$app.metadata.detectionRule.Type -eq 'Script') { $app.metadata.detectionRule.Script_Content })
@@ -368,7 +404,7 @@ function Global:Update-WebStarterScripts {
     # A new choice (Language and region...): the scripts for it; else the one it has.
     $preset = if ([string]$def.options -eq 'language' -and $Data.preset -and (Get-LanguagePreset ([string]$Data.preset))) { [string]$Data.preset } else { Get-WebAppLanguagePreset $app }
     if ([string]$def.options -eq 'language' -and -not $preset) { return @{ ok = $false; error = "$name's language and region isn't known - choose it (its page > Language and region...)." } }
-    $sc = Get-WebCleanupScripts $def $preset
+    $sc = Get-WebCleanupScripts $def $preset (Get-WebAppLanguageKey $app)
     $folder = Join-Path (Get-AppFolder -Kind Packages -Create) (Get-SafeFileNameForApp -Name $app.appName)
     [void](New-Item -ItemType Directory -Path $folder -Force)
     # Its version never lowered (2.54.5): raised by hand, it stays - and goes one up when the scripts change.

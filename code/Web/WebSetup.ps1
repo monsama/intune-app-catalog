@@ -54,6 +54,9 @@ function Global:Get-WebDiagnostics {
                 $miss = @($perm.rows | Where-Object { $_.status -in 'missing', 'partly' } | ForEach-Object { [string]$_.name })
                 $live.Add((& $line $(if ($miss.Count) { 'failed' } else { 'ok' }) $(if ($miss.Count) { "$(Format-Count ($miss.Count) 'API permission') to add - Check permissions above shows what for" } else { 'API permissions: everything in use is there' }) $miss))
                 $syncRow = @($perm.rows | Where-Object { $_.name -eq 'DeviceManagementManagedDevices.PrivilegedOperations.All' })[0]
+                # 2.80.17: Intune's service health on Home - optional too; said here, as nothing else says it isn't there.
+                $shRow = @($perm.rows | Where-Object { $_.name -eq 'ServiceHealth.Read.All' })[0]
+                if ($shRow -and $shRow.status -eq 'notset') { $live.Add((& $line 'info' 'Intune''s service health on Home (Microsoft''s own word when Intune is busy or broken) needs ServiceHealth.Read.All - optional, not granted: In Entra ID, Add required permissions... offers it' @())) }
                 if ($syncRow -and $syncRow.status -eq 'notset') { $live.Add((& $line 'warn' 'The Sync buttons (a device, a failed install, a release ring) need DeviceManagementManagedDevices.PrivilegedOperations.All - not granted: In Entra ID, Add required permissions... offers it' @())) }
             }
             $f = @(Get-IntuneLinkFindings -Apps $apps -IntuneApps $intune)
