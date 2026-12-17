@@ -966,7 +966,7 @@ li.skel { list-style: none; padding: 12px 14px; }
 .swrow { cursor: pointer; }
 .swrow.open td { font-weight: 600; }
 .swvers { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
-.swver { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swver, .swact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .swdevs { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
 .devmark { margin-left: 6px; font-size: 11px; padding: 0 6px; vertical-align: middle; }
 @keyframes skmove { from { background-position: 100% 0; } to { background-position: -100% 0; } }

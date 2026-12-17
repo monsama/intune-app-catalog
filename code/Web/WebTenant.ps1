@@ -702,7 +702,23 @@ function Global:Get-WebSoftware {
             $vers = @($v.versions | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.version }; Descending = $true })
             [ordered]@{ name = $v.name; publisher = $v.publisher; devices = [int]$(($vers | ForEach-Object { [int]$_.devices } | Measure-Object -Sum).Sum); versions = $vers; app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' }) }
         } | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.name } })
-    $value = @{ ok = $true; items = $items; truncated = [bool]$r.value.More; at = [DateTime]::UtcNow.ToString('o') }
+    # 2.80.27: what winget has newer, for programs not in the catalog - by their name in winget's source (the name Windows
+    # lists, without its version). Outdated: devices on a version older than winget's newest. Without the index, none.
+    $wingetRead = $false
+    try {
+        if (Test-WingetIndexUsable) {
+            $base = @{}; foreach ($it in @($items | Where-Object { -not $_.app })) { $base[[string]$it.name] = (Get-ListedBaseName ([string]$it.name)) }
+            $found = Find-WingetIndexByNames -Names @($base.Values)
+            foreach ($it in @($items | Where-Object { -not $_.app })) {
+                $w = $found[([string]$base[[string]$it.name]).ToLowerInvariant()]; if (-not $w) { continue }
+                $old = [int]$(@($it.versions | Where-Object { $_.version -and (Compare-AppVersionText ([string]$_.version) ([string]$w.Version)) -eq -1 } | ForEach-Object { [int]$_.devices }) | Measure-Object -Sum).Sum
+                $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version }; $it['outdated'] = $old
+            }
+            $wingetRead = $true
+        }
+    }
+    catch { Write-Log "[WARN] Software: winget's index couldn't be read for newer versions - $($_.Exception.Message)" }
+    $value = @{ ok = $true; items = $items; truncated = [bool]$r.value.More; at = [DateTime]::UtcNow.ToString('o'); wingetRead = $wingetRead }
     $Global:App.SoftwareCache = @{ At = [DateTime]::UtcNow; Value = $value }
     return $value
 }
@@ -724,4 +740,21 @@ function Global:Get-WebSoftwareDevices {
             $ls = ConvertTo-WebUtcTime $_.lastSyncDateTime
             [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $(if ($ls -and $ls.Year -gt 2000) { $ls.ToString('o') } else { '' }) } } | Sort-Object { $_.name })
     return @{ ok = $true; devices = $list }
+}
+
+function Global:Add-WebRemovalApp {
+    <#
+      Devices > Software > Remove from devices (2.80.27): a script app that takes one program off the devices it is
+      assigned to - its uninstaller as Windows lists it, silently (an MSI by its product code); "installed" once Windows
+      lists it no more. Named "Remove <program>", added without groups: its editor opens to choose the devices' group.
+    #>
+    param($Data)
+    $n = ([string]$Data.name).Trim()
+    if (-not $n -or $n.Length -gt 100 -or $n -match '[\x00-\x1f]') { return @{ ok = $false; error = 'Which program?' } }
+    $app = "Remove $n"; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    $r = Add-WebScriptApp @{ name = $app; version = ''; description = "Takes $n off the devices it is assigned to - its own uninstaller, silently. Installed once Windows lists $n no more."
+        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $n -ExeKind ''); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
+        detectScript = (New-RemovedAppDetectionScript -DisplayName $n) }
+    if ($r.ok) { Write-Log "[OK] $($r.name) added - assign it to the group of the devices $n should go from, then send it." }
+    return $r
 }

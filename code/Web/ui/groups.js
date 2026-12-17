@@ -1008,12 +1008,18 @@ const devLowDisk = d => d.totalGB > 0 && d.freeGB != null && (d.freeGB < 15 || d
 let devNewestBuild = 0;
 const devOldBuild = d => { const b = devBuild(d); return b > 0 && devNewestBuild > 0 && b < devNewestBuild; };
 const devNoncompliant = d => /^(noncompliant|error|conflict)$/i.test(String(d.compliance || ''));
+// 2.80.27: behind on Windows updates - its update level (the build's last number) older than the newest your devices on the
+// same build have: they all get the same monthly update, so one left behind didn't install it.
+const devRev = d => { const m = /^10\.0\.(\d+)\.(\d+)/.exec(String(d.osVersion || '')); return m ? { build: +m[1], rev: +m[2] } : null; };
+let devNewestRev = {};
+const devBehind = d => { const r = devRev(d); return !!(r && devNewestRev[r.build] && r.rev < devNewestRev[r.build]); };
 const devViews = [['stale', 'Not synced for 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName],
-  ['lowdisk', 'Little free space', devLowDisk], ['oldbuild', 'Older Windows', devOldBuild], ['noncompliant', 'Not compliant', devNoncompliant]];
+  ['lowdisk', 'Little free space', devLowDisk], ['oldbuild', 'Older Windows', devOldBuild], ['behind', 'Behind on updates', devBehind], ['noncompliant', 'Not compliant', devNoncompliant]];
 function devChips(all) {
   // The build most devices have (2.80.26) - one test PC on a newer one doesn't make every other "older".
   const n = {}; for (const b of all.map(devBuild).filter(Boolean)) n[b] = (n[b] || 0) + 1;
   devNewestBuild = +(Object.entries(n).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0] || [0])[0];
+  devNewestRev = {}; for (const r of all.map(devRev).filter(Boolean)) devNewestRev[r.build] = Math.max(devNewestRev[r.build] || 0, r.rev);
   $('devChips').replaceChildren(...devViews.map(([k, t, f]) => [k, t, all.filter(f).length]).filter(([k, , n]) => n || devOnly === k)
     .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), text: `${t} ${n}`, onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } })));
 }
@@ -1035,6 +1041,7 @@ function devMarks(d) {
   const m = [];
   if (devLowDisk(d)) m.push(el('span', { class: 'pill warn devmark', text: `${d.freeGB} GB free`, title: `Only ${d.freeGB} GB of ${d.totalGB} GB free - updates and installs fail when it runs out` }));
   if (devOldBuild(d)) m.push(el('span', { class: 'pill muted devmark', text: `Build ${devBuild(d)}`, title: `Windows ${d.osVersion} - older than the build most of your devices have (${devNewestBuild})` }));
+  if (devBehind(d)) { const r = devRev(d); m.push(el('span', { class: 'pill warn devmark', text: 'Updates behind', title: `Windows ${d.osVersion} - other devices on build ${r.build} are at .${devNewestRev[r.build]}: this one didn't install the latest monthly update (a restart pending, Windows Update paused or failing)` })); }
   if (devNoncompliant(d)) m.push(el('span', { class: 'pill err devmark', text: 'Not compliant', title: "Intune's compliance policies say this device isn't compliant - the Intune admin center says which setting" }));
   return m;
 }
@@ -1103,7 +1110,7 @@ async function openSoftware(fresh) {
 function drawSoftware() {
   if (!swAll) return;
   const q = ($('swFilter').value || '').trim().toLowerCase();
-  const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['multi', 'Several versions', x => x.versions.length > 1]];
+  const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['outdated', 'Outdated', x => x.outdated > 0], ['multi', 'Several versions', x => x.versions.length > 1]];
   $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${swAll.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })));
   const f = (views.find(v => v[0] === swOnly) || views[0])[2];
   const rows = swAll.filter(f).filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
@@ -1112,7 +1119,9 @@ function drawSoftware() {
     const open = swOpen === x.name;
     out.push(el('tr', { class: 'swrow' + (open ? ' open' : ''), tabindex: '0', title: 'Show its versions and the devices they are on', onclick: () => { swOpen = open ? '' : x.name; drawSoftware(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swOpen = open ? '' : x.name; drawSoftware(); } } },
       el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'wrapany muted', text: x.publisher || '' }), el('td', { text: String(x.devices) }),
-      el('td', { class: 'mono', text: x.versions.length === 1 ? (x.versions[0].version || '-') : `${x.versions.length} versions` }),
+      el('td', {}, el('span', { class: 'mono', text: x.versions.length === 1 ? (x.versions[0].version || '-') : `${x.versions.length} versions` }),
+        // 2.80.27: winget has a newer one - on how many devices it is older.
+        x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
       el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } }) : '')));
     if (open) {
       const box = el('div', { class: 'swvers' }, ...x.versions.map(v => {
@@ -1124,6 +1133,27 @@ function drawSoftware() {
         } });
         return el('div', { class: 'swver' }, el('span', { class: 'mono', text: v.version || '(no version)' }), el('span', { class: 'muted', text: nWord(v.devices, 'device') }), btn, list);
       }));
+      // 2.80.27: winget has it - into the catalog with managed updates, so the devices get its newer versions from now on.
+      if (!x.app && x.winget) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Add to the catalog (${x.winget.id})...`, title: `winget's ${x.winget.id}, newest ${x.winget.version} - added with managed updates (pinned, released through the rings)`, onclick: async e => {
+        e.stopPropagation();
+        if (!(await ask(`Add ${x.winget.id} to the catalog with managed updates?\n\nwinget's newest is ${x.winget.version}${x.outdated ? ` - ${nWord(x.outdated, 'device')} have an older one` : ''}. It is added without groups: assign it (its Required groups) to keep those devices current. Nothing is sent yet.`, { ok: 'Add' }))) return;
+        const r = await api('/api/add-winget', { items: [{ id: x.winget.id }], managed: true });
+        const added = (r.added || [])[0];
+        if (!r.ok || !added) { toast(r.error || ((r.skipped || [])[0]) || 'It wasn\'t added.', true); return; }
+        await loadApps(); swAll = null;
+        toast(`${added} added with managed updates - assign it to the devices' groups, then send it.`, false, [{ label: `Open ${added}`, run: () => openAppPage(added, 'overview') }]);
+        openSoftware(true);
+      } })));
+      // 2.80.27: off the devices - an app of its own that runs its uninstaller (not for a catalog app: its Uninstall for does that).
+      if (!x.app) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
+        e.stopPropagation();
+        if (!(await ask(`Add an app that takes ${x.name} off devices?\n\nIt runs the uninstaller Windows lists for it, silently (an MSI by its product code), and counts as installed once Windows lists ${x.name} no more. It is added without groups - its editor opens to choose the group of the devices it should go from. Nothing is sent yet.`, { ok: 'Add the app' }))) return;
+        const r = await api('/api/software-remove', { name: x.name });
+        if (!r.ok) { toast(r.error, true); return; }
+        await loadApps();
+        toast(`${r.name} added - assign it to the group of the devices ${x.name} should go from, then send it.`);
+        openEditor(r.name);
+      } })));
       out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 5 }, box)));
     }
   }
@@ -1148,7 +1178,8 @@ async function openDevicePage(id) {
   $('devName').textContent = d.name;
   // 2.45.0: what an update needs, on the button - its catalog apps with an older version (Intune's inventory), in one step.
   devOlder = { list: r.older || [], entra: !!d.entraId }; devOlderButton(new Set());
-  $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.os, d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
+  // 2.80.27: its Windows version and free space too - what the device list marks.
+  $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.osVersion ? `${d.os || 'Windows'} ${d.osVersion}` : d.os, d.totalGB ? `${d.freeGB} of ${d.totalGB} GB free` : '', d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
   setEnabled($('btnDevSummary'), !!d.id, 'Not an Intune device.'); if (d.id) loadDevSummary(d.id);
   // 2.80.6: all of its logs - Collect diagnostics on its page in the Intune admin center (Intune refuses it this app).
   { const a = $('devFullLogs'); a.hidden = !d.id; if (d.id) a.href = `https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(d.id)}`; }

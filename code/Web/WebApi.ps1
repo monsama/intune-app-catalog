@@ -1119,6 +1119,7 @@ function Global:Invoke-WebApi {
         '/api/device-find'      { return (Find-WebDevices $Data) }
         '/api/software'         { return (Get-WebSoftware $Data) }
         '/api/software-devices' { return (Get-WebSoftwareDevices $Data) }
+        '/api/software-remove'  { return (Invoke-WithCatalogLock { Add-WebRemovalApp $Data }) }
         '/api/app-inventory'    { return (Get-WebAppReadCached 'inventory' $Data { Get-WebAppInventory $Data }) }
         '/api/app-inventory-devices' { return (Get-WebAppInventoryDevices $Data) }
         '/api/device-apps'      { return (Get-WebDeviceApps $Data) }

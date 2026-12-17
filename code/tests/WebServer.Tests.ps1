@@ -1368,6 +1368,11 @@ try {
     Check ($la2Upd.ok -and $la2Txt2 -match "\`$LanguageKey = 'fr-CH'" -and $la2Txt2 -match "\`$Locale = 'fr-CH'") 'Another language app (2.80.17): its key is kept in the catalog - Update scripts writes them again with it' "$($la2Upd.error)"
     if ($la2.ok) { [void](Invoke-Api '/api/app-remove' @{ name = $la2.name }) }
     if ($lgName) { [void](Invoke-Api '/api/app-remove' @{ name = $lgName }) }
+    # 2.80.27: Remove from devices - a script app that runs the program's uninstaller; found once Windows no longer lists it.
+    $rmApp = Invoke-Api '/api/software-remove' @{ name = 'ZZ Leftover Tool' }
+    $rmGet = if ($rmApp.ok) { (Invoke-Api '/api/app-get' @{ name = $rmApp.name }).app }
+    Check ($rmApp.ok -and $rmApp.name -eq 'Remove ZZ Leftover Tool' -and [string]$rmGet.deploy.detection.script -match "Write-Output 'Removed'" -and -not (Invoke-Api '/api/software-remove' @{ name = '' }).ok) 'remove from devices (2.80.27): a script app named after the program, found once it is gone' "$($rmApp | ConvertTo-Json -Compress)"
+    if ($rmApp.ok) { [void](Invoke-Api '/api/app-remove' @{ name = $rmApp.name }) }
     # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.
     $ddAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults' }) }
     $ddName = @($ddAdd.added)[0]

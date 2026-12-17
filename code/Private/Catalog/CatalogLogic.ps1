@@ -1389,6 +1389,9 @@ function Global:ConvertTo-WingetOptionText {
         '--architecture' = '^(?i:x86|x64|arm|arm64|neutral)$'
         '--locale' = '^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8}){0,3}$'
         '--installer-type' = '^(?i:msi|msix|appx|exe|inno|nullsoft|wix|burn|portable|zip)$'
+        # 2.80.27: not winget's - the programs closed before winget runs (process names without .exe, comma between):
+        # an update over a running program failed (NetExtender exit code 15) or left the old version (VLC).
+        '--close' = '^[A-Za-z0-9._\-]{1,40}( ?, ?[A-Za-z0-9._\-]{1,40}){0,9}$'
     }
     $seen = [ordered]@{}
     $i = 0
@@ -1444,10 +1447,15 @@ function Global:Get-WingetCommandOptions {
     #>
     param([string]$InstallCommand)
     $m = [regex]::Match([string]$InstallCommand, ' --accept-source-agreements (--.+); exit \$LASTEXITCODE"$')
-    if (-not $m.Success) { return '' }
-    $o = ConvertTo-WingetOptionText $m.Groups[1].Value
-    if ($o.Ok -and $o.Options -ceq $m.Groups[1].Value) { return $o.Options }
-    return ''
+    $winget = ''
+    if ($m.Success) { $o = ConvertTo-WingetOptionText $m.Groups[1].Value; if ($o.Ok -and $o.Options -ceq $m.Groups[1].Value) { $winget = $o.Options } }
+    # The programs closed first (2.80.27, --close) - read back from the front of the command.
+    $c = [regex]::Match([string]$InstallCommand, '-Command "Get-Process -Name ((?:''[A-Za-z0-9._\-]+'',?)+) -ea 0 \| Stop-Process -Force -ea 0; ')
+    if (-not $c.Success) { return $winget }
+    $names = @([regex]::Matches($c.Groups[1].Value, "'([^']+)'") | ForEach-Object { $_.Groups[1].Value })
+    $all = ConvertTo-WingetOptionText ((@($winget, "--close '$($names -join ',')'") | Where-Object { $_ }) -join ' ')
+    if ($all.Ok) { return $all.Options }
+    return $winget
 }
 
 function Global:Get-WingetCommandLines {
@@ -1487,11 +1495,20 @@ function Global:Get-WingetCommandLines {
     # Winget-Install.ps1 (before 2.19), so they can be switched to managed
     # updates - it is never generated for an app any more.
     # Checked again here: whatever reaches this point runs as SYSTEM on the devices.
-    $opts = ''
+    $opts = ''; $close = ''
     if ($Options) {
         $o = ConvertTo-WingetOptionText $Options
         if (-not $o.Ok) { throw $o.Error }
-        $opts = " $($o.Options)"
+        # --close (2.80.27) isn't winget's: the programs it names are stopped first, in front of everything else; the
+        # rest go to winget as they are.
+        $cm = [regex]::Match($o.Options, "(?:^| )--close '([^']*)'")
+        if ($cm.Success) {
+            $names = @($cm.Groups[1].Value -split '\s*,\s*' | Where-Object { $_ })
+            $close = 'Get-Process -Name ' + (@($names | ForEach-Object { "'$_'" }) -join ',') + ' -ea 0 | Stop-Process -Force -ea 0; '
+            $rest = ($o.Options.Remove($cm.Index, $cm.Length)).Trim()
+            $opts = $(if ($rest) { " $rest" } else { '' })
+        }
+        else { $opts = " $($o.Options)" }
     }
     if ($Method -ne "WAU") {
         $scope = if ($InstallContext -eq "User") { "" } else { " --scope machine" }
@@ -1514,8 +1531,8 @@ function Global:Get-WingetCommandLines {
         # Intune takes 1024 characters, and the longest ID, version and options must still fit.
         else { "`$w = `$null; for (`$i = 0; `$i -lt 12 -and -not `$w; `$i++) { `$w = gi `$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_8wekyb3d8bbwe\winget.exe -ea 0 | sort { `$_.VersionInfo.FileVersionRaw } | select -l 1 -exp FullName; $($pathPart)if (`$w) { & `$w -v *> `$null; if (`$LASTEXITCODE) { `$w = `$null } }; if (-not `$w) { sleep 10 } }; if (-not `$w) { exit 9009 }" }
         return @{
-            Install   = "$ps -Command `"$find; & `$w install --id '$WingetId' -e$pin --source winget$scope --silent --accept-package-agreements --accept-source-agreements$opts; exit `$LASTEXITCODE`""
-            Uninstall = "$ps -Command `"$find; & `$w uninstall --id '$WingetId' -e --source winget$scope --silent --accept-source-agreements; exit `$LASTEXITCODE`""
+            Install   = "$ps -Command `"$close$find; & `$w install --id '$WingetId' -e$pin --source winget$scope --silent --accept-package-agreements --accept-source-agreements$opts; exit `$LASTEXITCODE`""
+            Uninstall = "$ps -Command `"$close$find; & `$w uninstall --id '$WingetId' -e --source winget$scope --silent --accept-source-agreements; exit `$LASTEXITCODE`""
         }
     }
     return @{
@@ -2208,6 +2225,37 @@ function Global:Get-ReleaseAssignmentSettings {
     return $s
 }
 
+function Global:Get-DeviceAttentionItems {
+    <#
+      Pure (2.80.27): the nightly report's devices that need a look - from Intune's device list (Find-WebDevices' rows:
+      lastSync, freeGB, totalGB, osVersion, compliance): not synced for 7 days, little free space (under 15 GB or 10 %),
+      not compliant, an older Windows build than most have, behind on Windows updates (its build's update level older
+      than the newest of the devices on the same build). One report item each (outcome 'devices'), the first ten
+      named. -Now: the time to compare with.
+    #>
+    param([object[]]$Devices, [datetime]$Now = (Get-Date).ToUniversalTime())
+    $build = { param($d) if ([string]$d.osVersion -match '^10\.0\.(\d+)') { [int]$Matches[1] } else { 0 } }
+    $counts = @{}; foreach ($d in @($Devices)) { $b = & $build $d; if ($b) { $counts[$b] = 1 + [int]$counts[$b] } }
+    $newest = @{}; foreach ($d in @($Devices)) { if ([string]$d.osVersion -match '^10\.0\.(\d+)\.(\d+)') { $b = [int]$Matches[1]; $r = [int]$Matches[2]; if ($r -gt [int]$newest[$b]) { $newest[$b] = $r } } }
+    $most = if ($counts.Count) { [int](@($counts.GetEnumerator() | Sort-Object @{ Expression = { $_.Value }; Descending = $true }, @{ Expression = { [int]$_.Key }; Descending = $true })[0].Key) } else { 0 }
+    $kinds = @(
+        @{ Text = 'not synced for 7 days or more'; Hit = { param($d) $t = [datetime]::MinValue; [datetime]::TryParse([string]$d.lastSync, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$t) -and $t.Year -gt 2000 -and ($Now - $t).TotalDays -ge 7 }; Say = { param($d) [string]$d.name } },
+        @{ Text = 'with little free space'; Hit = { param($d) [double]$d.totalGB -gt 0 -and $null -ne $d.freeGB -and ([double]$d.freeGB -lt 15 -or [double]$d.freeGB / [double]$d.totalGB -lt 0.1) }; Say = { param($d) "$($d.name) ($($d.freeGB) GB free)" } },
+        @{ Text = 'not compliant'; Hit = { param($d) [string]$d.compliance -match '^(noncompliant|error|conflict)$' }; Say = { param($d) [string]$d.name } },
+        @{ Text = "on an older Windows build than most ($most)"; Hit = { param($d) $b = & $build $d; $b -gt 0 -and $most -gt 0 -and $b -lt $most }; Say = { param($d) "$($d.name) ($(& $build $d))" } },
+        # Behind on Windows updates: its build's last number older than the newest of your devices on the same build.
+        @{ Text = 'behind on Windows updates'; Hit = { param($d) if ([string]$d.osVersion -match '^10\.0\.(\d+)\.(\d+)') { [int]$Matches[2] -lt [int]$newest[[int]$Matches[1]] } else { $false } }; Say = { param($d) "$($d.name) ($($d.osVersion))" } }
+    )
+    $out = New-Object System.Collections.Generic.List[object]
+    foreach ($k in $kinds) {
+        $hit = @(@($Devices) | Where-Object { $_ -and (& $k.Hit $_) } | Sort-Object { [string]$_.name })
+        if (-not $hit.Count) { continue }
+        $names = @($hit | Select-Object -First 10 | ForEach-Object { & $k.Say $_ }) -join ', '
+        $out.Add([ordered]@{ app = '(devices)'; outcome = 'devices'; text = "$($hit.Count) $($k.Text): $names$(if ($hit.Count -gt 10) { ", and $($hit.Count - 10) more" }) - Devices shows them." })
+    }
+    return $out.ToArray()
+}
+
 function Global:Get-ManagedRunAlert {
     <#
       Pure: whether a run's report is worth an alert, and its text.
@@ -2217,14 +2265,14 @@ function Global:Get-ManagedRunAlert {
     #>
     param($Report, [string]$Level)
     $items = @($Report.items)
-    $loud = @('failed', 'hold', 'ready', 'promoted', 'released', 'advanced', 'advance', 'withdrawn', 'drift', 'fixed', 'health')
+    $loud = @('failed', 'hold', 'ready', 'promoted', 'released', 'advanced', 'advance', 'withdrawn', 'drift', 'fixed', 'health', 'devices')
     $hits = @($items | Where-Object { $loud -contains [string]$_.outcome })
     # summary (2.45.0): after every run, short - how many of each outcome, then only the apps something happened to.
     # A fast-track run (every 2 hours while one is in pilot) sends only what needs a look - the summary is the nightly run's.
     if ($Level -eq 'summary' -and $Report.fastTrack) { $Level = 'attention' }
     if ($Level -eq 'summary') {
         $quiet = @('current', 'available', 'wait', 'skipped', 'cleanup', 'unmanaged', 'older', 'backup', 'none')
-        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health')
+        $order = @('failed', 'hold', 'withdrawn', 'throttled', 'ready', 'advance', 'released', 'raised', 'promoted', 'advanced', 'cleaned', 'groups', 'drift', 'fixed', 'health', 'devices', 'devices known')
         $counts = @($order | ForEach-Object { $o = $_; $n = @($items | Where-Object { [string]$_.outcome -eq $o }).Count; if ($n) { "$n $o" } })
         $did = @($items | Where-Object { $quiet -notcontains [string]$_.outcome })
         $avail = @($items | Where-Object { [string]$_.outcome -eq 'available' }).Count
@@ -2545,6 +2593,20 @@ foreach (`$e in @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | 
     # Part by part (2.38.34): a version cast refused "24" and five-part versions, so an updated app never counted.
     if ((Compare-Version `$want ([string]`$e.DisplayVersion)) -ge 0) { Write-Output 'Installed'; exit 0 }
 }
+exit 0
+"@
+}
+
+function Global:New-RemovedAppDetectionScript {
+    # Pure (2.80.27): the detection of an app that removes another - "installed" (exit 0) once Windows lists nothing by
+    # -DisplayName (exactly, or with a version or "(x64)" after it) in any Uninstall key; still there: not yet (exit 1).
+    param([string]$DisplayName)
+    $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName)
+    return @"
+`$pattern = $pat
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+if (@(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern }).Count) { exit 1 }
+Write-Output 'Removed'
 exit 0
 "@
 }
@@ -4197,7 +4259,7 @@ function Global:Get-InstallBlocks {
                 (New-CommandBlock -Id 'cmd' -Kind 'link' -Label 'Install' -Text "winget install --id $WingetId -e --source winget --silent" -Link 'aWinget' -Help "The Winget ID - changed here or on Basics, the commands follow. -e (exactly this ID), --source winget and --silent are always there - an install with nobody at the device needs them. More switches go in Extra winget options; Edit as text makes it an own command.")
                 (New-CommandBlock -Id 'version' -Kind 'link' -Label 'Version' -Text $(if ($pinned) { "$pinned - pinned (managed updates)" } else { 'the newest winget has' }) -Link 'aMethod' -Help 'The newest winget has, or pinned to the App version (managed updates) - changed here or with Install with on Basics.')
                 (New-CommandBlock -Id 'scope' -Kind 'link' -Label 'For' -Text $(if ($machine) { 'the device (--scope machine)' } else { 'the signed-in user' }) -Link 'xContext' -Help 'Who it installs for - the same as Install for in the requirements; changed here or there, the commands follow.')
-                (New-CommandBlock -Id 'options' -Kind 'list' -Label 'Extra winget options' -Value $list -Choices @('--override', '--custom', '--architecture', '--locale', '--installer-type') -Help 'Most packages need none - winget installs silently with the package''s own switches.')
+                (New-CommandBlock -Id 'options' -Kind 'list' -Label 'Extra winget options' -Value $list -Choices @('--close', '--override', '--custom', '--architecture', '--locale', '--installer-type') -Help 'Most packages need none - winget installs silently with the package''s own switches. --close (2.80.27, not winget''s): programs closed before it installs or uninstalls - process names without .exe, a comma between (NEGui, vlc) - an update over a running program fails or leaves the old version.')
                 (New-CommandBlock -Id 'uninstall' -Kind 'lock' -Label 'Uninstall' -Text "winget uninstall --id $WingetId -e --silent" -Part 'uninstall')
             )
             # An older generated form (before 2.22) still counts, but a change writes today's form - said up front.
