@@ -149,6 +149,13 @@ function Global:Invoke-WebBatchEdit {
     $kept = New-Object System.Collections.Generic.List[string]
     $diffs = New-Object System.Collections.Generic.List[object]
     $undo = New-WebUndo 'Batch edit'
+    # A circle of dependencies (2.80.19): checked for all the apps' new ones together before anything is written.
+    if ($checked.Changes.Contains('dependencies')) {
+        $newDeps = @{}
+        foreach ($a in $apps) { $base = if ($a.metadata) { $a.metadata } else { Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon (Test-AppIsUncommon -App $a) }; $newDeps[[string]$a.appName] = @((Set-WebBatchChanges -App $a -Metadata $base -Changes $checked.Changes).Metadata.dependencies) }
+        $circle = Find-DependencyCycle -Apps @((Read-WebCatalogRecords).Apps) -Changed $newDeps
+        if ($circle) { return @{ ok = $false; error = "These dependencies would go round in a circle ($circle) - Intune can't install that: each would wait for the other. Nothing was changed." } }
+    }
     foreach ($a in $apps) {
         $base = if ($a.metadata) { $a.metadata } else { Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon (Test-AppIsUncommon -App $a) }
         $r = Set-WebBatchChanges -App $a -Metadata $base -Changes $checked.Changes

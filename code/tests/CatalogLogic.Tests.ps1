@@ -211,6 +211,7 @@ $testableFunctionNames = @(
     "Get-ManagedWingetDetection",
     "Get-WingetDetectFile",
     "Get-WingetMsixFamily",
+    "Find-DependencyCycle",
     "Test-WingetScopeFree",
     "Get-PeFileVersion",
     "Get-DetectionMismatchHint",
@@ -3955,6 +3956,9 @@ $sxRes = & {
     @{ a = $a; d = $d; none = @(Get-WebSentExtraDiffs -Was '' -Now $b).Count; same = @(Get-WebSentExtraDiffs -Was $wasA -Now $a).Count; store = @($store.Keys).Count; office = [string]$off['removeOlder'] }
 }
 Assert-True ($sxRes.a['detectionName'] -eq '^Tool$' -and $sxRes.a['detectionFile'] -eq 'msix:Vendor.Tool_abcdefghjkmnp' -and $sxRes.a['returnCodes'] -eq '0:success' -and -not $sxRes.a.Contains('version') -and ($sxRes.d -join ',') -eq 'detectionName,icon,returnCodes' -and $sxRes.none -eq 0 -and $sxRes.same -eq 0 -and $sxRes.store -eq 0 -and $sxRes.office -eq 'False') "Get-WebAppSentExtras (2.80.19): a managed app's return codes, detection name and file, the icon; compared only on keys both have - a version in place only when sent in place; none for a Store app; Microsoft 365's remove older" "$($sxRes.d -join ',') / $($sxRes.a | ConvertTo-Json -Compress)"
+# 2.80.19: a circle of dependencies, said with its apps - none without one, a change counted instead of what the app has.
+$cyA = @([pscustomobject]@{ appName = 'A'; metadata = [pscustomobject]@{ dependencies = @('B') } }, [pscustomobject]@{ appName = 'B'; metadata = [pscustomobject]@{ dependencies = @() } }, [pscustomobject]@{ appName = 'C'; metadata = $null })
+Assert-True ((Find-DependencyCycle $cyA) -eq '' -and (Find-DependencyCycle $cyA @{ B = @('A') }) -eq 'A -> B -> A' -and (Find-DependencyCycle $cyA @{ B = @('C'); C = @('a') }) -eq 'A -> B -> C -> A' -and (Find-DependencyCycle $cyA @{ A = @() ; B = @('A') }) -eq '' -and (Find-DependencyCycle $cyA @{ C = @('B') }) -eq '') "Find-DependencyCycle (2.80.19): a circle among the dependencies, with its apps; none without one; changed dependencies count instead of the app's own" (Find-DependencyCycle $cyA @{ B = @('A') })
 $badPreset = @($presets | Where-Object { $_.display -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.user -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.locale -notmatch '^[a-z]{2}-[A-Z]{2}$' -or $_.keyboard -notmatch '^[0-9A-F]{4}:[0-9A-F]{8}$' -or [int]$_.geoId -le 0 })
 Assert-True ($presets.Count -ge 10 -and -not $badPreset.Count -and @($presets.id | Select-Object -Unique).Count -eq $presets.Count -and (Get-LanguagePreset 'de-CH').geoId -eq 223 -and (Get-LanguagePreset 'de-CH').keyboard -eq '0807:00000807' -and (Get-LanguagePreset 'de-CH').display -eq 'de-DE') "Get-LanguagePresets: every choice well formed and unique; German (Switzerland) shows de-DE with Swiss formats, region 223 and the Swiss German keyboard" ($badPreset.id -join ', ')
 $lh = Get-LanguageScriptHead "x'; calc; '"

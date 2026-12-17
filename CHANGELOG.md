@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.20
+
+- Dependencies that go round in a circle (A needs B, B needs A) are refused in the editor and batch edit - only Intune refused them, at the send; Home says so for one saved before.
+
 ## 2.80.19
 
 Every change reaches Intune - a sweep of editing, saving and sending:

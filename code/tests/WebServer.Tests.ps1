@@ -573,6 +573,10 @@ try {
     $withDep = Invoke-Api '/api/app-save' (New-DeployEdit $d)
     $depSend = Invoke-Api '/api/deploy-start' @{ name = $rn }
     Check ($depAdd.ok -and $withDep.ok -and -not $depSend.ok -and $depSend.error -like "*needs $depName first*") 'send: refused while a dependency isn''t in Intune yet - not sent without it' "$($depAdd.error) $($withDep.error) / $($depSend | ConvertTo-Json -Compress)"
+    # 2.80.19: a circle of dependencies is refused - batch edit (the dependency depending back) and the editor.
+    $circB = Invoke-Api '/api/batch-edit' @{ names = @($depName); changes = @{ dependencies = @($rn) } }
+    $depRec = (Invoke-Api '/api/app-get' @{ name = $depName }).app
+    Check ($withDep.ok -and -not $circB.ok -and $circB.error -like '*circle*' -and -not @($depRec.deploy.dependencies).Count) 'dependencies: a circle is refused (batch edit), nothing changed' "$($circB | ConvertTo-Json -Compress)"
     # Back as it was (the file detection saved above - the batch edit checks below keep it).
     $d = $deployBase.Clone(); $d.detection = @{ type = 'File'; path = 'C:\Program Files\Vendor'; name = 'app.exe'; detectionType = 'version'; operator = 'greaterThanOrEqual'; value = '1.2'; check32Bit = $false }; [void](Invoke-Api '/api/app-save' (New-DeployEdit $d))
     [void](Invoke-Api '/api/app-remove' @{ name = $depName })
