@@ -663,3 +663,65 @@ function Global:Get-WebInventorySuggestions {
     $s = @(Get-InventorySuggestions -Detected @($read.value.Items) -Apps @((Read-WebCatalogRecords).Apps))
     return @{ ok = $true; suggestions = $s; scanned = @($read.value.Items).Count; more = [bool]$read.value.More }
 }
+
+
+# ---------------------------------------------------------------- software on all devices (2.80.26)
+
+function Global:Get-WebSoftware {
+    <#
+      Devices > Software: everything Intune's inventory lists on the Windows devices (deviceManagement/detectedApps - one
+      list with each program and version and how many devices have it), by name: its versions with their counts, and
+      the catalog app it is (by its name on devices). Kept an hour (-fresh reads anew); at most 50 pages of 999.
+      Intune renews a device's inventory about once a week - not live.
+    #>
+    param($Data)
+    $c = $Global:App.SoftwareCache
+    if (-not $Data.fresh -and $c -and ([DateTime]::UtcNow - $c.At).TotalMinutes -lt 60) { return $c.Value }
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $all = New-Object System.Collections.Generic.List[object]
+        $u = 'https://graph.microsoft.com/beta/deviceManagement/detectedApps?$select=id,displayName,version,publisher,deviceCount,platform&$top=999'
+        for ($pages = 0; $u -and $pages -lt 50; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $all.Add($x) } }; $u = [string]$page.'@odata.nextLink' }
+        @{ Apps = $all.ToArray(); More = [bool]$u }
+    }
+    if (-not $r.ok) { return $r }
+    $pats = @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.office } | ForEach-Object { @{ Name = [string]$_.appName; Pat = (Get-InstalledNamePattern $(if ($_.detectedName) { [string]$_.detectedName } else { [string]$_.appName })) } })
+    $by = @{}
+    foreach ($x in @($r.value.Apps)) {
+        $n = ([string]$x.displayName).Trim(); if (-not $n) { continue }
+        # Windows only (the inventory lists phones' apps too) - an entry that says nothing about its platform counts.
+        if ([string]$x.platform -and [string]$x.platform -notmatch '^(windows|unknown)$') { continue }
+        $k = $n.ToLowerInvariant()
+        if (-not $by.ContainsKey($k)) { $by[$k] = @{ name = $n; publisher = ''; versions = New-Object System.Collections.Generic.List[object] } }
+        if (-not $by[$k].publisher -and [string]$x.publisher) { $by[$k].publisher = ([string]$x.publisher).Trim() }
+        $by[$k].versions.Add([ordered]@{ id = [string]$x.id; version = ([string]$x.version).Trim(); devices = [int]$x.deviceCount })
+    }
+    $items = @($by.Values | ForEach-Object {
+            $v = $_
+            $cat = @($pats | Where-Object { $v.name -match $_.Pat } | Select-Object -First 1)
+            $vers = @($v.versions | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.version }; Descending = $true })
+            [ordered]@{ name = $v.name; publisher = $v.publisher; devices = [int]$(($vers | ForEach-Object { [int]$_.devices } | Measure-Object -Sum).Sum); versions = $vers; app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' }) }
+        } | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.name } })
+    $value = @{ ok = $true; items = $items; truncated = [bool]$r.value.More; at = [DateTime]::UtcNow.ToString('o') }
+    $Global:App.SoftwareCache = @{ At = [DateTime]::UtcNow; Value = $value }
+    return $value
+}
+
+function Global:Get-WebSoftwareDevices {
+    # Devices > Software (2.80.26): the devices one program's version is on (one detectedApp of Intune's inventory).
+    param($Data)
+    $id = [string]$Data.id
+    if ($id -notmatch '^[A-Za-z0-9+/=_-]{1,200}$') { return @{ ok = $false; error = 'Choose a version.' } }
+    $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
+        param($Graph)
+        $all = New-Object System.Collections.Generic.List[object]
+        $u = "https://graph.microsoft.com/beta/deviceManagement/detectedApps/$([Uri]::EscapeDataString($id))/managedDevices?`$select=id,deviceName,userPrincipalName,lastSyncDateTime&`$top=999"
+        for ($pages = 0; $u -and $pages -lt 5; $pages++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $all.Add($x) } }; $u = [string]$page.'@odata.nextLink' }
+        $all.ToArray()
+    }.GetNewClosure()
+    if (-not $r.ok) { return $r }
+    $list = @(@($r.value) | Where-Object { $_ -and [string]$_.id } | ForEach-Object {
+            $ls = ConvertTo-WebUtcTime $_.lastSyncDateTime
+            [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $(if ($ls -and $ls.Year -gt 2000) { $ls.ToString('o') } else { '' }) } } | Sort-Object { $_.name })
+    return @{ ok = $true; devices = $list }
+}

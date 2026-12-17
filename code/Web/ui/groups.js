@@ -964,7 +964,7 @@ async function openUserLookup(q) {
   if (q === undefined) { q = ((await askText('Which user?\n\nTheir sign-in name, or the start of their name.', '', 'Look up')) || '').trim(); if (!q) return; }
   showView('devices');
   const seq = ++usrSeq;
-  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = false;
+  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('swDetail').hidden = true; $('userDetail').hidden = false;
   $('usrName').textContent = q; $('usrMeta').textContent = 'Reading from Entra ID and Intune...'; $('usrPick').replaceChildren();
   skeleton($('usrApps'), 4, 3); for (const id of ['usrDevices', 'usrGroups']) $(id).replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); for (const id of ['usrAppCount', 'usrDevCount', 'usrGroupCount']) $(id).textContent = '';
   const r = await api('/api/user-apps', { q });
@@ -1002,8 +1002,18 @@ async function openDeviceByName(name) {
   if (hits.length === 1) openDevicePage(hits[0].id);
 }
 // Views of the device list (2.50.0): not synced for a week, without a primary user - each with its count.
-const devViews = [['stale', 'Not synced for 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName]];
+// 2.80.26: their health too - little free space, an older Windows build than most have, not compliant.
+const devBuild = d => { const m = /^10\.0\.(\d+)/.exec(String(d.osVersion || '')); return m ? +m[1] : 0; };
+const devLowDisk = d => d.totalGB > 0 && d.freeGB != null && (d.freeGB < 15 || d.freeGB / d.totalGB < 0.1);
+let devNewestBuild = 0;
+const devOldBuild = d => { const b = devBuild(d); return b > 0 && devNewestBuild > 0 && b < devNewestBuild; };
+const devNoncompliant = d => /^(noncompliant|error|conflict)$/i.test(String(d.compliance || ''));
+const devViews = [['stale', 'Not synced for 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName],
+  ['lowdisk', 'Little free space', devLowDisk], ['oldbuild', 'Older Windows', devOldBuild], ['noncompliant', 'Not compliant', devNoncompliant]];
 function devChips(all) {
+  // The build most devices have (2.80.26) - one test PC on a newer one doesn't make every other "older".
+  const n = {}; for (const b of all.map(devBuild).filter(Boolean)) n[b] = (n[b] || 0) + 1;
+  devNewestBuild = +(Object.entries(n).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0] || [0])[0];
   $('devChips').replaceChildren(...devViews.map(([k, t, f]) => [k, t, all.filter(f).length]).filter(([k, , n]) => n || devOnly === k)
     .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), text: `${t} ${n}`, onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } })));
 }
@@ -1020,11 +1030,19 @@ async function devLoadAll(fresh) {
   })();
   return devAllLoading;
 }
+// The marks beside a device's name (2.80.26) - what its health says, each with why.
+function devMarks(d) {
+  const m = [];
+  if (devLowDisk(d)) m.push(el('span', { class: 'pill warn devmark', text: `${d.freeGB} GB free`, title: `Only ${d.freeGB} GB of ${d.totalGB} GB free - updates and installs fail when it runs out` }));
+  if (devOldBuild(d)) m.push(el('span', { class: 'pill muted devmark', text: `Build ${devBuild(d)}`, title: `Windows ${d.osVersion} - older than the build most of your devices have (${devNewestBuild})` }));
+  if (devNoncompliant(d)) m.push(el('span', { class: 'pill err devmark', text: 'Not compliant', title: "Intune's compliance policies say this device isn't compliant - the Intune admin center says which setting" }));
+  return m;
+}
 function devRender(list, note) {
   $('devNote').textContent = note;
   $('devFound').replaceChildren(...list.slice(0, 500).map(d => {
     const li = el('li', { role: 'option', tabindex: '-1', 'aria-selected': String(!!devCur && devCur.id === d.id), class: devCur && devCur.id === d.id ? 'sel' : '' },
-      el('span', { class: 'gn' }, el('span', { class: 'n', text: d.name }), el('span', { class: 'muted small', text: [d.userName || d.user, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · '), title: d.user || '' })));
+      el('span', { class: 'gn' }, el('span', { class: 'n', text: d.name }, ...devMarks(d)), el('span', { class: 'muted small', text: [d.userName || d.user, d.lastSync ? 'synced ' + fmtWhen(d.lastSync) : ''].filter(Boolean).join(' · '), title: d.user || '' })));
     const go = () => { for (const x of $('devFound').children) { x.classList.remove('sel'); x.setAttribute('aria-selected', 'false'); } li.classList.add('sel'); li.setAttribute('aria-selected', 'true'); openDevicePage(d.id); };
     li.addEventListener('click', go);
     li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } else if (e.key === 'ArrowDown') { e.preventDefault(); (li.nextElementSibling || li).focus(); } else if (e.key === 'ArrowUp') { e.preventDefault(); (li.previousElementSibling || $('devFind')).focus(); } });
@@ -1059,17 +1077,72 @@ $('devFind').addEventListener('keydown', e => {
   if (e.key === 'Enter') { e.preventDefault(); clearTimeout(devTimer); devSearch(); }
   else if (e.key === 'ArrowDown') { const f = $('devFound').firstElementChild; if (f) { e.preventDefault(); f.focus(); } }
 });
+// All software on the device (2.80.26): Intune's inventory as it is - the catalog app it is said beside it.
+let devSw = [];
+function drawDevSoftware() {
+  const q = ($('devSwFilter').value || '').trim().toLowerCase();
+  const rows = devSw.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
+  $('devSwCount').textContent = devSw.length ? `(${q ? `${rows.length} of ` : ''}${devSw.length})` : '';
+  $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'wrapany muted', text: x.publisher || '' }),
+    el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : '')))
+    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: devSw.length ? 'Nothing matches the filter.' : 'Intune lists nothing on it yet - its inventory comes in after the device checks in.' }))]));
+}
+$('devSwFilter').addEventListener('input', drawDevSoftware);
+// Software on all devices (2.80.26): each program by name, its versions and on how many devices - a version opens its devices.
+let swAll = null, swOnly = '', swOpen = '';
+async function openSoftware(fresh) {
+  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = true; $('swDetail').hidden = false;
+  if (swAll && !fresh) { drawSoftware(); return; }
+  skeleton($('swRows'), 5, 6);
+  const r = await api('/api/software', { fresh: !!fresh });
+  if (!r.ok) { $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'formerror', text: r.error }))); return; }
+  swAll = r.items || [];
+  $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`;
+  drawSoftware();
+}
+function drawSoftware() {
+  if (!swAll) return;
+  const q = ($('swFilter').value || '').trim().toLowerCase();
+  const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['multi', 'Several versions', x => x.versions.length > 1]];
+  $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${swAll.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })));
+  const f = (views.find(v => v[0] === swOnly) || views[0])[2];
+  const rows = swAll.filter(f).filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
+  const out = [];
+  for (const x of rows.slice(0, 1000)) {
+    const open = swOpen === x.name;
+    out.push(el('tr', { class: 'swrow' + (open ? ' open' : ''), tabindex: '0', title: 'Show its versions and the devices they are on', onclick: () => { swOpen = open ? '' : x.name; drawSoftware(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swOpen = open ? '' : x.name; drawSoftware(); } } },
+      el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'wrapany muted', text: x.publisher || '' }), el('td', { text: String(x.devices) }),
+      el('td', { class: 'mono', text: x.versions.length === 1 ? (x.versions[0].version || '-') : `${x.versions.length} versions` }),
+      el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } }) : '')));
+    if (open) {
+      const box = el('div', { class: 'swvers' }, ...x.versions.map(v => {
+        const list = el('div', { class: 'swdevs' });
+        const btn = el('button', { type: 'button', class: 'btn small', text: 'Devices', onclick: async e => {
+          e.stopPropagation(); btn.disabled = true; list.replaceChildren(el('span', { class: 'muted', text: 'Reading...' }));
+          const d = await api('/api/software-devices', { id: v.id }); btn.disabled = false;
+          list.replaceChildren(...(!d.ok ? [el('span', { class: 'formerror', text: d.error })] : d.devices.length ? d.devices.map(dv => el('button', { type: 'button', class: 'chip linkchip', text: dv.name || dv.id, title: [dv.user, dv.lastSync ? 'synced ' + fmtWhen(dv.lastSync) : ''].filter(Boolean).join(' · '), onclick: ev => { ev.stopPropagation(); openDevicePage(dv.id); } })) : [el('span', { class: 'muted', text: 'Intune lists no device for it any more.' })]));
+        } });
+        return el('div', { class: 'swver' }, el('span', { class: 'mono', text: v.version || '(no version)' }), el('span', { class: 'muted', text: nWord(v.devices, 'device') }), btn, list);
+      }));
+      out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 5 }, box)));
+    }
+  }
+  $('swRows').replaceChildren(...(out.length ? out : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: swAll.length ? 'Nothing matches.' : 'Intune lists no software yet.' }))]));
+}
+$('btnSoftware').addEventListener('click', () => { if (!devConnected()) { toast('Devices are read from Intune once the connection is set up (Settings > Connection).', true); return; } openSoftware(false); });
+$('btnSwRefresh').addEventListener('click', () => openSoftware(true));
+$('swFilter').addEventListener('input', () => drawSoftware());
 let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
-  $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
+  $('devEmpty').hidden = true; $('devDetail').hidden = false; $('swDetail').hidden = true; $('userDetail').hidden = true;
   setEnabled($('btnDevSync'), false, 'Reading the device...'); 
   setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('btnDevSummary').textContent = 'Error summary...'; $('btnDevSummary').classList.remove('hasdot'); devSum = null;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
-  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); skeleton($('devApps'), 4, 6); skeleton($('devOther'), 3, 2);
+  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); skeleton($('devApps'), 4, 6); skeleton($('devOther'), 3, 2); skeleton($('devSoftware'), 4, 4); $('devSwCount').textContent = ''; devSw = [];
   const r = await api('/api/device-apps', { id });
   if (seq !== devOpenSeq) return;   // another device opened meanwhile
-  if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); $('devOther').replaceChildren(); $('devGroups').replaceChildren(); return; }
+  if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); $('devOther').replaceChildren(); $('devGroups').replaceChildren(); $('devSoftware').replaceChildren(); return; }
   devCur = r.device;
   const d = r.device;
   $('devName').textContent = d.name;
@@ -1108,6 +1181,7 @@ async function openDevicePage(id) {
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
   $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version, title: x.why ? `Older, but ${x.why}` : '' }), el('td', { class: 'mono', text: x.current || '-' })))
     : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
+  devSw = r.software || []; drawDevSoftware();
 }
 // Intune's own state of each of them on this device (2.40.0) - read after the table is drawn (one report each).
 async function devStates(id, seq, names) {

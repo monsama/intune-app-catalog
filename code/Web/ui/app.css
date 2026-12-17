@@ -962,6 +962,13 @@ dialog > h2:first-child, dialog form > h2:first-child { font-size: var(--h-title
 li.skel { list-style: none; padding: 12px 14px; }
 /* 2.80.20: under a part still waiting for Intune after 5 s - how long so far (readingFrom). */
 .slownote { margin: 6px 0 0; }
+/* 2.80.26: a device's health beside its name in the device list. */
+.swrow { cursor: pointer; }
+.swrow.open td { font-weight: 600; }
+.swvers { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
+.swver { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swdevs { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+.devmark { margin-left: 6px; font-size: 11px; padding: 0 6px; vertical-align: middle; }
 @keyframes skmove { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
 /* Three kinds of button: primary (the one main action), normal (outlined), quiet (text in the accent colour). */

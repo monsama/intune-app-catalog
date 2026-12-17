@@ -1323,6 +1323,40 @@ const apSynced = new Set();
 // Nor the error code once more in Intune's own form (2.51.2: "N2147024881" for 0x8007000F) - the Error column has it.
 // An install state Intune hasn't reported again for long (2.54.5): days since, when a state other than Installed is older
 // than 14 days - or than the device's last sync by 3 days (the device checks in, the app's state isn't renewed).
+// Stuck (2.80.26): the device checked in more than a day after its last state for this app (or after the app's groups
+// were sent, when it never reported), and the app is still pending or waiting - its Intune agent kept a broken state
+// (seen: "Desired state must be set prior to setting enforcement state"); a sync doesn't change it. A restart may; the
+// reset script (copied here) clears the app's state on the device and the agent starts over.
+function isStuck(x, a) {
+  const sync = Date.parse(String(x.lastSync || '')); if (isNaN(sync)) return false;
+  if (/fail|error|^installed|not applicable/i.test(String(x.state || ''))) return false;
+  if (x.waiting || !x.lastSeen) {
+    const sent = Date.parse(String((a && a.sentAt && (a.sentAt.g || a.sentAt.s)) || '')); if (isNaN(sent)) return false;
+    // From the later of the send and the device joining Intune - one set up this morning is new, not stuck.
+    const enr = Date.parse(String(x.enrolled || '')); const from = isNaN(enr) ? sent : Math.max(sent, enr);
+    return sync - from > 864e5;
+  }
+  const seen = Date.parse(String(x.lastSeen).replace(' ', 'T'));
+  return /pend|progress|wait/i.test(String(x.state || '')) && !isNaN(seen) && sync - seen > 864e5;
+}
+function resetAppScript(appId) {
+  return [
+    "# Intune: start this app over on this PC - its state, its 24-hour wait and its saved status. Run as administrator.",
+    `$AppId = '${appId}'`,
+    "$ime = 'HKLM:\\SOFTWARE\\Microsoft\\IntuneManagementExtension'",
+    "foreach ($k in @(Get-ChildItem -LiteralPath $ime -Recurse -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -like \"$AppId*\" } | Sort-Object { $_.Name.Length } -Descending)) { if (Test-Path -LiteralPath $k.PSPath) { Remove-Item -LiteralPath $k.PSPath -Recurse -Force; \"Removed $($k.Name)\" } }",
+    "foreach ($k in @(Get-ChildItem -LiteralPath $ime -Recurse -ErrorAction SilentlyContinue)) { $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue; if ($p -and $p.PSObject.Properties[$AppId]) { Remove-ItemProperty -LiteralPath $k.PSPath -Name $AppId -Force; \"Removed the value in $($k.Name)\" } }",
+    "Restart-Service -Name IntuneManagementExtension -Force",
+    "'Done - the agent takes the app up again within minutes (AppWorkload.log).'",
+    "# Still not? Reset the agent's state of every Win32 app (installed ones are only detected again, not reinstalled):",
+    "# Get-ChildItem 'HKLM:\\SOFTWARE\\Microsoft\\IntuneManagementExtension\\Win32Apps' | Where-Object { $_.PSChildName -match '^[0-9a-f-]{36}$' } | Remove-Item -Recurse -Force; Restart-Service IntuneManagementExtension -Force"
+  ].join('\r\n');
+}
+async function copyResetScript(a) {
+  if (!a || !a.appId) { toast('It has no App ID - it isn\'t in Intune.', true); return; }
+  try { await navigator.clipboard.writeText(resetAppScript(a.appId)); toast(`Reset script for ${a.name} copied - run it on the stuck PC in PowerShell as administrator.`); }
+  catch (e) { toast('It couldn\'t be copied - the browser refused the clipboard.', true); }
+}
 function staleDays(seen, synced) {
   const t = Date.parse(String(seen || '').replace(' ', 'T')); if (isNaN(t)) return 0;
   const days = Math.floor((Date.now() - t) / 864e5), s = Date.parse(String(synced || ''));
@@ -1513,7 +1547,7 @@ async function apRenderPart(a, seq, body, tab) {
           onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId, name: x.device || '' }); if (s.ok) apSynced.add(x.deviceId);
             toast(s.ok ? `${x.device || 'The device'} asked to check in now - it reports its state within minutes. A failed install is tried again once Intune's 24-hour wait since the failure is over (Try again on all devices skips it).` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
         const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
-        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync, isStuck(x, a) ? el('button', { type: 'button', class: 'pill warn stuckpill', text: 'Stuck?', title: `${x.device || 'This device'} checked in after its last state here and it didn't change - Intune's agent there may keep a broken state (a sync doesn't change it). Restart the PC; if it stays, run the reset script there - click to copy it.`, onclick: () => copyResetScript(a) }) : ''), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
           // 2.80.7: its last sync with Intune - after Sync now (and Refresh), whether it checked in yet.
           el('td', { class: 'nowrap', title: x.lastSync ? 'When the device last checked in with Intune' : 'Not read for this device' }, x.lastSync ? fmtWhen(x.lastSync) : '')); })
@@ -1530,6 +1564,8 @@ async function apRenderPart(a, seq, body, tab) {
     const retryAll = canRetryApp(a) ? el('button', { type: 'button', class: 'btn small', text: 'Try again on all devices...', title: "Its package uploaded again: devices where it failed or got stuck (waiting for a report) try it at their next check-in, without Intune's 24-hour wait after a failure. Devices that have it only check it again.", onclick: () => retryApp(a, '') }) : '';
     body.replaceChildren(el('div', { class: 'hrow apstatrow' }, el('p', { class: 'muted', text: statusSummaryText(r) }), refresh, retryAll),
       // Why installs fail - the most common errors, explained (what the install status dialog had).
+      // 2.80.26: devices that look stuck - said once above the list, with the reset script.
+      ...(() => { const n = r.rows.filter(x => isStuck(x, a)).length; return n ? [el('div', { class: 'errsum' }, el('h3', { text: `${nWord(n, 'device')} may be stuck` }), el('p', { text: `${n === 1 ? 'It' : 'They'} checked in more than a day after ${n === 1 ? 'its' : 'their'} last state for ${a.name}, and it didn't move - Intune's agent there keeps a broken state; a sync or Try again doesn't change that. Restart the PC first; if it stays, run the reset script on it (as administrator).` }), el('button', { type: 'button', class: 'btn small errfix', text: 'Copy reset script', onclick: () => copyResetScript(a) }))] : []; })(),
       ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
         // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
         ...errFixes(a, e)))))] : [],
