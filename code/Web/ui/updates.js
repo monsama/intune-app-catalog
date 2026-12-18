@@ -97,7 +97,7 @@ function renderUpdates() {
       // Without managed updates (2.47.0): nothing is released from here - a newer installer is sent; managed updates can be turned on.
       if (x.available) acts.push(btn(`Send ${x.available}...`, `The installer in its folder is ${x.available} - send it to Intune`, () => openDeploy([x.name]), 'send'));
       // Only where Intune can update them (sweep 2.48.1): its detection must compare the version - else old installs count as installed.
-      if (x.older && x.refKind === 'package' && !x.detectionProblem) acts.push(btn('Update older devices...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name), 'older'));
+      if (x.older && x.refKind === 'package' && !x.detectionProblem) acts.push(btn('Bring up to date...', `${x.older.devices} install${x.older.devices === 1 ? '' : 's'} older than ${x.reference} on devices (Intune's inventory) - put those devices in a group that gets it`, () => openOlder(x.name), 'older'));
       // Only where it can work (2.47.2): a package whose detection doesn't compare a version can't tell releases apart.
       if (x.refKind === 'winget' || (x.refKind === 'package' && !x.detectionProblem)) acts.push(btn('Turn on managed updates...', `Install exactly one version; new ones go out only when you release them - ${releaseRoute()}`, () => updManagedOn(x.name, x.refKind), 'managed'));
     }
@@ -109,7 +109,7 @@ function renderUpdates() {
       // The same test as Release all (sweep 2.48.1): no button that opens a dialog with Release greyed out.
       else if (x.available && !x.detectionProblem && !x.noGroups) acts.push(btn(`Release ${x.available}...`, (x.gate ? `Held back: ${x.gate}. ` : x.blocked ? `${x.available} was withdrawn or rolled back before - this releases it again. ` : '') + releaseWhereText(x), () => openRelease(x.name), 'release'));
       else if (x.available && x.noGroups && !x.inPlace && !x.noOwnGroups) acts.push(btn('Assignments...', `${x.available} is there, but it has no groups a release could go to - choose them first`, () => whoGetsItStep({ name: x.name }).run(), 'assign'));
-      if (x.older) acts.push(btn('Update older devices...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name), 'older'));
+      if (x.older) acts.push(btn('Bring up to date...', `${x.older.devices} device${x.older.devices === 1 ? '' : 's'} with an older version (Intune's inventory) - put them in a group that gets ${x.current}`, () => openOlder(x.name), 'older'));
       if (x.previous.length) acts.push(btn('Roll back...', `Back to ${x.previous[x.previous.length - 1]}`, () => rollbackRelease(x.name), 'rollback'));
     }
     else acts.push(btn('Send to Intune...', 'Create it in Intune first - then its versions are released here', () => openDeploy([x.name]), 'send'));
@@ -337,7 +337,8 @@ for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => {
 
 // 2.32.0: the two occasional actions in one menu; Reload as an icon.
 // 2.80.37: Names on devices and By device too - the toolbar keeps the main steps.
-foldIntoMenu(['btnUpdNames', 'btnUpdDevice', 'btnUpdWatched', 'btnUpdDownloads', 'btnUpdExport'], { id: 'btnUpdMore', title: 'Names on devices, by device, get new installers, check downloads, compliance report' });
+$('btnUpdReports').addEventListener('click', () => openReports());
+foldIntoMenu(['btnUpdNames', 'btnUpdDevice', 'btnUpdWatched', 'btnUpdDownloads', 'btnUpdReports', 'btnUpdExport'], { id: 'btnUpdMore', title: 'Names on devices, by device, get new installers, check downloads, compliance report' });
 reloadIcon('btnUpdReload');
 
 $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
@@ -349,7 +350,7 @@ let olderData = null;
 async function openOlder(name, keepLog) {
   olderData = null; olderSort = { key: '', dir: 1 };
   // Nothing of the last time shown while reading - or when it can't be read (2.38.85: a failed read showed "0 devices").
-  $('olTitle').textContent = `${name}: devices with an older version`;
+  $('olTitle').textContent = `Bring up to date: ${name}`;   // 2.80.39: one name for both directions (an app's devices, a device's apps)
   $('olSub').textContent = 'Reading Intune\'s inventory...';
   $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'Reading Intune\'s inventory...' })));
   $('olNotes').hidden = true; if (!keepLog) { $('olLog').hidden = true; $('olLog').textContent = ''; }
@@ -451,7 +452,7 @@ function olderRows(keep) {
     c.addEventListener('change', olderCount); return c; };
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
     el('td', { class: 'sel' }, tick(d)),
-    el('td', {}, d.name || '(no name)', d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory behind', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', {}, d.id ? el('button', { type: 'button', class: 'linkbtn', text: d.name || '(no name)', title: `Every catalog app with an older version on ${d.name || 'it'} - its own Bring up to date`, onclick: () => { $('dlgOlder').close(); openDevice({ id: d.id, name: d.name }); } }) : (d.name || '(no name)'), d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory behind', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
@@ -543,7 +544,7 @@ async function openDevice(dev) {
   deviceData = null;
   { const cb = document.querySelector('#dlgDevice [data-close]'); if (cb) cb.hidden = false; }
   $('dvBody').hidden = true; $('dvLog').hidden = true; $('dvLog').textContent = '';
-  $('dvTitle').textContent = 'Older versions on a device'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
+  $('dvTitle').textContent = 'Bring a device up to date'; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   $('dvSub').textContent = 'Choose a device: its catalog apps with an older version, from Intune\'s inventory - then put it in their groups.';
   $('dvPick').replaceChildren(el('option', { value: '', text: 'Reading the devices...' })); $('dvPick').disabled = true;
   if (!$('dlgDevice').open) $('dlgDevice').showModal();
@@ -575,7 +576,7 @@ async function loadDevice(id) {
   // Nothing of the device before while this one is read (2.38.103) - its title, notes and button went on showing.
   deviceData = null; $('btnDeviceGo').disabled = true; $('btnDeviceGo').textContent = 'Put it in the groups'; delete $('btnDeviceGo').dataset.done;
   { const cb = document.querySelector('#dlgDevice [data-close]'); if (cb) cb.hidden = false; }
-  $('dvTitle').textContent = 'Older versions on a device'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
+  $('dvTitle').textContent = 'Bring a device up to date'; $('dvNotes').hidden = true; $('dvCurrentBox').hidden = true; $('dvAll').checked = false; $('dvAll').indeterminate = false;
   $('dvBody').hidden = false;
   $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading its apps from Intune\'s inventory...' })));
   const r = await api('/api/device-apps', { id });
@@ -584,7 +585,7 @@ async function loadDevice(id) {
   if (!r.ok) { $('dvRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: `Its apps couldn't be read: ${r.error}` }))); return; }
   deviceData = r;
   const d = r.device;
-  $('dvTitle').textContent = `${d.name}: apps with an older version`;
+  $('dvTitle').textContent = `Bring up to date: ${d.name}`;
   $('dvSub').textContent = `${d.user || 'No user'}${d.lastSync ? ` - last sync ${fmtWhen(d.lastSync)}` : ''}. ${nWord(r.older.length, 'catalog app')} with an older version in Intune's inventory${r.older.length ? ' - tick the ones to update and choose their group' : ''}.`;
   const groupPick = x => {
     // Its own update group first (the one kept for it, else the name suggested), then the groups it is Required for.
@@ -593,7 +594,7 @@ async function loadDevice(id) {
     sel.addEventListener('change', deviceCount); return sel;
   };
   $('dvRows').replaceChildren(...(r.older.length ? r.older.map(x => { const c = el('input', { type: 'checkbox', class: 'dvpick', 'aria-label': `Update ${x.app}` }); c.checked = !!d.entraId; c.disabled = !d.entraId; c.dataset.app = x.app; c.addEventListener('change', deviceCount);
-    return el('tr', {}, el('td', { class: 'sel' }, c), el('td', { text: x.app }), el('td', { class: 'mono', text: x.version }), el('td', { class: 'mono', text: x.current }), el('td', {}, groupPick(x))); })
+    return el('tr', {}, el('td', { class: 'sel' }, c), el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Every device with an older ${x.app} - its own Bring up to date`, onclick: () => { $('dlgDevice').close(); openOlder(x.app); } })), el('td', { class: 'mono', text: x.version }), el('td', { class: 'mono', text: x.current }), el('td', {}, groupPick(x))); })
     : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Every catalog app on it is up to date.' }))]));
   $('dvCurrentSum').textContent = `Up to date (${r.current.length})`;
   $('dvCurrent').replaceChildren(...r.current.map(x => el('li', {}, `${x.app} `, el('span', { class: 'muted mono', text: x.version }))));

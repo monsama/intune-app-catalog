@@ -189,9 +189,10 @@
         <button class="btn" id="btnUpdPromoteAll" hidden title="Promote every release the rule says is ready">Promote ready...</button>
         <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
         <button class="btn" id="btnUpdNames" title="Winget apps that devices list under another name (winget's manifest says which) - found on no device under the catalog's name, so their older versions aren't counted. One click takes the names.">Names on devices...</button>
-        <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">By device...</button>
+        <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">Bring a device up to date...</button>
         <button class="btn" id="btnUpdWatched" title="Custom packages that watch a winget package: ask winget, then get each newer installer into its folder (checked against winget's SHA256) - and release them from the list">Get new installers...</button>
         <button class="btn" id="btnUpdDownloads" title="Whether the version each app is pinned to can still be downloaded - a vendor that keeps only its latest version online breaks it, first on new devices. The nightly run checks this too.">Check downloads</button>
+        <button class="btn" id="btnUpdReports" title="Every report and export in one list - monthly, weekly, compliance, the catalog as CSV">Reports...</button>
         <button class="btn" id="btnUpdExport" title="A compliance report as a CSV file: per app the pinned version, how many devices have it, whether it meets the bar (90 % on the pinned version, download still there), the release and its ring - with a totals row. For an audit or a report.">Compliance report</button>
         <button class="btn" id="btnUpdReload" title="Read the counts from Intune again">Reload</button>
       </div>
@@ -266,7 +267,7 @@
         </div>
         <div class="gfilter">
           <select class="gscope" id="groupShow" aria-label="Which groups to show" title="The groups the catalog uses (all, or those Entra ID has or lacks), or every group in Entra ID">
-            <option value="">Used by the catalog</option><option value="missing">Used, not in Entra ID</option><option value="found">Used, in Entra ID</option><option value="empty">Used, empty (reach nobody)</option><option value="entra">All groups in Entra ID</option>
+            <option value="">Used by the catalog</option><option value="missing">Used, not in Entra ID</option><option value="found">Used, in Entra ID</option><option value="empty">Used, empty (reach nobody)</option><optgroup label="By kind (2.80.39)"><option value="kind:standard">Standard groups of apps</option><option value="kind:update">Update groups (older versions)</option><option value="kind:pilot">Pilot and ring groups</option><option value="kind:test">Test groups</option><option value="kind:removal">Groups of "Remove ..." apps</option></optgroup><option value="entra">All groups in Entra ID</option>
           </select>
           <span class="muted" id="groupStatusNote" aria-live="polite"></span>
           <span class="spacer"></span>
@@ -358,7 +359,7 @@
           <div class="chipbox ro" id="usrGroups"></div>
         </div>
         <div id="devDetail" hidden>
-          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Releases > More > By device)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevHelp" title="Help this PC's user with Quick Assist: the steps, and a message with your code to send them">Help the user...</button><button class="btn" id="btnDevSync" title="Ask this device to check in with Intune now - it installs what it is due and reports its apps again. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync now</button><button type="button" class="btn" id="btnDevSummary" title="Read this PC with a temporary platform script - restart pending, the apps Intune failed to install and when, the Intune Management Extension, Windows Installer's failures, this catalog's install logs, Office. Changes nothing on the PC.">Error summary...</button><a id="devFullLogs" class="btn" target="_blank" rel="noopener" title="All of the PC's logs as a ZIP: Collect diagnostics on its page in the Intune admin center (Intune does that only for a signed-in admin, not for this app)">Logs in Intune</a><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
+          <div class="gcardhead"><h2 id="devName"></h2><span class="spacer"></span><button class="btn" id="btnDevOlder" title="Its catalog apps with an older version - put it in their update groups (as Releases > More > Bring a device up to date)">Bring up to date...</button><button class="btn" id="btnDevTest" title="Install one catalog app on this PC first, through Intune - it goes into that app's test group">Test an app here...</button><button class="btn" id="btnDevGroup" title="Put this device in a group in Entra ID - one an app is assigned to, for example">Put in a group...</button><button class="btn" id="btnDevHelp" title="Help this PC's user with Quick Assist: the steps, and a message with your code to send them">Help the user...</button><button class="btn" id="btnDevSync" title="Ask this device to check in with Intune now - it installs what it is due and reports its apps again. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync now</button><button type="button" class="btn" id="btnDevSummary" title="Read this PC with a temporary platform script - restart pending, the apps Intune failed to install and when, the Intune Management Extension, Windows Installer's failures, this catalog's install logs, Office. Changes nothing on the PC.">Error summary...</button><a id="devFullLogs" class="btn" target="_blank" rel="noopener" title="All of the PC's logs as a ZIP: Collect diagnostics on its page in the Intune admin center (Intune does that only for a signed-in admin, not for this app)">Logs in Intune</a><button class="btn" id="btnDevReload" title="Read it from Intune again">Reload</button></div>
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
@@ -581,9 +582,12 @@
               <label title="The installer's exit codes and what Intune makes of them: success, softReboot (restart later), hardReboot (restart now), retry, failed.">Return codes<textarea autocomplete="off" id="dCodes" rows="5" class="monotext" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
             </div>
           </div>
-          <h3>Standard groups</h3>
+          <!-- 2.80.39: every group name the catalog makes, in one place - standard groups and update groups. -->
+          <h3>Group names</h3>
           <label class="full" title="The names an app's standard groups get (the editor: Standard groups...). {app} is the app's name in lower case, words joined by dashes; {role} is install, uninstall or available; {target} is device (install, uninstall) or user (available).">Name of standard groups<input id="rpStdName" placeholder="{app}-{role}" aria-describedby="rpStdNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <p class="muted small" id="rpStdNameHint">{app} becomes the app's name, {role} install, uninstall or available, {target} device or user ("test" for Test on a device) - 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>. Your own scheme, e.g. intune-win-{target}-{app}-{role}.</p>
+          <label class="full" title="The name a new group for devices with an older version gets (Updates: devices with an older version, By device). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" aria-describedby="rpOlderNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+          <p class="muted small" id="rpOlderNameHint">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
           <p class="formerror" id="defaultsError" hidden></p>
           <div class="actions"><button class="btn primary" id="btnSaveDefaults" title="Save the defaults new apps get when deployed without their own settings, and the standard groups' name">Save</button></div>
         </article>
@@ -659,8 +663,7 @@
             <label title="When this share of the devices that tried a release failed (at least three devices), the nightly run withdraws it by itself - any day. 0: never">Withdraw automatically at <span class="muted">(% failed, 0 = never)</span><input id="rpWithdraw" type="number" min="0" max="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           </div>
           <h3>Update groups</h3>
-          <label class="full" title="The name a new group for devices with an older version gets (Updates: devices with an older version, By device). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" aria-describedby="rpOlderNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-          <p class="muted small" id="rpOlderNameHint">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
+          <p class="muted small">Their names are set with the other group names in Settings &gt; Apps &amp; defaults &gt; Group names.</p>
           <label class="chk full" title="Each night, every app with managed updates gets its update group: made if it isn't there, Required for the app, with every device that has an older version in it - devices that have the app without being in its groups too. Devices up to date come out again."><input type="checkbox" id="rpAutoOlder">Put devices with an older version in an update group for every app (nightly run)</label>
           </details>
           <div class="actions"><button class="btn primary" id="btnSavePilot" title="Save the pilot groups, the release rule and the name of new update groups">Save</button></div>
@@ -726,7 +729,7 @@
           <h3 class="seth">By themselves</h3>
           <label class="chk" title="On the first run of a month: last month's report (released, promoted, withdrawn, held; devices on the current version) in Logs\reports, sent by email / Teams when alerts are set up"><input type="checkbox" id="rpMonthly">Monthly report</label>
           <label class="chk" title="On the first nightly run of a week (Monday): what needs a look - new versions waiting, failed installs, changes not sent, pinned versions gone from winget - by email / Teams when alerts are set up"><input type="checkbox" id="rpWeekly">Weekly summary</label>
-          <div class="actions"><button class="btn primary" id="btnSaveReports" title="Save which reports the nightly run makes">Save</button></div>
+          <div class="actions"><button class="btn" id="btnAllReports" type="button" title="Every report and export in one list">All reports...</button><button class="btn primary" id="btnSaveReports" title="Save which reports the nightly run makes">Save</button></div>
         </article>
       </div>
       <div class="col">
@@ -1060,6 +1063,13 @@
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 <datalist id="timeList"><option value="30"></option><option value="60"></option><option value="90"></option><option value="120"></option><option value="180"></option><option value="240"></option></datalist><datalist id="pubList"></datalist><datalist id="ownerList"></datalist><datalist id="devList"></datalist>
+<!-- 2.80.39: every report and export in one list - the nightly run's reports, the compliance report, the catalog as CSV. -->
+<dialog id="dlgReports" aria-labelledby="reportsTitle">
+  <h2 id="reportsTitle">Reports</h2>
+  <p class="sub">What the catalog can tell - made now, downloaded here. The nightly run makes the monthly report and the weekly summary by itself when they are on (Settings &gt; Reports &amp; alerts).</p>
+  <ul class="replist" id="reportsList"></ul>
+  <div class="actions end"><button class="btn" data-close>Close</button></div>
+</dialog>
 <dialog id="dlgRecent" class="wide" aria-labelledby="recentTitle">
   <h2 id="recentTitle">Activity</h2>
   <!-- 2.80.38: one place for what happened - the bell's notifications, the catalog's changes (with Undo), this session's log. -->
@@ -1559,7 +1569,7 @@
 </dialog>
 
 <dialog id="dlgDevice" class="wide" aria-labelledby="dvTitle">
-  <h2 id="dvTitle">Older versions on a device</h2>
+  <h2 id="dvTitle">Bring a device up to date</h2>
   <p class="sub" id="dvSub">Choose a device: its catalog apps with an older version, from Intune's inventory - then put it in their groups.</p>
   <div class="dvchoose"><label class="inline">Filter<input id="dvFilter" type="search" placeholder="Part of the name or user" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
   <label class="inline">Device<select id="dvPick"><option value="">Reading the devices...</option></select></label></div>
@@ -1574,7 +1584,7 @@
   <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnDeviceGo" disabled>Put it in the groups</button></div>
 </dialog>
 <dialog id="dlgOlder" class="wide" aria-labelledby="olTitle">
-  <h2 id="olTitle">Devices with an older version</h2>
+  <h2 id="olTitle">Bring up to date</h2>
   <p class="sub" id="olSub">From Intune's inventory of apps on devices - also versions installed by hand.</p>
   <div class="tablewrap" tabindex="0" aria-label="Devices with an older version">
     <table class="grid"><thead><tr><th class="sel"><input type="checkbox" id="olAll" aria-label="Every device" title="Tick every device - untick to choose some, for a test"></th><th data-olsort="name"><button type="button" class="thsort">Device</button></th><th data-olsort="user"><button type="button" class="thsort">User</button></th><th data-olsort="version"><button type="button" class="thsort">Version</button></th><th data-olsort="lastSync"><button type="button" class="thsort">Last sync</button></th><th data-olsort="entra"><button type="button" class="thsort">In Entra ID</button></th></tr></thead><tbody id="olRows"></tbody></table>

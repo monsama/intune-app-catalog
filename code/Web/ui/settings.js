@@ -609,7 +609,8 @@ async function switchExistingWinget(method) {
   toast(`${msg} Pushed to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [{ label: 'Undo', run: () => undoLast() }]);
 }
 $('btnSaveDefaults').addEventListener('click', async () => {
-  const before = dWingetSaved, method = $('dWinget').value;
+  const before = dWingetSaved, method = $('dWinget').value, olderName = $('rpOlderName').value.trim() || '{app}-update';
+  const olderSaved = (prefs && prefs.releasePolicy && prefs.releasePolicy.OlderGroupName) || '{app}-update';
   const codes = lines('dCodes').map(l => { const m = /^(-?\d+)\s*[=:]\s*(\w+)$/.exec(l); return m ? { returnCode: m[1], type: m[2] } : { returnCode: l, type: '' }; });
   const ok = await savePrefs({ defaults: {
     architecture: [...document.querySelectorAll('[data-arch]')].filter(c => c.checked).map(c => c.dataset.arch),
@@ -617,6 +618,8 @@ $('btnSaveDefaults').addEventListener('click', async () => {
     installTimeMinutes: $('dTime').value.trim(), minDiskSpaceMB: $('dDisk').value.trim(), minMemoryMB: $('dMem').value.trim(), minProcessors: $('dCpus').value.trim(), minCpuSpeedMHz: $('dSpeed').value.trim(),
     deviceRestartBehavior: $('dRestart').value, allowAvailableUninstall: $('dUninstall').checked, returnCodes: codes, defaultDependencyAppNames: lines('dDeps'),
   }, standardGroupName: $('rpStdName').value.trim() || '{app}-{role}' }, 'Default values saved.', 'defaultsError');
+  // The update groups' name is in this card too (2.80.39) - saved with the release policy it belongs to.
+  if (ok && olderName !== olderSaved) { $('rpOlderName').value = olderName; olderNameExample(); await savePolicy('Group names saved.'); }
   if (ok && before && method !== before) await switchExistingWinget(method);
 });
 async function packagingSetup(what, btn) {
@@ -678,6 +681,7 @@ function serverTimeNote(sch) {
 function showTime(hhmm) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '')); if (!m) return hhmm; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
 $('btnRunReload').addEventListener('click', loadUpdateRuns);
 $('btnReports').addEventListener('click', () => openFolder('reports-folder'));
+$('btnAllReports').addEventListener('click', () => openReports());
 for (const [id, planOnly] of [['btnRunNow', false], ['btnRunPlan', true]]) $(id).addEventListener('click', async () => {
   if (!planOnly && !(await ask('Run managed updates now?\n\nAs the nightly run: promotes ready version in pilots and releases new winget versions - each only if its switch is on. It runs in its own window-less process; Reload shows the report.', { ok: 'Run now', danger: false }))) return;
   const r = await api('/api/update-run', { planOnly });

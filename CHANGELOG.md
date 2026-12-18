@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.80.39
+
+- Reports in one place: the "Reports" window lists every report and export with its button.
+  - Last month's report and this week's summary.
+  - The compliance report (CSV).
+  - The install status of every app.
+  - The catalog as CSV.
+  - The reports folder (desktop).
+  It opens from Settings > Reports & alerts ("All reports..."), from Releases > More > Reports... and from Ctrl+K.
+- Bringing older versions up to date has one name and both directions:
+  - The dialog is "Bring up to date" whether it starts from an app (its devices with an older version) or from a device (its apps with an older version).
+  - Releases > More > "Bring a device up to date...".
+  - In the app's dialog a device's name opens that device's dialog, and in the device's dialog an app's name opens that app's dialog.
+- Every group name the catalog makes is set in one card: Settings > Apps & defaults > Group names, for both standard groups and update groups. Releases > Advanced says where the setting moved.
+- Groups can be shown by kind:
+  - standard groups of apps
+  - update groups
+  - pilot and ring groups
+  - test groups
+  - the groups of "Remove ..." apps
+- On an app's page the editor fills the page. Closed, the app's page is there again. Opened from anywhere else, it keeps its usual size.
+- Testing an app on a PC was already one flow ("Test on a device..." on the app, "Test an app here..." on the device). Nothing changed there.
+
 ## 2.80.38
 
 - One place for what happened: the dialog "Activity" has three tabs.

@@ -1906,8 +1906,16 @@ $('apBody').addEventListener('scroll', () => {
 }, { passive: true });
 // The editor opened at one of its settings (2.51.2) - from the app page's Settings.
 const editTargets = { src: '#appForm .srcpick', updates: '#aUpdHead', install: '#mInstallCommand', context: '#xContext', detection: '#xType', returncodes: '#xCodes', requirements: '#xMinOs', dependencies: '#xDeps', assign: '#aAssignHead' };
-async function editAt(name, at) {
+// 2.80.39: on an app's page the editor fills the page - editing is part of the page, not a box over it; closed, the
+// page is there again, and the editor opened from anywhere else is its usual size.
+async function editOnPage(name) {
   await openEditor(name);
+  const d = $('dlgApp');
+  if (!$('viewApp').hidden && d.open && !d.classList.contains('maxed')) { wcMax(d, true); d.dataset.pageMax = '1'; }
+}
+$('dlgApp').addEventListener('close', () => { const d = $('dlgApp'); if (d.dataset.pageMax && !d.classList.contains('minimized')) { delete d.dataset.pageMax; wcMax(d, false); } });
+async function editAt(name, at) {
+  await editOnPage(name);
   // After the editor's own first focus (its name field) - else that took the focus back.
   await new Promise(r => setTimeout(r, 200));
   const t = document.querySelector(editTargets[at] || '#aName'); if (!t) return;
@@ -1981,7 +1989,7 @@ document.addEventListener('keydown', e => {
   const t = e.target; if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) && t.value) { if (t.type === 'search') { t.value = ''; t.dispatchEvent(new Event('input')); } return; }
   appPageBack();
 });
-$('btnApEdit').addEventListener('click', () => openEditor(apName));
+$('btnApEdit').addEventListener('click', () => editOnPage(apName));
 $('btnApTest').addEventListener('click', () => testOnDevice(apName));
 $('btnApReady').addEventListener('click', () => makeReady([apName]));
 $('btnApMore').addEventListener('click', e => { e.stopPropagation(); selected.clear(); selected.add(apName); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.right, r.bottom + 4, true); });

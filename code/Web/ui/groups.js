@@ -71,12 +71,27 @@ function showEntraSearch() {
   if (!entraMode()) { $('groupShow').value = 'entra'; entraHits = null; }
   renderGroupList(); searchEntraGroups();
 }
+// 2.80.39: what a catalog group is for - its app's standard group, an update group (Settings' name pattern), a pilot or
+// ring group, a test group, a "Remove ..." app's group. A group can be more than one.
+function groupKinds(g) {
+  const n = lc(g.name), k = new Set();
+  if ((typeof apps !== 'undefined' ? apps : []).some(a => (a.stdAssigned || []).some(s => lc(s.name || s) === n))) k.add('standard');
+  const pat = (typeof prefs !== 'undefined' && prefs && prefs.releasePolicy && prefs.releasePolicy.OlderGroupName) || '{app}-update';
+  const re = new RegExp('^' + lc(pat).split('{app}').map(x => x.replace(/[.+?^${}()|[\]\\*]/g, '\\$&')).join('.+') + '$');
+  if (re.test(n)) k.add('update');
+  const rings = [...(pilotGroupsKnown || []), ...((typeof updRingGroups !== 'undefined' && updRingGroups) || []).flat()];
+  if (rings.some(p => lc(p) === n)) k.add('pilot');
+  if (/(^|[-_. ])test([-_. ]|$)/.test(n)) k.add('test');
+  if ((g.uses || []).some(u => /^Remove /.test(u.app || ''))) k.add('removal');
+  return k;
+}
 function visibleGroups() {
   if (entraMode()) return (entraHits || []).map(h => ({ name: h.name, apps: h.apps, uses: [], kind: h.kind, entraId: h.id }));
   const q = lc($('groupSearch').value.trim()), show = $('groupShow').value;
   const re = q.includes('*') ? new RegExp('^' + q.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$') : null;
   // 2.80.8: the empty ones (Home's health line opens this) - from the check Apps and Home read.
   if (show === 'empty') return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && typeof groupReach !== 'undefined' && groupReach && groupReach.empty.has(lc(g.name)));
+  if (show.startsWith('kind:')) return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && groupKinds(g).has(show.slice(5)));
   return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && (!show || !entra || (show === 'missing') === !entra.has(lc(g.name))));
 }
 function renderGroupList() {
