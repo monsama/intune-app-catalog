@@ -409,14 +409,17 @@ async function fillAppCheck(a, box) {
   const items = (r.items || []).filter(i => i.fix !== 'cve').map(i => el('li', { class: 'ckitem ' + i.level }, el('span', { class: 'pill fixw ' + (i.level === 'info' ? 'info' : i.level), text: i.level === 'err' ? 'Problem' : i.level === 'warn' ? 'Look' : 'Note' }), el('span', { class: 'cktext', text: i.text }), ' ', fixBtn(i)));
   const cv = r.cves;
   let cve = '';
-  if (cv) {
-    const setProduct = async () => {
-      const v = await ask(`NVD product for ${a.name}\n\nHow the National Vulnerability Database names it - vendor:product, as in its CPE names (cpe:2.3:a:vendor:product:...). For example google:chrome, mozilla:firefox, 7-zip:7-zip, notepad-plus-plus:notepad\\+\\+.\n\nEmpty: the one its winget ID gives.`, { ok: 'Save', input: cv.product, danger: false });
+  const setProduct = async () => {
+      const v = await ask(`NVD product for ${a.name}\n\nHow the National Vulnerability Database names it - vendor:product, as in its CPE names (cpe:2.3:a:vendor:product:...). For example google:chrome, mozilla:firefox, 7-zip:7-zip, notepad-plus-plus:notepad\\+\\+.\n\nEmpty: the one its winget ID gives.`, { ok: 'Save', input: cv ? cv.product : '', danger: false });
       if (v === null || v === undefined || v === false) return;
       const q = await api('/api/app-quick', { name: a.name, field: 'cpe', value: v.trim() });
       if (!q.ok) { toast(q.error, true); return; }
-      toast(`Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.`); fillAppCheck(a, box);
-    };
+      toast(q.cpe ? `Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.` : `${a.name} has no NVD product now.`); fillAppCheck(a, box);
+  };
+  // Sweep 2.80.32: an own package without one - set it here (no other place does).
+  if (!cv && r.cveSettable) cve = el('div', { class: 'ckcve' }, el('div', { class: 'kv' }, el('span', { class: 'k', text: 'NVD product' }), el('span', {}, el('span', { class: 'muted', text: 'none - its known vulnerabilities aren\'t looked up ' }),
+    el('button', { type: 'button', class: 'linkbtn', text: 'Set...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }))));
+  if (cv) {
     const lookNow = async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking the NVD...';
       const q = await api('/api/app-cve-now', { name: a.name });

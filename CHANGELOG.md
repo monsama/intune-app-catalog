@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.80.33
+
+A full logic and bug check of 2.80.27 to 2.80.32 - what it found, fixed:
+
+- Windows language and region: the users' sign-in step read its earlier version after New-Item had emptied its key - a higher settings version gave every user their language settings again (what 2.80.31 meant to stop), and a new language choice never reached the users already on a PC. It reads first now, and makes the key only when it is missing.
+- The server and the nightly run (another process) share the known vulnerabilities and the known problems: the server read each file once and kept it - it never saw the night's vulnerabilities until a restart, and wrote its old copy over the known problems the night had added. Both are read again when the file changed, and a change is put onto what is on disk.
+- Behind on Windows updates (the device list and the nightly report): measured against the update level most devices on a build have, not the newest one - a pilot PC with next month's or the optional preview update marked every other device as behind.
+- Nightly report: a device line is new only when one of its devices is new since the night before - the free space in its text changed each night, and the same PC alerted every night. The device and vulnerability lines are in a plan-only run too, and inside the run's lock.
+- Known vulnerabilities: a CPE entry with the version "-" (not applicable) no longer counts as every version - no update could clear it. Look up now no longer fails for good after a month without an NVD call (a number too large for its type).
+- Backup: a copy to the second place that fails no longer skips the commit to the catalog's git repository.
+- Remove from devices: not offered for Microsoft Store / MSIX packages (it found nothing there and said "Removed"); every entry Windows lists is uninstalled (a program listed twice failed on every device); by the name without its version, so a device that updated meanwhile is still found.
+- --close inside an --override value ("/S --close 'x'") is the override's text, not the option - it was taken for the programs to close and broke the command.
+- Devices > Software: a program linked by hand is matched by its name without the version (the next version showed unlinked); the 20-link limit is checked before anything changes; an app being retired isn't offered; a removal app is never suggested for the program it removes. Names on devices: two apps that would share one (.NET Desktop Runtime 8 and 9) aren't offered it.
+- Before sending: an own package can be given its NVD product (there was no place to set it); a dependency circle is said only for an app in it (by name, not part of one).
+- Home: "Show fewer" only when it would hide something (every problem stays). The room given to cut text in long lists is worked out per column - a list of hundreds of apps no longer takes seconds, and text given part of the room keeps it.
+
 ## 2.80.32
 
 - Devices > Software finds more programs as the catalog app they are - for this list only (an app's detection in Intune isn't touched): Microsoft Store apps by the package name Windows lists them under (Company Portal is Microsoft.CompanyPortal, Snipping Tool Microsoft.ScreenSketch, Lenovo Vantage E046963F.LenovoCompanion, Quick Assist, HEIF, Microsoft 365 Copilot and other Microsoft apps), apps that install as an MSIX package by that package's name, the names the nightly run found on devices (KeePass Password Safe for KeePass), and Microsoft 365 Apps by their editions and languages ("Microsoft 365 Apps for Business - de-de", "Microsoft 365 - fr-fr").

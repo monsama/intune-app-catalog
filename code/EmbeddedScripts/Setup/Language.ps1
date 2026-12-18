@@ -180,12 +180,14 @@ try {
         "Step 'display language' { Set-WinUILanguageOverride -Language '$DisplayLanguage' -ErrorAction Stop }"
     ) -join "`r`n"
     Set-Content -LiteralPath $UserScript -Value $user -Encoding UTF8 -Force
-    [void](New-Item -Path $ActiveSetupKey -Force -ErrorAction SilentlyContinue)
+    # What it had before, read first - and the key made only when it is missing (sweep 2.80.32: New-Item -Force emptied it,
+    # so the version was worked out from nothing: a higher settings version ran again for every user, a new choice never did).
+    $was = Get-ItemProperty -LiteralPath $ActiveSetupKey -ErrorAction SilentlyContinue
+    if (-not (Test-Path -LiteralPath $ActiveSetupKey)) { [void](New-Item -Path $ActiveSetupKey -Force -ErrorAction SilentlyContinue) }
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name '(default)' -Value 'Intune App Catalog: Windows language and region'
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'StubPath' -Value ('"{0}\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "{1}"' -f $env:SystemRoot, $UserScript)
     # A new version only for a new choice (2.55.0): run again with the same choice (a reinstall), users keep what they
     # changed since. Each part of an Active Setup version is at most 65535 - a counter, not the date.
-    $was = Get-ItemProperty -LiteralPath $ActiveSetupKey -ErrorAction SilentlyContinue
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Version' -Value (Get-LanguageActiveSetupVersion -WasVersion $(if ($was) { [string]$was.Version } else { '' }) -WasWanted $(if ($was) { [string]$was.Wanted } else { '' }) -Wanted $Wanted -SettingsVersion $SettingsVersion -Overwrite ($OverwriteUsers -eq $true))
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Wanted' -Value $Wanted
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'IsInstalled' -Value 1 -Type DWord

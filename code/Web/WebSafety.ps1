@@ -10,16 +10,46 @@
 
 # ---------------------------------------------------------------- known problems per package
 
-function Global:Get-WebPackageIssues {
-    # The kept problems: key (Get-PackageIssueKey) -> entries. Read once, then kept in memory.
-    if ($Global:App.PackageIssues) { return $Global:App.PackageIssues }
+function Global:Get-WebSyncedStore {
+    <#
+      Sweep 2.80.32: a small JSON store in the Logs folder (<Name>.json: key -> value), kept in memory and read again when
+      the file changed since - the nightly run is another process, and the server kept its first read for good (it never
+      saw the night's vulnerabilities, and wrote its old copy over the night's known problems). -Fresh: from disk now
+      (before a change, so it goes onto what is there). -Arrays: each value as a list.
+    #>
+    param([string]$Name, [switch]$Arrays, [switch]$Fresh)
+    $file = Join-Path (Get-AppFolder -Kind Logs -Create) "$Name.json"
+    $t = if (Test-Path -LiteralPath $file) { (Get-Item -LiteralPath $file).LastWriteTimeUtc } else { [datetime]::MinValue }
+    if (-not $Global:App.SyncedStores) { $Global:App.SyncedStores = [hashtable]::Synchronized(@{}) }
+    $slot = $Global:App.SyncedStores[$Name]
+    if ($slot -and -not $Fresh -and $slot.At -eq $t) { return $slot.Data }
     $h = [hashtable]::Synchronized(@{})
-    $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'package-issues.json'
-    if (Test-Path -LiteralPath $file) {
-        try { $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($p in $j.PSObject.Properties) { $h[$p.Name] = @($p.Value) } } catch { Write-Log "[WARN] package-issues.json couldn't be read: $($_.Exception.Message)" }
+    if ($t -ne [datetime]::MinValue) {
+        try { $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($p in @($j.PSObject.Properties)) { $h[$p.Name] = $(if ($Arrays) { @($p.Value) } else { $p.Value }) } }
+        catch { Write-Log "[WARN] $Name.json couldn't be read: $($_.Exception.Message)" }
     }
-    $Global:App.PackageIssues = $h
+    $Global:App.SyncedStores[$Name] = @{ At = $t; Data = $h }
     return $h
+}
+
+function Global:Save-WebSyncedStore {
+    # The store written (a temp file of this process, then moved over) - keys taken under its lock; -SkipEmpty leaves out empty lists.
+    param([string]$Name, [hashtable]$Data, [int]$Depth = 6, [switch]$Compress, [switch]$SkipEmpty)
+    $file = Join-Path (Get-AppFolder -Kind Logs -Create) "$Name.json"
+    [System.Threading.Monitor]::Enter($Data.SyncRoot)
+    try { $keys = @($Data.Keys) } finally { [System.Threading.Monitor]::Exit($Data.SyncRoot) }
+    $plain = [ordered]@{}
+    foreach ($k in @($keys | Sort-Object)) { $v = $Data[$k]; if ($SkipEmpty -and -not @($v | Where-Object { $_ }).Count) { continue }; $plain[$k] = $v }
+    $tmp = "$file.$PID.tmp"
+    [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $plain -Depth $Depth -Compress:$Compress), (New-Object System.Text.UTF8Encoding($false)))
+    Move-Item -LiteralPath $tmp -Destination $file -Force
+    $Global:App.SyncedStores[$Name] = @{ At = (Get-Item -LiteralPath $file).LastWriteTimeUtc; Data = $Data }
+}
+
+function Global:Get-WebPackageIssues {
+    # The kept problems: key (Get-PackageIssueKey) -> entries.
+    param([switch]$Fresh)
+    return (Get-WebSyncedStore -Name 'package-issues' -Arrays -Fresh:$Fresh)
 }
 
 function Global:Add-WebPackageIssue {
@@ -28,20 +58,17 @@ function Global:Add-WebPackageIssue {
     try {
         $key = Get-PackageIssueKey $App
         if (-not $key) { return }
-        $store = Get-WebPackageIssues
+        # What is on disk now (the nightly run may have added to it), this one added to that.
+        $store = Get-WebPackageIssues -Fresh
         [System.Threading.Monitor]::Enter($store.SyncRoot)
         try {
             # Said again within a day (Home asks every minute): kept as it is, the file not written again.
             $same = @(@($store[$key]) | Where-Object { $_ -and [string]$_.kind -eq $Kind -and [string]$_.version -eq $Version -and $(try { ([DateTime]::UtcNow - ([datetime]::Parse([string]$_.at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()).TotalHours -lt 24 } catch { $false }) })
             if ($same.Count -and ($Kind -eq 'detection' -or [string]$same[0].text -eq $Text)) { return }
             [void](Add-PackageIssue -Store $store -Key $key -Kind $Kind -Version $Version -Text $Text -Now (Get-Date))
-            $plain = [ordered]@{}; foreach ($k in @($store.Keys | Sort-Object)) { $plain[$k] = @($store[$k]) }
-            $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'package-issues.json'
-            $tmp = "$file.tmp"
-            [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $plain -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
-            Move-Item -LiteralPath $tmp -Destination $file -Force
         }
         finally { [System.Threading.Monitor]::Exit($store.SyncRoot) }
+        Save-WebSyncedStore -Name 'package-issues' -Data $store -Depth 6
     }
     catch { Write-Log "[WARN] A known problem of $($App.appName) wasn't kept: $($_.Exception.Message)" }
 }
@@ -50,17 +77,12 @@ function Global:Remove-WebPackageIssue {
     # A kept problem taken back - a withdrawal that wasn't the package's fault (its download was gone from winget). Never throws.
     param($App, [string]$Kind, [string]$Version)
     try {
-        $key = Get-PackageIssueKey $App; $store = Get-WebPackageIssues
+        $key = Get-PackageIssueKey $App; $store = Get-WebPackageIssues -Fresh
         if (-not $key -or -not $store.ContainsKey($key)) { return }
         [System.Threading.Monitor]::Enter($store.SyncRoot)
-        try {
-            $store[$key] = @(@($store[$key]) | Where-Object { $_ -and -not ([string]$_.kind -eq $Kind -and [string]$_.version -eq $Version) })
-            $plain = [ordered]@{}; foreach ($k in @($store.Keys | Sort-Object)) { if (@($store[$k]).Count) { $plain[$k] = @($store[$k]) } }
-            $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'package-issues.json'
-            [System.IO.File]::WriteAllText("$file.tmp", (ConvertTo-Json -InputObject $plain -Depth 6), (New-Object System.Text.UTF8Encoding($false)))
-            Move-Item -LiteralPath "$file.tmp" -Destination $file -Force
-        }
+        try { $store[$key] = @(@($store[$key]) | Where-Object { $_ -and -not ([string]$_.kind -eq $Kind -and [string]$_.version -eq $Version) }) }
         finally { [System.Threading.Monitor]::Exit($store.SyncRoot) }
+        Save-WebSyncedStore -Name 'package-issues' -Data $store -Depth 6 -SkipEmpty
     }
     catch { Write-Log "[WARN] A known problem of $($App.appName) wasn't taken back: $($_.Exception.Message)" }
 }
@@ -74,24 +96,17 @@ function Global:Get-WebPackageIssueText {
 # ---------------------------------------------------------------- known vulnerabilities (NVD)
 
 function Global:Get-WebCveCache {
-    # NVD's answers kept per product ("vendor:product" -> @{ at; total; error; items }) - read once, then in memory.
-    if ($Global:App.CveCache) { return $Global:App.CveCache }
-    $h = [hashtable]::Synchronized(@{})
-    $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'cve-cache.json'
-    if (Test-Path -LiteralPath $file) {
-        try { $j = Get-Content -LiteralPath $file -Raw -Encoding UTF8 | ConvertFrom-Json; foreach ($p in $j.PSObject.Properties) { $h[$p.Name] = $p.Value } } catch { Write-Log "[WARN] cve-cache.json couldn't be read: $($_.Exception.Message)" }
-    }
-    $Global:App.CveCache = $h
-    return $h
+    # NVD's answers kept per product ("vendor:product" -> @{ at; total; error; items }) - read again when the nightly run wrote it.
+    param([switch]$Fresh)
+    return (Get-WebSyncedStore -Name 'cve-cache' -Fresh:$Fresh)
 }
 
 function Global:Save-WebCveCache {
-    $h = Get-WebCveCache
-    $plain = [ordered]@{}; foreach ($k in @($h.Keys | Sort-Object)) { $plain[$k] = $h[$k] }
-    $file = Join-Path (Get-AppFolder -Kind Logs -Create) 'cve-cache.json'
-    $tmp = "$file.tmp"
-    [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $plain -Depth 8 -Compress), (New-Object System.Text.UTF8Encoding($false)))
-    Move-Item -LiteralPath $tmp -Destination $file -Force
+    # -Products' answers from -From put into what is on disk now (another process may have written others meanwhile).
+    param([string[]]$Products, [hashtable]$From)
+    $disk = Get-WebCveCache -Fresh
+    foreach ($p in @($Products | Where-Object { $_ })) { if ($From.ContainsKey($p)) { $disk[$p] = $From[$p] } }
+    Save-WebSyncedStore -Name 'cve-cache' -Data $disk -Depth 8 -Compress
 }
 
 function Global:Read-WebNvdProduct {
@@ -112,7 +127,9 @@ function Global:Read-WebNvdProduct {
         $start = 0
         for ($n = 0; $n -lt 5; $n++) {
             if ($n -or $Global:App.NvdLastCall) {
-                $wait = 6500 - [int]([DateTime]::UtcNow - [datetime]$(if ($Global:App.NvdLastCall) { $Global:App.NvdLastCall } else { [DateTime]::MinValue })).TotalMilliseconds
+                # As a double, then clamped (sweep 2.80.32: [int] of a month in milliseconds threw - Look up now failed for good).
+                $since = if ($Global:App.NvdLastCall) { ([DateTime]::UtcNow - [datetime]$Global:App.NvdLastCall).TotalMilliseconds } else { 6500.0 }
+                $wait = [int](6500 - [Math]::Min(6500.0, [Math]::Max(0.0, $since)))
                 if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
             }
             $uri = "https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=$([Uri]::EscapeDataString("cpe:2.3:a:$($Product):*:*:*:*:*:*:*:*"))&resultsPerPage=2000&startIndex=$start&noRejected"
@@ -163,7 +180,7 @@ function Global:Update-WebCveData {
             $cache[$p] = [ordered]@{ at = $(if ($old) { [string]$old.at } else { '' }); total = $(if ($old) { [int]$old.total } else { 0 }); error = $why; items = @($(if ($old) { $old.items })) }
         }
     }
-    if ($due.Count) { try { Save-WebCveCache } catch { $failed.Add("cve-cache.json: $($_.Exception.Message)") } }
+    if ($due.Count) { try { Save-WebCveCache -Products $due -From $cache } catch { $failed.Add("cve-cache.json: $($_.Exception.Message)") } }
     return @{ looked = $due.Count; failed = $failed.ToArray() }
 }
 
@@ -249,13 +266,15 @@ function Global:Get-WebAppCheck {
     # reads it: asked live, the winget manifest made the app's page wait. Not checked before a nightly run looked.
     if ($kind -eq 'winget') { $facts.Scope = Get-WebNightlyNoScope $a; if ($null -eq $facts.Scope) { $facts.Remove('Scope'); $facts.NoScopeCheck = $true } }
     $facts.Cycle = Find-DependencyCycle -Apps @($catalog.Apps)
-    if ($facts.Cycle -and $facts.Cycle -notmatch [regex]::Escape([string]$a.appName)) { $facts.Cycle = '' }
+    # Only a circle this app is in (sweep 2.80.32: by name, not part of one - "Git" isn't in "GitHub Desktop -> X").
+    if ($facts.Cycle -and @(([string]$facts.Cycle) -split ' -> ') -notcontains [string]$a.appName) { $facts.Cycle = '' }
     $facts.Issues = Get-WebPackageIssueText $a
     $cves = Get-WebAppCves $a
     if ($cves -and $cves.checked) { $facts.Cves = @{ Count = $cves.count; Max = $cves.max; Ids = @($cves.ids) } }
     $facts.NoGroups = -not @(@($a.requiredFor) + @($a.availableFor) | Where-Object { ([string]$_).Trim() }).Count
     $r = Get-AppSendCheck -Facts $facts
-    return @{ ok = $true; level = $r.Level; items = @($r.Items); checked = @($r.Checked); cves = $cves; cveOn = [bool]$Global:App.ReleasePolicy.CveCheck }
+    # Sweep 2.80.32: an own package has no NVD product until one is set - its page offers to set it (cveSettable).
+    return @{ ok = $true; level = $r.Level; items = @($r.Items); checked = @($r.Checked); cves = $cves; cveOn = [bool]$Global:App.ReleasePolicy.CveCheck; cveSettable = ($kind -in 'package', 'script', 'winget') }
 }
 
 function Global:Get-WebCveUrgentFix {
@@ -297,7 +316,7 @@ function Global:Invoke-WebCveNow {
     $p = Get-CpeProduct $a
     if (-not $p) { return @{ ok = $false; error = "$($a.appName) has no NVD product to look up - set one (vendor:product) on its page." } }
     $cache = Get-WebCveCache
-    try { $r = Read-WebNvdProduct -Product $p; $cache[$p] = [ordered]@{ at = [DateTime]::UtcNow.ToString('o'); total = [int]$r.total; error = ''; items = @($r.items) }; Save-WebCveCache }
+    try { $r = Read-WebNvdProduct -Product $p; $cache[$p] = [ordered]@{ at = [DateTime]::UtcNow.ToString('o'); total = [int]$r.total; error = ''; items = @($r.items) }; Save-WebCveCache -Products @($p) -From $cache }
     catch { return @{ ok = $false; error = "The NVD couldn't be asked: $(Get-InnermostErrorMessage $_.Exception)" } }
     return @{ ok = $true; cves = (Get-WebAppCves $a) }
 }

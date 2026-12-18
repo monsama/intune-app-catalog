@@ -446,7 +446,13 @@ function Global:Find-WebInventoryNames {
         $out.ToArray()
     }.GetNewClosure()
     if (-not $read.ok) { return $read }
-    return @{ ok = $true; found = @($read.value); checked = $apps.Count; withManifestNames = $want.Count }
+    # Two apps under one name without the version (sweep 2.80.32: .NET Desktop Runtime 8 and 9 side by side - both "Microsoft
+    # Windows Desktop Runtime -") - neither offered: one name would count the other's installs too.
+    $found = @($read.value)
+    $taken = @{}; foreach ($x in @((Read-WebCatalogRecords).Apps)) { if ([string]$x.detectedName) { $taken[([string]$x.detectedName).ToLowerInvariant()] = [string]$x.appName } }
+    $dup = @($found | Group-Object { ([string]$_.name).ToLowerInvariant() } | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+    $found = @($found | Where-Object { $k = ([string]$_.name).ToLowerInvariant(); $dup -notcontains $k -and (-not $taken.ContainsKey($k) -or $taken[$k] -eq [string]$_.app) })
+    return @{ ok = $true; found = $found; checked = $apps.Count; withManifestNames = $want.Count }
 }
 
 function Global:Get-WebInventoryNameHintFile { Join-Path (Join-Path $Global:App.RootPath 'data') 'inventory-names.json' }
@@ -764,16 +770,21 @@ function Global:Set-WebSoftwareLink {
       only: its detection in Intune doesn't change, nothing is sent.
     #>
     param($Data)
-    $name = ([string]$Data.name).Trim(); $appName = ([string]$Data.app).Trim()
-    if (-not $name -or $name.Length -gt 200 -or $name -match '[\x00-\x1f]') { return @{ ok = $false; error = 'Which program?' } }
+    $raw = ([string]$Data.name).Trim(); $appName = ([string]$Data.app).Trim()
+    if (-not $raw -or $raw.Length -gt 200 -or $raw -match '[\x00-\x1f]') { return @{ ok = $false; error = 'Which program?' } }
+    # Kept without its version (sweep 2.80.32): the next version of the program is the same app.
+    $name = Get-ListedBaseName $raw
     $apps = @((Read-WebCatalogRecords).Apps)
     $target = if ($appName) { @($apps | Where-Object { [string]$_.appName -eq $appName }) | Select-Object -First 1 } else { $null }
     if ($appName -and -not $target) { return @{ ok = $false; error = "No app called '$appName' in the catalog." } }
+    # Sweep 2.80.32: one being retired isn't matched in the list - linked to it, the program showed as not in the catalog.
+    if ($target -and $target.retiringSince) { return @{ ok = $false; error = "$appName is being retired - link it to the app that replaces it." } }
+    # The limit before anything changes (sweep 2.80.32: the link left the other app, then this one refused it).
+    if ($target -and @($target.inventoryNames) -notcontains $name -and @($target.inventoryNames | Where-Object { $_ }).Count -ge 20) { return @{ ok = $false; error = "$appName has 20 linked names already - unlink one first." } }
     foreach ($a in @($apps | Where-Object { @($_.inventoryNames) -contains $name -and [string]$_.appName -ne $appName })) {
         [void](Update-WebCatalogApp -Name ([string]$a.appName) -Change { param($x) $x | Add-Member -NotePropertyName inventoryNames -NotePropertyValue @(@($x.inventoryNames) | Where-Object { $_ -and $_ -ne $name }) -Force }.GetNewClosure())
     }
     if ($target -and @($target.inventoryNames) -notcontains $name) {
-        if (@($target.inventoryNames).Count -ge 20) { return @{ ok = $false; error = "$appName has 20 linked names already - unlink one first." } }
         [void](Update-WebCatalogApp -Name $appName -Change { param($x) $x | Add-Member -NotePropertyName inventoryNames -NotePropertyValue @(@($x.inventoryNames | Where-Object { $_ }) + $name) -Force }.GetNewClosure())
     }
     $Global:App.SoftwareCache = $null
@@ -789,10 +800,15 @@ function Global:Add-WebRemovalApp {
     param($Data)
     $n = ([string]$Data.name).Trim()
     if (-not $n -or $n.Length -gt 100 -or $n -match '[\x00-\x1f]') { return @{ ok = $false; error = 'Which program?' } }
-    $app = "Remove $n"; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
-    $r = Add-WebScriptApp @{ name = $app; version = ''; description = "Takes $n off the devices it is assigned to - its own uninstaller, silently. Installed once Windows lists $n no more."
-        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $n -ExeKind ''); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
-        detectScript = (New-RemovedAppDetectionScript -DisplayName $n) }
+    # Sweep 2.80.32: a Store / MSIX package isn't in Windows' list of programs - the script found nothing, said "Removed"
+    # and the package stayed. Its name has no spaces and dots in it (SpotifyAB.SpotifyMusic), its publisher "CN=...".
+    if ([string]$Data.publisher -match '^CN=' -or $n -match '^[A-Za-z0-9]+(\.[A-Za-z0-9\-]+)+$') { return @{ ok = $false; error = "$n is a Microsoft Store / MSIX package - it isn't in Windows' list of programs this removes from. Windows' own apps: Remove Windows extras (Add apps > Recommended); a Store app: add it from the Store (Add apps) and assign it to Uninstall." } }
+    # By its name without the version (sweep 2.80.32): "7-Zip 24.09 (x64)" said "Removed" on a device that had updated to 25.01.
+    $base = Get-ListedBaseName $n
+    $app = "Remove $base"; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    $r = Add-WebScriptApp @{ name = $app; version = ''; description = "Takes $base off the devices it is assigned to - its own uninstaller, silently (every version and entry Windows lists). Installed once Windows lists $base no more."
+        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $base -ExeKind '' -All); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
+        detectScript = (New-RemovedAppDetectionScript -DisplayName $base) }
     if ($r.ok) { Write-Log "[OK] $($r.name) added - assign it to the group of the devices $n should go from, then send it." }
     return $r
 }

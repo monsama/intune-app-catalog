@@ -756,34 +756,51 @@ const relaxBoxes = new WeakSet();
 function relaxCuts(table) {
   if (!table || !table.isConnected || !table.offsetParent) return;
   const box = table.closest('.tablewrap'); if (!box) return;
+  table._relaxAt = Date.now();
   for (const e of table.querySelectorAll('[data-relaxed]')) { e.style.maxWidth = ''; delete e.dataset.relaxed; }
   const fits = () => box.scrollWidth <= box.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
   if (!fits()) return;
-  // A table shares its room out anew with each one let out - one that didn't fit may fit after the others: again, at most three times.
-  for (let pass = 0; pass < 3; pass++) {
-  const list = [...table.querySelectorAll('tbody *')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.offsetParent && e.textContent.trim() && getComputedStyle(e).textOverflow === 'ellipsis')
-    .sort((a, b) => (a.scrollWidth - a.clientWidth) - (b.scrollWidth - b.clientWidth)).slice(0, 80);
+  // Sweep 2.80.32: by column, not one by one - every cut text of one kind in one column let out together (the cap is
+  // the same for all of them), so a list of hundreds of rows takes a few layouts, not hundreds.
+  // A table shares its room out anew with each column let out - one that got nothing may fit after the others: twice.
+  for (let pass = 0; pass < 2; pass++) {
   let moved = false;
-  for (const e of list) {
-    const was = e.clientWidth, full = e.scrollWidth;
-    e.dataset.relaxed = '1'; e.style.maxWidth = 'none';
+  const groups = new Map();
+  for (const e of table.querySelectorAll('tbody *')) {
+    if (e.scrollWidth <= e.clientWidth + 1 || !e.offsetParent || getComputedStyle(e).textOverflow !== 'ellipsis' || !e.textContent.trim()) continue;
+    const td = e.closest('td'), k = `${td ? td.cellIndex : -1}|${e.tagName}|${e.className}`;
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k).push(e);
+  }
+  const need = els => Math.max(...els.map(e => e.scrollWidth - e.clientWidth));
+  for (const els of [...groups.values()].sort((x, y) => need(x) - need(y))) {
+    const was = Math.max(...els.map(e => e.clientWidth)), full = Math.max(...els.map(e => e.scrollWidth));
+    const set = v => { for (const e of els) { e.style.maxWidth = v; if (v) e.dataset.relaxed = '1'; else delete e.dataset.relaxed; } };
+    const before = els.map(e => e.style.maxWidth);
+    const back = () => els.forEach((e, i) => { e.style.maxWidth = before[i]; if (before[i]) e.dataset.relaxed = '1'; else delete e.dataset.relaxed; });
+    set('none');
+    // A fixed width (a pill of one size) doesn't grow - left as it was.
+    if (Math.max(...els.map(e => e.clientWidth)) <= was) { back(); continue; }
     if (fits()) { moved = true; continue; }
-    // Not all of it: as much as fits (a few steps of halving).
+    // Not all of it: as much as the box has room for (a few halving steps).
     let lo = was, hi = full;
-    for (let i = 0; i < 7 && hi - lo > 4; i++) { const mid = Math.floor((lo + hi) / 2); e.style.maxWidth = mid + 'px'; if (fits()) lo = mid; else hi = mid; }
-    if (lo > was + 4) { e.style.maxWidth = lo + 'px'; moved = true; } else { e.style.maxWidth = ''; delete e.dataset.relaxed; }
+    for (let i = 0; i < 6 && hi - lo > 4; i++) { const mid = Math.floor((lo + hi) / 2); set(mid + 'px'); if (fits()) lo = mid; else hi = mid; }
+    if (lo > was + 4) { set(lo + 'px'); moved = true; } else back();
+    if (!fits()) back();
   }
   if (!moved) break;
   }
 }
 function relaxSoon(table) {
   if (!table) return;
+  // The drawing it follows also wakes the watcher below - that one waits, this one runs (sweep 2.80.32: twice per draw).
+  table._relaxAt = Date.now(); clearTimeout(table._relaxT);
   requestAnimationFrame(() => relaxCuts(table));
   const box = table.closest('.tablewrap');
   if (box && !relaxBoxes.has(box)) {
     relaxBoxes.add(box);
     // Again when its box changes size (the window, a side panel) or its cells change after drawing (counts read later).
-    let t = 0; const again = () => { clearTimeout(t); t = setTimeout(() => relaxCuts(table), 120); };
+    const again = () => { if (Date.now() - (table._relaxAt || 0) < 300) return; clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), 120); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(again).observe(box);
     if (typeof MutationObserver === 'function') new MutationObserver(again).observe(table, { childList: true, subtree: true, characterData: true });
   }

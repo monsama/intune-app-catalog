@@ -441,6 +441,37 @@ function Global:Invoke-ManagedUpdateRun {
             }
             catch { & $say 'Weekly summary' 'failed' "It couldn't be made: $(Get-InnermostErrorMessage $_.Exception)"; $failed++ }
         }
+        # Sweep 2.80.32: inside the run's lock, and in a plan-only run too (they were after the lock, and never in a plan).
+        # 2.80.27: the devices that need a look - not synced for a week, little free space, not compliant, an older Windows
+        # build than most - in the report and the alert, once a night (not with a fast-track run).
+        if (-not $FastTrackOnly -and (Test-GraphCredentialsConfigured -Quiet)) {
+            # Only what is new since last night raises an alert (sweep 2.80.27: some PC is always short of space - an alert
+            # every night); the same as last night is still in the report and the daily summary (outcome 'devices known').
+            try {
+                $dv = Find-WebDevices @{ query = '' }
+                if ($dv.ok) {
+                    # Sweep 2.80.32: by the devices of each kind, not the line's text (its free space changed each night, so the
+                    # line was new every night): known when each of its devices was there last night too.
+                    $lastFile = Join-Path $reportDir 'devices-attention.json'
+                    $last = @{}
+                    if (Test-Path -LiteralPath $lastFile) { try { $lj = Get-Content -LiteralPath $lastFile -Raw | ConvertFrom-Json; if ($lj -isnot [array]) { foreach ($p in @($lj.PSObject.Properties)) { $last[$p.Name] = @($p.Value) } } } catch { $last = @{} } }
+                    $now = @(Set-DeviceAttentionKnown -Items @(Get-DeviceAttentionItems -Devices @($dv.devices)) -Last $last)
+                    foreach ($it in $now) { $items.Add($it) }
+                    if (-not $PlanOnly) { $keep = [ordered]@{}; foreach ($it in $now) { $keep[[string]$it.kind] = @($it.names) }; [System.IO.File]::WriteAllText($lastFile, (ConvertTo-Json -InputObject $keep -Depth 3 -Compress), (New-Object System.Text.UTF8Encoding($false))) }
+                }
+            }
+            catch { Write-Log "[WARN] Managed updates: the devices couldn't be read for the report: $($_.Exception.Message)" }
+        }
+        # 2.80.28: the deployed versions' known vulnerabilities (NVD, Settings > Automation) - NVD asked again for the products
+        # whose answer is a week old; an app with one of CVSS 7 or more is said - alerted only when new since last night.
+        if ($policy.CveCheck) {
+            try {
+                $cu = $cveUpdate
+                if ($cu -and @($cu.failed).Count) { & $say '(vulnerabilities)' 'health' "The NVD couldn't be asked for $(@($cu.failed).Count) product(s) - tried again at the next run: $(@($cu.failed | Select-Object -First 3) -join '; ')" }
+                foreach ($c in @(Get-WebCveReport -ReportDir $reportDir -PlanOnly:$PlanOnly)) { $items.Add($c) }
+            }
+            catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }
+        }
         if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.BackupCatalog) {
             $b = Invoke-WebCatalogBackup
             & $say '(backup)' $(if ($b.ok) { 'backup' } else { 'failed' }) $b.text
@@ -493,33 +524,6 @@ function Global:Invoke-ManagedUpdateRun {
             [System.IO.File]::WriteAllText((Join-Path $reportDir 'noscope.json'), (ConvertTo-Json -InputObject @($ns) -Depth 3), (New-Object System.Text.UTF8Encoding($false)))
         }
         catch { Write-Log "[WARN] Managed updates: the winget manifests' scopes couldn't be checked: $($_.Exception.Message)" }
-        # 2.80.27: the devices that need a look - not synced for a week, little free space, not compliant, an older Windows
-        # build than most - in the report and the alert, once a night (not with a fast-track run).
-        if (-not $FastTrackOnly -and (Test-GraphCredentialsConfigured -Quiet)) {
-            # Only what is new since last night raises an alert (sweep 2.80.27: some PC is always short of space - an alert
-            # every night); the same as last night is still in the report and the daily summary (outcome 'devices known').
-            try {
-                $dv = Find-WebDevices @{ query = '' }
-                if ($dv.ok) {
-                    $lastFile = Join-Path $reportDir 'devices-attention.json'
-                    $last = @(); if (Test-Path -LiteralPath $lastFile) { try { $last = @(Get-Content -LiteralPath $lastFile -Raw | ConvertFrom-Json | ForEach-Object { [string]$_ }) } catch { $last = @() } }
-                    $now = @(Get-DeviceAttentionItems -Devices @($dv.devices))
-                    foreach ($it in $now) { if ($last -contains [string]$it.text) { $it.outcome = 'devices known' }; $items.Add($it) }
-                    if (-not $PlanOnly) { [System.IO.File]::WriteAllText($lastFile, (ConvertTo-Json -InputObject @($now | ForEach-Object { [string]$_.text }) -Compress), (New-Object System.Text.UTF8Encoding($false))) }
-                }
-            }
-            catch { Write-Log "[WARN] Managed updates: the devices couldn't be read for the report: $($_.Exception.Message)" }
-        }
-        # 2.80.28: the deployed versions' known vulnerabilities (NVD, Settings > Automation) - NVD asked again for the products
-        # whose answer is a week old; an app with one of CVSS 7 or more is said - alerted only when new since last night.
-        if ($policy.CveCheck) {
-            try {
-                $cu = $cveUpdate
-                if ($cu -and @($cu.failed).Count) { & $say '(vulnerabilities)' 'health' "The NVD couldn't be asked for $(@($cu.failed).Count) product(s) - tried again at the next run: $(@($cu.failed | Select-Object -First 3) -join '; ')" }
-                foreach ($c in @(Get-WebCveReport -ReportDir $reportDir -PlanOnly:$PlanOnly)) { $items.Add($c) }
-            }
-            catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }
-        }
     }
     $report = [ordered]@{ started = $started.ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); finished = (Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture); planOnly = [bool]$PlanOnly; fastTrackOnly = [bool]$FastTrackOnly; failed = $failed
         policy = $policy; items = $items.ToArray(); trend = $trend; fastTrack = [bool]$FastTrackOnly }
@@ -696,13 +700,16 @@ function Global:Invoke-WebCatalogBackup {
     $text = "Backed up $(Format-Count ($files.Count) 'app file') to $zip."
     # 2.80.28: a copy in a second place (Settings > Automation: a share or another disk) - a lost server keeps its catalog.
     $copy = Copy-WebBackupElsewhere -Zip $zip -To ([string]$Global:App.ReleasePolicy.BackupCopyTo)
-    if ($copy) { if (-not $copy.ok) { return @{ ok = $false; text = "$text $($copy.text)" } }; $text += " $($copy.text)" }
+    # A copy that failed is said, and the git commit still made (sweep 2.80.32: it returned first - a share offline for a
+    # week, no commits that week).
+    $copyOk = -not $copy -or $copy.ok
+    if ($copy) { $text += " $($copy.text)" }
     $gitDir = Join-Path $cat '.git'
     if ($Global:App.ReleasePolicy.BackupGit -and (Test-Path -LiteralPath $gitDir) -and (Get-Command git -ErrorAction SilentlyContinue)) {
         # Only a repository this user owns, with no hooks, fsmonitor or filters of its own: on a share, someone
         # else could otherwise put a command in its .git that runs here, as the user who holds the certificate.
         $why = Test-WebGitRepoSafe $cat
-        if ($why) { return @{ ok = $true; text = "$text The changes weren't committed: $why" } }
+        if ($why) { return @{ ok = $copyOk; text = "$text The changes weren't committed: $why" } }
         $hooks = Join-Path ([System.IO.Path]::GetTempPath()) ('intunecat-nohooks-' + [guid]::NewGuid().ToString('N'))
         [void](New-Item -ItemType Directory -Path $hooks -Force)
         $noAttr = Join-Path $hooks 'attributes'; [void](New-Item -ItemType File -Path $noAttr -Force)
@@ -715,7 +722,7 @@ function Global:Invoke-WebCatalogBackup {
         }
         Remove-Item -LiteralPath $hooks -Recurse -Force -ErrorAction SilentlyContinue
     }
-    return @{ ok = $true; text = $text }
+    return @{ ok = $copyOk; text = $text }
 }
 
 function Global:Copy-WebBackupElsewhere {
