@@ -386,10 +386,82 @@ async function fillPanel(a, into) {
       // Opened right here (the same click reaching the page would close the menu again at once).
       btn('More ▾', 'Every action for this app', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); })));
   panelSections(p, s, !!into);
+  // 2.80.37: the side panel with the app page's parts as tabs - Overview (all of the above), Rollout, Devices, Versions,
+  // Activity - so one app is looked at in one place; App page still opens them all at once.
+  if (!into) panelTabs(p, a);
   // 2.80.28: on the app's page, one look before it is sent or released (read after the rest - it may ask the network).
   if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck); } }
   p.hidden = false;
   if (panelRefocus) { const t = [...p.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === panelRefocus); panelRefocus = ''; if (t) t.focus(); }
+}
+
+let panelTab = (() => { try { return localStorage.getItem('panelTab') || 'overview'; } catch (e) { return 'overview'; } })();
+const panelTabList = [['overview', 'Overview'], ['rollout', 'Rollout'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity']];
+function panelTabs(p, a) {
+  const head = p.querySelector(':scope > .phead');
+  const ov = el('div', { class: 'ptabov', role: 'tabpanel', 'aria-label': 'Overview' }, ...[...p.children].filter(c => c !== head));
+  const body = el('div', { class: 'ptabbody', role: 'tabpanel' });
+  const nav = el('div', { class: 'ptabs', role: 'tablist', 'aria-label': `${a.name}: parts` });
+  const show = k => {
+    if (!panelTabList.some(t => t[0] === k)) k = 'overview';
+    panelTab = k; try { localStorage.setItem('panelTab', k); } catch (e) { }
+    for (const b of nav.children) { const on = b.dataset.ptab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+    ov.hidden = k !== 'overview'; body.hidden = k === 'overview';
+    if (k === 'overview') return;
+    body.setAttribute('aria-label', panelTabList.find(t => t[0] === k)[1]);
+    body.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
+    const done = readingFrom(body);
+    const run = k === 'rollout' ? panelRollout(a, body) : apRenderPart(a, apSeq, body, k);
+    Promise.resolve(run).catch(e => { if (body.isConnected) body.replaceChildren(el('p', { class: 'formerror', text: `It couldn't be shown: ${(e && e.message) || e}` })); }).finally(done);
+  };
+  nav.append(...panelTabList.filter(([k]) => k !== 'devices' || a.hasAppId).map(([k, t]) => el('button', { type: 'button', role: 'tab', class: 'ptab', 'data-ptab': k, text: t, onclick: () => show(k) })));
+  nav.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    const tabs = [...nav.children], i = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
+    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; show(next.dataset.ptab); next.focus();
+  });
+  p.replaceChildren(...(head ? [head] : []), nav, ov, body);
+  show(nav.querySelector(`[data-ptab="${panelTab}"]`) ? panelTab : 'overview');
+}
+// 2.80.37: the panel's Rollout - where its release stands (pilot, rings, everyone), the counts of the version in release,
+// what is newer, what went wrong before, and its steps: release, next ring, promote, withdraw, roll back.
+async function panelRollout(a, box) {
+  const r = await api('/api/release-info', { name: a.name });
+  if (!box.isConnected) return;
+  if (!r.ok) { box.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
+  const btn = (text, title, run, primary) => el('button', { type: 'button', class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
+  const kv = (k, ...v) => el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), el('span', {}, ...v));
+  if (!r.managed) {
+    const can = !!a.hasAppId && ((a.wingetId && !isStoreId(a.wingetId)) || (!a.wingetId && !a.office && !a.msHint));
+    box.replaceChildren(el('p', { class: 'muted', text: !a.hasAppId ? 'Not in Intune yet - send it first; then its versions can be released to the pilot groups and rings first.'
+        : a.office || (a.wingetId && isStoreId(a.wingetId)) || a.msHint ? 'Microsoft or the Store updates it - there are no versions to release from here.'
+        : `Its updates aren't managed: ${updatesText(a, false)}. With managed updates devices install exactly one version, and a new one goes to the pilot groups first, then the rings, then everyone.` }),
+      can ? el('div', { class: 'pacts' }, btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true)) : '');
+    return;
+  }
+  const p = r.pilot, st = r.pilotStatus && r.pilotStatus.ok ? r.pilotStatus : null;
+  const verdict = st ? ({ promote: ['ok', 'Ready'], advance: ['ok', 'Ready for the next ring'], wait: ['muted', 'Waiting'], hold: ['warn', 'On hold'] }[st.action] || ['muted', st.action]) : null;
+  const c = st && st.counts ? st.counts : null;
+  const newer = !p && r.latest && r.current && cmpVersion(r.current, r.latest) < 0 ? r.latest : !p && r.installer && r.installer.version && r.current && cmpVersion(r.current, r.installer.version) < 0 ? r.installer.version : '';
+  const acts = [];
+  if (p) {
+    const rs = releaseSteps(a.name, { ...p, ringCount: st ? st.ringCount : (r.rings || []).length + 1 }, { hold: st && st.action === 'hold', failed: !!(c && c.failed) });
+    if (rs.main === rs.why) acts.push(btn('See why...', rs.why.title, rs.why.run, true));
+    acts.push(btn(rs.forward.label, rs.forward.title, rs.forward.run, rs.main !== rs.why), btn('Withdraw...', withdrawText(p.version, r.current), () => withdrawRelease(a.name)));
+  }
+  else if (newer && a.hasAppId) acts.push(btn(`Release ${newer}...`, releaseWhereText({ available: newer }), () => openRelease(a.name), true));
+  if (!p && (r.previous || []).length) acts.push(btn('Roll back...', `Back to ${r.previous[r.previous.length - 1].version}`, () => rollbackRelease(a.name)));
+  box.replaceChildren(
+    releaseTimeline(p ? p.ring : (a.hasAppId ? 99 : -1), !!(p && p.fastTrack), null, p ? p.version : r.current),
+    el('div', { class: 'pfacts' },
+      kv('Everyone has', el('span', { class: 'mono', text: r.current || '-' })),
+      p ? kv('In release', el('span', { class: 'mono', text: p.version }), ` - ${st && st.ringName ? st.ringName : 'pilot'}${p.at ? `, since ${fmtWhen(p.at)}` : ''}`) : '',
+      verdict ? kv('Status', el('span', { class: 'pill ' + verdict[0], text: verdict[1] }), st.reason ? el('span', { class: 'why', text: st.reason }) : '') : '',
+      c ? kv('Its devices', `${c.installed || 0} installed`, c.failed ? el('span', { class: 'errtext', text: ` · ${c.failed} failed` }) : '', c.pending ? ` · ${c.pending} pending` : '') : '',
+      newer ? kv('Newer', el('span', { class: 'pill info', text: newer }), r.latest === newer ? ' on winget' : ' in its folder') : '',
+      (r.previous || []).length ? kv('Earlier releases', r.previous.map(x => x.version).join(', ')) : ''),
+    (r.preflight || []).length ? el('ul', { class: 'pprefl' }, ...r.preflight.map(t => el('li', { class: 'warntext', text: t }))) : '',
+    acts.length ? el('div', { class: 'pacts' }, ...acts) : el('p', { class: 'muted', text: p ? '' : 'Nothing to release - everyone has the newest version known here.' }));
 }
 
 // ---------------------------------------------------------------- the release timeline: Pilot > rings > Everyone

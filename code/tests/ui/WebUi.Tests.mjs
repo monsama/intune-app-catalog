@@ -332,7 +332,7 @@ try {
       await page.keyboard.press('Control+k');
       await page.waitForSelector('#dlgPalette[open]');
       await page.keyboard.type('updates');
-      check(/Updates/.test(await page.textContent('#palList li:first-child')), `${label}: Ctrl+K finds the Updates page`, await page.textContent('#palList'));
+      check(/Releases/.test(await page.textContent('#palList li:first-child')), `${label}: Ctrl+K finds the Releases page by "updates"`, await page.textContent('#palList'));
       await a11y('the Ctrl+K palette');
       await page.keyboard.press('Escape');
       check(!(await page.isVisible('#dlgPalette[open]')), `${label}: Escape closes the Ctrl+K palette`);
@@ -1297,6 +1297,19 @@ try {
         await page.evaluate(([a, b]) => Promise.all([api('/api/app-remove', { name: a + ' (2)' }), api('/api/app-remove', { name: b })]).then(() => loadApps()), [testApp, sendApp]);
         await page.click(`#gridBody tr[data-name="${testApp}"]`);
         await page.waitForSelector('#appPanel:not([hidden]) .pfacts');
+        // 2.80.37: the side panel's tabs - Overview, Rollout (where its release stands), Versions; back to Overview.
+        {
+          const tabs = await page.evaluate(() => [...document.querySelectorAll('#appPanel .ptab')].map(b => b.textContent).join('|'));
+          await page.click('#appPanel .ptab[data-ptab="rollout"]');
+          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && !/Reading/.test(b.textContent) && b.textContent.trim().length > 20; }, null, { timeout: 15000 });
+          const roll = await page.evaluate(() => ({ text: document.querySelector('#appPanel .ptabbody').textContent, ovHidden: document.querySelector('#appPanel .ptabov').hidden }));
+          await page.click('#appPanel .ptab[data-ptab="versions"]');
+          await page.waitForFunction(() => /In Intune|Earlier versions/.test(document.querySelector('#appPanel .ptabbody').textContent), null, { timeout: 15000 });
+          await a11y('the side panel, Versions');
+          await page.click('#appPanel .ptab[data-ptab="overview"]');
+          const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
+          check(/^Overview\|Rollout\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
+        }
         // 2.33.0: an app with no installer (one taken over from Intune) gets it uploaded right in the editor -
         // into its packages folder, the commands and detection rule filled in.
         const lobApp = `ZZ UI Installer ${label.replace(/\W+/g, '')}`, fakeSetup = join(tmpdir(), `zz-ui-setup-${Date.now()}.exe`);
