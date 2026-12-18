@@ -1134,6 +1134,7 @@ function Global:Invoke-WebApi {
         '/api/app-check'        { return (Get-WebAppCheck $Data) }
         '/api/software-link'    { return (Invoke-WithCatalogLock { Set-WebSoftwareLink $Data }) }
         '/api/software-cpe'     { return (Set-WebSoftwareProduct $Data) }
+        '/api/nvd-test'         { return (Test-WebNvdKey $Data) }
         '/api/app-cve-now'      { return (Invoke-WebCveNow $Data) }
         '/api/undo-last'        { return (Invoke-WithCatalogLock { Invoke-WebUndo }) }
         '/api/csv-export'       { return (Export-WebCatalogCsv) }
@@ -1217,7 +1218,7 @@ function Global:Get-WebAppSentHashes {
 
 function Global:Get-WebAppNotifications {
     <#
-      What the device shows for the app's Required installs (2.38.109): the app's own choice, else Settings > Updates'
+      What the device shows for the app's Required installs (2.38.109): the app's own choice, else Settings > Releases'
       (Show all by default). '' for an app that isn't a Win32 app in Intune (Microsoft 365 Apps, a Store app, one
       Microsoft made in Intune) - its assignments are sent as they were.
     #>

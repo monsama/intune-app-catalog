@@ -145,7 +145,7 @@ function Global:ConvertTo-AppRecord {
         # app, and whether it includes or excludes the devices it matches.
         assignmentFilter     = $(if ([string]$Raw.assignmentFilter -and ([string]$Raw.assignmentFilter).Length -le 200) { ([string]$Raw.assignmentFilter).Trim() } else { '' })
         assignmentFilterMode = $(if ([string]$Raw.assignmentFilterMode -eq 'exclude') { 'exclude' } else { 'include' })
-        # What the device shows for a Required install (2.38.109): showAll, showReboot, hideAll - empty: Settings > Updates'.
+        # What the device shows for a Required install (2.38.109): showAll, showReboot, hideAll - empty: Settings > Releases'.
         notifications = $(if ([string]$Raw.notifications -cin 'showAll', 'showReboot', 'hideAll') { [string]$Raw.notifications } else { '' })
         # Being retired: its groups were switched to Uninstall on this date
         # (ISO); Finish retirement deletes it from Intune and archives it.

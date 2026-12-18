@@ -185,7 +185,7 @@ function Global:Invoke-WebSyncReleaseDevices {
     # Only the ring's own groups: the rings before it have the version already, and would take the 200 places first.
     $rings = @(Get-WebReleaseRings)
     $groups = @($(if ($r -ge 0 -and $r -lt $rings.Count) { @($rings[$r].Groups) }) | Where-Object { $_ })
-    if (-not $groups.Count) { return @{ ok = $false; error = 'No pilot groups are set (Settings > Updates) - there are no pilot devices to sync.' } }
+    if (-not $groups.Count) { return @{ ok = $false; error = 'No pilot groups are set (Settings > Releases) - there are no pilot devices to sync.' } }
     $ids = Resolve-WebGroupIds -Names $groups
     if (-not $ids.ok) { return @{ ok = $false; error = [string]$ids.error } }
     # Kept by each name as it is written.

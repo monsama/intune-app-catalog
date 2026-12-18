@@ -396,7 +396,7 @@ function Global:Invoke-ManagedUpdateRun {
                         $wv = if ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
                         if ($ss -and -not $ss.current -and $wv) {
                             if ($ss.edited -ne $false) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts $(if ($ss.edited) { 'were changed here' } else { 'may have been changed here (added before that was kept)' }), so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." }
-                            elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Automation > Keep download apps' minimum version current)." }
+                            elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Nightly run > Keep download apps' minimum version current)." }
                             elseif (-not $window.Open) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts are updated and sent in the release window: $($window.Reason)." }
                             else {
                                 $su = Update-WebStarterScripts @{ name = [string]$a.appName }
@@ -465,7 +465,7 @@ function Global:Invoke-ManagedUpdateRun {
             }
             catch { Write-Log "[WARN] Managed updates: the devices couldn't be read for the report: $($_.Exception.Message)" }
         }
-        # 2.80.28: the deployed versions' known vulnerabilities (NVD, Settings > Automation) - NVD asked again for the products
+        # 2.80.28: the deployed versions' known vulnerabilities (NVD, Settings > Security) - NVD asked again for the products
         # whose answer is a week old; an app with one of CVSS 7 or more is said - alerted only when new since last night.
         if ($policy.CveCheck) {
             try {
@@ -586,10 +586,10 @@ function Global:Get-WebHealthChecks {
     if ($probe.ok) { try { $ch = Get-WebAppCredentialCheck; if ($ch) { & $add $ch.Level $ch.Text } } catch { } }
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates })
     if (@($apps | Where-Object { $_.wingetId }).Count) { [void](Initialize-SharedWingetPackage) }
-    if (@($apps | Where-Object { $_.wingetId }).Count -and -not (Test-Path -LiteralPath (Get-SharedPackagePath))) { & $add 'warn' "The shared Winget package (init.intunewin) is missing - Winget releases can't be created. Settings > Packaging & folders builds it." }
+    if (@($apps | Where-Object { $_.wingetId }).Count -and -not (Test-Path -LiteralPath (Get-SharedPackagePath))) { & $add 'warn' "The shared Winget package (init.intunewin) is missing - Winget releases can't be created. Settings > Storage builds it." }
     if (@($apps | Where-Object { -not $_.wingetId -and $_.autoRelease }).Count) {
         $tool = Get-PackagingToolPath
-        if ((Get-PackagerChoice) -eq 'tool' -and (-not $tool -or -not (Test-Path -LiteralPath $tool))) { & $add 'warn' "The packaging tool (IntuneWinAppUtil.exe) is missing - custom packages can't be built. Settings > Packaging & folders downloads it, or switch to the built-in packager." }
+        if ((Get-PackagerChoice) -eq 'tool' -and (-not $tool -or -not (Test-Path -LiteralPath $tool))) { & $add 'warn' "The packaging tool (IntuneWinAppUtil.exe) is missing - custom packages can't be built. Settings > Storage downloads it, or switch to the built-in packager." }
     }
     try {
         $root = [System.IO.Path]::GetPathRoot((Get-AppFolder -Kind Catalog))
@@ -701,7 +701,7 @@ function Global:Invoke-WebCatalogBackup {
     catch { return @{ ok = $false; text = "The catalog backup failed: $($_.Exception.Message)" } }
     @(Get-ChildItem -LiteralPath $dir -Filter 'catalog-*.zip' -File | Sort-Object Name -Descending | Select-Object -Skip 30) | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue }
     $text = "Backed up $(Format-Count ($files.Count) 'app file') to $zip."
-    # 2.80.28: a copy in a second place (Settings > Automation: a share or another disk) - a lost server keeps its catalog.
+    # 2.80.28: a copy in a second place (Settings > Storage > Backup: a share or another disk) - a lost server keeps its catalog.
     $copy = Copy-WebBackupElsewhere -Zip $zip -To ([string]$Global:App.ReleasePolicy.BackupCopyTo)
     # A copy that failed is said, and the git commit still made (sweep 2.80.32: it returned first - a share offline for a
     # week, no commits that week).
@@ -1071,7 +1071,7 @@ function Global:Send-WebWeeklyDigest {
     <#
       2.64.0: the week's summary - what Home says needs a look (new versions waiting, failed installs, changes not sent,
       pinned versions gone from winget, ...), by email / a Teams card when alerts are set up, and kept as an HTML file in
-      Logs\reports. Sent by the first nightly run of a week (Settings > Automation > Weekly summary). @{ ok; sent; error }.
+      Logs\reports. Sent by the first nightly run of a week (Settings > Reports & alerts > Weekly summary). @{ ok; sent; error }.
     #>
     $att = Get-WebAttention $null
     $items = @(@($att.items) | Where-Object { $_ -and [string]$_.title })
@@ -1383,7 +1383,7 @@ else { Write-Warning "The private key file wasn't found - in certlm.msc, right-c
 foreach (`$t in `$tasks) {
     if (Get-ScheduledTask -TaskName `$t -ErrorAction SilentlyContinue) { Set-ScheduledTask -TaskName `$t -Principal `$principal | Out-Null; Write-Host "Task '`$t': runs whether `$user is signed in or not." }
 }
-Write-Host 'Done. Check it once: sign out, wait for the next run (or start the task from Task Scheduler), then look at Settings > Nightly run & alerts.'
+Write-Host 'Done. Check it once: sign out, wait for the next run (or start the task from Task Scheduler), then look at Settings > Nightly run.'
 "@
     # In this user's own profile - not the Logs folder, which can be a share: an administrator runs this file.
     $dir = Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [System.IO.Path]::GetTempPath() }) 'IntuneAppCatalog'

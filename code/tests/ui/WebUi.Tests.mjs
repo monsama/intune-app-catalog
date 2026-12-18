@@ -1070,7 +1070,7 @@ try {
       await page.click('#stab-connection');
       await page.click('#guideReg summary');
       await noOverflow('Settings'); await unnamed('Settings'); await a11y('Settings'); await shot('settings');
-      for (const sec of ['defaults', 'updates', 'automation', 'packaging']) {
+      for (const sec of ['defaults', 'updates', 'automation', 'reports', 'security', 'packaging']) {
         await page.click(`#stab-${sec}`);
         if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows'), `${label}: Settings > Apps & defaults has the default values and the profiles`);
         if (sec === 'updates') {
@@ -1082,13 +1082,21 @@ try {
         if (sec === 'automation') {
           // The nightly run's list (no run yet on a fresh test machine), and alerts.
           await page.waitForFunction(() => /No run yet|run is going|plan only/i.test(document.getElementById('runList').textContent));
-          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#alLevel'), `${label}: Settings > Nightly run & alerts has the nightly run and the alerts`);
+          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#rpDrift') && !(await page.isVisible('#alLevel')), `${label}: Settings > Nightly run has the nightly run and its jobs, the alerts are on their own tab`);
+        }
+        // 2.80.36: Reports & alerts, Security - each with its own Save; an option that needs another greyed out while it is off.
+        if (sec === 'reports') check(await page.isVisible('#btnMonthly') && await page.isVisible('#rpMonthly') && await page.isVisible('#alLevel'), `${label}: Settings > Reports & alerts has the reports and the alerts`);
+        if (sec === 'security') {
+          const sc = await page.evaluate(() => { const c = document.getElementById('rpCve'), was = c.checked; c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true }));
+            const off = document.getElementById('rpNvdKey').disabled; c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); const on = !document.getElementById('rpNvdKey').disabled;
+            c.checked = was; c.dispatchEvent(new Event('change', { bubbles: true })); return { off, on }; });
+          check(await page.isVisible('#rpCve') && await page.isVisible('#btnNvdTest') && await page.isVisible('#secFound') && sc.off && sc.on, `${label}: Settings > Security has the lookup, the NVD key (greyed out while the lookup is off), its test and what was found`, JSON.stringify(sc));
         }
         if (sec === 'packaging') {
           // 2.38.60: the shared package and the packages folders each a part of their own, each said either way.
           await page.waitForFunction(() => document.getElementById('pkgOrphans').textContent.trim() !== '', null, { timeout: 8000 }).catch(() => {});
           const pk = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#sec-packaging h3')].map(h => h.textContent), orph: document.getElementById('pkgOrphans').textContent, shared: document.getElementById('pkgShared').textContent }));
-          check(pk.heads.join('|') === 'Shared Winget package|Packages folders' && pk.orph && pk.shared.includes('init.intunewin'), `${label}: Settings > Packaging - the shared package and the packages folders in parts of their own`, JSON.stringify(pk));
+          check(pk.heads.join('|') === 'Shared Winget package|Packages folders' && pk.orph && pk.shared.includes('init.intunewin') && await page.isVisible('#rpBackup'), `${label}: Settings > Storage - the shared package and the packages folders in parts of their own, the backup`, JSON.stringify(pk));
           await shot('settings-packaging');
         }
         check(await page.isVisible(`#sec-${sec}`) && !(await page.isVisible('#sec-connection')), `${label}: Settings > ${sec} shows only its own cards`);

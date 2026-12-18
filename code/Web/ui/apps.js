@@ -14,7 +14,7 @@ const statusHelp = {
   'Has App ID': 'The catalog has an App ID - not yet checked against Intune (no connection, or Intune could not be read).',
   'No App ID': 'Not in Intune yet, and no settings of its own: Send to Intune uses the default values. If it is already in Intune, Checks offers to link it.',
   'Metadata saved - ready to deploy': 'Not in Intune yet. Its own settings are saved - Send to Intune creates it with them.',
-  'Package missing': 'Its .intunewin isn\'t in the packages folder - More > Package builds it, or Settings > Packaging for Winget apps.',
+  'Package missing': 'Its .intunewin isn\'t in the packages folder - More > Package builds it, or Settings > Storage for Winget apps.',
   'Custom package': 'Has a Winget ID but deploys its own .intunewin instead of the shared Winget package.',
 };
 // A list to pick apps from (dependencies): the chosen ones as chips on top
@@ -628,7 +628,7 @@ function showManagedState() {
   $('arAutoRow').hidden = has; $('arUrlRow').hidden = has;
   // "Winget package to watch" is for an app with its own installer - not beside a Winget ID box (2.38.61: a new Winget app showed both).
   $('aWatchRow').hidden = has || editorSrc !== 'own';
-  $('aManaged').parentElement.title = has ? 'Install a fixed version (the App version) and release new versions ' + releaseRoute() + ' - Settings > Updates'
+  $('aManaged').parentElement.title = has ? 'Install a fixed version (the App version) and release new versions ' + releaseRoute() + ' - Settings > Releases'
     : 'Release new versions of this package ' + releaseRoute() + '. Needs a detection rule that compares a version (MSI, or file/registry by version) - a release updates it to the new version.';
 }
 $('aWinget').addEventListener('input', showManagedState);
@@ -2031,7 +2031,7 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
   const why = {
     replacepkg: !one ? 'Select exactly one app.' : !one.hasAppId ? 'This app isn\'t in Intune yet - Send to Intune uploads its package.' : (one.wingetId || one.office) ? 'Only for an app with a custom package.' : 'Not for Microsoft\'s own apps in Intune.',
     edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - More > Whole catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
-    package: 'Winget apps use the shared package (Settings > Packaging).', pull: 'Only for apps already in Intune (with an App ID).',
+    package: 'Winget apps use the shared package (Settings > Storage).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
     deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', removestd: any ? 'None of them has its standard groups.' : 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
     replacegroup: any ? 'None of the selected apps is assigned to a group.' : 'Select one or more apps first.',

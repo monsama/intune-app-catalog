@@ -363,10 +363,10 @@ async function openTenantSetup() {
         [`Create ${r.missingGroups.length} group${r.missingGroups.length === 1 ? '' : 's'}`, 'Create them as empty security groups', () => createGroups(r.missingGroups, () => openTenantSetup())],
         ['Open Groups', 'The Groups page, showing the groups Entra ID doesn\'t have - to create them one by one and add members', () => { $('dlgTenantSetup').close(); showView('groups'); $('groupShow').value = 'missing'; if (groupsLoaded) renderGroupList(); }]]),
     step(3, 'Send the apps to Intune', states[2], 'Every app in the catalog is in Intune.',
-      `${r.notDeployed.length} app${r.notDeployed.length === 1 ? ' isn\'t' : 's aren\'t'} in Intune yet - ${ready.length} ready to send${r.notReady.length ? `, ${r.notReady.length} not ready` : ''}. Send to Intune runs them in dependency order.${r.sharedMissing ? ' The shared Winget package isn\'t built yet: Settings > Packaging & folders builds it - every Winget app needs it.' : ''}`,
+      `${r.notDeployed.length} app${r.notDeployed.length === 1 ? ' isn\'t' : 's aren\'t'} in Intune yet - ${ready.length} ready to send${r.notReady.length ? `, ${r.notReady.length} not ready` : ''}. Send to Intune runs them in dependency order.${r.sharedMissing ? ' The shared Winget package isn\'t built yet: Settings > Storage builds it - every Winget app needs it.' : ''}`,
       el('div', {}, list(r.notDeployed), reasons),
       [[`Send ${ready.length} app${ready.length === 1 ? '' : 's'}...`, 'Opens Send to Intune for the apps that are ready - nothing starts until you confirm there', () => openDeploy(ready.length ? ready : r.notDeployed)],
-        ...(r.sharedMissing ? [['Open Packaging', 'Settings > Packaging & folders: download the packaging tool and build the shared Winget package', () => { $('dlgTenantSetup').close(); showSettings('packaging'); }]] : [])]),
+        ...(r.sharedMissing ? [['Open Packaging', 'Settings > Storage: download the packaging tool and build the shared Winget package', () => { $('dlgTenantSetup').close(); showSettings('packaging'); }]] : [])]),
     step(4, 'Send the groups', states[3], 'No app in Intune has groups to send.',
       `${r.pushGroups.length} deployed app${r.pushGroups.length === 1 ? ' has' : 's have'} groups in the catalog. Deploys push them already (Settings > Apps & defaults); Send assignments compares the catalog with Intune and shows what would change - "nothing to change" means it's done.`, list(r.pushGroups),
       [['Send assignments...', 'Compare the catalog\'s groups with Intune, then apply', () => openPushGroups(r.pushGroups)]]));
@@ -433,7 +433,7 @@ async function openRelease(name, opts = {}) {
   $('relPreflight').replaceChildren(...(r.preflight || []).map(t => el('li', { text: t }))); $('relPreflight').hidden = !(r.preflight || []).length;
   // No pilot groups (2.38.40): the release goes to everyone straight away - the app's own groups - instead of not at all.
   const noPilot = !r.pilotGroups.length;
-  $('relGroups').textContent = noPilot ? 'No pilot groups - it goes to everyone at once. To try new versions on a few devices first, choose pilot groups in Settings > Updates.' : `Pilot groups: ${r.pilotGroups.join(', ')}.${(r.rings || []).length > 1 ? ` Then ${r.rings.slice(1).map(x => x.name).join(', then ')}, then everyone.` : ''}`;
+  $('relGroups').textContent = noPilot ? 'No pilot groups - it goes to everyone at once. To try new versions on a few devices first, choose pilot groups in Settings > Releases.' : `Pilot groups: ${r.pilotGroups.join(', ')}.${(r.rings || []).length > 1 ? ` Then ${r.rings.slice(1).map(x => x.name).join(', then ')}, then everyone.` : ''}`;
   $('relFast').checked = !!opts.fast && !!r.pilotGroups.length; $('relFastNote').textContent = `(pilot for ${r.fastTrackHours || 4} hours, then everyone)`;
   $('relFast').closest('label').hidden = noPilot;
   $('relErr').hidden = true; $('relLog').hidden = true; $('relLog').textContent = '';
@@ -447,7 +447,7 @@ async function openRelease(name, opts = {}) {
     $('relFast').closest('label').hidden = true;
     $('btnRelGo').textContent = 'Update to new version'; $('btnRelGo').title = 'Set the new version and send it to the app in Intune';
   } else {
-  if (r.noGroups) { $('relErr').textContent = r.noGroupsWhy || `${name} has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first.`; $('relErr').hidden = false; } 
+  if (r.noGroups) { $('relErr').textContent = r.noGroupsWhy || `${name} has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Releases) first.`; $('relErr').hidden = false; } 
   $('btnRelGo').textContent = noPilot ? 'Release to everyone' : 'Release to pilot';
   }
   if (!relInPlace) $('btnRelGo').title = noPilot ? 'Create the new version in Intune, superseding the current one, and give it the app\'s groups' : 'Create the new version in Intune, superseding the current one, and assign it to the pilot groups';

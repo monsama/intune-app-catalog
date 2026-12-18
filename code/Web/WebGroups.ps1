@@ -830,7 +830,7 @@ function Global:Rename-WebOlderGroupLinks {
 }
 
 function Global:Get-WebOlderGroupSuggestion {
-    # A group name for an app's older-version devices: Settings > Updates "Name of new update groups" with {app} as the
+    # A group name for an app's older-version devices: Settings > Releases "Name of new update groups" with {app} as the
     # app's name in lower case (2.38.102 - before, one tenant's own naming was built in), "7-zip-update" by default.
     param([string]$AppName, [string]$Pattern)
     $slug = ConvertTo-GroupNameSlug $AppName
@@ -1354,7 +1354,7 @@ function Global:Update-WebOlderGroups {
         $text = "$($g): $($started.added) device(s) with an older version in it$(if ($started.removed) { ", $($started.removed) up to date taken out" })$(if ($started.only -and $started.left) { "; $($started.left) other(s) with an older version not added - only the devices chosen go in it" })$(if (-not $started.complete) { " - nothing taken out this time: $($started.note)" })."
         $out.Add(@{ app = $app; outcome = 'groups'; text = $text })
     }
-    # Every app its update group (2.38.123, Settings > Updates): the managed apps that have none yet get one - made,
+    # Every app its update group (2.38.123, Settings > Releases): the managed apps that have none yet get one - made,
     # Required for the app, every device with an older version in it. Their groups are sent together at the end (one
     # send per app made Intune notify the devices again and again - 2.38.107).
     if ($Auto) {

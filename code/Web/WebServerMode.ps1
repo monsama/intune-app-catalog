@@ -359,7 +359,7 @@ function Global:New-AppSelfSignedCertificate {
 # ---------------------------------------------------------------- the nightly run without Windows' scheduled tasks
 function Global:Invoke-WebServerSchedule {
     <#
-      Called by the server's loop every half minute. When the nightly run is on (Settings > Nightly run & alerts):
+      Called by the server's loop every half minute. When the nightly run is on (Settings > Nightly run):
       the run at its time each day - and once the container is back when it was down at that time - and the
       fast-track run every 2 hours, each as its own process (IntuneDeployment.ps1 -RunUpdates), as Windows'
       scheduled tasks would start it. Never two at once; when each last started is kept in data\server-schedule.json.

@@ -590,7 +590,8 @@ function showView(v) {
   try { localStorage.setItem('view', v); } catch (e) { }
   navPush({ view: v });
 }
-// Settings has four sections: Connection, Defaults, Packaging & folders, Diagnostics. -sec: one of them, or the last one shown.
+// Settings' sections (2.80.36): Connection, Apps & defaults, Releases, Nightly run, Reports & alerts, Security, Storage,
+// Diagnostics, About. -sec: one of them, or the last one shown.
 let settingsSec = (() => { try { return localStorage.getItem('settingsSec') || 'connection'; } catch (e) { return 'connection'; } })();
 function showSettings(sec) {
   if (sec) settingsSec = sec;
@@ -601,6 +602,8 @@ function showSettings(sec) {
   if (settingsSec === 'automation' && typeof loadUpdateRuns === 'function') loadUpdateRuns();
   if (settingsSec === 'connection' && typeof loadSignIn === 'function') loadSignIn();
   if (settingsSec === 'about' && typeof loadAbout === 'function') loadAbout();
+  if (settingsSec === 'security' && typeof loadSecurity === 'function') loadSecurity();
+  if (typeof syncNeeds === 'function') syncNeeds();
   try { localStorage.setItem('settingsSec', settingsSec); } catch (e) { }
 }
 // Switches to the Settings tab without going through showView again.

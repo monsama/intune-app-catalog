@@ -356,7 +356,7 @@ function Global:Get-WebAttention {
     # The nightly task's own runs: not the fast-track checks (every 2 hours while a fix is in pilot) nor a plan-only click.
     $lastNightly = @($runs.runs | Where-Object { -not $_.fastTrack -and -not $_.planOnly }) | Select-Object -First 1
     if ($sch.exists -and $lastNightly -and [DateTimeOffset]::TryParse([string]$lastNightly.started, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::None, [ref]$lastAt) -and ([DateTimeOffset]::Now - $lastAt).TotalHours -gt 36) {
-        & $add 'warn' 'The nightly run hasn''t run lately' "The last run started $(Format-Count ([int]([DateTimeOffset]::Now - $lastAt).TotalDays) 'day') ago, though it is scheduled every day - the computer may have been off, or the task couldn't start (Settings > Nightly run & alerts shows the schedule; Run now tries it)." 'settings:automation'
+        & $add 'warn' 'The nightly run hasn''t run lately' "The last run started $(Format-Count ([int]([DateTimeOffset]::Now - $lastAt).TotalDays) 'day') ago, though it is scheduled every day - the computer may have been off, or the task couldn't start (Settings > Nightly run shows the schedule; Run now tries it)." 'settings:automation'
     }
     if (@($apps | Where-Object { $_.managedUpdates }).Count -and -not $sch.exists -and $sch.supported) { & $add 'info' 'Nightly run not scheduled' 'Managed updates only move when someone clicks - schedule the nightly run.' 'settings:automation' }
     $summary = $null
@@ -367,7 +367,7 @@ function Global:Get-WebAttention {
         [ordered]@{ done = $configured; title = 'Connect to Intune'; text = 'The app registration, its certificate and a test sign-in.'; go = 'settings:connection' }
         # Packaging is a step only when there is something to do: IntuneWinAppUtil.exe chosen and not here. The shared
         # Winget package builds itself (Initialize-SharedWingetPackage) - no step for it.
-        $(if ((Get-PackagerChoice) -eq 'tool' -and -not ($tool -and (Test-Path -LiteralPath $tool))) { [ordered]@{ done = $false; title = 'Packaging'; text = 'IntuneWinAppUtil.exe is chosen and not here - download it, or switch to the built-in packager (Settings > Packaging).'; go = 'settings:packaging' } })
+        $(if ((Get-PackagerChoice) -eq 'tool' -and -not ($tool -and (Test-Path -LiteralPath $tool))) { [ordered]@{ done = $false; title = 'Packaging'; text = 'IntuneWinAppUtil.exe is chosen and not here - download it, or switch to the built-in packager (Settings > Storage).'; go = 'settings:packaging' } })
         [ordered]@{ done = [bool]@($Global:App.PilotGroups).Count; title = 'Choose the pilot groups'; text = 'A few test devices that get new versions first.'; go = 'settings:updates' }
         [ordered]@{ done = [bool]$apps.Count; title = 'Add your first apps'; text = 'From winget, an installer or a script - or the apps already in Intune (Checks).'; go = 'add' }
         [ordered]@{ done = [bool]@($apps | Where-Object { $_.appId }).Count; title = 'Send them to Intune'; text = 'Select apps on the Apps page and Send to Intune.'; go = 'apps:notdeployed' }

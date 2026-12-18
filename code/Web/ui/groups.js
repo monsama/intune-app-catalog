@@ -827,7 +827,7 @@ async function openRemoveStdGroups(names) {
     if (window.wcSetup) wcSetup(d);
   }
   $('rsTitle').textContent = list.length === 1 ? `Remove ${list[0].name}'s standard groups` : `Remove the standard groups of ${nWord(list.length, 'app')}`;
-  $('rsText').textContent = "Its own standard groups (named as in Settings > Updates) are taken off - its other groups stay as they are. The catalog's change can be undone (Recent changes).";
+  $('rsText').textContent = "Its own standard groups (named as in Settings > Releases) are taken off - its other groups stay as they are. The catalog's change can be undone (Recent changes).";
   $('rsRows').replaceChildren(...rows.map((x, i) => el('tr', {},
     el('td', {}, (() => { const c = el('input', { type: 'checkbox', 'data-rs': String(i), 'aria-label': `${x.name} (${roleWord[x.field]}, ${x.app})` }); c.checked = true; c.addEventListener('change', rsNote); return c; })()),
     el('td', { class: 'mono wrapany', text: x.name }), el('td', {}, el('span', { class: 'pill fixw ' + (x.field === 'uninstallFor' ? 'muted' : 'info'), text: roleWord[x.field] })),
@@ -1200,7 +1200,7 @@ const swCls = m => m >= 9 ? 'err' : m >= 7 ? 'warn' : 'info';
 function swRisk(x) {
   const c = x.cve;
   if (!c || !c.product) return '';
-  if (!c.checked) return el('span', { class: 'muted', text: 'not looked up', title: `NVD product ${c.product} - the nightly run looks it up (Settings > Automation)` });
+  if (!c.checked) return el('span', { class: 'muted', text: 'not looked up', title: `NVD product ${c.product} - the nightly run looks it up (Settings > Security)` });
   if (!c.max) return el('span', { class: 'muted', text: 'none known', title: `NVD product ${c.product}` });
   return el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS ${c.max}`, title: `Known vulnerabilities on ${nWord(c.devices, 'device')} (NVD, ${c.product})` });
 }
@@ -1219,7 +1219,7 @@ function swCveFacts(x) {
   const worst = Object.entries(c.versions || {}).sort((p, q) => q[1].max - p[1].max)[0];
   const list = worst ? el('div', { class: 'swcves' }, ...worst[1].items.map(i => el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(i.id)}`, target: '_blank', rel: 'noopener', class: 'swcve', title: i.text || '' }, el('span', { class: `pill ${swCls(i.score)}`, text: String(i.score) }), ' ', i.id))) : '';
   const state = !c.product ? el('span', { class: 'muted', text: 'no NVD product - not looked up' })
-    : !c.checked ? el('span', { class: 'muted', text: 'not looked up yet (the nightly run, Settings > Automation)' })
+    : !c.checked ? el('span', { class: 'muted', text: 'not looked up yet (the nightly run, Settings > Security)' })
     : !c.max ? el('span', { class: 'muted', text: 'none known in its versions' })
     : el('span', {}, el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS up to ${c.max}` }), ` on ${nWord(c.devices, 'device')}`);
   return [el('span', { class: 'k', text: 'Vulnerabilities' }), el('span', { class: 'v' }, state, list),

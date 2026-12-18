@@ -53,7 +53,7 @@ function Global:Get-WebReleaseDecision {
     # so, and that Promote gives it to everyone (as a release does by itself when there are no pilot groups).
     $none = -not ([int]$Counts.installed + [int]$Counts.failed + [int]$Counts.pending + [int]$Counts.notInstalled)
     if (-not $rule.FastTrack -and ($Pilot.unassigned -or ($none -and -not @(Get-ReleaseRingGroups -Rings $rings -Ring $ring).Count))) {
-        $why = if ($Pilot.unassigned) { "It was never assigned to the pilot groups" } else { "There are no pilot groups (Settings > Updates)" }
+        $why = if ($Pilot.unassigned) { "It was never assigned to the pilot groups" } else { "There are no pilot groups (Settings > Releases)" }
         return @{ Action = 'promote'; Reason = "$why - no device gets it while it is in pilot. Promote gives it to everyone (the app's groups); or set pilot groups first."; Rule = $rule; Ring = $ring; RingCount = $rings.Count; RingName = [string]$rings[$ring].Name }
     }
     # A fast-track release skips the rings: one stage, then everyone.
@@ -168,7 +168,7 @@ function Global:Get-WebReleaseNoGroupsText {
     $name = [string]$App.appName
     $dependents = @(@($Catalog.Apps) | Where-Object { $_.metadata -and (@($_.metadata.dependencies) | Where-Object { ([string]$_) -ieq $name }) } | ForEach-Object { [string]$_.appName })
     if ($dependents.Count) { return "$name is a dependency of $($dependents -join ', ') and has no groups of its own - a release would be a new app in Intune, and they would still depend on the old one. Turn off managed updates for it, then update it in place: Replace package (More menu) after changing its version." }
-    return "$name has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Updates) first."
+    return "$name has no Required or Available groups, and there are no pilot groups - the new version would go to nobody. Add its groups (the editor's Assignments) or pilot groups (Settings > Releases) first."
 }
 
 function Global:Start-WebRelease {
@@ -210,7 +210,7 @@ function Global:Start-WebRelease {
     }
     if (-not $own -and -not $asPackage) { [void](Initialize-SharedWingetPackage) }
     $pkg = if ($asPackage) { @{ Found = $true; Path = [string]$asPackage.path } } else { Resolve-AppPackagePath -AppName $a.appName -Uncommon $own -PackagePath $a.packagePath }
-    if (-not $pkg.Found) { return @{ ok = $false; error = $(if ($own) { "$name has no package to upload - upload the new installer in its editor (App) - this release then builds and sends it." } else { "The shared Winget package (init.intunewin) isn't built yet - Settings > Packaging & folders builds it." }) } }
+    if (-not $pkg.Found) { return @{ ok = $false; error = $(if ($own) { "$name has no package to upload - upload the new installer in its editor (App) - this release then builds and sends it." } else { "The shared Winget package (init.intunewin) isn't built yet - Settings > Storage builds it." }) } }
     $defaults = $null
     $m = $a.metadata
     if (-not $m) { $defaults = Get-DefaultAppMetadata -AppName $a.appName -WingetId $a.wingetId -Uncommon $own; $m = $defaults }
@@ -342,7 +342,7 @@ function Global:Start-WebReleaseAssign {
     }
     # Assigned to nobody (2.38.42): a pilot with no groups would wait for ever, a promote without the app's groups
     # (they live only in the portal, or weren't read) would leave every version assigned to nobody once 'retire' runs.
-    if ($step -in 'pilot', 'advance' -and -not @($g.Required).Count) { return @{ ok = $false; error = "There are no pilot groups for $($a.appName) $($pilot.version) - promote it instead: it goes to everyone (Settings > Updates sets pilot groups)." } }
+    if ($step -in 'pilot', 'advance' -and -not @($g.Required).Count) { return @{ ok = $false; error = "There are no pilot groups for $($a.appName) $($pilot.version) - promote it instead: it goes to everyone (Settings > Releases sets pilot groups)." } }
     if ($step -in 'promote', 'rollback' -and -not (@($g.Required).Count + @($g.Available).Count)) { return @{ ok = $false; error = "$($a.appName) has no Required or Available groups in the catalog - $(if ($step -eq 'promote') { 'promoting' } else { 'rolling back' }) would leave it assigned to nobody. Add its groups (the editor's Assignments) first." } }
     $gid = Add-WebGroupIdsToConfig $config; if ($gid) { return @{ ok = $false; error = $gid } }
     # The pilot assignment done: the release is no longer waiting for it.
