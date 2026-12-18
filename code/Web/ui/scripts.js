@@ -142,7 +142,7 @@ async function openScriptStatus(x) {
   if (wcResume('dlgScriptStatus')) return;
   $('sStatusTitle').textContent = 'Run status - ' + x.displayName;
   $('sStatusSummary').textContent = 'Reading how the script went on each device...';
-  $('sStatusRows').replaceChildren();
+  $('sStatusRows').replaceChildren(); $('sStatusWrap').hidden = true;
   $('dlgScriptStatus').showModal();
   const r = await api('/api/script-runstatus', { id: x.id });
   if (!r.ok) { $('sStatusSummary').textContent = r.error; return; }
@@ -150,4 +150,6 @@ async function openScriptStatus(x) {
   $('sStatusRows').replaceChildren(...r.rows.map(y => el('tr', {}, el('td', { text: y.device }), el('td', { text: y.user }),
     el('td', {}, el('span', { class: 'pill fixw ' + (y.state === 'Success' ? 'ok' : y.state === 'Failed' ? 'err' : 'muted'), text: y.state })),
     el('td', { class: 'v', text: y.result }), el('td', { class: 'chg', text: y.error }), el('td', { text: y.lastRun }))));
+  // 2.80.36: no run reported yet - the sentence alone, not an empty table under it.
+  $('sStatusWrap').hidden = !r.rows.length;
 }

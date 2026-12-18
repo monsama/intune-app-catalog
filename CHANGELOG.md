@@ -15,6 +15,7 @@
 - Settings > Security has "Test the key". It asks the NVD once with the pasted key (or the saved one) and says whether the NVD takes it. Nothing is saved.
 - Settings > Security has "What it found": the critical and high counts and the programs with the worst known vulnerabilities. "Show vulnerable programs" opens Devices > Software filtered to them.
 - An app's Devices list has "Retry now..." on a failed device. It copies a script to run on that PC as administrator, and Intune tries the install again within minutes instead of after 24 hours. "Why installs fail" offers the same script.
+- A platform script's Run status with no run reported yet shows the sentence alone, without an empty table under it.
 - The reset script clears the Intune agent's state for every Win32 app. This is the reset that worked on a stuck PC. A reset of one app could leave the agent waiting, because the agent records when it last looked at an app under a hashed name that does not contain the app's ID. Installed apps are only detected again, not installed again.
 
 ## 2.80.35
