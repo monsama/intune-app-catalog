@@ -1046,6 +1046,8 @@ try {
         const r = { log: o.log, inlineHidden: $('groupLog').hidden, title: $('runTitle').textContent, open: $('dlgRun').open, check: c.log };
         runHead = null; $('dlgRun').close(); jobRunning = was.j; buildLoopRunning = was.b; runFlowNow = was.f; return r; });
       check(rc.log === 'runLog' && rc.inlineHidden && rc.title === 'Updating ZZ Group' && rc.open && rc.check === 'checkLog', `${label}: an action's log goes to the corner card with its title; Checks keeps its own`, JSON.stringify(rc));
+      // On the Apps list (2.80.38: Software is a view of its own now - the steps above may have left it open).
+      await page.evaluate(() => showView('apps'));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();
