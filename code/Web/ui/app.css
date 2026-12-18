@@ -3216,3 +3216,7 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 .actnotif { max-height: 60vh; overflow: auto; }
 #actLogText { max-height: 60vh; min-height: 200px; }
 .bellfoot { border-top: 1px solid var(--bd2); padding: 8px 10px 4px; text-align: right; }
+
+/* Sweep 2.80.38: Checks' count on the Apps entry - a dot, so it shows on every page (Checks is a view of Apps now). */
+.tab[data-checks] { position: relative; }
+.tab[data-checks]::before { content: ''; position: absolute; top: 8px; left: 26px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }

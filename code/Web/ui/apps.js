@@ -1330,7 +1330,7 @@ async function undoLast(direct) {
   toast(`Undid "${r.label}": ${nWord(r.restored.length, 'app')} restored.${r.skipped.length ? ' Left alone: ' + r.skipped.join(', ') + '.' : ''}`, r.skipped.length > 0);
   await loadApps();
   if (groupsLoaded) loadGroups();
-  if ($('dlgRecent').open) openRecent();
+  if ($('dlgRecent').open && actTab === 'changes') openRecent();
 }
 
 // ---------------------------------------------------------------- Recent changes: the catalog's history, with Undo
@@ -1383,11 +1383,19 @@ function openActivity(tab) {
   actShow(tab || 'changes');
 }
 for (const b of document.querySelectorAll('[data-act-tab]')) b.addEventListener('click', () => actShow(b.dataset.actTab));
+document.querySelector('.acttabs').addEventListener('keydown', e => {
+  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const bs = [...document.querySelectorAll('[data-act-tab]')], i = bs.findIndex(b => b.dataset.actTab === actTab);
+  const to = e.key === 'Home' ? bs[0] : e.key === 'End' ? bs[bs.length - 1] : bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
+  actShow(to.dataset.actTab); to.focus();
+});
 $('actLogFilter').addEventListener('input', actRenderLog);
 $('btnActNotifRead').addEventListener('click', () => { bellMarkRead(); actRenderNotif(); });
 async function openRecent() {
   if (!$('dlgRecent').open) { if (wcResume('dlgRecent')) return; $('recentFilter').value = ''; }
-  if (actTab !== 'changes') actShow('changes');
+  // The Catalog changes tab shown - set here, not through actShow (it would read the history a second time).
+  if (actTab !== 'changes') { actTab = 'changes'; for (const b of document.querySelectorAll('[data-act-tab]')) { const on = b.dataset.actTab === 'changes'; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; } $('actNotif').hidden = true; $('actLog').hidden = true; $('actChanges').hidden = false; }
   $('recentNote').textContent = 'Reading...';
   if (!$('dlgRecent').open) $('dlgRecent').showModal();
   const r = await api('/api/catalog-history', { limit: 300 });
@@ -2735,7 +2743,8 @@ $('aAppId').addEventListener('blur', () => { $('aAppId').readOnly = true; });
 // A typed App ID: its type looked up the same way, then what it can be shown again.
 $('aAppId').addEventListener('change', () => { editorIntuneType = linkedIntuneType($('aAppId').value); editorSrcAtOpen = editorSrc; showSrc(); });
 
-$('dlgRecent').addEventListener('wcrestore', () => openRecent());
+// Restored from the tray (sweep 2.80.38): on the tab it was left on.
+$('dlgRecent').addEventListener('wcrestore', () => { if (actTab === 'changes') openRecent(); else actShow(actTab); });
 
 // The header's checkbox: every app in this view, or none.
 (function pickAllBox() {

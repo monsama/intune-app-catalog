@@ -1147,6 +1147,8 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
 async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
   if ($('viewSoftware').hidden) { showView('software'); if (!fresh) return; }
+  // Not connected (sweep 2.80.38): said, as Devices says it - not Intune's raw error in the table.
+  if (typeof devConnected === 'function' && !devConnected()) { swAll = null; $('swChips').replaceChildren(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' }))); return; }
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });
@@ -1239,7 +1241,7 @@ function swDetail(x) {
       if (btn.getAttribute('aria-expanded') === 'true') { list.replaceChildren(); btn.setAttribute('aria-expanded', 'false'); return; }
       btn.disabled = true; list.replaceChildren(el('span', { class: 'muted', text: 'Reading...' }));
       const d = await api('/api/software-devices', { id: v.id }); btn.disabled = false; btn.setAttribute('aria-expanded', 'true');
-      list.replaceChildren(...(!d.ok ? [el('span', { class: 'formerror', text: d.error })] : d.devices.length ? d.devices.map(dv => el('button', { type: 'button', class: 'chip linkchip', text: dv.name || dv.id, title: [dv.user, dv.lastSync ? 'synced ' + fmtWhen(dv.lastSync) : ''].filter(Boolean).join(' · '), onclick: ev => { ev.stopPropagation(); if (dv.id) openDevicePage(dv.id); } })) : [el('span', { class: 'muted', text: 'Intune names no device for it now.' })]));
+      list.replaceChildren(...(!d.ok ? [el('span', { class: 'formerror', text: d.error })] : d.devices.length ? d.devices.map(dv => el('button', { type: 'button', class: 'chip linkchip', text: dv.name || dv.id, title: [dv.user, dv.lastSync ? 'synced ' + fmtWhen(dv.lastSync) : ''].filter(Boolean).join(' · '), onclick: ev => { ev.stopPropagation(); if (dv.id) { showView('devices'); openDevicePage(dv.id); } } })) : [el('span', { class: 'muted', text: 'Intune names no device for it now.' })]));
     } });
     const old = !!(wg && !wg.lags && v.version && cmpVersion(v.version, wg.version) < 0);
     const fill = el('span'); fill.style.width = `${Math.max(3, Math.round(100 * (v.devices || 0) / maxDev))}%`;

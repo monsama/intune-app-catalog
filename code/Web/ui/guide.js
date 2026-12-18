@@ -416,9 +416,10 @@ function panelTabs(p, a) {
   };
   nav.append(...panelTabList.filter(([k]) => k !== 'devices' || a.hasAppId).map(([k, t]) => el('button', { type: 'button', role: 'tab', class: 'ptab', 'data-ptab': k, text: t, onclick: () => show(k) })));
   nav.addEventListener('keydown', e => {
-    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
     const tabs = [...nav.children], i = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
-    const next = tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; show(next.dataset.ptab); next.focus();
+    const next = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1] : tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; show(next.dataset.ptab); next.focus();
   });
   p.replaceChildren(...(head ? [head] : []), nav, ov, body);
   show(nav.querySelector(`[data-ptab="${panelTab}"]`) ? panelTab : 'overview');
@@ -1705,6 +1706,8 @@ async function apRenderPart(a, seq, body, tab) {
     // Refresh (2.80.7): Intune's report read again now - waiting for a sync, F5 was the only way.
     const refresh = el('button', { type: 'button', class: 'btn small', text: 'Refresh', title: 'Read the install status from Intune again now (not the copy of the last minutes) - after a sync, devices report within minutes', onclick: async e => {
       e.currentTarget.disabled = true; apFresh = true;
+      // In the side panel (sweep 2.80.38): its own Devices tab read again - not the app page's parts.
+      if (!body.closest('#apBody')) { try { await apRenderPart(a, apSeq, body, 'devices'); } finally { apFresh = false; } return; }
       try { await Promise.all(['devices', 'overview'].map(k => { const b = document.querySelector(`#apsec-${k} .apsecbody`); return b && b.dataset.read ? apLoadPart(a, apSeq, b, k) : null; })); } finally { apFresh = false; }
     } });
     // Try again on all devices (2.80.20) - beside Refresh, for any app with a package in Intune.
