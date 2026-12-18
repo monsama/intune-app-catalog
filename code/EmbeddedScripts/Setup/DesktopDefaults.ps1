@@ -20,6 +20,8 @@ $LogName = 'WindowsDesktopDefaults'
 # 2.80.31: a higher $SettingsVersion sets the PC and the default profile (new users) again - the profiles already on the
 # PC only the first time, so what their users changed since stays. $true: those profiles get it again too.
 $OverwriteUsers = $false
+# Only $true overwrites - anything else typed here counts as off.
+if ($OverwriteUsers -isnot [bool]) { $OverwriteUsers = $false }
 # Common.ps1 below reads these four - all of them must be set.
 if (-not ($SettingsVersion -and $SetupName -and $MarkerKey -and $LogName)) { exit 1 }
 
