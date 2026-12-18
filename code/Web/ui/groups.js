@@ -1147,12 +1147,11 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
 async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
   if ($('viewSoftware').hidden) { showView('software'); if (!fresh) return; }
-  // Not connected (sweep 2.80.38): said, as Devices says it - not Intune's raw error in the table.
-  if (typeof devConnected === 'function' && !devConnected()) { swAll = null; $('swChips').replaceChildren(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' }))); return; }
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });
-  if (!r.ok) { $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'formerror', text: r.error }))); return; }
+  // Not connected (sweep 2.80.38): said as Devices says it, not as an error.
+  if (!r.ok) { const off = !devConnected(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: off ? 'muted' : 'formerror', text: off ? 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' : r.error }))); return; }
   swAll = r.items || []; swWinget = !!r.wingetRead;
   $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`;
   drawSoftware();
