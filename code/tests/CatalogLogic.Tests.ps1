@@ -224,6 +224,11 @@ $testableFunctionNames = @(
     "Get-CveFindings",
     "Get-AppCredentialHealth",
     "Get-CveUrgentFix",
+    "Get-StorePackageName",
+    "Get-SoftwareMatchers",
+    "Find-SoftwareCatalogApp",
+    "Get-SoftwareLinkSuggestion",
+    "Test-WindowsOwnPackage",
     "New-RemovedAppDetectionScript",
     "Test-WingetScopeFree",
     "Get-PeFileVersion",
@@ -4449,6 +4454,26 @@ $ufLow = Get-CveUrgentFix -Current @($ufCur[2]) -Next @()
 $ufNone = Get-CveUrgentFix -Current @() -Next @()
 $nsCheck = Get-AppSendCheck -Facts @{ Kind = 'winget'; NoScopeCheck = $true }
 Assert-True ($ufYes.Urgent -and @($ufYes.Ids) -join ',' -eq 'CVE-1' -and $ufYes.Max -eq 9.8 -and $ufYes.Text -match '1 known vulnerability .*CVSS 9 or more \(CVE-1; highest 9\.8\)' -and -not $ufStill.Urgent -and -not $ufLow.Urgent -and -not $ufNone.Urgent -and (Get-CveUrgentFix -Current @($ufCur[2]) -Next @() -Min 7).Urgent -and @($nsCheck.Checked) -notcontains 'install scope' -and $nsCheck.Level -eq 'ok') "Urgent fix (2.80.29): a newer version fixing a critical vulnerability is urgent - not one it still has, nor a lower score; install scope only once checked" $ufYes.Text
+
+# 2.80.32: Devices > Software - which catalog app a program on devices is: its name, a name linked by hand, its Store or
+# MSIX package, the nightly run's name, Microsoft 365 Apps' names; a suggestion for one that fits none; Windows' own left out.
+$swApps = @(
+    [pscustomobject]@{ appName = 'Company Portal'; wingetId = '9WZDNCRFJ3PZ' }, [pscustomobject]@{ appName = 'HP Support Assistant'; wingetId = 'HP.SupportAssistant'; msixFamily = 'AD2F1837.HPSupportAssistant_v10z8vjag6ke6' },
+    [pscustomobject]@{ appName = 'Microsoft 365 Apps'; office = [pscustomobject]@{ channel = 'Current' } }, [pscustomobject]@{ appName = 'KeePass'; wingetId = 'DominikReichl.KeePass' },
+    [pscustomobject]@{ appName = 'Infor COM'; inventoryNames = @('InforClient_PROD77_1') }, [pscustomobject]@{ appName = '7-Zip'; wingetId = '7zip.7zip' },
+    [pscustomobject]@{ appName = 'Microsoft OLE DB Driver 18 for SQL Server'; wingetId = 'Microsoft.SQLServer.OLEDBDriver.18' }, [pscustomobject]@{ appName = 'Lenovo Vantage'; wingetId = '9WZDNCRFJ4MV' })
+$swM = @(Get-SoftwareMatchers -Apps $swApps -Hints @{ 'KeePass' = 'KeePass Password Safe' })
+$swCases = @(@('Microsoft.CompanyPortal', 'Company Portal|store'), @('AD2F1837.HPSupportAssistant', 'HP Support Assistant|store'), @('Microsoft 365 Apps for Business - de-de', 'Microsoft 365 Apps|office'),
+    @('Microsoft 365 - fr-fr', 'Microsoft 365 Apps|office'), @('KeePass Password Safe 2.56', 'KeePass|hint'), @('InforClient_PROD77_1', 'Infor COM|link'), @('InforClient_TEST77_2', ''),
+    @('7-Zip 19.00 (x64 edition)', '7-Zip|name'), @('E046963F.LenovoCompanion', 'Lenovo Vantage|store'), @('Microsoft OneNote - de-de', ''))
+$swBad = @($swCases | Where-Object { $h = Find-SoftwareCatalogApp -Name $_[0] -Matchers $swM; $(if ($h) { "$($h.App)|$($h.How)" } else { '' }) -ne $_[1] } | ForEach-Object { $h = Find-SoftwareCatalogApp -Name $_[0] -Matchers $swM; "$($_[0]) -> $(if ($h) { "$($h.App)|$($h.How)" })" })
+$sgCases = @(@('KeePass Password Safe 2.61', 'KeePass'), @('Microsoft OLE DB Driver for SQL Server', 'Microsoft OLE DB Driver 18 for SQL Server'), @('Microsoft OLE DB Driver 18 for SQL Server (x64)', 'Microsoft OLE DB Driver 18 for SQL Server'), @('Something Else', ''), @('Infor COM Starter', 'Infor COM'))
+$sgBad = @($sgCases | Where-Object { (Get-SoftwareLinkSuggestion -Name $_[0] -Apps $swApps) -ne $_[1] } | ForEach-Object { "$($_[0]) -> $(Get-SoftwareLinkSuggestion -Name $_[0] -Apps $swApps)" })
+$msPub = 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
+$winOk = (Test-WindowsOwnPackage 'Microsoft.UI.Xaml.2.8' $msPub) -and (Test-WindowsOwnPackage 'WindowsWorkload.Manager.1' $msPub) -and (Test-WindowsOwnPackage 'Microsoft.BingWeather' $msPub) -and -not (Test-WindowsOwnPackage 'MSTeams' $msPub) -and -not (Test-WindowsOwnPackage 'Microsoft.CompanyPortal' $msPub) -and -not (Test-WindowsOwnPackage 'Microsoft Edge' 'Microsoft Corporation') -and -not (Test-WindowsOwnPackage 'SpotifyAB.SpotifyMusic' 'CN=453637B3-4E12-4CDF-B0D3-2A3C863BF6EF')
+$ivApp = ConvertTo-AppRecord ([pscustomobject]@{ appName = 'Infor COM'; inventoryNames = @('InforClient_PROD77_1', 'InforClient_PROD77_1', "bad`tname", '') })
+$ivBack = ConvertTo-AppRecord ((ConvertTo-SingleAppJson $ivApp) | ConvertFrom-Json)
+Assert-True (-not $swBad.Count -and -not $sgBad.Count -and $winOk -and (Get-StorePackageName '9wzdncrfj3pz') -eq 'Microsoft.CompanyPortal' -and -not (Get-StorePackageName '9NOTKNOWN000') -and (@($ivBack.inventoryNames) -join ',') -eq 'InforClient_PROD77_1') "Devices > Software (2.80.32): each program found as its catalog app (name, link, Store / MSIX package, the nightly run's name, Microsoft 365 Apps), suggestions where all of an app's words fit, Windows' own packages told apart, linked names kept in the app's file" "$($swBad -join '; ') / $($sgBad -join '; ')"
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

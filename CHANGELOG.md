@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.80.32
+
+- Devices > Software finds more programs as the catalog app they are - for this list only (an app's detection in Intune isn't touched): Microsoft Store apps by the package name Windows lists them under (Company Portal is Microsoft.CompanyPortal, Snipping Tool Microsoft.ScreenSketch, Lenovo Vantage E046963F.LenovoCompanion, Quick Assist, HEIF, Microsoft 365 Copilot and other Microsoft apps), apps that install as an MSIX package by that package's name, the names the nightly run found on devices (KeePass Password Safe for KeePass), and Microsoft 365 Apps by their editions and languages ("Microsoft 365 Apps for Business - de-de", "Microsoft 365 - fr-fr").
+- A program that matches none: "looks like KeePass?" when every word of a catalog app's name is in it - Link to KeePass takes it with one click; Belongs to... links it to any catalog app (InforClient_PROD77 to Infor COM); Unlink takes it back. Kept in the app's file (inventoryNames); nothing is sent.
+- Windows' own packages - frameworks, runtimes, AI workloads, language and handwriting packs, codecs and the apps Windows comes with - are left out of the list until shown (a chip with their count); the Microsoft apps people use on their own (Teams, the new Outlook, Copilot, Company Portal, Quick Assist ...) stay.
+- A name on devices is kept without its version: Use these names... (and Enter another name...) took "Microsoft Windows Desktop Runtime 10.0.16 (x64)" as it was - a detection by that name found only 10.0.16 and lost the app after its next update. It is "Microsoft Windows Desktop Runtime" now, which finds every version (the version is checked apart). Taken already: Enter another name... on the app's page (Versions) without the number.
+- Apps list, installed: "4 of 5" for four PCs that all had it - Intune's summary counts a signed-in user once more besides the device. The apps not on every device yet are counted per PC now, as their Devices tab does (before, only those with failures).
+- Devices > Software sorts by its columns: a click on Name, Publisher, Devices, Versions or In the catalog (again: the other way); most devices first until then.
+
 ## 2.80.31
 
 - No text cut with "..." while there is room for it: the Apps and Updates lists give names, second lines ("Custom installer · updates not managed"), versions and note pills the room their table has to spare. The caps that keep a table inside its window stay; on a wider window the text gets the rest - again when the window or a side panel changes size. Rows stay one line.

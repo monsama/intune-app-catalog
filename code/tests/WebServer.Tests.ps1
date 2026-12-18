@@ -1381,6 +1381,19 @@ try {
     # 2.80.28: the check before sending - a script app has no NVD product and no groups yet (a note, not a problem).
     $rmCheck = if ($rmApp.ok) { Invoke-Api '/api/app-check' @{ name = $rmApp.name } }
     Check ($rmCheck.ok -and $rmCheck.level -eq 'ok' -and -not $rmCheck.cves -and @($rmCheck.checked) -contains 'detection' -and @($rmCheck.checked) -notcontains 'silent install' -and @($rmCheck.items | Where-Object { $_.level -eq 'info' -and $_.text -match 'No group' }).Count -eq 1 -and -not (Invoke-Api '/api/app-check' @{ name = 'ZZ No Such App' }).ok -and -not (Invoke-Api '/api/app-cve-now' @{ name = $rmApp.name }).ok) 'check before sending (2.80.28): a script app - detection, restart, dependencies looked at; no NVD product; no groups said as a note' ($rmCheck | ConvertTo-Json -Depth 5 -Compress)
+    # 2.80.32: Devices > Software - a program linked by hand to the catalog app it is, moved to another, refused for an app
+    # that isn't there, and unlinked; kept in the app's file (inventoryNames), its detection left as it was.
+    if ($rmApp.ok) {
+        $lkDir = (Invoke-Api '/api/catalog').path
+        $lkRead = { param($n) $f = Get-ChildItem -LiteralPath $lkDir -Filter '*.json' -File | Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match [regex]::Escape("`"appName`": `"$n`"") } | Select-Object -First 1; if ($f) { Get-Content -LiteralPath $f.FullName -Raw | ConvertFrom-Json } }
+        $lkDet = [string](& $lkRead $rmApp.name).metadata.detectionRule.Script_Content
+        $lk1 = Invoke-Api '/api/software-link' @{ name = 'ZZ Leftover Tool Client 2'; app = $rmApp.name }
+        $lkIn = @((& $lkRead $rmApp.name).inventoryNames | Where-Object { $_ })
+        $lkBad = Invoke-Api '/api/software-link' @{ name = 'ZZ Leftover Tool Client 2'; app = 'ZZ No Such App' }
+        $lkOff = Invoke-Api '/api/software-link' @{ name = 'ZZ Leftover Tool Client 2'; app = '' }
+        $lkOut = @((& $lkRead $rmApp.name).inventoryNames | Where-Object { $_ })
+        Check ($lk1.ok -and ($lkIn -join ',') -eq 'ZZ Leftover Tool Client 2' -and -not $lkBad.ok -and $lkOff.ok -and -not $lkOut.Count -and [string](& $lkRead $rmApp.name).metadata.detectionRule.Script_Content -eq $lkDet -and -not (Invoke-Api '/api/software-link' @{ name = ''; app = $rmApp.name }).ok) 'software link (2.80.32): linked by hand, kept in the app''s file, refused for an app not there, unlinked - its detection unchanged' "$($lk1 | ConvertTo-Json -Compress) $($lkIn -join ',') $($lkOut -join ',')"
+    }
     if ($rmApp.ok) { [void](Invoke-Api '/api/app-remove' @{ name = $rmApp.name }) }
     # 2.60.0: Windows desktop wallpaper - its own app; added after desktop defaults, the wallpaper in that one's folder comes along.
     $ddAdd = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Setup.DesktopDefaults' }) }

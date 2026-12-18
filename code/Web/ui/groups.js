@@ -1097,6 +1097,29 @@ function drawDevSoftware() {
 $('devSwFilter').addEventListener('input', drawDevSoftware);
 // Software on all devices (2.80.26): each program by name, its versions and on how many devices - a version opens its devices.
 let swAll = null, swOnly = '', swOpen = '', swWinget = false;
+// 2.80.32: Windows' own packages (frameworks, runtimes, AI workloads, codecs, its own apps) left out until asked for.
+let swShowWin = false;
+const swHowText = { name: 'by its name on devices', link: 'linked here by hand', store: 'by its Store / MSIX package name', hint: 'by the name the nightly run found on devices', office: "by Microsoft 365 Apps' own names" };
+async function swLink(x, app) {
+  const r = await api('/api/software-link', { name: x.name, app });
+  if (!r.ok) { toast(r.error, true); return; }
+  toast(app ? `${x.name} counts as ${app} here now - its detection in Intune is unchanged.` : `${x.name} is no longer linked to ${x.app}.`);
+  swAll = null; openSoftware(true);
+}
+// 2.80.32: sorted by a click on a column's header (again: the other way) - most devices first until then.
+let swSort = 'devices', swDesc = true;
+const swCmp = {
+  name: (a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true }),
+  publisher: (a, b) => (a.publisher || '\uffff').localeCompare(b.publisher || '\uffff', undefined, { sensitivity: 'base' }),
+  devices: (a, b) => a.devices - b.devices,
+  versions: (a, b) => a.versions.length - b.versions.length,
+  app: (a, b) => (a.app || '\uffff').localeCompare(b.app || '\uffff', undefined, { sensitivity: 'base' }),
+};
+for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.querySelector('button').addEventListener('click', () => {
+  const k = th.dataset.swsort;
+  if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions'; }
+  drawSoftware();
+});
 async function openSoftware(fresh) {
   $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = true; $('swDetail').hidden = false;
   if (swAll && !fresh) { drawSoftware(); return; }
@@ -1110,13 +1133,25 @@ async function openSoftware(fresh) {
 function drawSoftware() {
   if (!swAll) return;
   const q = ($('swFilter').value || '').trim().toLowerCase();
+  const all = swAll, nWin = all.filter(x => x.windows).length;
+  const base = swShowWin ? all : all.filter(x => !x.windows);
   const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['outdated', 'Outdated', x => x.outdated > 0],
     // 2.80.28: in neither the catalog nor winget - the programs only an own package keeps current (when winget's index was read).
     ...(swWinget ? [['nowinget', 'Not in winget', x => !x.app && !x.winget]] : []), ['multi', 'Several versions', x => x.versions.length > 1]];
   if (swOnly === 'nowinget' && !swWinget) swOnly = '';
-  $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${swAll.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })));
+  $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${base.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })),
+    // 2.80.32: Windows' own packages - hidden until shown (they're half of the list on most PCs, and nothing to manage here).
+    nWin ? el('button', { type: 'button', class: 'chip swwin', 'aria-pressed': String(swShowWin), text: `Windows' own packages ${nWin}`, title: swShowWin ? 'Shown - click to leave them out again' : 'Left out: frameworks, runtimes, AI workloads, language packs, codecs and the apps Windows comes with. Click to show them.', onclick: () => { swShowWin = !swShowWin; drawSoftware(); } }) : '');
   const f = (views.find(v => v[0] === swOnly) || views[0])[2];
-  const rows = swAll.filter(f).filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
+  const cmp = swCmp[swSort] || swCmp.devices;
+  // Ties by name, so the order is the same each time.
+  const rows = base.filter(f).filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q))
+    .sort((a, b) => (swDesc ? -cmp(a, b) : cmp(a, b)) || swCmp.name(a, b));
+  for (const th of document.querySelectorAll('.swtable th[data-swsort]')) {
+    const on = th.dataset.swsort === swSort;
+    th.setAttribute('aria-sort', on ? (swDesc ? 'descending' : 'ascending') : 'none');
+    th.classList.toggle('sorted', on); th.classList.toggle('desc', on && swDesc);
+  }
   const out = [];
   for (const x of rows.slice(0, 1000)) {
     const open = swOpen === x.name;
@@ -1125,7 +1160,8 @@ function drawSoftware() {
       el('td', {}, el('span', { class: 'mono', text: x.versions.length === 1 ? (x.versions[0].version || '-') : `${x.versions.length} versions` }),
         // 2.80.27: winget has a newer one - on how many devices it is older.
         x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
-      el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } }) : '')));
+      el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `${x.app} - ${swHowText[x.how] || 'by its name'}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })
+        : x.suggest ? el('span', { class: 'muted swsug', text: `looks like ${x.suggest}?`, title: 'Open the row to link it' }) : '')));
     if (open) {
       const box = el('div', { class: 'swvers' }, ...x.versions.map(v => {
         const list = el('div', { class: 'swdevs' });
@@ -1136,6 +1172,16 @@ function drawSoftware() {
         } });
         return el('div', { class: 'swver' }, el('span', { class: 'mono', text: v.version || '(no version)' }), el('span', { class: 'muted', text: nWord(v.devices, 'device') }), btn, list);
       }));
+      // 2.80.32: which catalog app it is - linked by hand (a suggestion first, else any app), or the link taken back. For
+      // this list only: the app's detection in Intune isn't changed, nothing is sent.
+      if (!x.app && apps.length) {
+        const sel = el('select', { 'aria-label': `Catalog app ${x.name} is`, onclick: e => e.stopPropagation() }, el('option', { value: '', text: 'Belongs to...' }), ...apps.map(a => a.name).sort((a, b) => a.localeCompare(b)).map(n => el('option', { value: n, text: n })));
+        box.append(el('div', { class: 'swact' },
+          x.suggest ? el('button', { type: 'button', class: 'btn small primary', text: `Link to ${x.suggest}`, title: `It looks like ${x.suggest} - count it as that app here (its detection in Intune stays as it is)`, onclick: e => { e.stopPropagation(); swLink(x, x.suggest); } }) : '',
+          sel, el('button', { type: 'button', class: 'btn small', text: 'Link', title: 'Count it as the chosen catalog app here - its detection in Intune stays as it is', onclick: e => { e.stopPropagation(); if (!sel.value) { toast('Choose the catalog app first.', true); return; } swLink(x, sel.value); } })));
+      }
+      if (x.app && x.how === 'link') box.append(el('div', { class: 'swact' }, el('span', { class: 'muted', text: `Linked to ${x.app} here by hand. ` }),
+        el('button', { type: 'button', class: 'btn small', text: 'Unlink', onclick: e => { e.stopPropagation(); swLink(x, ''); } })));
       // 2.80.27: winget has it - into the catalog with managed updates, so the devices get its newer versions from now on.
       if (!x.app && x.winget) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Add to the catalog (${x.winget.id})...`, title: `winget's ${x.winget.id}, newest ${x.winget.version} - added with managed updates (pinned, released through the rings)`, onclick: async e => {
         e.stopPropagation();

@@ -187,6 +187,8 @@ function Global:ConvertTo-AppRecord {
         # 2.80.14: an MSIX package winget sets up (its package family, from the winget manifest) - detected by it.
         # 2.80.28: the NVD product its known vulnerabilities are looked up by ("vendor:product"), when not the one its winget ID gives.
         cpe          = $(if ([string]$Raw.cpe -match '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { [string]$Raw.cpe } else { '' })
+        # 2.80.32: names programs on devices have that are this app (Devices > Software, linked by hand) - the list only, never its detection.
+        inventoryNames = @(@($Raw.inventoryNames) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -and $_.Length -le 200 -and $_ -notmatch '[\x00-\x1f]' } | Select-Object -Unique -First 20)
         msixFamily   = $(if ([string]$Raw.msixFamily -match '^[A-Za-z0-9.\-]{3,100}_[a-z0-9]{13}$') { [string]$Raw.msixFamily } else { '' })
         # Microsoft 365 Apps (2.38.21): Intune's own Office app with its settings (channel, apps left out, ...) - no package.
         office       = $(if ($null -ne $Raw.office) { ConvertTo-OfficeSettings $Raw.office } else { $null })
@@ -414,6 +416,7 @@ function Global:ConvertTo-SingleAppJson {
     if ($App.watchWinget) { $fields.Add("  `"watchWinget`": $(ConvertTo-JsonStringLiteral ([string]$App.watchWinget))") }
     if ($App.office) { $fields.Add('  "office": ' + (ConvertTo-OfficeSettingsJson $App.office)) }
     if ($App.detectedName) { $fields.Add("  `"detectedName`": $(ConvertTo-JsonStringLiteral ([string]$App.detectedName))") }
+    if (@($App.inventoryNames | Where-Object { $_ }).Count) { $fields.Add("  `"inventoryNames`": [" + ((@($App.inventoryNames | Where-Object { $_ }) | ForEach-Object { ConvertTo-JsonStringLiteral ([string]$_) }) -join ', ') + "]") }
     if ($App.cpe) { $fields.Add("  `"cpe`": $(ConvertTo-JsonStringLiteral ([string]$App.cpe))") }
     if ($App.msixFamily) { $fields.Add("  `"msixFamily`": $(ConvertTo-JsonStringLiteral ([string]$App.msixFamily))") }
     if ($App.icon -and $App.icon.value) {
