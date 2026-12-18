@@ -866,7 +866,8 @@ try {
     $nvdPrefs = Invoke-Api '/api/prefs'
     $nvdBad = Invoke-Api '/api/prefs-save' @{ nvdApiKey = 'not a key' }
     $nvdClear = Invoke-Api '/api/prefs-save' @{ clearNvdKey = $true }
-    Check ($nvdOk.ok -and $nvdPrefs.nvdKeySet -and -not ($nvdPrefs | ConvertTo-Json -Depth 8 -Compress).Contains('abcdef12-3456') -and -not $nvdBad.ok -and $nvdClear.ok -and -not (Invoke-Api '/api/prefs').nvdKeySet) 'NVD API key (2.80.35): saved, the page learns only that it is, a wrong one refused, removed' "$($nvdOk | ConvertTo-Json -Compress) / $($nvdPrefs.nvdKeySet) / $($nvdBad | ConvertTo-Json -Compress) / $($nvdClear | ConvertTo-Json -Compress)"
+    # (Test mode never writes the settings file - each save says so; what counts is what the server holds.)
+    Check ($nvdPrefs.nvdKeySet -and -not ($nvdPrefs | ConvertTo-Json -Depth 8 -Compress).Contains('abcdef12-3456') -and -not $nvdBad.ok -and $nvdBad.error -match 'looks wrong' -and -not (Invoke-Api '/api/prefs').nvdKeySet) 'NVD API key (2.80.35): saved, the page learns only that it is, a wrong one refused, removed' "$($nvdOk | ConvertTo-Json -Compress) / $($nvdPrefs.nvdKeySet) / $($nvdBad | ConvertTo-Json -Compress) / $($nvdClear | ConvertTo-Json -Compress)"
     # 2.80.34: a catalog app taken off one device - its uninstall group, the device's Entra ID object, its Required
     # groups said (Required wins in Intune), out of its own install group; a removal app's install group; a bad request refused.
     $tdU = Invoke-Api '/api/target-devices' @{ name = $relOldName; role = 'uninstallFor'; deviceIds = @($md1) }
