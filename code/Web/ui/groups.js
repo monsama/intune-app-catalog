@@ -79,7 +79,8 @@ function groupKinds(g) {
   const pat = (typeof prefs !== 'undefined' && prefs && prefs.releasePolicy && prefs.releasePolicy.OlderGroupName) || '{app}-update';
   const re = new RegExp('^' + lc(pat).split('{app}').map(x => x.replace(/[.+?^${}()|[\]\\*]/g, '\\$&')).join('.+') + '$');
   if (re.test(n)) k.add('update');
-  const rings = [...(pilotGroupsKnown || []), ...((typeof updRingGroups !== 'undefined' && updRingGroups) || []).flat()];
+  const pf = typeof prefs !== 'undefined' && prefs ? prefs : null;
+  const rings = [...(pilotGroupsKnown || []), ...((pf && pf.pilotGroups) || []), ...((pf && pf.releaseRings) || []).flatMap(r => r.groups || []), ...((typeof updRingGroups !== 'undefined' && updRingGroups) || []).flat()];
   if (rings.some(p => lc(p) === n)) k.add('pilot');
   if (/(^|[-_. ])test([-_. ]|$)/.test(n)) k.add('test');
   if ((g.uses || []).some(u => /^Remove /.test(u.app || ''))) k.add('removal');

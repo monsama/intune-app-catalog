@@ -617,9 +617,11 @@ $('btnSaveDefaults').addEventListener('click', async () => {
     installContext: $('dContext').value, minOSKey: $('dMinOs').value, wingetInstallMethod: $('dWinget').value, defaultOwner: $('dOwner').value,
     installTimeMinutes: $('dTime').value.trim(), minDiskSpaceMB: $('dDisk').value.trim(), minMemoryMB: $('dMem').value.trim(), minProcessors: $('dCpus').value.trim(), minCpuSpeedMHz: $('dSpeed').value.trim(),
     deviceRestartBehavior: $('dRestart').value, allowAvailableUninstall: $('dUninstall').checked, returnCodes: codes, defaultDependencyAppNames: lines('dDeps'),
-  }, standardGroupName: $('rpStdName').value.trim() || '{app}-{role}' }, 'Default values saved.', 'defaultsError');
+  }, standardGroupName: $('rpStdName').value.trim() || '{app}-{role}',
+    // The update groups' name (2.80.39, in this card now): sent with the release policy as it is saved - not what other
+    // cards have unsaved on the page (sweep 2.80.39).
+    ...(olderName !== olderSaved && prefs && prefs.releasePolicy ? { releasePolicy: { ...prefs.releasePolicy, OlderGroupName: olderName } } : {}) }, 'Default values saved.', 'defaultsError');
   // The update groups' name is in this card too (2.80.39) - saved with the release policy it belongs to.
-  if (ok && olderName !== olderSaved) { $('rpOlderName').value = olderName; olderNameExample(); await savePolicy('Group names saved.'); }
   if (ok && before && method !== before) await switchExistingWinget(method);
 });
 async function packagingSetup(what, btn) {

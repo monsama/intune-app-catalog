@@ -338,7 +338,7 @@ for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => {
 // 2.32.0: the two occasional actions in one menu; Reload as an icon.
 // 2.80.37: Names on devices and By device too - the toolbar keeps the main steps.
 $('btnUpdReports').addEventListener('click', () => openReports());
-foldIntoMenu(['btnUpdNames', 'btnUpdDevice', 'btnUpdWatched', 'btnUpdDownloads', 'btnUpdReports', 'btnUpdExport'], { id: 'btnUpdMore', title: 'Names on devices, by device, get new installers, check downloads, compliance report' });
+foldIntoMenu(['btnUpdNames', 'btnUpdDevice', 'btnUpdWatched', 'btnUpdDownloads', 'btnUpdReports', 'btnUpdExport'], { id: 'btnUpdMore', title: 'Names on devices, bring a device up to date, get new installers, check downloads, reports, compliance report' });
 reloadIcon('btnUpdReload');
 
 $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
