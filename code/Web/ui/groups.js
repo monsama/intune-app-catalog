@@ -1172,7 +1172,7 @@ let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
   $('devEmpty').hidden = true; $('devDetail').hidden = false; $('swDetail').hidden = true; $('userDetail').hidden = true;
-  setEnabled($('btnDevSync'), false, 'Reading the device...'); 
+  setEnabled($('btnDevSync'), false, 'Reading the device...'); setEnabled($('btnDevHelp'), false, 'Reading the device...');
   setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('btnDevSummary').textContent = 'Error summary...'; $('btnDevSummary').classList.remove('hasdot'); devSum = null;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
   $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); skeleton($('devApps'), 4, 6); skeleton($('devOther'), 3, 2); skeleton($('devSoftware'), 4, 4); $('devSwCount').textContent = ''; devSw = [];
@@ -1189,6 +1189,7 @@ async function openDevicePage(id) {
   setEnabled($('btnDevSummary'), !!d.id, 'Not an Intune device.'); if (d.id) loadDevSummary(d.id);
   // 2.80.6: all of its logs - Collect diagnostics on its page in the Intune admin center (Intune refuses it this app).
   { const a = $('devFullLogs'); a.hidden = !d.id; if (d.id) a.href = `https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(d.id)}`; }
+  setEnabled($('btnDevHelp'), true, '');
   setEnabled($('btnDevSync'), !!d.id && !devSynced.has(d.id), devSynced.has(d.id) ? 'Asked already - it checks in within a few minutes; Reload shows its state then.' : 'Not an Intune device.');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
   $('devGroupCount').textContent = r.groupsRead ? `(${(r.groups || []).length})` : '';
@@ -1318,6 +1319,31 @@ $('btnDevSumClose').addEventListener('click', () => $('dlgDevSummary').close());
 $('btnDevSumCopy').addEventListener('click', () => { try { navigator.clipboard.writeText($('devSumText').textContent || ''); toast('Copied.'); } catch (e) { toast('Not copied.', true); } });
 $('btnDevSumAgain').addEventListener('click', () => { $('dlgDevSummary').close(); if (devCur) devSummaryAsk(devCur); });
 // 2.77.0: this device asked to check in with Intune now - once per device while the page is open (Reload shows it then).
+// 2.80.30: help the PC's user with Quick Assist (Microsoft's, in Windows) - it can't be embedded or started from a page, so
+// the steps: Ctrl + Windows + Q on your PC gives a code; the message for the user (with that code) is copied to send by
+// Teams or mail. Remote Help (Intune Suite) is on the device's page in Intune.
+const QUICK_ASSIST_ID = '9P7BP5VNWKX5';
+function devHelpMessage(code, de) {
+  return de
+    ? `Hallo! Ich möchte dir an deinem PC helfen. Drück bitte Strg + Windows-Taste + Q (das öffnet Quick Assist), gib unter "Sicherheitscode vom Assistenten" diesen Code ein: ${code} - und erlaube mir dann, deinen Bildschirm zu sehen bzw. zu steuern.`
+    : `Hi! I'd like to help you on your PC. Please press Ctrl + Windows key + Q (that opens Quick Assist), enter this code under "Security code from assistant": ${code} - then allow me to see or control your screen.`;
+}
+async function devHelp(d) {
+  if (!d) return;
+  const qa = (typeof apps !== 'undefined' && apps || []).some(x => String(x.wingetId || '').toUpperCase() === QUICK_ASSIST_ID);
+  const facts = [d.user ? `Primary user: ${d.user}` : 'No primary user', d.osVersion ? `Windows ${d.osVersion}` : '', d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : ''].filter(Boolean).join(' - ');
+  const v = await ask(`Help the user of ${d.name}\n\n1. On your PC press Ctrl + Windows key + Q - Quick Assist opens. Choose Help someone and sign in: it shows a code.\n2. Type the code here - a message for the user with it is copied, to send by Teams or mail. They enter it and allow you to look or take control.\n\n${facts}${qa ? '' : "\n\nQuick Assist isn't in the catalog: Windows 11 brings it, but Add apps > Recommended (Microsoft) puts it on every PC and keeps it current."}`,
+    { input: '', ok: 'Copy message', danger: false, alt: d.id ? 'Remote Help in Intune' : '' });
+  if (v === 'alt') { window.open(`https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(d.id)}`, '_blank', 'noopener'); return; }
+  if (v === null || v === undefined || v === false) return;
+  const code = String(v).replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-Z0-9]{6}$/.test(code)) { toast('Quick Assist\'s code has 6 letters and digits - Help the user... again with it.', true); return; }
+  const de = /^de\b/i.test((navigator.languages && navigator.languages[0]) || navigator.language || '');
+  const text = devHelpMessage(code, de);
+  try { await navigator.clipboard.writeText(text); toast(`Copied - send it to ${d.user || 'the user'} by Teams or mail.`); }
+  catch (e) { await ask(`Copy this message\n\n${text}`, { ok: 'Done', danger: false }); }
+}
+$('btnDevHelp').addEventListener('click', () => devHelp(devCur));
 $('btnDevSync').addEventListener('click', async () => {
   if (!devCur) return;
   const d = devCur, b = $('btnDevSync'); b.disabled = true;

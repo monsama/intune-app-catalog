@@ -3854,7 +3854,9 @@ $starter = @(Get-StarterAppSet)
 $sIds = @($starter | ForEach-Object { $_.id })
 Assert-True ($starter.Count -ge 20 -and @($sIds | Select-Object -Unique).Count -eq $sIds.Count -and -not @($starter | Where-Object { $_.id -notmatch '^[A-Za-z0-9][A-Za-z0-9._+\-]{0,127}$' -or -not $_.name -or -not $_.category -or -not $_.why }).Count) "Starter set: unique, valid Winget IDs, each with a name, category and why"
 Assert-True ($sIds[0] -eq (Get-OfficeStarterId) -and $sIds[1] -eq '9WZDNCRFJ3PZ' -and $starter[0].category -eq 'Microsoft' -and $starter[1].recommended) "Starter set (2.38.21): Microsoft 365 Apps and Company Portal first"
-Assert-True (@($starter | Where-Object recommended).Count -eq 25 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
+Assert-True (@($starter | Where-Object recommended).Count -eq 26 -and (@('Mozilla.Firefox', 'Google.Chrome', 'VideoLAN.VLC', 'EclipseAdoptium.Temurin.21.JRE', '7zip.7zip') | Where-Object { $sIds -notcontains $_ }).Count -eq 0) "Starter set: the ten recommended ones, Firefox, Chrome, VLC, Java and 7-Zip among them"
+# 2.80.30: Quick Assist (its Store app) third, after Company Portal - recommended, in Microsoft.
+Assert-True ($sIds[2] -eq '9P7BP5VNWKX5' -and $starter[2].name -eq 'Quick Assist' -and $starter[2].category -eq 'Microsoft' -and $starter[2].recommended -and (Test-StoreProductId $sIds[2])) "Starter set (2.80.30): Quick Assist third, a recommended Microsoft Store app"
 # 2.79.6: Remote Desktop Manager comes with the .NET 10 Desktop Runtime it needs (in the set, made its dependency).
 $rdm = @($starter | Where-Object { $_.id -eq 'Devolutions.RemoteDesktopManager' })[0]
 Assert-True ($rdm -and $rdm.recommended -and $rdm.needs -eq 'Microsoft.DotNet.DesktopRuntime.10' -and $sIds -contains 'Microsoft.DotNet.DesktopRuntime.10') "Starter set (2.79.6): Remote Desktop Manager with its .NET 10 runtime as a dependency"

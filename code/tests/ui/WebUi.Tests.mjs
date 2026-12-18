@@ -227,7 +227,7 @@ try {
       await page.click('#atab-list'); await page.click('#btnAlStarter');
       await page.waitForFunction(() => document.querySelectorAll('#alRows tr').length > 20, null, { timeout: 10000 }).catch(() => {});
       const rec = await page.evaluate(() => ({ pinned: [...document.querySelectorAll('#alRows tr.grouprow > *')].some(c => getComputedStyle(c).position === 'sticky'), heads: document.querySelectorAll('#alRows tr.grouprow').length, ticked: document.querySelectorAll('#alRows input:checked').length, common: [...document.querySelectorAll('#alRows .pill')].filter(p => p.textContent === 'common').length, tv: /TeamViewer Host[\s\S]*TeamViewer QuickSupport/.test(document.getElementById('alRows').textContent), firefox: /Mozilla Firefox/.test(document.getElementById('alRows').textContent), ms: /^Microsoft 365 Apps[\s\S]*Company Portal/.test(document.querySelector('#alRows tr:not(.grouprow) td:nth-child(2)')?.textContent + ' ' + document.querySelectorAll('#alRows tr:not(.grouprow) td:nth-child(2)')[1]?.textContent), cleanup: [...document.querySelectorAll('#alRows td .mono')].filter(m => m.textContent === 'script app').length, button: document.getElementById('btnAddGo').textContent }));
-      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 25 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 12 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the twenty-one usual ones marked common (Microsoft 365 Apps and Company Portal first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
+      check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 26 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 12 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the usual ones marked common (Microsoft 365 Apps, Company Portal and Quick Assist first, the four clean-up, the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
       await noOverflow('Add apps (recommended)'); await unnamed('Add apps (recommended)'); await a11y('Add apps (recommended)');
       await page.evaluate(() => { const w = document.getElementById('alGrid').closest('.tablewrap'); w.scrollTop = 400; }); await shot('add-recommended');
       // 2.38.33: the list has a search - every word must match name, ID, category or what it is for; Select all ticks only what shows.
@@ -843,6 +843,23 @@ try {
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
       check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28)`, JSON.stringify(inv));
+      // 2.80.30: Help the user... - the steps; the code typed (spaces and dashes taken out) goes into a message copied for
+      // the user; Remote Help opens the device in Intune; a code that isn't 6 letters and digits copies nothing.
+      const help = await page.evaluate(async () => {
+        const keepAsk = ask, clip = navigator.clipboard, wo = window.open;
+        let asked = '', copied = '', opened = '';
+        try {
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { copied = t; } }, configurable: true });
+          ask = async t => { asked = t; return 'ab-c 123'; };
+          await devHelp({ name: 'PC-9', user: 'n@x', id: 'd9', osVersion: '10.0.26200.7462' });
+          const first = copied;
+          window.open = u => { opened = u; };
+          ask = async () => 'alt'; await devHelp({ name: 'PC-9', id: 'd9' });
+          ask = async () => '12'; copied = ''; await devHelp({ name: 'PC-9', id: 'd9' });
+          return { title: asked.split('\n\n')[0], facts: /Primary user: n@x - Windows 10\.0\.26200\.7462/.test(asked), first, opened, bad: copied };
+        } finally { ask = keepAsk; window.open = wo; Object.defineProperty(navigator, 'clipboard', { value: clip, configurable: true }); }
+      });
+      check(help.title === 'Help the user of PC-9' && help.facts && /ABC123/.test(help.first) && /(Ctrl \+ Windows key \+ Q|Strg \+ Windows-Taste \+ Q)/.test(help.first) && help.opened.includes('mdmDeviceId/d9') && help.bad === '', `${label}: a device's page - Help the user... walks through Quick Assist, copies the message with the code, opens Remote Help in Intune; a wrong code copies nothing (2.80.30)`, JSON.stringify(help));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];

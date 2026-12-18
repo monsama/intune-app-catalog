@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.30
+
+- Help the user... on a device's page: helping a user at their PC with Quick Assist (Microsoft's, in Windows) in three steps - Ctrl + Windows key + Q on your PC gives a code; type it in and a message for the user with the code is copied (German when the browser is), to send by Teams or mail; they enter it and allow you to look or take control. With the device's primary user, Windows version and last sync beside it; Remote Help in Intune (Intune Suite) opens the device in Intune instead. Quick Assist can't be embedded or started from a web page - Microsoft allows neither.
+- Quick Assist is on the recommended list (Add apps > Recommended, Microsoft) as its Microsoft Store app - Windows 11 brings it; the Store app puts it on every PC and keeps it current. The button says so while it isn't in the catalog.
+
 ## 2.80.29
 
 - Security fixes go faster: when the known-vulnerability check is on and winget's newer version fixes a vulnerability of CVSS 9 or more in the version devices have, the nightly run releases it on the fast track (pilot for hours, then everyone) - outside the release window too. With automatic release off it is said as ready, to release by hand. The NVD is asked before the releases now, so the decision uses that night's answers.
