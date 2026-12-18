@@ -332,7 +332,7 @@ try {
       await page.keyboard.press('Control+k');
       await page.waitForSelector('#dlgPalette[open]');
       await page.keyboard.type('updates');
-      check(/Updates/.test(await page.textContent('#palList li:first-child')), `${label}: Ctrl+K finds the Updates page`, await page.textContent('#palList'));
+      check(/Releases/.test(await page.textContent('#palList li:first-child')), `${label}: Ctrl+K finds the Releases page by "updates"`, await page.textContent('#palList'));
       await a11y('the Ctrl+K palette');
       await page.keyboard.press('Escape');
       check(!(await page.isVisible('#dlgPalette[open]')), `${label}: Escape closes the Ctrl+K palette`);
@@ -513,7 +513,7 @@ try {
       await page.evaluate(had => { if (had) $('viewGroups').classList.add('noconn'); showView('updates'); }, hadNoconn);
 
       // Checks: runs, and says Intune wasn't checked.
-      await page.click('#tabChecks');
+      await page.click('#tabApps'); await page.click('#segChecks');
       await page.click('#btnRunChecks');
       await page.waitForFunction(() => document.getElementById('btnRunChecks').textContent === 'Run checks');
       // 2.32.0: said once - in the empty state, not again in the note above it.
@@ -862,7 +862,7 @@ try {
           if (linkBtn) linkBtn.click(); await new Promise(r => setTimeout(r, 30));
           api = keep2; swShowWin = false; swOpen = '';
           sorts.push(`${winHidden}/${winChip}/${winShown}/${sugText}/${linkCalls.join(';')}`);
-          $('swDetail').hidden = true; $('devEmpty').hidden = false;
+          showView('devices'); $('devEmpty').hidden = false;
           return { behind, behindMark, most, hidden, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
         } finally { api = keep; }
       });
@@ -1046,6 +1046,8 @@ try {
         const r = { log: o.log, inlineHidden: $('groupLog').hidden, title: $('runTitle').textContent, open: $('dlgRun').open, check: c.log };
         runHead = null; $('dlgRun').close(); jobRunning = was.j; buildLoopRunning = was.b; runFlowNow = was.f; return r; });
       check(rc.log === 'runLog' && rc.inlineHidden && rc.title === 'Updating ZZ Group' && rc.open && rc.check === 'checkLog', `${label}: an action's log goes to the corner card with its title; Checks keeps its own`, JSON.stringify(rc));
+      // On the Apps list (2.80.38: Software is a view of its own now - the steps above may have left it open).
+      await page.evaluate(() => showView('apps'));
       const unsentPill = page.locator('#grid tr', { hasText: 'ZZ Unsent' }).locator('button.pillbtn');
       check(await unsentPill.count() === 1 && /Changes to send/.test(await unsentPill.textContent()), `${label}: Changes to send is a pill that opens the changes`);
       await unsentPill.hover();
@@ -1055,7 +1057,7 @@ try {
       await a11y('Changes to send card');
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
       await page.evaluate(`api = window.__api; apps = apps.filter(a => a.name !== 'ZZ Unsent'); renderApps();`);
-      await page.click('#tabChecks');
+      await page.click('#tabApps'); await page.click('#segChecks');
 
       // Groups and Platform scripts: empty, explained.
       await page.click('#tabGroups');
@@ -1063,7 +1065,7 @@ try {
       await page.waitForSelector('#btnGroupsSetup:not([hidden])');
       check(!(await page.isVisible('#groupSearch')) && /needs the connection/.test(await page.textContent('#groupEmpty')), `${label}: Groups without a connection says so once, with a way to set it up`);
       await noOverflow('Groups'); await unnamed('Groups'); await a11y('Groups'); await shot('groups');
-      await page.click('#tabScripts');
+      await page.click('#tabDevices'); await page.click('#segScripts');
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('scriptNote').textContent));
       check(await page.isVisible('#setupBanner') && !(await page.getAttribute('#scriptNote', 'class')).includes('warntext'), `${label}: Platform scripts - the banner says it isn't connected, the page's note isn't a warning`);
       await noOverflow('Platform scripts'); await unnamed('Platform scripts'); await a11y('Platform scripts'); await shot('scripts');
@@ -1297,6 +1299,19 @@ try {
         await page.evaluate(([a, b]) => Promise.all([api('/api/app-remove', { name: a + ' (2)' }), api('/api/app-remove', { name: b })]).then(() => loadApps()), [testApp, sendApp]);
         await page.click(`#gridBody tr[data-name="${testApp}"]`);
         await page.waitForSelector('#appPanel:not([hidden]) .pfacts');
+        // 2.80.37: the side panel's tabs - Overview, Rollout (where its release stands), Versions; back to Overview.
+        {
+          const tabs = await page.evaluate(() => [...document.querySelectorAll('#appPanel .ptab')].map(b => b.textContent).join('|'));
+          await page.click('#appPanel .ptab[data-ptab="rollout"]');
+          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && !/Reading/.test(b.textContent) && b.textContent.trim().length > 20; }, null, { timeout: 15000 });
+          const roll = await page.evaluate(() => ({ text: document.querySelector('#appPanel .ptabbody').textContent, ovHidden: document.querySelector('#appPanel .ptabov').hidden }));
+          await page.click('#appPanel .ptab[data-ptab="versions"]');
+          await page.waitForFunction(() => /In Intune|Earlier versions/.test(document.querySelector('#appPanel .ptabbody').textContent), null, { timeout: 15000 });
+          await a11y('the side panel, Versions');
+          await page.click('#appPanel .ptab[data-ptab="overview"]');
+          const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
+          check(/^Overview\|Rollout\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
+        }
         // 2.33.0: an app with no installer (one taken over from Intune) gets it uploaded right in the editor -
         // into its packages folder, the commands and detection rule filled in.
         const lobApp = `ZZ UI Installer ${label.replace(/\W+/g, '')}`, fakeSetup = join(tmpdir(), `zz-ui-setup-${Date.now()}.exe`);
@@ -1512,6 +1527,14 @@ try {
         check(/Add groups/.test(await page.textContent('#recentUndo')), `${label}: Recent changes names the last bulk change`, await page.textContent('#recentUndo'));
         check(/SG-ZZ-UI/.test(await page.textContent('#recentList')) || (await page.locator('#recentList > li').count()) > 0, `${label}: Recent changes lists the changes`);
         await a11y('Recent changes');
+        // 2.80.38: Activity - the same dialog has the notifications and this session's log as tabs; back to the changes.
+        await page.click('#acttab-log');
+        const actLog = await page.evaluate(() => ({ shown: !document.getElementById('actLog').hidden, lines: document.getElementById('actLogText').textContent.split('\n').filter(Boolean).length, changesHidden: document.getElementById('actChanges').hidden }));
+        await page.click('#acttab-notif');
+        const actNotif = await page.evaluate(() => !document.getElementById('actNotif').hidden && document.getElementById('actNotifList').children.length > 0);
+        await a11y('Activity, Notifications');
+        await page.click('#acttab-changes');
+        check(actLog.shown && actLog.lines > 0 && actLog.changesHidden && actNotif && !(await page.isHidden('#recentUndo')), `${label}: Activity - notifications, catalog changes and the log as tabs of one dialog`, JSON.stringify({ actLog, actNotif }));
         await page.click('#recentUndo .btn');
         await page.waitForSelector('#dlgAsk[open]');
         await page.click('#askOk');

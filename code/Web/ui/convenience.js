@@ -315,10 +315,10 @@ function renderHomeHealth(h) {
   if (sh) out.push(item(sh.level, 'Intune service', sh.text, (sh.issues || []).length ? sh.issues.map(i => `${i.id}: ${i.title}`).join('\n') : 'Microsoft reports Intune as working.', (sh.issues || []).length ? () => window.open('https://admin.microsoft.com/#/servicehealth', '_blank', 'noopener') : null));
   out.push(item(h.throttled ? 'warn' : 'ok', 'Intune throttling', h.throttled ? `${h.throttled}× in 24 hours` : 'none in 24 hours', h.throttled ? 'Intune asked to slow down - the app waited and tried again. Often during big sends or reports; nothing to do unless it keeps failing.' : '', h.throttled ? () => toast(`Intune asked the app ${h.throttled}× in 24 hours to slow down - it waited and tried again each time, nothing was lost. Often during big sends or checks; nothing to do unless pages stay slow for long.`) : null));
   // The pilot releases (2.67.0): how many are out, and those the release rule holds - failed installs over its limit
-  // stop a release by itself; Updates shows each one's installs.
+  // stop a release by itself; Releases shows each one's installs.
   const sm = typeof homeIntune !== 'undefined' && homeIntune && homeIntune.summary;
   if (sm && sm.inPilot) out.push(item(sm.held ? 'err' : 'ok', 'Pilot releases', `${sm.inPilot} out${sm.held ? ` - ${sm.held} held` : ''}${sm.ready ? ` - ${sm.ready} ready to go on` : ''}`,
-    sm.held ? 'Held: more installs failed than the release rule allows, or too few devices installed it - it doesn\'t go further by itself. Updates shows why.' : 'Each goes on by itself once its pilot devices installed it without too many failures (Settings > Releases).'));
+    sm.held ? 'Held: more installs failed than the release rule allows, or too few devices installed it - it doesn\'t go further by itself. Releases shows why.' : 'Each goes on by itself once its pilot devices installed it without too many failures (Settings > Releases).'));
   let miss = h.groupsMissing, empty = h.groupsEmpty;
   if (miss < 0 && typeof groupReach !== 'undefined' && groupReach) { miss = groupReach.missing.size; empty = groupReach.empty.size; }
   if (miss >= 0) out.push(item(miss + empty ? 'warn' : 'ok', 'Groups', miss + empty ? [miss ? `${miss} not in Entra ID` : '', empty ? `${empty} empty` : ''].filter(Boolean).join(', ') : 'every one has members',
@@ -366,7 +366,7 @@ function renderHome() {
     ...(s && s.onCurrentPercent !== null && s.onCurrentPercent !== undefined ? [stat(s.onCurrentPercent + ' %', `of ${s.devices} devices on the current version`, s.onCurrentPercent < 90 ? 'warn' : 'ok', () => showView('updates'), 'Open Updates - which devices are on an older version')] : r.connected !== false && state && state.configured ? [stat('–', 'devices on the current version', 'skel')] : []));
   const where = { 'settings:connection': ['Settings', () => showSettings('connection')], 'settings:permissions': ['Check permissions', checkPermissionsNow], 'settings:defaults': ['Settings', () => showSettings('defaults')], 'settings:updates': ['Settings', () => showSettings('updates')], 'settings:automation': ['Settings', () => showSettings('automation')], 'settings:packaging': ['Settings', () => showSettings('packaging')],
     'apps:notdeployed': ['Show them', () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); }], 'apps:all': ['Apps', () => showView('apps')],
-    updates: ['Updates', () => showView('updates')],
+    updates: ['Releases', () => showView('updates')],
     // Straight to the fix (2.54.0): the apps the item names, not a list to find them in.
     'updates:available': ['Show them', () => { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); }],
     'do:sendall': ['Send all...', sendAllPending],
@@ -384,7 +384,7 @@ function renderHome() {
     }],
     // 2.64.0: a pinned version winget no longer has - winget's newest released on the fast track (pilot for hours, then everyone).
     'do:releasegone': ['Release newest...', x => { const n = itemNames(x); if (n.length === 1) openRelease(n[0], { fast: true }); else { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); } }],
-    // 2.80.15: names on devices the nightly run found - the same list as Updates > Names on devices.
+    // 2.80.15: names on devices the nightly run found - the same list as Releases > More > Names on devices.
     'do:invnames': ['Use these names...', () => openInventoryNames()],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:aspackage': ['Send as package...', x => { const n = itemNames(x)[0]; if (n) sendAsPackage(n); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
     'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
@@ -441,13 +441,14 @@ function palCommands() {
   const v = (name, view) => ({ label: name, hint: 'Page', run: () => showView(view) });
   const cat = (label, act) => ({ label, hint: 'Catalog', run: () => { showView('apps'); document.querySelector(`[data-cact="${act}"]`).click(); } });
   let sgHidden = false; try { sgHidden = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
-  return [...(sgHidden ? [{ label: 'Show Getting started', hint: 'Home', run: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } showView('home'); loadHome(); } }] : []), v('Home', 'home'), v('Apps', 'apps'), v('Updates', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
+  return [...(sgHidden ? [{ label: 'Show Getting started', hint: 'Home', run: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } showView('home'); loadHome(); } }] : []), v('Home', 'home'), v('Apps', 'apps'), v('Releases (updates)', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
     // 2.39.0: straight to the action - a device, a group, an app made ready.
     { label: 'Find a device (PC) by name', hint: 'Devices', run: () => { showView('devices'); $('devFind').focus(); } },
     ...[...new Set(apps.flatMap(a => a.groups || []))].filter(g => !/^\[All /.test(g)).sort().map(g => ({ label: `Group ${g}`, hint: 'Groups', run: () => { showView('groups'); openGroup(g); } })),
     // Only for apps something is still missing on (2.39.0 sweep: two entries per app drowned the rest).
     ...apps.filter(needsPreparing).map(a => ({ label: `Prepare deployment: ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
     ...apps.filter(a => !ownGets(a).length && !(a.neededBy || []).length).map(a => ({ label: `Standard groups for ${a.name}`, hint: 'Action', run: () => openStdGroups([a.name], false) })),
+    { label: 'Activity - notifications, catalog changes (Undo), log', hint: 'Window', run: () => openActivity('notif') },
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
     { label: 'Settings: Releases - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run', hint: 'Page', run: () => showSettings('automation') },
     { label: 'Settings: Reports & alerts - monthly, weekly, Teams, email', hint: 'Page', run: () => showSettings('reports') }, { label: 'Settings: Security - known vulnerabilities, NVD API key', hint: 'Page', run: () => showSettings('security') },
@@ -643,7 +644,7 @@ function homeAct(x) {
   else if (x.do === 'advance') { if (x.pilot) advanceRelease(x.app, x.pilot); else openAppPage(x.app, 'versions'); }
   else if (x.do === 'send') openDeploy([x.app]);
   else if (x.do === 'faildevices') openAppPage(x.app, 'devices');
-  // 2.80.15: the name devices list it under - taken as its name on devices (as Updates > Names on devices does), then sent.
+  // 2.80.15: the name devices list it under - taken as its name on devices (as Releases > More > Names on devices does), then sent.
   else if (x.do === 'usename') {
     ask(`Use "${x.name}" as ${x.app}'s name on devices?\n\nIts detection and the inventory then look for that name. Send settings takes it to Intune.`).then(async yes => {
       if (!yes) return;

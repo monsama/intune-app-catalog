@@ -419,7 +419,9 @@ function bellText(x, close) {
         el('button', { type: 'button', class: 'btn small', text: 'Clear', disabled: !bellItems.length || null, title: 'Remove these from the list for good (in this browser) - new ones still come in; the log keeps them', onclick: () => { bellMarkRead(); for (const x of bellItems) bellCleared.add(x.key); try { localStorage.setItem('bellCleared', JSON.stringify([...bellCleared].slice(-300))); } catch (e) { } bellItems = []; bellBadge(); render(); } })),
       ...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
           el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, close), el('span', { class: 'muted small', text: x.time })))
-        : [el('p', { class: 'muted', text: (bellCleared.size ? 'Nothing new' : 'Nothing yet') + ' - what fails, and releases, promotions and withdrawals, show here.' })]));
+        : [el('p', { class: 'muted', text: (bellCleared.size ? 'Nothing new' : 'Nothing yet') + ' - what fails, and releases, promotions and withdrawals, show here.' })]),
+      // 2.80.38: everything in one place - the notifications, the catalog's changes with Undo, the log.
+      el('div', { class: 'bellfoot' }, el('button', { type: 'button', class: 'linkbtn', text: 'All activity...', title: 'Notifications, the catalog\'s changes (with Undo) and the log, in one window', onclick: () => { close(); bellMarkRead(); openActivity('notif'); } })));
   };
   $('btnBell').addEventListener('click', e => {
     e.stopPropagation();
@@ -510,10 +512,16 @@ function updSegCount() {
   if (n) $('segUpdates').dataset.count = String(n); else delete $('segUpdates').dataset.count;
   $('segUpdates').title = `Managed updates: what version everyone has, what is in pilot, and what's new${n ? ` - ${n} app${n === 1 ? '' : 's'} with a newer version or in pilot` : ''}`;
 }
-for (const b of document.querySelectorAll('#appSeg .segbtn')) b.addEventListener('click', () => showView(b.dataset.seg));
-$('appSeg').addEventListener('keydown', e => {
+// 2.80.38: the views under one menu entry - Apps | Releases | Software | Checks, and Devices | Platform scripts.
+const segGroups = { apps: ['apps', 'updates', 'software', 'checks'], devices: ['devices', 'scripts'] };
+const segParent = v => Object.keys(segGroups).find(k => segGroups[k].includes(v)) || v;
+for (const b of document.querySelectorAll('.appseg .segbtn')) b.addEventListener('click', () => showView(b.dataset.seg));
+for (const seg of document.querySelectorAll('.appseg')) seg.addEventListener('keydown', e => {
   if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-  e.preventDefault(); const to = e.key === 'Home' ? 'apps' : e.key === 'End' ? 'updates' : $('segApps').getAttribute('aria-selected') === 'true' ? 'updates' : 'apps'; showView(to); $(to === 'apps' ? 'segApps' : 'segUpdates').focus();
+  e.preventDefault();
+  const bs = [...seg.querySelectorAll('.segbtn')], i = bs.findIndex(b => b.getAttribute('aria-selected') === 'true');
+  const to = e.key === 'Home' ? bs[0] : e.key === 'End' ? bs[bs.length - 1] : bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
+  showView(to.dataset.seg); to.focus();
 });
 // Back and forward (2.47.0): the pages and an app's page are steps in the browser's history - the mouse's back and
 // forward buttons (and Alt+Left/Right) move between them. A step taken by going back or forward isn't added again.
@@ -557,16 +565,15 @@ addEventListener('mouseup', e => {
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
   if (![...document.querySelectorAll('.tab[data-view]')].some(b => b.dataset.view === v)) v = 'home';
-  if (v === 'checks') delete $('tabChecks').dataset.count;
+  if (v === 'checks') { delete $('tabChecks').dataset.count; delete $('segChecks').dataset.count; delete $('tabApps').dataset.checks; $('tabApps').title = 'Apps'; }
   // Checks opened any other way than for one app (2.38.32): every app's findings - the one-app filter stayed and hid the rest.
   if (v === 'checks' && !window.keepCheckApp && typeof checkApp !== 'undefined' && checkApp) { checkApp = ''; if (typeof renderChecks === 'function') renderChecks(); }
   document.body.dataset.view = v;   // Home says "not connected" in Getting started - the banner is for the other pages
-  // Updates is a view of Apps (2.42.0): the Apps tab stays selected, All apps | Updates switches between them.
-  const tabView = v === 'updates' ? 'apps' : v;
+  // Views of Apps and of Devices (2.42.0, 2.80.38): their menu entry stays selected, the bar above switches between them.
+  const tabView = segParent(v);
   for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.view === tabView));
-  $('appSeg').hidden = tabView !== 'apps';
-  $('segApps').setAttribute('aria-selected', String(v === 'apps')); $('segUpdates').setAttribute('aria-selected', String(v === 'updates'));
-  $('segApps').tabIndex = v === 'updates' ? -1 : 0; $('segUpdates').tabIndex = v === 'updates' ? 0 : -1;
+  $('appSeg').hidden = tabView !== 'apps'; $('devSeg').hidden = tabView !== 'devices';
+  for (const b of document.querySelectorAll('.appseg .segbtn')) { const on = b.dataset.seg === v; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   const tabLabel = document.querySelector(`.tab[data-view="${tabView}"] .tl`);
   if (tabLabel) $('pageTitle').textContent = tabLabel.textContent;
   // Coffee and theme sit at the end of the page's own toolbar, on one line with its buttons (the page bar when it has none).
@@ -581,6 +588,8 @@ function showView(v) {
   $('viewScripts').hidden = v !== 'scripts';
   $('viewGroups').hidden = v !== 'groups';
   $('viewDevices').hidden = v !== 'devices';
+  $('viewSoftware').hidden = v !== 'software';
+  if (v === 'software' && typeof openSoftware === 'function') openSoftware(false);
   if (v === 'devices' && typeof devShown === 'function') devShown();
   // Shown as "needs the connection" before: look again - it may have been set up since.
   if (v === 'groups' && (!groupsLoaded || $('viewGroups').classList.contains('noconn'))) loadGroups();

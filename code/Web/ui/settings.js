@@ -583,7 +583,7 @@ async function loadSecurity() {
 }
 $('btnSecSoftware').addEventListener('click', () => {
   if (typeof devConnected === 'function' && !devConnected()) { toast('Devices are read from Intune once the connection is set up (Settings > Connection).', true); return; }
-  showView('devices'); swOnly = 'vuln'; swOpen = ''; openSoftware(false);
+  swOnly = 'vuln'; swOpen = ''; if ($('viewSoftware').hidden) showView('software'); else drawSoftware();
 });
 const alertPart = () => ({ alerts: { level: $('alLevel').value, webhookUrl: $('alWebhook').value.trim(), clearWebhook: $('alClearHook').checked, mailFrom: $('alFrom').value.trim(), mailTo: $('alTo').value.split(/[,;\s]+/).filter(Boolean) } });
 $('btnSaveAlerts').addEventListener('click', () => savePrefs(alertPart(), 'Alerts saved.'));

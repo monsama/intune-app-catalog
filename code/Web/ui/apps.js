@@ -139,6 +139,7 @@ const filters = {
 };
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
 // All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
+// In pilot and Managed updates stay in the Show list and on Releases (2.80.37: one more chip left no room in the row).
 const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo'];
 function renderViewChips() {
   const box = $('viewChips'); if (!box) return;
@@ -421,7 +422,10 @@ function updateActions() {
   setEnabled($('btnEditApp'), n === 1, n === 0 ? 'Select an app first.' : 'Select exactly one app to edit.');
   setEnabled($('btnDeploy'), n > 0, 'Select one or more apps first.');
   setEnabled($('btnPush'), n > 0 && notInIntune.length === 0, n === 0 ? 'Select one or more apps first.' : `Only apps already in Intune - send ${notInIntune.length === 1 ? notInIntune[0] : notInIntune.length + ' of the selected apps'} to Intune first.`);
-  $('btnDeploy').textContent = n > 1 ? `Send to Intune (${n})` : 'Send to Intune';
+  // 2.80.38: "Send changes" when every selected app only has changes waiting - just those go (sendSelected).
+  const changesOnly = n > 0 && typeof sendSelectedPlan === 'function' && !!sendSelectedPlan([...selected]);
+  $('btnDeploy').textContent = (changesOnly ? 'Send changes' : 'Send to Intune') + (n > 1 ? ` (${n})` : '');
+  $('btnDeploy').title = changesOnly ? 'Only what changed since the last send - settings, assignments, a new package - for the selected apps (More > Send to Intune sends everything again)' : 'Create or update the selected apps in Intune - package, settings and assignments';
   $('btnPush').textContent = n > 1 ? `Send assignments (${n})` : 'Send assignments';
 }
 
@@ -1326,7 +1330,7 @@ async function undoLast(direct) {
   toast(`Undid "${r.label}": ${nWord(r.restored.length, 'app')} restored.${r.skipped.length ? ' Left alone: ' + r.skipped.join(', ') + '.' : ''}`, r.skipped.length > 0);
   await loadApps();
   if (groupsLoaded) loadGroups();
-  if ($('dlgRecent').open) openRecent();
+  if ($('dlgRecent').open && actTab === 'changes') openRecent();
 }
 
 // ---------------------------------------------------------------- Recent changes: the catalog's history, with Undo
@@ -1348,8 +1352,50 @@ function whenText(iso) {
   const d = new Date(iso); if (isNaN(d)) return iso;
   return fmtWhen(d);
 }
+// 2.80.38: Activity - one dialog for the bell's notifications, the catalog's changes and the log; opened at a part.
+let actTab = 'changes';
+function actShow(k) {
+  actTab = k;
+  for (const b of document.querySelectorAll('[data-act-tab]')) { const on = b.dataset.actTab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  $('actNotif').hidden = k !== 'notif'; $('actChanges').hidden = k !== 'changes'; $('actLog').hidden = k !== 'log';
+  if (k === 'notif') actRenderNotif();
+  if (k === 'log') actRenderLog();
+  if (k === 'changes' && !recentData) openRecent();
+}
+function actRenderNotif() {
+  const close = () => $('dlgRecent').close();
+  const fresh = new Set(bellItems.filter(x => !bellSeen.has(x.key)).map(x => x.key));
+  $('actNotifNote').textContent = bellItems.length ? `${nWord(bellItems.length, 'notification')}${fresh.size ? `, ${fresh.size} new` : ''}` : '';
+  setEnabled($('btnActNotifRead'), fresh.size > 0, 'Nothing new.');
+  $('actNotifList').replaceChildren(...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
+    el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, close), el('span', { class: 'muted small', text: x.time })))
+    : [el('p', { class: 'muted', text: 'Nothing yet - what fails, and releases, promotions and withdrawals, show here.' })]));
+}
+function actRenderLog() {
+  const q = $('actLogFilter').value.trim().toLowerCase();
+  const lines = ($('jobLog').textContent || '').split('\n'), shown = q ? lines.filter(l => l.toLowerCase().includes(q)) : lines;
+  $('actLogText').textContent = shown.join('\n');
+  $('actLogNote').textContent = q ? `${shown.length} of ${lines.length} lines` : `${lines.length} lines - this session`;
+  $('actLogText').scrollTop = $('actLogText').scrollHeight;
+}
+function openActivity(tab) {
+  if (!$('dlgRecent').open) { if (wcResume('dlgRecent')) { actShow(tab || actTab); return; } $('recentFilter').value = ''; $('actLogFilter').value = ''; recentData = null; $('dlgRecent').showModal(); }
+  actShow(tab || 'changes');
+}
+for (const b of document.querySelectorAll('[data-act-tab]')) b.addEventListener('click', () => actShow(b.dataset.actTab));
+document.querySelector('.acttabs').addEventListener('keydown', e => {
+  if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return;
+  e.preventDefault();
+  const bs = [...document.querySelectorAll('[data-act-tab]')], i = bs.findIndex(b => b.dataset.actTab === actTab);
+  const to = e.key === 'Home' ? bs[0] : e.key === 'End' ? bs[bs.length - 1] : bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length];
+  actShow(to.dataset.actTab); to.focus();
+});
+$('actLogFilter').addEventListener('input', actRenderLog);
+$('btnActNotifRead').addEventListener('click', () => { bellMarkRead(); actRenderNotif(); });
 async function openRecent() {
   if (!$('dlgRecent').open) { if (wcResume('dlgRecent')) return; $('recentFilter').value = ''; }
+  // The Catalog changes tab shown - set here, not through actShow (it would read the history a second time).
+  if (actTab !== 'changes') { actTab = 'changes'; for (const b of document.querySelectorAll('[data-act-tab]')) { const on = b.dataset.actTab === 'changes'; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; } $('actNotif').hidden = true; $('actLog').hidden = true; $('actChanges').hidden = false; }
   $('recentNote').textContent = 'Reading...';
   if (!$('dlgRecent').open) $('dlgRecent').showModal();
   const r = await api('/api/catalog-history', { limit: 300 });
@@ -1394,7 +1440,7 @@ function renderRecent() {
   }) : [el('li', { class: 'muted rempty', text: q ? 'No change matches.' : 'No changes yet.' })]));
 }
 $('recentFilter').addEventListener('input', renderRecent);
-$('btnRecent').addEventListener('click', openRecent);
+$('btnRecent').addEventListener('click', () => openActivity('changes'));
 
 // ---------------------------------------------------------------- the Catalog menu (the whole catalog)
 const catMenu = $('catalogMenu');
@@ -1663,7 +1709,7 @@ function readDeploy() {
 // ---------------------------------------------------------------- deploy
 let deployPlan = [], deployNote = '';
 const sendingNow = new Set();
-$('btnDeploy').addEventListener('click', () => openDeploy([...selected]));
+$('btnDeploy').addEventListener('click', () => sendSelected([...selected]));
 function sendSummary(s, name) {
   // What Intune gets (2.48.3): a link that opens it in a card on hover or click - the row stays one line.
   // Laid out in parts (2.53.1): the facts, the commands as code, the groups as chips by role.
@@ -2697,7 +2743,8 @@ $('aAppId').addEventListener('blur', () => { $('aAppId').readOnly = true; });
 // A typed App ID: its type looked up the same way, then what it can be shown again.
 $('aAppId').addEventListener('change', () => { editorIntuneType = linkedIntuneType($('aAppId').value); editorSrcAtOpen = editorSrc; showSrc(); });
 
-$('dlgRecent').addEventListener('wcrestore', () => openRecent());
+// Restored from the tray (sweep 2.80.38): on the tab it was left on.
+$('dlgRecent').addEventListener('wcrestore', () => { if (actTab === 'changes') openRecent(); else actShow(actTab); });
 
 // The header's checkbox: every app in this view, or none.
 (function pickAllBox() {
