@@ -1133,6 +1133,7 @@ function Global:Invoke-WebApi {
         # 2.80.28: one app's check before it is sent; its known vulnerabilities looked up now.
         '/api/app-check'        { return (Get-WebAppCheck $Data) }
         '/api/software-link'    { return (Invoke-WithCatalogLock { Set-WebSoftwareLink $Data }) }
+        '/api/software-cpe'     { return (Set-WebSoftwareProduct $Data) }
         '/api/app-cve-now'      { return (Invoke-WebCveNow $Data) }
         '/api/undo-last'        { return (Invoke-WithCatalogLock { Invoke-WebUndo }) }
         '/api/csv-export'       { return (Export-WebCatalogCsv) }

@@ -486,6 +486,9 @@ async function loadPrefs() {
   fillProfiles(p);
   $('pilotGroups').value = (p.pilotGroups || []).join('\n');
   const rp = p.releasePolicy || {};
+  // 2.80.35: the NVD's API key - only whether one is saved comes back, never the key.
+  $('rpNvdKey').value = ''; $('rpNvdClear').checked = false; $('rpNvdClearRow').hidden = !p.nvdKeySet;
+  $('rpNvdState').textContent = p.nvdKeySet ? '(saved - paste another to replace it)' : '(optional - free from the NVD)';
   $('rpDays').value = rp.Days ?? 3; $('rpFailed').value = rp.MaxFailedPercent ?? 5; $('rpMin').value = rp.MinInstalled ?? 1;
   const rdays = rp.ReleaseDays || [0, 1, 2, 3, 4, 5, 6];
   for (const c of document.querySelectorAll('[data-rday]')) c.checked = rdays.includes(+c.dataset.rday);
@@ -537,7 +540,12 @@ const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), rele
   AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, AutoRaiseUnused: $('rpAutoRaise').checked, SyncPilot: $('rpSyncPilot').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 // A refused save opens Advanced (2.43.0): the field it names may be in there.
 $('btnSavePilot').addEventListener('click', async () => { if (!(await savePolicy('Managed updates saved.'))) $('rpAdvanced').open = true; });
-$('btnSaveNightly').addEventListener('click', () => savePolicy('Nightly run saved.'));
+$('btnSaveNightly').addEventListener('click', async () => {
+  // The NVD key (2.80.35) on its own - a refused key stops the save, the rest is saved after it.
+  const k = $('rpNvdKey').value.trim(), clear = $('rpNvdClear').checked;
+  if ((k || clear) && !(await savePrefs({ nvdApiKey: k, clearNvdKey: clear }, clear ? 'NVD API key removed.' : 'NVD API key saved.'))) return;
+  savePolicy('Nightly run saved.');
+});
 const alertPart = () => ({ alerts: { level: $('alLevel').value, webhookUrl: $('alWebhook').value.trim(), clearWebhook: $('alClearHook').checked, mailFrom: $('alFrom').value.trim(), mailTo: $('alTo').value.split(/[,;\s]+/).filter(Boolean) } });
 $('btnSaveAlerts').addEventListener('click', () => savePrefs(alertPart(), 'Alerts saved.'));
 $('btnAlertTest').addEventListener('click', async () => {

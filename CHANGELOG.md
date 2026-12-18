@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.80.35
+
+- Devices > Software shows known vulnerabilities for every program on your devices, not only catalog apps. A new Risk column gives the highest CVSS score of the installed versions. A Vulnerable filter and a sort by risk put the worst programs first.
+- The software panel shows the CVEs per installed version, linked to the NVD, and the NVD product the program is looked up by. You can change it (vendor:product), set it to none, or let it be guessed again.
+- The nightly vulnerability lookup now also covers the products of the programs on your devices. The nightly report names programs outside the catalog with a critical vulnerability (CVSS 9 or higher).
+- Settings > Automation has a field for a free NVD API key. With a key the nightly run looks up about 400 products instead of 40. The key stays on the server; the page only learns whether one is saved.
+- A Store or MSIX package's publisher shows its organisation instead of the full certificate subject (CN=..., O=..., L=...). A Store ID shows as "Store publisher". The full text is in the tooltip.
+- A version that is not a version (Intune sometimes reports a folder path) shows as "(no version)".
+- In a software panel, the version bars now start in one line.
+- A device's software list says "Uninstall..." for every program. The panel says "Uninstall from devices..." for every program too.
+- Filter chips show their count as a badge.
+- A device's software list hides Windows' own packages (frameworks, AI workloads, language packs) by default. A chip shows them, as in Devices > Software.
+
 ## 2.80.34
 
 - Devices > Software, an open row: its versions beside a card - newest first, a bar for how many devices have each, those older than winget's marked; with many versions the first five and Show all. The card says who publishes it, on how many devices, whether and how it is in the catalog and what winget has, with what can be done below it (Remove from devices set apart). Devices opens and closes a version's devices in place.

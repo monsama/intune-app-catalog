@@ -98,9 +98,12 @@ function Global:Invoke-ManagedUpdateRun {
             # to use those names; nothing is changed by itself (the name is part of the detection sent to Intune).
             if (-not $FastTrackOnly -and -not $PlanOnly -and (Test-GraphCredentialsConfigured -Quiet)) { try { Update-WebInventoryNameHints } catch { Write-Log "[WARN] Names on devices not read: $($_.Exception.Message)" } }
             # 2.80.29: the NVD asked before the releases below (a new version that fixes a critical one goes on the fast track).
-            $cveUpdate = $null
+            $cveUpdate = $null; $swItems = @()
             if (-not $FastTrackOnly -and -not $PlanOnly -and $policy.CveCheck) {
-                try { $cveUpdate = Update-WebCveData -Max 15 }
+                # 2.80.35: the programs on devices too (Devices > Software) - with an NVD API key many more a night.
+                $inv = @()
+                try { $sw = Get-WebSoftware @{}; if ($sw.ok) { $swItems = @($sw.items); $inv = @(@($sw.items) | ForEach-Object { [string]$(if ($_.cve) { $_.cve.product } else { Get-WebSoftwareProduct -Item $_ }) } | Where-Object { $_ } | Sort-Object -Unique) } } catch { Write-Log "[WARN] The programs on devices couldn't be read for the vulnerability lookup: $($_.Exception.Message)" }
+                try { $cveUpdate = Update-WebCveData -Max $(if ($Global:App.NvdApiKey) { 400 } else { 40 }) -Inventory $inv }
                 catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }
             }
             # Pinned Winget versions whose download is gone: new devices can't install them. Such an app gets winget's
@@ -468,7 +471,7 @@ function Global:Invoke-ManagedUpdateRun {
             try {
                 $cu = $cveUpdate
                 if ($cu -and @($cu.failed).Count) { & $say '(vulnerabilities)' 'health' "The NVD couldn't be asked for $(@($cu.failed).Count) product(s) - tried again at the next run: $(@($cu.failed | Select-Object -First 3) -join '; ')" }
-                foreach ($c in @(Get-WebCveReport -ReportDir $reportDir -PlanOnly:$PlanOnly)) { $items.Add($c) }
+                foreach ($c in @(Get-WebCveReport -ReportDir $reportDir -PlanOnly:$PlanOnly -Software $swItems)) { $items.Add($c) }
             }
             catch { & $say '(vulnerabilities)' 'health' "Known vulnerabilities couldn't be looked up: $(Get-InnermostErrorMessage $_.Exception)" }
         }
@@ -853,7 +856,8 @@ function Global:Invoke-WebHttpsGet {
       address on the way, redirects included, must be a public host
       (Test-WebPublicHost) - for addresses that come from catalog data.
     #>
-    param([string]$Uri, [long]$MaxBytes, [string]$OutFile, [int]$TimeoutSec = 60, [switch]$PublicOnly)
+    # -Headers (2.80.35): extra request headers (the NVD's apiKey).
+    param([string]$Uri, [long]$MaxBytes, [string]$OutFile, [int]$TimeoutSec = 60, [switch]$PublicOnly, [hashtable]$Headers = @{})
     if ($Uri -notmatch '^https://') { throw 'Only https addresses are read.' }
     Add-Type -AssemblyName System.Net.Http
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -867,6 +871,7 @@ function Global:Invoke-WebHttpsGet {
     $client = New-Object System.Net.Http.HttpClient($handler)
     $client.Timeout = [TimeSpan]::FromSeconds($TimeoutSec)
     [void]$client.DefaultRequestHeaders.UserAgent.TryParseAdd('IntuneAppCatalog')
+    foreach ($hk in @($Headers.Keys)) { [void]$client.DefaultRequestHeaders.TryAddWithoutValidation([string]$hk, [string]$Headers[$hk]) }
     try {
         $next = [Uri]$Uri; $hops = 0
         while ($true) {

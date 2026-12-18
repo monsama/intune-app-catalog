@@ -128,13 +128,16 @@ function Global:Read-WebNvdProduct {
         for ($n = 0; $n -lt 5; $n++) {
             if ($n -or $Global:App.NvdLastCall) {
                 # As a double, then clamped (sweep 2.80.32: [int] of a month in milliseconds threw - Look up now failed for good).
-                $since = if ($Global:App.NvdLastCall) { ([DateTime]::UtcNow - [datetime]$Global:App.NvdLastCall).TotalMilliseconds } else { 6500.0 }
-                $wait = [int](6500 - [Math]::Min(6500.0, [Math]::Max(0.0, $since)))
+                # 2.80.35: with an API key the NVD takes 50 in 30 seconds - 0.7 s apart instead of 6.5.
+                $gap = if ($Global:App.NvdApiKey) { 700.0 } else { 6500.0 }
+                $since = if ($Global:App.NvdLastCall) { ([DateTime]::UtcNow - [datetime]$Global:App.NvdLastCall).TotalMilliseconds } else { $gap }
+                $wait = [int]($gap - [Math]::Min($gap, [Math]::Max(0.0, $since)))
                 if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
             }
             $uri = "https://services.nvd.nist.gov/rest/json/cves/2.0?virtualMatchString=$([Uri]::EscapeDataString("cpe:2.3:a:$($Product):*:*:*:*:*:*:*:*"))&resultsPerPage=2000&startIndex=$start&noRejected"
             $Global:App.NvdLastCall = [DateTime]::UtcNow
-            $bytes = Invoke-WebHttpsGet -Uri $uri -MaxBytes 96MB -TimeoutSec 120
+            $hdr = if ($Global:App.NvdApiKey) { @{ apiKey = [string]$Global:App.NvdApiKey } } else { @{} }
+            $bytes = Invoke-WebHttpsGet -Uri $uri -MaxBytes 96MB -TimeoutSec 120 -Headers $hdr
             $page = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
             $pages.Add($page)
             $start += [int]$page.resultsPerPage
@@ -160,10 +163,11 @@ function Global:Update-WebCveData {
       The NVD asked again for the catalog's deployed apps (in Intune, not being retired) whose answer is older than 7 days
       (or -Force), oldest first, at most -Max products a run. @{ looked; failed = @(product: reason) }.
     #>
-    param([int]$Max = 15, [switch]$Force, [string[]]$Names = @())
+    # -Inventory (2.80.35): the products of the programs on devices too (Devices > Software - Get-WebSoftwareProducts).
+    param([int]$Max = 15, [switch]$Force, [string[]]$Names = @(), [string[]]$Inventory = @())
     $cache = Get-WebCveCache
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and -not $_.retiringSince -and (-not $Names.Count -or $Names -contains [string]$_.appName) })
-    $products = @($apps | ForEach-Object { Get-CpeProduct $_ } | Where-Object { $_ } | Sort-Object -Unique)
+    $products = @(@($apps | ForEach-Object { Get-CpeProduct $_ }) + @($Inventory) | Where-Object { $_ } | Sort-Object -Unique)
     $age = { param($p) $e = $cache[$p]; if (-not $e -or -not [string]$e.at) { return [double]::MaxValue }; try { return ([DateTime]::UtcNow - ([datetime]::Parse([string]$e.at, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind)).ToUniversalTime()).TotalDays } catch { return [double]::MaxValue } }
     $due = @($products | Where-Object { $Force -or (& $age $_) -ge 7 } | Sort-Object { & $age $_ } -Descending | Select-Object -First $Max)
     $failed = New-Object System.Collections.Generic.List[string]
@@ -182,6 +186,60 @@ function Global:Update-WebCveData {
     }
     if ($due.Count) { try { Save-WebCveCache -Products $due -From $cache } catch { $failed.Add("cve-cache.json: $($_.Exception.Message)") } }
     return @{ looked = $due.Count; failed = $failed.ToArray() }
+}
+
+function Global:Get-WebProductCves {
+    <#
+      2.80.35: the known vulnerabilities the kept NVD answer for -Product names for -Version - judged once per product,
+      version and answer (memo). @{ checked; at; error; nvdEmpty; count; max; ids; items (the first 10) }.
+    #>
+    param([string]$Product, [string]$Version)
+    $e = (Get-WebCveCache)[$Product]
+    if (-not $e -or -not [string]$e.at) { return @{ checked = $false; error = $(if ($e) { [string]$e.error } else { '' }); count = 0; max = 0; ids = @(); items = @() } }
+    if (-not $Global:App.CveFound) { $Global:App.CveFound = [hashtable]::Synchronized(@{}) }
+    $memo = "$Product|$Version|$([string]$e.at)"
+    $found = $Global:App.CveFound[$memo]
+    if ($null -eq $found) {
+        $found = @(Get-CveFindings -Items @($e.items) -Product $Product -Version $Version)
+        if ($Global:App.CveFound.Count -gt 3000) { $Global:App.CveFound.Clear() }
+        $Global:App.CveFound[$memo] = $found
+    }
+    $found = @($found)
+    return @{ checked = $true; at = [string]$e.at; error = [string]$e.error; nvdEmpty = ([int]$e.total -eq 0)
+        count = $found.Count; max = $(if ($found.Count) { [double]$found[0].score } else { 0 }); ids = @($found | ForEach-Object { $_.id })
+        items = @($found | Select-Object -First 10 | ForEach-Object { [ordered]@{ id = $_.id; score = $_.score; severity = $_.severity; text = $_.text } }) }
+}
+
+function Global:Get-WebSoftwareProduct {
+    <#
+      2.80.35: the NVD product of a program on devices (a Get-WebSoftware item) - set by hand for it (software-cpe.json,
+      by its name without the version), else its catalog app's, else the one its winget package gives. '' when none.
+    #>
+    param($Item, $Apps = $null)
+    $base = (Get-ListedBaseName ([string]$Item.name)).ToLowerInvariant()
+    $own = (Get-WebSyncedStore -Name 'software-cpe')[$base]
+    if ($null -ne $own) { return [string]$own }
+    if ([string]$Item.app) {
+        $a = @(@($(if ($Apps) { $Apps } else { (Read-WebCatalogRecords).Apps })) | Where-Object { [string]$_.appName -eq [string]$Item.app }) | Select-Object -First 1
+        if ($a) { $p = Get-CpeProduct $a; if ($p) { return $p } }
+    }
+    if ($Item.winget -and [string]$Item.winget.id) { return (Get-CpeProduct ([pscustomobject]@{ wingetId = [string]$Item.winget.id })) }
+    return ''
+}
+
+function Global:Set-WebSoftwareProduct {
+    # 2.80.35: the NVD product of a program on devices set by hand ("vendor:product"; empty: the guess again; "-": none).
+    param($Data)
+    $name = ([string]$Data.name).Trim()
+    if (-not $name -or $name.Length -gt 200) { return @{ ok = $false; error = 'Which program?' } }
+    $v = ([string]$Data.value).Trim().ToLowerInvariant() -replace '^cpe:2\.3:a:', '' -replace '^([^:]+:[^:]+):.*$', '$1'
+    if ($v -and $v -ne '-' -and $v -notmatch '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { return @{ ok = $false; error = 'Type it as vendor:product, the way the NVD names it (e.g. tracker-software:pdf-xchange_editor) - or - for none.' } }
+    $store = Get-WebSyncedStore -Name 'software-cpe' -Fresh
+    $k = (Get-ListedBaseName $name).ToLowerInvariant()
+    if ($v) { $store[$k] = $(if ($v -eq '-') { '' } else { $v }) } else { $store.Remove($k) }
+    Save-WebSyncedStore -Name 'software-cpe' -Data $store
+    $Global:App.SoftwareCache = $null
+    return @{ ok = $true; product = $v }
 }
 
 function Global:Get-WebAppCves {
@@ -215,7 +273,9 @@ function Global:Get-WebCveReport {
       The nightly run's lines: each deployed app with a known vulnerability of CVSS 7 or more in the version devices
       get - 'cve' when it is new since the last run (kept in the reports folder), 'cve known' when it was said before.
     #>
-    param([string]$ReportDir, [switch]$PlanOnly)
+    # -Software (2.80.35): the programs on devices (Get-WebSoftware's items) - one not in the catalog with a vulnerability
+    # of CVSS 9 or more is said too.
+    param([string]$ReportDir, [switch]$PlanOnly, [object[]]$Software = @())
     $out = New-Object System.Collections.Generic.List[object]
     $now = @{}
     foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })) {
@@ -225,6 +285,12 @@ function Global:Get-WebCveReport {
         $key = "$($a.appName)|$($c.version)"
         $now[$key] = @($high | ForEach-Object { $_.id })
         $out.Add([ordered]@{ app = [string]$a.appName; key = $key; ids = @($high | ForEach-Object { $_.id }); text = "$($c.version) has $(Format-Count $c.count 'known vulnerability') (NVD, $($c.product)) - highest CVSS $($c.max): $(@($high | Select-Object -First 4 | ForEach-Object { "$($_.id) ($($_.score))" }) -join ', ')$(if ($high.Count -gt 4) { ', ...' }). A newer version may fix them - its page lists them." })
+    }
+    foreach ($it in @($Software | Where-Object { $_ -and -not [string]$_.app -and $_.cve -and [double]$_.cve.max -ge 9 } | Sort-Object { [string]$_.name })) {
+        $vs = @($it.cve.versions.Keys); $ids = @($vs | ForEach-Object { @($it.cve.versions[$_].ids) } | Select-Object -Unique)
+        $key = "sw|$($it.name)"
+        $now[$key] = @($ids)
+        $out.Add([ordered]@{ app = [string]$it.name; key = $key; ids = $ids; text = "on $(Format-Count ([int]$it.cve.devices) 'device') in $(Format-Count $vs.Count 'version') with known vulnerabilities (NVD, $($it.cve.product)) - highest CVSS $($it.cve.max): $(@($ids | Select-Object -First 4) -join ', ')$(if ($ids.Count -gt 4) { ', ...' }). Not in the catalog - Devices > Software shows them (update it there, or remove it)." })
     }
     $file = Join-Path $ReportDir 'cve-known.json'
     $before = @{}

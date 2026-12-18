@@ -423,6 +423,7 @@ function Global:Get-WebPrefs {
         defaultProfile = [string]$Global:App.DefaultProfile
         releaseRings   = @($Global:App.ReleaseRings | ForEach-Object { [ordered]@{ name = $_.Name; groups = @($_.Groups) } })
         # The webhook URL is a secret (anyone with it can post to the channel): the page only learns whether one is saved.
+        nvdKeySet      = [bool]$Global:App.NvdApiKey
         alerts         = [ordered]@{ level = $Global:App.Alerts.Level; webhookSet = [bool]$Global:App.Alerts.WebhookUrl; mailFrom = $Global:App.Alerts.MailFrom; mailTo = @($Global:App.Alerts.MailTo) }
     }
 }
@@ -464,6 +465,9 @@ function Global:Save-WebPrefs {
         foreach ($g in @($Data.pilotGroups | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })) { $problem = Test-WebGroupName $g; if ($problem) { return @{ ok = $false; error = "Pilot groups: $problem" } } }
     }
     if ($null -ne $Data.packager -and [string]$Data.packager -notin 'auto', 'builtin', 'tool') { return @{ ok = $false; error = 'Unknown packager.' } }
+    # 2.80.35: the NVD's API key - checked with the rest, before anything is applied.
+    $nvdKey = ([string]$Data.nvdApiKey).Trim()
+    if ($nvdKey -and $nvdKey -notmatch '^[A-Za-z0-9-]{20,64}$') { return @{ ok = $false; error = 'The NVD API key looks wrong - paste it as the NVD mailed it (letters, digits and dashes).' } }
     if ($Data.checks) {
         $c = $Data.checks
         $Global:App.CheckDriftOnStartup = [bool]$c.checkDriftOnStartup; $Global:App.RunFullAuditOnStartup = [bool]$c.runFullAuditOnStartup
@@ -479,6 +483,9 @@ function Global:Save-WebPrefs {
         foreach ($p in $Data.folders.PSObject.Properties) { Set-AppFolder -Kind $p.Name -Path ([string]$p.Value) }
     }
     if ($Data.defaults) { $Global:App.DefaultAppSettings = $converted.Settings }
+    # 2.80.35: the NVD's API key - set, kept (empty), or cleared; only "is one set" goes back to the page.
+    if ($Data.clearNvdKey) { $Global:App.NvdApiKey = '' }
+    elseif ($nvdKey) { $Global:App.NvdApiKey = $nvdKey }
     if ($null -ne $Data.releasePolicy) {
         # The update groups' name pattern (2.38.102): said when it's wrong, not quietly kept as it was.
         $ogn = ([string]$Data.releasePolicy.OlderGroupName).Trim()

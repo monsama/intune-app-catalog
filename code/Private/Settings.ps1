@@ -24,6 +24,7 @@ function Global:Import-GraphSettings {
         }
         if ($settings.ReleaseRings) { $Global:App.ReleaseRings = @(ConvertTo-ReleaseRings $settings.ReleaseRings) }
         if ($settings.Alerts) { $Global:App.Alerts = ConvertTo-AlertSettings $settings.Alerts }
+        if ([string]$settings.NvdApiKey -match '^[A-Za-z0-9-]{20,64}$') { $Global:App.NvdApiKey = [string]$settings.NvdApiKey }
         # The server version's sign-in (Sign in with Microsoft, the group, the admin password on/off).
         $Global:App.SignIn = ConvertTo-SignInSettings $settings.SignIn
         if ($settings.AssignmentProfiles) { $Global:App.AssignmentProfiles = @(ConvertTo-AssignmentProfiles $settings.AssignmentProfiles) }
@@ -129,6 +130,8 @@ function Global:Write-SettingsFile {
             ReleasePolicy         = $Global:App.ReleasePolicy
             ReleaseRings          = @($Global:App.ReleaseRings)
             Alerts                = $Global:App.Alerts
+            # 2.80.35: the NVD's API key (optional) - 50 lookups in 30 seconds instead of 5; never sent to the page.
+            NvdApiKey             = [string]$Global:App.NvdApiKey
             SignIn                = (ConvertTo-SignInSettings $Global:App.SignIn)
             AssignmentProfiles    = @($Global:App.AssignmentProfiles)
             DefaultProfile        = [string]$Global:App.DefaultProfile

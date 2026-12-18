@@ -851,6 +851,23 @@ try {
         $cvNow.ok -and $cvNow.cves.count -eq 1 -and $cvNow.cves.max -eq 8.1 -and $ckAfter.level -eq 'err' -and @($ckAfter.items | Where-Object { $_.level -eq 'err' -and $_.text -match 'CVE-2026-1111' }).Count -eq 1 -and @($ckAfter.checked) -contains 'vulnerabilities' -and
         @($relInfo.preflight | Where-Object { $_ -match 'Before here: .*rolled back' }).Count -eq 1 -and
         $cpeSet.ok -and $cpeSet.cpe -eq 'other:name' -and -not $cpeBad.ok -and $cpeCheck.cves.product -eq 'other:name' -and -not $cpeCheck.cves.checked -and $cpeReset.ok -and $cpeReset.cpe -eq 'vendor:zzmanaged' -and -not (Invoke-Api '/api/app-get' @{ name = $relOldName }).app.cpe) 'check before sending (2.80.28): the rollback a known problem (check and Release dialog), the NVD asked and its version judged, the NVD product set, refused and reset' "$($ckAfter | ConvertTo-Json -Depth 6 -Compress) / $($relInfo.preflight -join ' | ')"
+    # 2.80.35: every program on devices judged by the NVD's kept answers - its product set by hand, its versions judged; set to none; refused; guessed again.
+    $swCpe = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool 2.0'; value = 'cpe:2.3:a:vendor:zzmanaged:*:*' }
+    $swCve = @((Invoke-Api '/api/software' @{ fresh = $true }).items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve
+    $swNone = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = '-' }
+    $swCveNone = @((Invoke-Api '/api/software' @{ fresh = $true }).items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve
+    $swBad = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = 'no product here' }
+    $swBack = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = '' }
+    Check ($swCpe.ok -and $swCpe.product -eq 'vendor:zzmanaged' -and $swCve.product -eq 'vendor:zzmanaged' -and $swCve.checked -and $swCve.max -eq 8.1 -and $swCve.devices -eq 3 -and
+        (@($swCve.versions.PSObject.Properties.Name) -join ',') -eq '1.0' -and @($swCve.versions.'1.0'.ids) -contains 'CVE-2026-1111' -and
+        $swNone.ok -and $swCveNone -and $swCveNone.product -eq '' -and -not $swCveNone.max -and -not $swBad.ok -and $swBack.ok) 'software (2.80.35): a program''s NVD product set by hand, its versions judged by the kept answers; set to none, refused, guessed again' "$($swCve | ConvertTo-Json -Compress -Depth 6) / $($swCveNone | ConvertTo-Json -Compress -Depth 4)"
+    # 2.80.35: the NVD API key - kept, the page learns only that one is saved; a wrong one refused; removed.
+    $nvdOk = Invoke-Api '/api/prefs-save' @{ nvdApiKey = 'abcdef12-3456-7890-abcd-ef1234567890' }
+    $nvdPrefs = Invoke-Api '/api/prefs'
+    $nvdBad = Invoke-Api '/api/prefs-save' @{ nvdApiKey = 'not a key' }
+    $nvdClear = Invoke-Api '/api/prefs-save' @{ clearNvdKey = $true }
+    # (Test mode never writes the settings file - each save says so; what counts is what the server holds.)
+    Check ($nvdPrefs.nvdKeySet -and -not ($nvdPrefs | ConvertTo-Json -Depth 8 -Compress).Contains('abcdef12-3456') -and -not $nvdBad.ok -and $nvdBad.error -match 'looks wrong' -and -not (Invoke-Api '/api/prefs').nvdKeySet) 'NVD API key (2.80.35): saved, the page learns only that it is, a wrong one refused, removed' "$($nvdOk | ConvertTo-Json -Compress) / $($nvdPrefs.nvdKeySet) / $($nvdBad | ConvertTo-Json -Compress) / $($nvdClear | ConvertTo-Json -Compress)"
     # 2.80.34: a catalog app taken off one device - its uninstall group, the device's Entra ID object, its Required
     # groups said (Required wins in Intune), out of its own install group; a removal app's install group; a bad request refused.
     $tdU = Invoke-Api '/api/target-devices' @{ name = $relOldName; role = 'uninstallFor'; deviceIds = @($md1) }
