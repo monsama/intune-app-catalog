@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.80.34
+
+- Devices > Software, an open row: its versions beside a card - newest first, a bar for how many devices have each, those older than winget's marked; with many versions the first five and Show all. The card says who publishes it, on how many devices, whether and how it is in the catalog and what winget has, with what can be done below it (Remove from devices set apart). Devices opens and closes a version's devices in place.
+- Uninstall on chosen devices - a catalog app too: Devices > Software has Uninstall from devices... for a catalog app and Remove from devices... for another program, each with the devices that have it to choose from (all ticked; untick the ones that keep it). A device's page has Uninstall here... / Remove here... beside each program. A catalog app's own uninstall command runs: the devices go into its standard uninstall group (your naming pattern, made when missing), which becomes an Uninstall group of the app, and its groups are sent. In Intune a Required assignment wins over Uninstall - a device in the app's own install group is taken out of it, one that gets the app through another group (or All devices) is said before anything changes. Another program gets one "Remove <program>" app (the one there already is used again), its devices in its install group.
+- Remove from devices finds a program installed for one user only too (in the profiles of the users signed in), and the device counts as done only once it is gone there as well.
+- Outdated counted the wrong devices: those with a NEWER version than winget's (OneDrive and Edge were "outdated" on nearly every device). It counts those with an older one now - and none when devices are ahead of winget's listing (it lags behind apps that update themselves); the card says so.
+
 ## 2.80.33
 
 A full logic and bug check of 2.80.27 to 2.80.32 - what it found, fixed:

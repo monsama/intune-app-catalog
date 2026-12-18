@@ -2628,7 +2628,8 @@ function Global:New-RemovedAppDetectionScript {
     $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName)
     return @"
 `$pattern = $pat
-`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+# The PC's programs and (2.80.34) those installed for one user only, of the users signed in (their hives are loaded).
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 if (@(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern }).Count) { exit 1 }
 Write-Output 'Removed'
 exit 0
@@ -2675,7 +2676,9 @@ function Global:New-InstalledAppUninstallAllScript {
     return @"
 # Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.
 `$pattern = $Pattern
-`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+# The PC's programs and (2.80.34) those installed for one user only, of the users signed in - as SYSTEM, HKCU is
+# SYSTEM's own, so their hives under HKEY_USERS.
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 `$entries = @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern })
 if (-not `$entries.Count) { Write-Output 'Not installed.'; exit 0 }
 `$fail = 0; `$reboot = 0
@@ -5513,6 +5516,21 @@ function Global:Get-SoftwareLinkSuggestion {
             if ($need.Count -and -not @($need | Where-Object { $have -notcontains $_ }).Count) { [pscustomobject]@{ App = [string]$_.appName; Score = $need.Count } } } | Sort-Object Score -Descending)
     if (-not $fit.Count -or ($fit.Count -gt 1 -and $fit[0].Score -eq $fit[1].Score)) { return '' }
     return $fit[0].App
+}
+
+function Global:Get-SoftwareOutdated {
+    <#
+      Pure (sweep 2.80.33): how many devices have a version older than winget's newest (-Versions: @{ version; devices }).
+      @{ Outdated; Lags } - Lags when a device has a newer version than winget's: its listing lags behind (OneDrive and Edge
+      update themselves), so nothing is counted by it. (2.80.27 counted the devices with a NEWER version as outdated.)
+    #>
+    param([object[]]$Versions, [string]$WingetVersion)
+    $vs = @(@($Versions) | Where-Object { $_ -and [string]$_.version })
+    if (-not $WingetVersion -or -not $vs.Count) { return @{ Outdated = 0; Lags = $false } }
+    $lags = @($vs | Where-Object { (Compare-AppVersionText $WingetVersion ([string]$_.version)) -eq 1 }).Count -gt 0
+    if ($lags) { return @{ Outdated = 0; Lags = $true } }
+    $n = 0; foreach ($v in $vs) { if ((Compare-AppVersionText ([string]$v.version) $WingetVersion) -eq 1) { $n += [int]$v.devices } }
+    return @{ Outdated = $n; Lags = $false }
 }
 
 function Global:Test-WindowsOwnPackage {

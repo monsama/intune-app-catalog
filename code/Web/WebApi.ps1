@@ -1125,6 +1125,8 @@ function Global:Invoke-WebApi {
         '/api/device-apps'      { return (Get-WebDeviceApps $Data) }
         '/api/device-app-states' { return (Get-WebDeviceAppStates $Data) }
         '/api/test-device'      { return (Get-WebTestDevice $Data) }
+        # 2.80.34: an app for chosen devices only - taken off them (its uninstall group) or a removal app for them.
+        '/api/target-devices'   { return (Get-WebTargetDevices $Data) }
         '/api/app-icons'        { return (Get-WebAppIcons $Data) }
         '/api/app-icon-intune'  { return (Get-WebIntuneIcon $Data) }
         '/api/app-compare'      { return (Get-WebAppVersionCompare $Data) }

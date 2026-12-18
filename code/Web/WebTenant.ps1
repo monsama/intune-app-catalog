@@ -732,8 +732,8 @@ function Global:Get-WebSoftware {
             $found = Find-WingetIndexByNames -Names @($base.Values)
             foreach ($it in @($items | Where-Object { -not $_.app })) {
                 $w = $found[([string]$base[[string]$it.name]).ToLowerInvariant()]; if (-not $w) { continue }
-                $old = [int]$(@($it.versions | Where-Object { $_.version -and (Compare-AppVersionText ([string]$_.version) ([string]$w.Version)) -eq -1 } | ForEach-Object { [int]$_.devices }) | Measure-Object -Sum).Sum
-                $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version }; $it['outdated'] = $old
+                $od = Get-SoftwareOutdated -Versions @($it.versions) -WingetVersion ([string]$w.Version)
+                $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version; lags = [bool]$od.Lags }; $it['outdated'] = [int]$od.Outdated
             }
             $wingetRead = $true
         }
@@ -806,6 +806,9 @@ function Global:Add-WebRemovalApp {
     # By its name without the version (sweep 2.80.32): "7-Zip 24.09 (x64)" said "Removed" on a device that had updated to 25.01.
     $base = Get-ListedBaseName $n
     $app = "Remove $base"; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    # 2.80.34: there already (from an earlier device) - that one is used; its devices are added to its group.
+    $have = @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.appName -ieq $app }) | Select-Object -First 1
+    if ($have) { return @{ ok = $true; name = [string]$have.appName; existing = $true } }
     $r = Add-WebScriptApp @{ name = $app; version = ''; description = "Takes $base off the devices it is assigned to - its own uninstaller, silently (every version and entry Windows lists). Installed once Windows lists $base no more."
         publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $base -ExeKind '' -All); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
         detectScript = (New-RemovedAppDetectionScript -DisplayName $base) }

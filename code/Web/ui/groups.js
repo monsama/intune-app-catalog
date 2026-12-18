@@ -1094,8 +1094,11 @@ function drawDevSoftware() {
   const rows = devSw.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
   $('devSwCount').textContent = devSw.length ? `(${q ? `${rows.length} of ` : ''}${devSw.length})` : '';
   $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'wrapany muted', text: x.publisher || '' }),
-    el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : '')))
-    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: devSw.length ? 'Nothing matches the filter.' : 'Intune lists nothing on it yet - its inventory comes in after the device checks in.' }))]));
+    el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : ''),
+    // 2.80.34: off this device - a catalog app by its own uninstall (its uninstall group), another program by a "Remove ..." app.
+    el('td', { class: 'devswact' }, !devCur || !devCur.id ? '' : x.app ? (!(apps.find(a => a.name === x.app) || {}).msHint ? el('button', { type: 'button', class: 'btn small', text: 'Uninstall here...', title: `Take ${x.app} off ${devCur.name} - its uninstall command, through its uninstall group`, onclick: () => targetDevices(x.app, 'uninstallFor', [devCur.id]) }) : '')
+      : !/^CN=/.test(x.publisher || '') ? el('button', { type: 'button', class: 'btn small', text: 'Remove here...', title: `Take ${x.name} off ${devCur.name} - a "Remove ..." app runs its uninstaller there`, onclick: () => removeProgramFrom(x.name, x.publisher, [devCur.id]) }) : '')))
+    : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: devSw.length ? 'Nothing matches the filter.' : 'Intune lists nothing on it yet - its inventory comes in after the device checks in.' }))]));
 }
 $('devSwFilter').addEventListener('input', drawDevSoftware);
 // Software on all devices (2.80.26): each program by name, its versions and on how many devices - a version opens its devices.
@@ -1165,55 +1168,80 @@ function drawSoftware() {
         x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
       el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `${x.app} - ${swHowText[x.how] || 'by its name'}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })
         : x.suggest ? el('span', { class: 'muted swsug', text: `looks like ${x.suggest}?`, title: 'Open the row to link it' }) : '')));
-    if (open) {
-      const box = el('div', { class: 'swvers' }, ...x.versions.map(v => {
-        const list = el('div', { class: 'swdevs' });
-        const btn = el('button', { type: 'button', class: 'btn small', text: 'Devices', onclick: async e => {
-          e.stopPropagation(); btn.disabled = true; list.replaceChildren(el('span', { class: 'muted', text: 'Reading...' }));
-          const d = await api('/api/software-devices', { id: v.id }); btn.disabled = false;
-          list.replaceChildren(...(!d.ok ? [el('span', { class: 'formerror', text: d.error })] : d.devices.length ? d.devices.map(dv => el('button', { type: 'button', class: 'chip linkchip', text: dv.name || dv.id, title: [dv.user, dv.lastSync ? 'synced ' + fmtWhen(dv.lastSync) : ''].filter(Boolean).join(' · '), onclick: ev => { ev.stopPropagation(); openDevicePage(dv.id); } })) : [el('span', { class: 'muted', text: 'Intune lists no device for it any more.' })]));
-        } });
-        return el('div', { class: 'swver' }, el('span', { class: 'mono', text: v.version || '(no version)' }), el('span', { class: 'muted', text: nWord(v.devices, 'device') }), btn, list);
-      }));
-      // 2.80.32: which catalog app it is - linked by hand (a suggestion first, else any app), or the link taken back. For
-      // this list only: the app's detection in Intune isn't changed, nothing is sent.
-      if (!x.app && apps.length) {
-        const sel = el('select', { 'aria-label': `Catalog app ${x.name} is`, onclick: e => e.stopPropagation() }, el('option', { value: '', text: 'Belongs to...' }), ...apps.filter(a => !a.retiringSince).map(a => a.name).sort((a, b) => a.localeCompare(b)).map(n => el('option', { value: n, text: n })));
-        box.append(el('div', { class: 'swact' },
-          x.suggest ? el('button', { type: 'button', class: 'btn small primary', text: `Link to ${x.suggest}`, title: `It looks like ${x.suggest} - count it as that app here (its detection in Intune stays as it is)`, onclick: e => { e.stopPropagation(); swLink(x, x.suggest); } }) : '',
-          sel, el('button', { type: 'button', class: 'btn small', text: 'Link', title: 'Count it as the chosen catalog app here - its detection in Intune stays as it is', onclick: e => { e.stopPropagation(); if (!sel.value) { toast('Choose the catalog app first.', true); return; } swLink(x, sel.value); } })));
-      }
-      if (x.app && x.how === 'link') box.append(el('div', { class: 'swact' }, el('span', { class: 'muted', text: `Linked to ${x.app} here by hand. ` }),
-        el('button', { type: 'button', class: 'btn small', text: 'Unlink', onclick: e => { e.stopPropagation(); swLink(x, ''); } })));
-      // 2.80.27: winget has it - into the catalog with managed updates, so the devices get its newer versions from now on.
-      if (!x.app && x.winget) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Add to the catalog (${x.winget.id})...`, title: `winget's ${x.winget.id}, newest ${x.winget.version} - added with managed updates (pinned, released through the rings)`, onclick: async e => {
-        e.stopPropagation();
-        if (!(await ask(`Add ${x.winget.id} to the catalog with managed updates?\n\nwinget's newest is ${x.winget.version}${x.outdated ? ` - ${nWord(x.outdated, 'device')} have an older one` : ''}. It is added without groups: assign it (its Required groups) to keep those devices current. Nothing is sent yet.`, { ok: 'Add' }))) return;
-        const r = await api('/api/add-winget', { items: [{ id: x.winget.id }], managed: true });
-        const added = (r.added || [])[0];
-        if (!r.ok || !added) { toast(r.error || ((r.skipped || [])[0]) || 'It wasn\'t added.', true); return; }
-        await loadApps(); swAll = null;
-        toast(`${added} added with managed updates - assign it to the devices' groups, then send it.`, false, [{ label: `Open ${added}`, run: () => openAppPage(added, 'overview') }]);
-        openSoftware(true);
-      } })));
-      // 2.80.27: off the devices - an app of its own that runs its uninstaller (not for a catalog app: its Uninstall for does that).
-      // 2.80.28: not in winget either - only an own package (its installer, uploaded) keeps it current.
-      if (!x.app && !x.winget && swWinget) box.append(el('div', { class: 'swact' }, el('span', { class: 'muted', text: 'winget doesn\'t have it (under this name) - an own package keeps it current: ' }),
-        el('button', { type: 'button', class: 'btn small', text: 'Add as own package...', title: 'Add an app with its own installer (the vendor\'s .msi or .exe)', onclick: e => { e.stopPropagation(); if (typeof openAdd === 'function') openAdd('installer'); } })));
-      // Sweep 2.80.32: not for a Store / MSIX package (signed "CN=...") - Windows' list of programs doesn't have it.
-      if (!x.app && !/^CN=/.test(x.publisher || '')) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
-        e.stopPropagation();
-        if (!(await ask(`Add an app that takes ${x.name} off devices?\n\nIt runs the uninstaller Windows lists for it, silently (an MSI by its product code), and counts as installed once Windows lists ${x.name} no more. It is added without groups - its editor opens to choose the group of the devices it should go from. Nothing is sent yet.`, { ok: 'Add the app' }))) return;
-        const r = await api('/api/software-remove', { name: x.name, publisher: x.publisher || '' });
-        if (!r.ok) { toast(r.error, true); return; }
-        await loadApps();
-        toast(`${r.name} added - assign it to the group of the devices ${x.name} should go from, then send it.`);
-        openEditor(r.name);
-      } })));
-      out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 5 }, box)));
-    }
+    if (open) out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 5 }, swDetail(x))));
   }
   $('swRows').replaceChildren(...(out.length ? out : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: swAll.length ? 'Nothing matches.' : 'Intune lists no software yet.' }))]));
+}
+// Sweep 2.80.33: an open row - its versions (newest first, a bar for how many devices, which are older than winget's)
+// beside a card with what is known about it and what can be done; with many versions, the first five and "Show all".
+let swAllVers = false;
+function swDetail(x) {
+  const wg = x.winget, maxDev = Math.max(1, ...x.versions.map(v => v.devices || 0));
+  const vers = [...x.versions].sort((a, b) => cmpVersion(b.version, a.version));
+  const newest = vers.length > 1 ? vers[0].version : '';
+  const shown = swAllVers || vers.length <= 6 ? vers : vers.slice(0, 5);
+  const rows = shown.map(v => {
+    const list = el('div', { class: 'swdevs' });
+    const btn = el('button', { type: 'button', class: 'btn small', text: 'Devices', 'aria-expanded': 'false', title: `The devices with ${v.version || 'this version'}`, onclick: async e => {
+      e.stopPropagation();
+      if (btn.getAttribute('aria-expanded') === 'true') { list.replaceChildren(); btn.setAttribute('aria-expanded', 'false'); return; }
+      btn.disabled = true; list.replaceChildren(el('span', { class: 'muted', text: 'Reading...' }));
+      const d = await api('/api/software-devices', { id: v.id }); btn.disabled = false; btn.setAttribute('aria-expanded', 'true');
+      list.replaceChildren(...(!d.ok ? [el('span', { class: 'formerror', text: d.error })] : d.devices.length ? d.devices.map(dv => el('button', { type: 'button', class: 'chip linkchip', text: dv.name || dv.id, title: [dv.user, dv.lastSync ? 'synced ' + fmtWhen(dv.lastSync) : ''].filter(Boolean).join(' · '), onclick: ev => { ev.stopPropagation(); if (dv.id) openDevicePage(dv.id); } })) : [el('span', { class: 'muted', text: 'Intune names no device for it now.' })]));
+    } });
+    const old = !!(wg && !wg.lags && v.version && cmpVersion(v.version, wg.version) < 0);
+    const fill = el('span'); fill.style.width = `${Math.max(3, Math.round(100 * (v.devices || 0) / maxDev))}%`;
+    return el('div', { class: 'swver' + (old ? ' old' : '') },
+      el('span', { class: 'mono swvnum', text: v.version || '(no version)' }),
+      el('span', { class: 'swtag' }, v.version && v.version === newest ? el('span', { class: 'pill ok', text: 'newest here' }) : old ? el('span', { class: 'pill warn', text: 'older than winget' }) : ''),
+      el('span', { class: 'swbar', 'aria-hidden': 'true' }, fill),
+      el('span', { class: 'swvcount', text: nWord(v.devices, 'device') }), btn, list);
+  });
+  const more = vers.length > shown.length || (swAllVers && vers.length > 6)
+    ? el('button', { type: 'button', class: 'linkbtn swmore', text: swAllVers ? 'Show fewer versions' : `Show all ${vers.length} versions`, onclick: e => { e.stopPropagation(); swAllVers = !swAllVers; drawSoftware(); } }) : '';
+  const fact = (k, ...v) => [el('span', { class: 'k', text: k }), el('span', { class: 'v' }, ...v)];
+  const wgFact = !wg ? el('span', { class: 'muted', text: swWinget ? 'not found under this name' : 'not looked up' })
+    : el('span', {}, el('code', { text: wg.id }), ' ', wg.lags ? el('span', { class: 'muted', text: `lists ${wg.version} - the devices are ahead of it (it updates itself)` })
+      : x.outdated ? el('span', { class: 'pill warn', text: `${wg.version} - ${nWord(x.outdated, 'device')} older` }) : el('span', { class: 'muted', text: `${wg.version} - every device has it or newer` }));
+  const acts = [];
+  if (!x.app && x.suggest) acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small primary', text: `Link to ${x.suggest}`, title: `It looks like ${x.suggest} - count it as that app here (its detection in Intune stays as it is)`, onclick: e => { e.stopPropagation(); swLink(x, x.suggest); } })));
+  // winget has it - into the catalog with managed updates, so the devices get its newer versions from now on.
+  if (!x.app && wg) acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small' + (x.outdated && !x.suggest ? ' primary' : ''), text: 'Add to the catalog...', title: `winget's ${wg.id} (newest ${wg.version}) - added with managed updates: pinned, released through the rings`, onclick: async e => {
+    e.stopPropagation();
+    if (!(await ask(`Add ${wg.id} to the catalog with managed updates?\n\nwinget's newest is ${wg.version}${x.outdated ? ` - ${nWord(x.outdated, 'device')} have an older one` : ''}. It is added without groups: assign it (its Required groups) to keep those devices current. Nothing is sent yet.`, { ok: 'Add' }))) return;
+    const r = await api('/api/add-winget', { items: [{ id: wg.id }], managed: true });
+    const added = (r.added || [])[0];
+    if (!r.ok || !added) { toast(r.error || ((r.skipped || [])[0]) || 'It wasn\'t added.', true); return; }
+    await loadApps(); swAll = null;
+    toast(`${added} added with managed updates - assign it to the devices' groups, then send it.`, false, [{ label: `Open ${added}`, run: () => openAppPage(added, 'overview') }]);
+    openSoftware(true);
+  } })));
+  // Not in winget either - only an own package (its installer, uploaded) keeps it current.
+  if (!x.app && !wg && swWinget) acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Add as own package...', title: 'winget doesn\'t have it (under this name) - add an app with its own installer (the vendor\'s .msi or .exe)', onclick: e => { e.stopPropagation(); if (typeof openAdd === 'function') openAdd('installer'); } })));
+  // Which catalog app it is - linked by hand, or the link taken back; for this list only (its detection stays as it is).
+  if (!x.app && apps.length) {
+    const sel = el('select', { 'aria-label': `Catalog app ${x.name} is`, onclick: e => e.stopPropagation() }, el('option', { value: '', text: 'Belongs to a catalog app...' }), ...apps.filter(a => !a.retiringSince).map(a => a.name).sort((a, b) => a.localeCompare(b)).map(n => el('option', { value: n, text: n })));
+    acts.push(el('div', { class: 'swact swlink' }, sel, el('button', { type: 'button', class: 'btn small', text: 'Link', title: 'Count it as the chosen catalog app here - its detection in Intune stays as it is', onclick: e => { e.stopPropagation(); if (!sel.value) { toast('Choose the catalog app first.', true); return; } swLink(x, sel.value); } })));
+  }
+  if (x.app && x.how === 'link') acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Unlink from ${x.app}`, title: 'It was linked here by hand - take the link back', onclick: e => { e.stopPropagation(); swLink(x, ''); } })));
+  if (x.app) acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Open ${x.app}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })));
+  // Off the devices - an app of its own that runs its uninstaller (not for a catalog app, nor a Store / MSIX package).
+  // Off the devices - all that have it, the ones chosen, or none yet (its editor then); a catalog app by its own uninstall.
+  if (!x.app && !/^CN=/.test(x.publisher || '')) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Remove from devices...', title: `A script app that takes ${x.name} off chosen devices - its own uninstaller, silently`, onclick: async e => {
+    e.stopPropagation();
+    const devs = await swDevicesOf(x); if (!devs) return;
+    const ids = await chooseDevices({ title: `Remove ${x.name} from which devices?`, text: `The devices that have it - untick the ones that keep it. A script app "Remove ..." runs its uninstaller there, silently (every version, every entry Windows lists). Nothing happens before it is sent.`, devices: devs, ok: 'Continue' });
+    if (ids === null) return;
+    removeProgramFrom(x.name, x.publisher, ids);
+  } })));
+  if (x.app && !(apps.find(a => a.name === x.app) || {}).msHint) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Uninstall from devices...', title: `Take ${x.app} off chosen devices - its uninstall command, through its uninstall group`, onclick: e => { e.stopPropagation(); uninstallCatalogApp(x.app, x); } })));
+  return el('div', { class: 'swpanel' },
+    el('div', { class: 'swvers' }, el('h4', { text: `Versions (${vers.length})` }), ...rows, more),
+    el('div', { class: 'swside' },
+      el('div', { class: 'swfacts' }, ...fact('Publisher', x.publisher || '-'), ...fact('Devices', `${x.devices} in ${nWord(vers.length, 'version')}`),
+        ...fact('Catalog', x.app ? el('span', {}, x.app, el('span', { class: 'muted', text: ` - ${swHowText[x.how] || 'by its name'}` })) : el('span', { class: 'muted', text: x.suggest ? `not in it - looks like ${x.suggest}` : 'not in it' })),
+        ...fact('winget', wgFact)),
+      acts.length ? el('div', { class: 'swacts' }, ...acts) : ''));
 }
 $('btnSoftware').addEventListener('click', () => { if (!devConnected()) { toast('Devices are read from Intune once the connection is set up (Settings > Connection).', true); return; } openSoftware(false); });
 $('btnSwRefresh').addEventListener('click', () => openSoftware(true));
@@ -1424,6 +1452,88 @@ $('btnDevGroup').addEventListener('click', async () => {
   }, { path: '/api/group-job', log: 'runLog', startText: `Adding ${name} to ${g}...` });
 });
 
+// ---------------------------------------------------------------- an app for chosen devices only (2.80.34)
+// Choose devices from a list - each ticked to start with; the ids chosen, or null when cancelled.
+function chooseDevices({ title, text, devices, ok }) {
+  return new Promise(resolve => {
+    const boxes = devices.map(d => el('input', { type: 'checkbox', checked: true, 'aria-label': d.name || d.id }));
+    const okBtn = el('button', { type: 'button', class: 'btn primary', text: ok || 'Continue' });
+    const count = el('span', { class: 'muted devchcount' });
+    const upd = () => { const n = boxes.filter(b => b.checked).length; count.textContent = `${n} of ${devices.length} chosen`; okBtn.disabled = !n; };
+    const setAll = v => { boxes.forEach(b => { b.checked = v; }); upd(); };
+    const dlg = el('dialog', { class: 'ask devchoose', 'aria-label': title },
+      el('h2', { text: title }), el('p', { class: 'asktext', text }),
+      el('div', { class: 'devchbar' }, el('button', { type: 'button', class: 'linkbtn', text: 'All', onclick: () => setAll(true) }), el('button', { type: 'button', class: 'linkbtn', text: 'None', onclick: () => setAll(false) }), count),
+      el('ul', { class: 'devchlist' }, ...devices.map((d, i) => el('li', {}, el('label', {}, boxes[i], el('span', { class: 'devchname', text: d.name || d.id }), el('span', { class: 'muted', text: [d.user, d.version].filter(Boolean).join(' · ') }))))),
+      el('div', { class: 'actions end' }, el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: () => done(null) }), okBtn));
+    let finished = false;
+    // The toast (and the send cards) may have moved into this dialog while it was on top - put back before it goes, or
+    // they went with it and every later message failed.
+    const done = v => { if (finished) return; finished = true; dlg.close(); for (const id of ['toast', 'sendStack', 'dlgRun']) { const n = document.getElementById(id); if (n && dlg.contains(n)) document.body.append(n); } dlg.remove(); if (typeof wcStack !== 'undefined') { const i = wcStack.indexOf(dlg); if (i >= 0) wcStack.splice(i, 1); } resolve(v); };
+    okBtn.addEventListener('click', () => done(devices.filter((d, i) => boxes[i].checked).map(d => d.id)));
+    boxes.forEach(b => b.addEventListener('change', upd));
+    dlg.addEventListener('cancel', e => { e.preventDefault(); done(null); });
+    document.body.append(dlg); upd(); dlg.showModal();
+  });
+}
+// The devices that have a program (Devices > Software): every version's, each once.
+async function swDevicesOf(x) {
+  const seen = new Map();
+  for (const v of x.versions) {
+    const d = await api('/api/software-devices', { id: v.id });
+    if (!d.ok) { toast(d.error, true); return null; }
+    for (const dv of d.devices || []) if (!seen.has(dv.id)) seen.set(dv.id, { ...dv, version: v.version });
+  }
+  return [...seen.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+// The app (a catalog app to take off, role uninstallFor - or a "Remove <program>" app, role requiredFor) for these devices
+// only: they go into its standard group of that role, the group is assigned to it, and its groups are sent (the app with
+// them when it isn't in Intune yet). Taken off: a device it would install again (Required wins in Intune) is said first,
+// and taken out of the app's own install group.
+async function targetDevices(appName, role, ids) {
+  if (!devConnected()) { toast('Set up the connection first (Settings > Connection).', true); return; }
+  const t = await api('/api/target-devices', { name: appName, role, deviceIds: ids });
+  if (!t.ok) { toast(t.error, true); return; }
+  if (!t.devices.length) { toast(`None of them has an Entra ID object - they can't be put in a group${t.noEntra.length ? ` (${t.noEntra.join(', ')})` : ''}.`, true); return; }
+  const off = role === 'uninstallFor', n = nWord(t.devices.length, 'device');
+  const lines = [
+    `${n} ${t.devices.length === 1 ? 'goes' : 'go'} into ${t.group}, which ${t.already ? 'is already' : 'becomes'} ${off ? 'an Uninstall' : 'a Required'} group of ${appName}; then ${t.inIntune ? 'its groups are sent to Intune' : `${appName} is sent to Intune with its groups`}.`,
+    off ? `Intune runs its uninstall command there at the next check-in (Company Portal > Sync speeds it up).` : `It takes the program off there at the next check-in.`,
+    t.removeFrom ? `They are taken out of ${t.removeFrom} (its install group) - in Intune, Required wins over Uninstall.` : '',
+    (t.conflicts || []).length ? `Careful: ${t.conflicts.map(c => `${c.device} gets it through ${c.groups.join(', ')}`).join('; ')} - Required wins over Uninstall in Intune: take them out of that group (or exclude them there), or it stays.` : '',
+    (t.everyone || []).length ? `Careful: ${appName} is Required for ${t.everyone.join(' and ')} - an exclusion is needed there, or it stays installed.` : '',
+    t.noEntra.length ? `Left out (no Entra ID object): ${t.noEntra.join(', ')}.` : '',
+  ].filter(Boolean);
+  if (!(await ask(`${off ? 'Uninstall' : 'Remove'} ${off ? appName : appName.replace(/^Remove /, '')} on ${t.devices.length === 1 ? t.devices[0].name : n}?\n\n${lines.join('\n\n')}`, { ok: off ? 'Uninstall there' : 'Remove there', danger: false }))) return;
+  runDialog(`${appName}: ${n}`, t.group);
+  const jobs = [{ mode: 'Save', name: t.group, keepDescription: true, memberIds: t.devices.map(d => d.entraId) }];
+  if (t.removeFrom && (t.removeIds || []).length) jobs.push({ mode: 'Save', name: t.removeFrom, keepDescription: true, memberIds: [], removeIds: t.removeIds });
+  const done = await runEach(jobs.map(j => j.name), g => jobs.find(j => j.name === g), { path: '/api/group-job', log: 'runLog', startText: 'Updating ' });
+  if (done.length < jobs.length) { toast(`The group${jobs.length > 1 ? 's' : ''} couldn't all be updated - see the log; nothing was sent.`, true); return; }
+  if (!t.already) {
+    const r = await api('/api/batch-groups', { mode: 'add', names: [appName], roles: { [role]: [t.group] } });
+    if (!r.ok) { toast(r.error, true); return; }
+  }
+  await loadApps();
+  if (t.inIntune) sendGroupsNow([appName]);
+  else { $('dpGroups').checked = true; if (!(await openDeploy([appName], { autostart: true }))) { toast(`The devices are in ${t.group}, but ${appName} wasn't sent - send it to Intune.`, true); return; } }
+  toast(`${n} in ${t.group} - Intune ${off ? `uninstalls ${appName}` : 'removes the program'} there at the next check-in.`);
+}
+// A program not in the catalog off chosen devices: its "Remove <program>" app (made, or the one there), for them.
+async function removeProgramFrom(name, publisher, devices) {
+  const r = await api('/api/software-remove', { name, publisher: publisher || '' });
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps();
+  if (!devices || !devices.length) { toast(`${r.name} ${r.existing ? 'is there already' : 'added'} - assign it to the group of the devices ${name} should go from, then send it.`); openEditor(r.name); return; }
+  await targetDevices(r.name, 'requiredFor', devices);
+}
+// A catalog app off chosen devices - the ones that have it to choose from.
+async function uninstallCatalogApp(appName, x) {
+  const devs = await swDevicesOf(x); if (!devs) return;
+  if (!devs.length) { toast(`Intune names no device with ${x.name} now.`, true); return; }
+  const ids = await chooseDevices({ title: `Uninstall ${appName} on which devices?`, text: `The devices that have it (${x.name}) - untick the ones that keep it. They go into ${appName}'s uninstall group; its own uninstall command runs there.`, devices: devs, ok: 'Continue' });
+  if (ids && ids.length) targetDevices(appName, 'uninstallFor', ids);
+}
 // ---------------------------------------------------------------- Test on a device (2.40.0)
 // A real install on one PC before anyone else gets it - through Intune, as everyone will get it: the PC goes into the
 // app's test group (Settings' standard group name with "test"), that group is Required for the app, and its groups are

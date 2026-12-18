@@ -965,9 +965,33 @@ li.skel { list-style: none; padding: 12px 14px; }
 /* 2.80.26: a device's health beside its name in the device list. */
 .swrow { cursor: pointer; }
 .swrow.open td { font-weight: 600; }
-.swvers { display: flex; flex-direction: column; gap: 6px; padding: 4px 0; }
-.swver, .swact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.swdevs { display: flex; flex-wrap: wrap; gap: 4px; flex-basis: 100%; }
+/* Sweep 2.80.33: an open row - its versions beside a card with what is known about it and what can be done. */
+tr.swdetail > td { background: var(--row-alt); padding: 0; }
+.swpanel { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(260px, 1fr); gap: 20px; padding: 14px 16px 16px; align-items: start; }
+@media (max-width: 1000px) { .swpanel { grid-template-columns: minmax(0, 1fr); } }
+.swvers { display: flex; flex-direction: column; min-width: 0; }
+.swvers h4, .swside h4 { margin: 0 0 8px; font-size: var(--h-label); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.swver { display: grid; grid-template-columns: minmax(10ch, max-content) 9.5em minmax(60px, 1fr) 6.5em auto; align-items: center; column-gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--bd2); }
+.swver:last-of-type { border-bottom: 0; }
+.swvnum { overflow-wrap: anywhere; }
+.swtag .pill { font-size: 11px; }
+.swbar { height: 6px; border-radius: 3px; background: var(--bd2); overflow: hidden; }
+.swbar > span { display: block; height: 100%; border-radius: 3px; background: var(--bar-ok); }
+.swver.old .swbar > span { background: var(--bar-fail); }
+.swvcount { color: var(--muted); text-align: right; white-space: nowrap; }
+.swdevs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
+.swdevs:empty { display: none; }
+.swmore { align-self: flex-start; margin-top: 6px; }
+.swside { border: 1px solid var(--bd); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.swfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
+.swfacts .k { color: var(--muted); }
+.swfacts .v { overflow-wrap: anywhere; min-width: 0; }
+.swacts { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--bd2); padding-top: 12px; }
+.swact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swact > .btn { justify-content: flex-start; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.swlink select { flex: 1 1 160px; min-width: 0; }
+.swdanger { border-top: 1px dashed var(--bd2); padding-top: 8px; margin-top: 2px; }
+@media (max-width: 600px) { .swver { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; } .swbar { grid-column: 1 / -1; } }
 .devmark { margin-left: 6px; font-size: 11px; padding: 0 6px; vertical-align: middle; }
 @keyframes skmove { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
@@ -3138,3 +3162,13 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 .swtable th .thsort:focus-visible { outline: 2px solid var(--accent, #175cd3); outline-offset: 2px; border-radius: 3px; }
 .swtable th.sorted .thsort::after { content: " \25B2"; font-size: 9px; }
 .swtable th.sorted.desc .thsort::after { content: " \25BC"; }
+/* 2.80.34: choose devices (an app taken off or a program removed on these only) - each ticked, a long list scrolls */
+dialog.devchoose { width: min(560px, calc(100vw - 32px)); }
+.devchbar { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.devchcount { margin-left: auto; }
+.devchlist { list-style: none; margin: 0 0 12px; padding: 0; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--bd); border-radius: 8px; }
+.devchlist li + li { border-top: 1px solid var(--bd2); }
+.devchlist label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; }
+.devchlist label:hover { background: var(--hover); }
+.devchname { overflow-wrap: anywhere; }
+td.devswact { white-space: nowrap; text-align: right; }

@@ -867,6 +867,30 @@ try {
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
       check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.sorts === 'ZZ Linked,ZZ Tool | ZZ Linked,ZZ Tool/ascending | ZZ Tool,ZZ Linked | ZZ Linked,ZZ Tool | ZZ Tool,ZZ Linked | true/Windows\' own packages 1/true/looks like ZZ Linked?/{"name":"ZZ Tool Pro Edition 9","app":"ZZ Linked"}' && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28); sorted by its headers (2.80.32)`, JSON.stringify(inv));
+      // 2.80.34: devices chosen for an app (taken off or a program removed on these only) - each ticked to start, one
+      // unticked is left out, Cancel gives nothing; the flow asks first and says a device that gets it through another group.
+      const chooseUi = await page.evaluate(async () => {
+        const devs = [{ id: 'd1', name: 'PC-A', user: 'a@x', version: '1.0' }, { id: 'd2', name: 'PC-B', version: '1.0' }, { id: 'd3', name: 'PC-C' }];
+        const p1 = chooseDevices({ title: 'Pick', text: 't', devices: devs, ok: 'Go' });
+        await new Promise(r => setTimeout(r, 30));
+        const dlg = document.querySelector('dialog.devchoose'), boxes = [...dlg.querySelectorAll('input[type=checkbox]')];
+        const allTicked = boxes.every(b => b.checked), count1 = dlg.querySelector('.devchcount').textContent;
+        boxes[1].click();
+        const count2 = dlg.querySelector('.devchcount').textContent;
+        [...dlg.querySelectorAll('button')].find(b => b.textContent === 'Go').click();
+        const picked = await p1;
+        const p2 = chooseDevices({ title: 'Pick', text: 't', devices: devs });
+        await new Promise(r => setTimeout(r, 30));
+        [...document.querySelector('dialog.devchoose').querySelectorAll('button')].find(b => b.textContent === 'Cancel').click();
+        const cancelled = await p2;
+        const keepApi = api, keepAsk = ask, keepConn = devConnected; let asked = '';
+        devConnected = () => true;
+        api = (path, body) => path === '/api/target-devices' ? Promise.resolve({ ok: true, app: 'ZZ App', role: body.role, group: 'zz-app-uninstall', already: false, inIntune: true, devices: [{ id: 'd1', name: 'PC-A', entraId: 'e1' }], noEntra: [], removeFrom: 'zz-app-install', removeIds: ['e1'], conflicts: [{ device: 'PC-A', groups: ['SG-Sales'] }], everyone: [] }) : keepApi(path, body);
+        ask = async t => { asked = t; return false; };
+        try { await targetDevices('ZZ App', 'uninstallFor', ['d1']); } finally { api = keepApi; ask = keepAsk; devConnected = keepConn; }
+        return { allTicked, count1, count2, picked: (picked || []).join(','), cancelled, left: !document.querySelector('dialog.devchoose'), asked: asked.split('\n\n')[0], said: /taken out of zz-app-install/.test(asked) && /PC-A gets it through SG-Sales/.test(asked) && /goes into zz-app-uninstall, which becomes an Uninstall group/.test(asked) };
+      });
+      check(chooseUi.allTicked && chooseUi.count1 === '3 of 3 chosen' && chooseUi.count2 === '2 of 3 chosen' && chooseUi.picked === 'd1,d3' && chooseUi.cancelled === null && chooseUi.left && chooseUi.asked === 'Uninstall ZZ App on PC-A?' && chooseUi.said, `${label}: devices chosen for an uninstall - all ticked, one left out, Cancel gives nothing; the step asks first, says the group, the install group it leaves and a Required group that keeps it (2.80.34)`, JSON.stringify(chooseUi));
       // 2.80.30: Help the user... - the steps; the code typed (spaces and dashes taken out) goes into a message copied for
       // the user; Remote Help opens the device in Intune; a code that isn't 6 letters and digits copies nothing.
       const help = await page.evaluate(async () => {
