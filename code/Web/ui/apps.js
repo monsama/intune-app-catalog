@@ -1544,6 +1544,21 @@ catMenu.addEventListener('click', e => {
   ({ export: exportCsv, import: openCsvImport, libexport: () => openLibExport([]), libimport: openLibImport, fillall: () => fillDetails([]), replace: () => openReplace({}), undo: undoLast, recent: openRecent, tenantsetup: openTenantSetup, overview: openOverview, retired: openRetired, suggest: openSuggest, matrix: openMatrix, wingetcheck: checkWingetVersions,
     reload: () => { loadApps(); loadState(); }, folder: () => openFolder('catalog-folder') })[b.dataset.cact]();
 });
+// 2.80.39: Reports - every report and export in one list; each item runs what its own button did.
+function openReports() {
+  const d = $('dlgReports'), server = document.documentElement.classList.contains('servermode');
+  const item = (title, text, label, run, off) => el('li', {}, el('div', { class: 'reptext' }, el('b', { text: title }), el('span', { class: 'muted', text }), off ? el('span', { class: 'muted small', text: off }) : ''),
+    el('button', { type: 'button', class: 'btn small', text: label, disabled: off || null, title: off || '', onclick: async () => { d.close(); await run(); } }));
+  $('reportsList').replaceChildren(
+    item('Last month', `Released, promoted, withdrawn and held; devices on the current version - as HTML, kept ${server ? 'on the server' : 'in Logs\\reports'}.`, 'Create', () => $('btnMonthly').click()),
+    item('This week', 'What needs a look: new versions waiting, failed installs, changes not sent, pinned versions gone from winget.', 'Create', () => $('btnWeekly').click()),
+    item('Compliance (CSV)', 'Per app with managed updates: the pinned version, how many devices have it, whether it meets the bar, the release and its ring.', 'Download',
+      async () => { if (typeof loadUpdates === 'function') { await loadUpdates(false); for (let i = 0; i < 150 && updLoading; i++) await new Promise(r => setTimeout(r, 200)); } exportUpdatesCsv((updRows || []).filter(x => x.managed)); }),
+    item('Install status of every app', 'Installed, failed and pending per app, from Intune.', 'Open', () => openOverview(), !apps.some(a => a.hasAppId) ? 'No app is in Intune yet.' : ''),
+    item('The catalog (CSV)', 'Every app as one row - to read in Excel, or change and import again (More > Whole catalog > Import from CSV).', 'Download', () => exportCsv(), !apps.length ? 'The catalog is empty.' : ''),
+    server ? '' : item('Reports folder', 'Every nightly run\'s report (HTML and JSON).', 'Open', () => openFolder('reports-folder')));
+  d.showModal();
+}
 // Apps whose App ID the connected tenant doesn't know: a banner says so, with one button for all of them.
 function updateTenantBanner() {
   const missing = apps.filter(a => tenantState(a) === 'missing');
@@ -2287,7 +2302,7 @@ async function menuAction(act) {
     case 'removegroups': openGroupsBatch('remove', names); break;
     case 'status': openStatus(one.name); break;
     case 'retire': openRetire(one.name); break;
-    case 'edit': openEditor(one.name); break;
+    case 'edit': (typeof editOnPage === 'function' ? editOnPage : openEditor)(one.name); break;
     case 'duplicate': duplicateApp(one.name); break;
     case 'export': openLibExport(names); break;
     case 'watchfetch': fetchWatched(one.name); break;

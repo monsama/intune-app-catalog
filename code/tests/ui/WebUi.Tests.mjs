@@ -899,11 +899,13 @@ try {
           drawDevSoftware(); const winRows = [$('devSoftware').querySelectorAll('tr').length, $('devSwWin').textContent];
           $('devSwWin').querySelector('button').click(); winRows.push($('devSoftware').querySelectorAll('tr').length);
           devSw = keepSw; devSwWin = false; drawDevSoftware();
-          return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers, winRows: winRows.join('|') };
+          // 2.80.39: what a group is for - Groups' "By kind" filter.
+          const kinds = [{ name: 'zz-tool-update', uses: [] }, { name: 'SG-ZZ-Test', uses: [] }, { name: 'zz-remove-it', uses: [{ app: 'Remove ZZ Tool', role: 'Required' }] }, { name: 'plain', uses: [] }].map(g => [...groupKinds(g)].join('+')).join('|');
+          return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers, winRows: winRows.join('|'), kinds };
         } finally { swAll = keepAll; swOpen = ''; swOnly = ''; }
       });
       check(riskUi.before.includes('ZZ Hole=CVSS 9.8') && riskUi.before.includes('ZZ Safe=none known') && /(^|,)ZZ Unknown=(,|$)/.test(riskUi.before) && riskUi.chipText === 'Vulnerable 1' && riskUi.vuln === 'ZZ Hole' && riskUi.byRisk.startsWith('ZZ Hole,') &&
-        riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-' && riskUi.winRows === "1|Windows' own packages 1|2", `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
+        riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-' && riskUi.winRows === "1|Windows' own packages 1|2" && riskUi.kinds === 'update|test|removal|', `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
       // 2.80.34: devices chosen for an app (taken off or a program removed on these only) - each ticked to start, one
       // unticked is left out, Cancel gives nothing; the flow asks first and says a device that gets it through another group.
       const chooseUi = await page.evaluate(async () => {
@@ -1077,7 +1079,7 @@ try {
       await noOverflow('Settings'); await unnamed('Settings'); await a11y('Settings'); await shot('settings');
       for (const sec of ['defaults', 'updates', 'automation', 'reports', 'security', 'packaging']) {
         await page.click(`#stab-${sec}`);
-        if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows'), `${label}: Settings > Apps & defaults has the default values and the profiles`);
+        if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows') && await page.isVisible('#sec-defaults #rpStdName') && await page.isVisible('#sec-defaults #rpOlderName'), `${label}: Settings > Apps & defaults has the default values, the profiles and every group name (2.80.39)`);
         if (sec === 'updates') {
           check(await page.isVisible('#pilotGroupsChips') && await page.isVisible('#rpDays') && await page.isVisible('#rpAutoRaise') && !(await page.isVisible('#rpFastHours')), `${label}: Settings > Updates has the pilot groups and the release rule; the fast track is under Advanced`);
           await page.click('#rpAdvanced > summary');
@@ -1311,6 +1313,13 @@ try {
           await page.click('#appPanel .ptab[data-ptab="overview"]');
           const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
           check(/^Overview\|Rollout\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
+        }
+        // 2.80.39: on an app's page the editor fills the page; closed, it is its usual size again (elsewhere too).
+        {
+          const ed = await page.evaluate(async n => { openAppPage(n); await editOnPage(n); const d = $('dlgApp'), on = d.open && d.classList.contains('maxed');
+            d.close(); await new Promise(r => setTimeout(r, 100)); const after = d.classList.contains('maxed'); showView('apps'); return { on, after }; }, testApp);
+          check(ed.on && !ed.after, `${label}: the editor fills an app's page and is its usual size again once closed`, JSON.stringify(ed));
+          await page.waitForSelector('#appPanel:not([hidden]) .pfacts', { timeout: 10000 }).catch(() => {});
         }
         // 2.33.0: an app with no installer (one taken over from Intune) gets it uploaded right in the editor -
         // into its packages folder, the commands and detection rule filled in.

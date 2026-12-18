@@ -449,6 +449,7 @@ function palCommands() {
     ...apps.filter(needsPreparing).map(a => ({ label: `Prepare deployment: ${a.name}`, hint: 'Action', run: () => makeReady([a.name]) })),
     ...apps.filter(a => !ownGets(a).length && !(a.neededBy || []).length).map(a => ({ label: `Standard groups for ${a.name}`, hint: 'Action', run: () => openStdGroups([a.name], false) })),
     { label: 'Activity - notifications, catalog changes (Undo), log', hint: 'Window', run: () => openActivity('notif') },
+    { label: 'Reports - monthly, weekly, compliance, catalog CSV', hint: 'Window', run: () => openReports() },
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
     { label: 'Settings: Releases - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run', hint: 'Page', run: () => showSettings('automation') },
     { label: 'Settings: Reports & alerts - monthly, weekly, Teams, email', hint: 'Page', run: () => showSettings('reports') }, { label: 'Settings: Security - known vulnerabilities, NVD API key', hint: 'Page', run: () => showSettings('security') },

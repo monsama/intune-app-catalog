@@ -3220,3 +3220,13 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 /* Sweep 2.80.38: Checks' count on the Apps entry - a dot, so it shows on every page (Checks is a view of Apps now). */
 .tab[data-checks] { position: relative; }
 .tab[data-checks]::before { content: ''; position: absolute; top: 8px; left: 26px; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); }
+
+/* 2.80.39: Reports - one row per report: what it is, and its button. */
+.replist { list-style: none; margin: 0 0 8px; padding: 0; }
+.replist li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--bd2); }
+.replist li:last-child { border-bottom: 0; }
+.replist .reptext { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+
+/* Sweep 2.80.39: the names that open the other direction of Bring up to date - the row's text colour (a ticked row's
+   background left the accent colour too faint), underlined so it still reads as a link. */
+#dvRows .linkbtn, #olRows .linkbtn { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
