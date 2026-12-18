@@ -400,7 +400,10 @@ const panelTabList = [['overview', 'Overview'], ['rollout', 'Rollout'], ['device
 function panelTabs(p, a) {
   const head = p.querySelector(':scope > .phead');
   const ov = el('div', { class: 'ptabov', role: 'tabpanel', 'aria-label': 'Overview' }, ...[...p.children].filter(c => c !== head));
-  const body = el('div', { class: 'ptabbody', role: 'tabpanel' });
+  // The list read again draws the panel again (sweep 2.80.38): the tab open for this app keeps what it read - not read anew
+  // (and its filter and chips reset) on every refresh. Reload or another app reads it again.
+  const kept = p._ptab && p._ptab.app === a.name && p._ptab.tab === panelTab && panelTab !== 'overview' && Date.now() - p._ptab.at < 120000 ? p._ptab.body : null;
+  const body = kept || el('div', { class: 'ptabbody', role: 'tabpanel' });
   const nav = el('div', { class: 'ptabs', role: 'tablist', 'aria-label': `${a.name}: parts` });
   const show = k => {
     if (!panelTabList.some(t => t[0] === k)) k = 'overview';
@@ -408,6 +411,8 @@ function panelTabs(p, a) {
     for (const b of nav.children) { const on = b.dataset.ptab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     ov.hidden = k !== 'overview'; body.hidden = k === 'overview';
     if (k === 'overview') return;
+    if (reuse) { reuse = false; return; }
+    p._ptab = { app: a.name, tab: k, body, at: Date.now() };
     body.setAttribute('aria-label', panelTabList.find(t => t[0] === k)[1]);
     body.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
     const done = readingFrom(body);
@@ -421,6 +426,7 @@ function panelTabs(p, a) {
     const tabs = [...nav.children], i = tabs.findIndex(b => b.getAttribute('aria-selected') === 'true');
     const next = e.key === 'Home' ? tabs[0] : e.key === 'End' ? tabs[tabs.length - 1] : tabs[(i + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length]; show(next.dataset.ptab); next.focus();
   });
+  let reuse = !!kept;
   p.replaceChildren(...(head ? [head] : []), nav, ov, body);
   show(nav.querySelector(`[data-ptab="${panelTab}"]`) ? panelTab : 'overview');
 }
