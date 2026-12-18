@@ -11,6 +11,7 @@
 - In a software panel, the version bars now start in one line.
 - A device's software list says "Uninstall..." for every program. The panel says "Uninstall from devices..." for every program too.
 - Filter chips show their count as a badge.
+- A device's software list hides Windows' own packages (frameworks, AI workloads, language packs) by default. A chip shows them, as in Devices > Software.
 
 ## 2.80.34
 

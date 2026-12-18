@@ -1088,7 +1088,7 @@ $('devFind').addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') { const f = $('devFound').firstElementChild; if (f) { e.preventDefault(); f.focus(); } }
 });
 // All software on the device (2.80.26): Intune's inventory as it is - the catalog app it is said beside it.
-let devSw = [];
+let devSw = [], devSwWin = false;
 // 2.80.35: what a list shows for a publisher and a version. A Store / MSIX package's publisher is its certificate's
 // subject (CN=..., O=..., L=...) - its organisation shown, else its name; a Store ID (a GUID) is said as one. The full
 // text stays in the tooltip. A "version" Intune took from somewhere else (a folder path, a sentence) isn't shown as one.
@@ -1104,8 +1104,11 @@ const swVerOk = v => !!v && v.length <= 40 && !/[\\/:]|\s{2,}/.test(v);
 function swVer(v) { v = String(v || ''); return swVerOk(v) ? el('span', { class: 'mono', text: v }) : v ? el('span', { class: 'muted', text: '(no version)', title: `Intune reports "${v}" as its version` }) : el('span', { class: 'muted', text: '-' }); }
 function drawDevSoftware() {
   const q = ($('devSwFilter').value || '').trim().toLowerCase();
-  const rows = devSw.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
-  $('devSwCount').textContent = devSw.length ? `(${q ? `${rows.length} of ` : ''}${devSw.length})` : '';
+  // 2.80.35: Windows' own packages left out until shown - as in Devices > Software.
+  const nWin = devSw.filter(x => x.windows).length, base = devSwWin ? devSw : devSw.filter(x => !x.windows);
+  const rows = base.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
+  $('devSwCount').textContent = base.length ? `(${q ? `${rows.length} of ` : ''}${base.length})` : '';
+  $('devSwWin').replaceChildren(...(nWin ? [el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devSwWin), title: devSwWin ? 'Shown - click to leave them out again' : 'Left out: frameworks, runtimes, AI workloads, language packs, codecs and the apps Windows comes with. Click to show them.', onclick: () => { devSwWin = !devSwWin; drawDevSoftware(); } }, "Windows' own packages", ' ', el('span', { class: 'chipn', text: String(nWin) }))] : []));
   $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', {}, swVer(x.version)), el('td', { class: 'wrapany muted' }, swPub(x.publisher)),
     el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : ''),
     // 2.80.34: off this device - a catalog app by its own uninstall (its uninstall group), another program by a "Remove ..." app.

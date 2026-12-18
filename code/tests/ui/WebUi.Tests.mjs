@@ -891,11 +891,16 @@ try {
           // 2.80.35: a certificate subject as publisher - its organisation, a Store ID said as one; a path as version is no version.
           const pubs = [swPub('CN=Adobe Systems Incorporated, OU=Adobe Systems, O=Adobe Systems Incorporated, L=San Jose').textContent, swPub('CN=83564403-0B26-46B8-9D84-040F43691D31').textContent, swPub('CN=Contoso').textContent, swPub('Realtek Semiconductor Corp.').textContent, swPub('CN="Foo, Inc", O="Foo, Inc"').textContent].join('|');
           const vers = [swVer('C:\\Program Files (x86)\\InforClient\\PROD77').textContent, swVer('14.50.35719.0').textContent, swVer('').textContent].join('|');
-          return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers };
+          // 2.80.35: a device's software - Windows' own packages left out until their chip is clicked.
+          const keepSw = devSw; devSw = [{ name: 'ZZ App', version: '1', publisher: 'Z', app: '' }, { name: 'WindowsWorkload.SemanticText.1', version: '1', publisher: 'Microsoft', app: '', windows: true }]; devSwWin = false;
+          drawDevSoftware(); const winRows = [$('devSoftware').querySelectorAll('tr').length, $('devSwWin').textContent];
+          $('devSwWin').querySelector('button').click(); winRows.push($('devSoftware').querySelectorAll('tr').length);
+          devSw = keepSw; devSwWin = false; drawDevSoftware();
+          return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers, winRows: winRows.join('|') };
         } finally { swAll = keepAll; swOpen = ''; swOnly = ''; }
       });
       check(riskUi.before.includes('ZZ Hole=CVSS 9.8') && riskUi.before.includes('ZZ Safe=none known') && /(^|,)ZZ Unknown=(,|$)/.test(riskUi.before) && riskUi.chipText === 'Vulnerable 1' && riskUi.vuln === 'ZZ Hole' && riskUi.byRisk.startsWith('ZZ Hole,') &&
-        riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-', `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
+        riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-' && riskUi.winRows === "1|Windows' own packages 1|2", `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
       // 2.80.34: devices chosen for an app (taken off or a program removed on these only) - each ticked to start, one
       // unticked is left out, Cancel gives nothing; the flow asks first and says a device that gets it through another group.
       const chooseUi = await page.evaluate(async () => {

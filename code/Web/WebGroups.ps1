@@ -1262,7 +1262,9 @@ function Global:Get-WebDeviceApps {
             if ($seenSw.ContainsKey($k)) { return }; $seenSw[$k] = $true
             $dn = ([string]$_.displayName).Trim()
             $cat = @($pats | Where-Object { $dn -match $_.Pat } | Select-Object -First 1)
-            [ordered]@{ name = $dn; version = ([string]$_.version).Trim(); publisher = ([string]$_.publisher).Trim(); app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' }) } })
+            [ordered]@{ name = $dn; version = ([string]$_.version).Trim(); publisher = ([string]$_.publisher).Trim(); app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' })
+                # 2.80.35: Windows' own packages (frameworks, AI workloads, language packs) - left out on the page until shown.
+                windows = [bool]$(if ($cat.Count) { $false } else { Test-WindowsOwnPackage -Name $dn -Publisher ([string]$_.publisher) }) } })
     return @{ ok = $true; device = [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; user = [string]$d.userPrincipalName; lastSync = $ls; os = [string]$d.operatingSystem; osVersion = [string]$d.osVersion; entraId = [string]$read.value.Entra
             freeGB = $(if ([double]$d.totalStorageSpaceInBytes -gt 0) { [Math]::Round([double]$d.freeStorageSpaceInBytes / 1GB, 1) } else { $null }); totalGB = $(if ([double]$d.totalStorageSpaceInBytes -gt 0) { [Math]::Round([double]$d.totalStorageSpaceInBytes / 1GB, 1) } else { $null }) }
         software = $software
