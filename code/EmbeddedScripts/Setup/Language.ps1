@@ -20,6 +20,9 @@
 # Log: C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log
 
 $SettingsVersion = '2'
+# 2.80.31: a higher $SettingsVersion sets the PC and new users again; the users already on the PC get their settings
+# again only when the choice itself changes (another language, region or keyboard). $true: with a higher version too.
+$OverwriteUsers = $false
 $MarkerKey = 'HKLM:\SOFTWARE\IntuneAppCatalog\Setup\WindowsLanguage'
 $LogFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { [System.IO.Path]::GetTempPath() }) 'Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log'
 $Wanted = "$SettingsVersion|$DisplayLanguage|$UserLanguage|$Locale|$GeoId|$Keyboard"
@@ -43,6 +46,21 @@ function Get-LanguageIds([switch]$WithPack) {
             if ($id -match '^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$') { $id }
         }
     }
+}
+
+function Get-LanguageActiveSetupVersion([string]$WasVersion, [string]$WasWanted, [string]$Wanted, [string]$SettingsVersion, [bool]$Overwrite) {
+    <#
+      2.80.31: the users' sign-in step's version (Active Setup: "major,count,0,0" - a higher one runs once more for every
+      user). Raised only for a new choice - the language, region or keyboard (the part after the settings version) -
+      or, with $OverwriteUsers, for a higher settings version too; else what the users changed since stays. Its first
+      part stays as it was (2.80.30 and before: the settings version), so raising that alone runs nothing again.
+    #>
+    $major = [Math]::Min(65535, [int]$SettingsVersion); $n = 0
+    if ($WasVersion -match '^(\d+),(\d+),') { $major = [int]$Matches[1]; $n = [int]$Matches[2] }
+    $choice = { param($w) ([string]$w -replace '^[^|]*\|', '') }
+    $raise = -not $WasVersion -or $n -lt 1 -or (& $choice $WasWanted) -ne (& $choice $Wanted) -or ($Overwrite -and [string]$WasWanted -ne $Wanted)
+    if ($raise) { $n = [Math]::Min(65535, $n + 1) }
+    return ('{0},{1},0,0' -f $major, $n)
 }
 
 function Test-LanguageSet {
@@ -168,9 +186,7 @@ try {
     # A new version only for a new choice (2.55.0): run again with the same choice (a reinstall), users keep what they
     # changed since. Each part of an Active Setup version is at most 65535 - a counter, not the date.
     $was = Get-ItemProperty -LiteralPath $ActiveSetupKey -ErrorAction SilentlyContinue
-    $n = 0; if ($was -and [string]$was.Version -match '^\d+,(\d+),') { $n = [int]$Matches[1] }
-    if (-not $was -or [string]$was.Wanted -ne $Wanted -or $n -lt 1) { $n = [Math]::Min(65535, $n + 1) }
-    Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Version' -Value ('{0},{1},0,0' -f ([Math]::Min(65535, [int]$SettingsVersion)), $n)
+    Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Version' -Value (Get-LanguageActiveSetupVersion -WasVersion $(if ($was) { [string]$was.Version } else { '' }) -WasWanted $(if ($was) { [string]$was.Wanted } else { '' }) -Wanted $Wanted -SettingsVersion $SettingsVersion -Overwrite ($OverwriteUsers -eq $true))
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'Wanted' -Value $Wanted
     Set-ItemProperty -LiteralPath $ActiveSetupKey -Name 'IsInstalled' -Value 1 -Type DWord
     Write-LanguageLog '  every user gets it at their next sign-in (Active Setup).'

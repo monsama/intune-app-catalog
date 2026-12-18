@@ -31,6 +31,12 @@ function Set-SetupValue([string]$Path, [string]$Name, $Value, [string]$Type = 'D
     }
 }
 
+function Test-SetupProfilesDue([string]$Was, $Overwrite) {
+    # 2.80.31: the profiles already on the PC - the first time (no version applied yet), or with $OverwriteUsers on.
+    # A higher $SettingsVersion alone leaves them as their users have them.
+    return (-not $Was) -or ($Overwrite -eq $true)
+}
+
 function Invoke-SetupOnHive([string]$File, [string]$Label, $Context) {
     # A profile that isn't signed in: its registry file loaded for a moment, set, and unloaded again.
     # Not a link (2.38.85): the profile's own file only.
@@ -74,8 +80,12 @@ $context = Invoke-SetupMachine
 $defaultHive = Join-Path $env:SystemDrive 'Users\Default\NTUSER.DAT'
 if (Test-Path -LiteralPath $defaultHive) { Invoke-SetupOnHive $defaultHive 'default profile (new users)' $context }
 
-# The profiles already on the PC - local, domain and Entra ID accounts; a signed-in one directly.
-foreach ($p in @(Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-' })) {
+# The profiles already on the PC - local, domain and Entra ID accounts; a signed-in one directly. Only the first time
+# (2.80.31), or with $OverwriteUsers on: a higher settings version keeps what their users changed since.
+$wasApplied = [string](Get-ItemProperty -LiteralPath $MarkerKey -Name Version -ErrorAction SilentlyContinue).Version
+$profilesDue = Test-SetupProfilesDue $wasApplied $(Get-Variable -Name OverwriteUsers -ValueOnly -ErrorAction SilentlyContinue)
+if (-not $profilesDue) { Write-SetupLog "  profiles already on the PC kept as their users have them (version $wasApplied was applied before; `$OverwriteUsers is off)" }
+foreach ($p in @($(if ($profilesDue) { Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^S-1-(5-21|12-1)-' } }))) {
     $sid = $p.PSChildName
     $dir = [string](Get-ItemProperty -LiteralPath $p.PSPath -Name ProfileImagePath -ErrorAction SilentlyContinue).ProfileImagePath
     if (Test-Path -LiteralPath "Registry::HKEY_USERS\$sid") { Set-SetupUserDefaults "Registry::HKEY_USERS\$sid" $context; Write-SetupLog "  $dir - set (signed in: after signing in again)" }
