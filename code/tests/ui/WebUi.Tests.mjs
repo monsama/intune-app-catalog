@@ -796,10 +796,13 @@ try {
       const inv = await page.evaluate(async () => {
         devSw = [{ name: 'ZZ Alpha', version: '1.0', publisher: 'A Corp', app: 'ZZ Alpha' }, { name: 'ZZ Beta', version: '2.0', publisher: 'B Corp', app: '' }];
         $('devSwFilter').value = ''; drawDevSoftware();
+        // 2.80.36: the catalog app left out (it is in Catalog apps above) until its chip is clicked.
+        const hidden = [$('devSoftware').querySelectorAll('tr').length, $('devSwCount').textContent].join('|');
+        devSwCat = true; drawDevSoftware();
         const all = $('devSoftware').querySelectorAll('tr').length, count = $('devSwCount').textContent, link = !!$('devSoftware').querySelector('button.linkbtn');
         $('devSwFilter').value = 'b corp'; drawDevSoftware();
         const one = [...$('devSoftware').querySelectorAll('tr')].map(r => r.cells[0].textContent).join('|'), count2 = $('devSwCount').textContent;
-        $('devSwFilter').value = ''; devSw = []; drawDevSoftware();
+        $('devSwFilter').value = ''; devSw = []; devSwCat = false; drawDevSoftware();
         const now = Date.now(), iso = ms => new Date(ms).toISOString();
         const app = { sentAt: { g: iso(now - 3 * 864e5) } };
         const stuck = [
@@ -860,10 +863,10 @@ try {
           api = keep2; swShowWin = false; swOpen = '';
           sorts.push(`${winHidden}/${winChip}/${winShown}/${sugText}/${linkCalls.join(';')}`);
           $('swDetail').hidden = true; $('devEmpty').hidden = false;
-          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
+          return { behind, behindMark, most, hidden, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
         } finally { api = keep; }
       });
-      check(inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
+      check(inv.hidden === '1|(1)' && inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
       check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.sorts === 'ZZ Linked,ZZ Tool | ZZ Linked,ZZ Tool/ascending | ZZ Tool,ZZ Linked | ZZ Linked,ZZ Tool | ZZ Tool,ZZ Linked | true/Windows\' own packages 1/true/looks like ZZ Linked?/{"name":"ZZ Tool Pro Edition 9","app":"ZZ Linked"}' && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28); sorted by its headers (2.80.32)`, JSON.stringify(inv));

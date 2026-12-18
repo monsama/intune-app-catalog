@@ -3194,3 +3194,9 @@ td.devswact { white-space: nowrap; text-align: right; }
 .seclist { list-style: none; margin: 0; padding: 0; }
 .seclist li { padding: 5px 0; border-bottom: 1px solid var(--bd2); overflow-wrap: anywhere; }
 .seclist li:last-child { border-bottom: 0; }
+
+/* 2.80.36: a device's page, shorter - the assignment's group on the pill's line; the catalog apps no group gives under a
+   line of their own; Uninstall... shown on the row the pointer is on (always on touch screens and with the keyboard). */
+.plan td .why.inl { display: inline; margin: 0 0 0 6px; }
+tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
+@media (hover: hover) { #devSoftware tr:not(:hover):not(:focus-within) .devswact button { opacity: 0; } }
