@@ -1019,7 +1019,10 @@ function devChips(all) {
   // The build most devices have (2.80.26) - one test PC on a newer one doesn't make every other "older".
   const n = {}; for (const b of all.map(devBuild).filter(Boolean)) n[b] = (n[b] || 0) + 1;
   devNewestBuild = +(Object.entries(n).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0] || [0])[0];
-  devNewestRev = {}; for (const r of all.map(devRev).filter(Boolean)) devNewestRev[r.build] = Math.max(devNewestRev[r.build] || 0, r.rev);
+  // The update level most devices on a build have (sweep 2.80.32: the newest one - a pilot PC on next month's or the
+  // optional preview update made every other device "behind"); a tie goes to the newer level.
+  devNewestRev = {}; { const c = {}; for (const r of all.map(devRev).filter(Boolean)) { c[r.build] = c[r.build] || {}; c[r.build][r.rev] = (c[r.build][r.rev] || 0) + 1; }
+    for (const b of Object.keys(c)) devNewestRev[b] = +Object.entries(c[b]).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0][0]; }
   $('devChips').replaceChildren(...devViews.map(([k, t, f]) => [k, t, all.filter(f).length]).filter(([k, , n]) => n || devOnly === k)
     .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), text: `${t} ${n}`, onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } })));
 }
@@ -1041,7 +1044,7 @@ function devMarks(d) {
   const m = [];
   if (devLowDisk(d)) m.push(el('span', { class: 'pill warn devmark', text: `${d.freeGB} GB free`, title: `Only ${d.freeGB} GB of ${d.totalGB} GB free - updates and installs fail when it runs out` }));
   if (devOldBuild(d)) m.push(el('span', { class: 'pill muted devmark', text: `Build ${devBuild(d)}`, title: `Windows ${d.osVersion} - older than the build most of your devices have (${devNewestBuild})` }));
-  if (devBehind(d)) { const r = devRev(d); m.push(el('span', { class: 'pill warn devmark', text: 'Updates behind', title: `Windows ${d.osVersion} - other devices on build ${r.build} are at .${devNewestRev[r.build]}: this one didn't install the latest monthly update (a restart pending, Windows Update paused or failing)` })); }
+  if (devBehind(d)) { const r = devRev(d); m.push(el('span', { class: 'pill warn devmark', text: 'Updates behind', title: `Windows ${d.osVersion} - most devices on build ${r.build} are at .${devNewestRev[r.build]}: this one didn't install the monthly update they have (a restart pending, Windows Update paused or failing)` })); }
   if (devNoncompliant(d)) m.push(el('span', { class: 'pill err devmark', text: 'Not compliant', title: "Intune's compliance policies say this device isn't compliant - the Intune admin center says which setting" }));
   return m;
 }
@@ -1175,7 +1178,7 @@ function drawSoftware() {
       // 2.80.32: which catalog app it is - linked by hand (a suggestion first, else any app), or the link taken back. For
       // this list only: the app's detection in Intune isn't changed, nothing is sent.
       if (!x.app && apps.length) {
-        const sel = el('select', { 'aria-label': `Catalog app ${x.name} is`, onclick: e => e.stopPropagation() }, el('option', { value: '', text: 'Belongs to...' }), ...apps.map(a => a.name).sort((a, b) => a.localeCompare(b)).map(n => el('option', { value: n, text: n })));
+        const sel = el('select', { 'aria-label': `Catalog app ${x.name} is`, onclick: e => e.stopPropagation() }, el('option', { value: '', text: 'Belongs to...' }), ...apps.filter(a => !a.retiringSince).map(a => a.name).sort((a, b) => a.localeCompare(b)).map(n => el('option', { value: n, text: n })));
         box.append(el('div', { class: 'swact' },
           x.suggest ? el('button', { type: 'button', class: 'btn small primary', text: `Link to ${x.suggest}`, title: `It looks like ${x.suggest} - count it as that app here (its detection in Intune stays as it is)`, onclick: e => { e.stopPropagation(); swLink(x, x.suggest); } }) : '',
           sel, el('button', { type: 'button', class: 'btn small', text: 'Link', title: 'Count it as the chosen catalog app here - its detection in Intune stays as it is', onclick: e => { e.stopPropagation(); if (!sel.value) { toast('Choose the catalog app first.', true); return; } swLink(x, sel.value); } })));
@@ -1197,10 +1200,11 @@ function drawSoftware() {
       // 2.80.28: not in winget either - only an own package (its installer, uploaded) keeps it current.
       if (!x.app && !x.winget && swWinget) box.append(el('div', { class: 'swact' }, el('span', { class: 'muted', text: 'winget doesn\'t have it (under this name) - an own package keeps it current: ' }),
         el('button', { type: 'button', class: 'btn small', text: 'Add as own package...', title: 'Add an app with its own installer (the vendor\'s .msi or .exe)', onclick: e => { e.stopPropagation(); if (typeof openAdd === 'function') openAdd('installer'); } })));
-      if (!x.app) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
+      // Sweep 2.80.32: not for a Store / MSIX package (signed "CN=...") - Windows' list of programs doesn't have it.
+      if (!x.app && !/^CN=/.test(x.publisher || '')) box.append(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
         e.stopPropagation();
         if (!(await ask(`Add an app that takes ${x.name} off devices?\n\nIt runs the uninstaller Windows lists for it, silently (an MSI by its product code), and counts as installed once Windows lists ${x.name} no more. It is added without groups - its editor opens to choose the group of the devices it should go from. Nothing is sent yet.`, { ok: 'Add the app' }))) return;
-        const r = await api('/api/software-remove', { name: x.name });
+        const r = await api('/api/software-remove', { name: x.name, publisher: x.publisher || '' });
         if (!r.ok) { toast(r.error, true); return; }
         await loadApps();
         toast(`${r.name} added - assign it to the group of the devices ${x.name} should go from, then send it.`);

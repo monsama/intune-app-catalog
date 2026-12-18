@@ -229,6 +229,8 @@ $testableFunctionNames = @(
     "Find-SoftwareCatalogApp",
     "Get-SoftwareLinkSuggestion",
     "Test-WindowsOwnPackage",
+    "Set-DeviceAttentionKnown",
+    "New-InstalledAppUninstallAllScript",
     "New-RemovedAppDetectionScript",
     "Test-WingetScopeFree",
     "Get-PeFileVersion",
@@ -4474,6 +4476,36 @@ $winOk = (Test-WindowsOwnPackage 'Microsoft.UI.Xaml.2.8' $msPub) -and (Test-Wind
 $ivApp = ConvertTo-AppRecord ([pscustomobject]@{ appName = 'Infor COM'; inventoryNames = @('InforClient_PROD77_1', 'InforClient_PROD77_1', "bad`tname", '') })
 $ivBack = ConvertTo-AppRecord ((ConvertTo-SingleAppJson $ivApp) | ConvertFrom-Json)
 Assert-True (-not $swBad.Count -and -not $sgBad.Count -and $winOk -and (Get-StorePackageName '9wzdncrfj3pz') -eq 'Microsoft.CompanyPortal' -and -not (Get-StorePackageName '9NOTKNOWN000') -and (@($ivBack.inventoryNames) -join ',') -eq 'InforClient_PROD77_1') "Devices > Software (2.80.32): each program found as its catalog app (name, link, Store / MSIX package, the nightly run's name, Microsoft 365 Apps), suggestions where all of an app's words fit, Windows' own packages told apart, linked names kept in the app's file" "$($swBad -join '; ') / $($sgBad -join '; ')"
+
+# Sweep 2.80.32: behind on updates by the level most devices on the build have - one pilot PC a month ahead doesn't make
+# every other device "behind"; once most have it, the rest are.
+$bhPilot = @(Get-DeviceAttentionItems -Devices @(@(@('A', '2454'), @('B', '2454'), @('C', '2454'), @('P', '2605')) | ForEach-Object { [pscustomobject]@{ name = $_[0]; osVersion = "10.0.26100.$($_[1])"; freeGB = 100; totalGB = 256; compliance = 'compliant'; lastSync = (Get-Date).ToUniversalTime().ToString('o') } }))
+$bhMost = @(Get-DeviceAttentionItems -Devices @(@(@('A', '2605'), @('B', '2605'), @('C', '2454'), @('P', '2605')) | ForEach-Object { [pscustomobject]@{ name = $_[0]; osVersion = "10.0.26100.$($_[1])"; freeGB = 100; totalGB = 256; compliance = 'compliant'; lastSync = (Get-Date).ToUniversalTime().ToString('o') } }))
+Assert-True (-not @($bhPilot | Where-Object { $_.text -match 'behind on Windows updates' }).Count -and @($bhMost | Where-Object { $_.text -match '1 behind on Windows updates: C \(10\.0\.26100\.2454\)' }).Count -eq 1) "Behind on updates (sweep 2.80.32): by the level most devices on the build have - a pilot PC ahead marks nobody" (($bhPilot + $bhMost | ForEach-Object { $_.text }) -join ' / ')
+
+# Sweep 2.80.32 (logic check): what the reviewers found, each held by a test.
+# A device line known by its devices, not its text: free space changed, the same PC isn't new; another PC is.
+$dkNight = @{ 'with little free space' = @('PC-1'); 'older build' = @('PC-2') }
+$dkItems = @(Set-DeviceAttentionKnown -Last $dkNight -Items @(
+        [ordered]@{ outcome = 'devices'; kind = 'with little free space'; names = @('PC-1'); text = '1 with little free space: PC-1 (9.8 GB free)' },
+        [ordered]@{ outcome = 'devices'; kind = 'older build'; names = @('PC-2', 'PC-3'); text = '2 on an older Windows build' }))
+$dkKinds = @(Get-DeviceAttentionItems -Devices @([pscustomobject]@{ name = 'Z'; osVersion = '10.0.22631.1'; freeGB = 100; totalGB = 256; compliance = 'compliant'; lastSync = (Get-Date).ToUniversalTime().ToString('o') }, [pscustomobject]@{ name = 'Y'; osVersion = '10.0.26100.1'; freeGB = 100; totalGB = 256; compliance = 'compliant'; lastSync = (Get-Date).ToUniversalTime().ToString('o') }, [pscustomobject]@{ name = 'X'; osVersion = '10.0.26100.1'; freeGB = 100; totalGB = 256; compliance = 'compliant'; lastSync = (Get-Date).ToUniversalTime().ToString('o') }))
+# CPE "-" (not applicable) matches no version; with a range it is judged by the range.
+$cpeDash = -not (Test-CpeMatchVersion ([pscustomobject]@{ criteria = 'cpe:2.3:a:vendor:tool:-:*:*:*:*:*:*:*' }) 'vendor:tool' '1.0') -and (Test-CpeMatchVersion ([pscustomobject]@{ criteria = 'cpe:2.3:a:vendor:tool:-:*:*:*:*:*:*:*'; versionEndExcluding = '2.0' }) 'vendor:tool' '1.0')
+# --close inside an --override value is the override's text, not the option.
+$ccA = Get-WingetCommandLines -WingetId 'Vendor.Tool' -Method 'Managed' -InstallContext 'System' -Version '2.0' -Options "--override `"/S --close 'calc'`""
+$ccB = Get-WingetCommandLines -WingetId 'Vendor.Tool' -Method 'Managed' -InstallContext 'System' -Version '2.0' -Options "--override `"/S --close 'x'`" --close vlc"
+$ccOk = $ccA.Install -notmatch 'Stop-Process' -and $ccA.Install.Contains("--override '/S --close ''calc'''") -and $ccB.Install.Contains("Get-Process -Name 'vlc'") -and $ccB.Install.Contains("--override '/S --close ''x'''") -and -not $ccB.Install.Contains("--close 'vlc'")
+# A removal app is never suggested for the program it removes; a link holds for the next version.
+$rmSug = Get-SoftwareLinkSuggestion -Name 'KeePass Password Safe 2.56' -Apps @([pscustomobject]@{ appName = 'Remove KeePass Password Safe' })
+$lkNext = Find-SoftwareCatalogApp -Name 'KeePass Password Safe 2.57' -Matchers @(Get-SoftwareMatchers -Apps @([pscustomobject]@{ appName = 'Pw Tool'; inventoryNames = @('KeePass Password Safe') }))
+# Remove from devices: every entry Windows lists, each in turn; it parses.
+$uaTxt = New-InstalledAppUninstallScript -DisplayName 'ZZ Tool' -ExeKind '' -All
+$uaErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($uaTxt, [ref]$null, [ref]$uaErr)
+# Language: the sign-in step's old version read before the key is touched, the key made only when it is missing.
+$lgWas = $lpTxt.IndexOf('$was = Get-ItemProperty -LiteralPath $ActiveSetupKey')
+$lgOrder = $lgWas -gt 0 -and $lgWas -lt $lpTxt.IndexOf('New-Item -Path $ActiveSetupKey') -and $lpTxt.Contains('if (-not (Test-Path -LiteralPath $ActiveSetupKey)) { [void](New-Item -Path $ActiveSetupKey')
+Assert-True ($dkItems[0].outcome -eq 'devices known' -and $dkItems[1].outcome -eq 'devices' -and @($dkKinds | Where-Object { $_.kind -eq 'older build' -and @($_.names) -contains 'Z' }).Count -eq 1 -and $cpeDash -and $ccOk -and -not $rmSug -and $lkNext -and $lkNext.App -eq 'Pw Tool' -and -not @($uaErr).Count -and $uaTxt -match 'foreach \(\$entry in \$entries\)' -and $lgOrder) "Logic check (sweep 2.80.32): device lines known by their devices, CPE '-' matches nothing, --close inside --override isn't the option, no removal app suggested, a link finds the next version, removal takes every entry, the language step reads its version first" "$($dkItems | ForEach-Object { $_.outcome }) / $ccOk / $rmSug / $(@($uaErr).Count) / $lgOrder"
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

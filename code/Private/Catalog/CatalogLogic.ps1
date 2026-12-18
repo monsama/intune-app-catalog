@@ -1437,7 +1437,9 @@ function Global:ConvertTo-WingetOptionText {
         $seen[$name] = $value
     }
     $parts = foreach ($k in $seen.Keys) { "$k '$($seen[$k].Replace("'", "''"))'" }
-    return @{ Ok = $true; Options = (@($parts) -join ' '); Error = '' }
+    # Values (sweep 2.80.32): each option's value as read - "--close" taken from here, not found again in the joined text
+    # (where an --override value holding "--close 'x'" was taken for it).
+    return @{ Ok = $true; Options = (@($parts) -join ' '); Error = ''; Values = $seen }
 }
 
 function Global:Get-WingetCommandOptions {
@@ -1503,14 +1505,13 @@ function Global:Get-WingetCommandLines {
         if (-not $o.Ok) { throw $o.Error }
         # --close (2.80.27) isn't winget's: the programs it names are stopped first, in front of everything else; the
         # rest go to winget as they are.
-        $cm = [regex]::Match($o.Options, "(?:^| )--close '([^']*)'")
-        if ($cm.Success) {
-            $names = @($cm.Groups[1].Value -split '\s*,\s*' | Where-Object { $_ })
+        if ($o.Values -and $o.Values.Contains('--close')) {
+            $names = @(([string]$o.Values['--close']) -split '\s*,\s*' | Where-Object { $_ })
             $close = 'Get-Process -Name ' + (@($names | ForEach-Object { "'$_'" }) -join ',') + ' -ea 0 | Stop-Process -Force -ea 0; '
-            $rest = ($o.Options.Remove($cm.Index, $cm.Length)).Trim()
+            $rest = @(foreach ($k in $o.Values.Keys) { if ($k -ne '--close') { "$k '$(([string]$o.Values[$k]).Replace("'", "''"))'" } }) -join ' '
             $opts = $(if ($rest) { " $rest" } else { '' })
         }
-        else { $opts = " $($o.Options)" }
+        else { $opts = $(if ($o.Options) { " $($o.Options)" } else { '' }) }
     }
     if ($Method -ne "WAU") {
         $scope = if ($InstallContext -eq "User") { "" } else { " --scope machine" }
@@ -2238,13 +2239,16 @@ function Global:Get-DeviceAttentionItems {
     param([object[]]$Devices, [datetime]$Now = (Get-Date).ToUniversalTime())
     $build = { param($d) if ([string]$d.osVersion -match '^10\.0\.(\d+)') { [int]$Matches[1] } else { 0 } }
     $counts = @{}; foreach ($d in @($Devices)) { $b = & $build $d; if ($b) { $counts[$b] = 1 + [int]$counts[$b] } }
-    $newest = @{}; foreach ($d in @($Devices)) { if ([string]$d.osVersion -match '^10\.0\.(\d+)\.(\d+)') { $b = [int]$Matches[1]; $r = [int]$Matches[2]; if ($r -gt [int]$newest[$b]) { $newest[$b] = $r } } }
+    # The update level most devices on a build have (sweep 2.80.32: the newest one - a pilot PC with next month's or the
+    # optional preview update made every other device "behind"); a tie goes to the newer level.
+    $revs = @{}; foreach ($d in @($Devices)) { if ([string]$d.osVersion -match '^10\.0\.(\d+)\.(\d+)') { $b = [int]$Matches[1]; $r = [int]$Matches[2]; if (-not $revs.ContainsKey($b)) { $revs[$b] = @{} }; $revs[$b][$r] = 1 + [int]$revs[$b][$r] } }
+    $newest = @{}; foreach ($b in @($revs.Keys)) { $newest[$b] = [int](@($revs[$b].GetEnumerator() | Sort-Object @{ Expression = { $_.Value }; Descending = $true }, @{ Expression = { [int]$_.Key }; Descending = $true })[0].Key) }
     $most = if ($counts.Count) { [int](@($counts.GetEnumerator() | Sort-Object @{ Expression = { $_.Value }; Descending = $true }, @{ Expression = { [int]$_.Key }; Descending = $true })[0].Key) } else { 0 }
     $kinds = @(
         @{ Text = 'not synced for 7 days or more'; Hit = { param($d) $t = [datetime]::MinValue; [datetime]::TryParse([string]$d.lastSync, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal, [ref]$t) -and $t.Year -gt 2000 -and ($Now - $t).TotalDays -ge 7 }; Say = { param($d) [string]$d.name } },
         @{ Text = 'with little free space'; Hit = { param($d) [double]$d.totalGB -gt 0 -and $null -ne $d.freeGB -and ([double]$d.freeGB -lt 15 -or [double]$d.freeGB / [double]$d.totalGB -lt 0.1) }; Say = { param($d) "$($d.name) ($($d.freeGB) GB free)" } },
         @{ Text = 'not compliant'; Hit = { param($d) [string]$d.compliance -match '^(noncompliant|error|conflict)$' }; Say = { param($d) [string]$d.name } },
-        @{ Text = "on an older Windows build than most ($most)"; Hit = { param($d) $b = & $build $d; $b -gt 0 -and $most -gt 0 -and $b -lt $most }; Say = { param($d) "$($d.name) ($(& $build $d))" } },
+        @{ Kind = 'older build'; Text = "on an older Windows build than most ($most)"; Hit = { param($d) $b = & $build $d; $b -gt 0 -and $most -gt 0 -and $b -lt $most }; Say = { param($d) "$($d.name) ($(& $build $d))" } },
         # Behind on Windows updates: its build's last number older than the newest of your devices on the same build.
         @{ Text = 'behind on Windows updates'; Hit = { param($d) if ([string]$d.osVersion -match '^10\.0\.(\d+)\.(\d+)') { [int]$Matches[2] -lt [int]$newest[[int]$Matches[1]] } else { $false } }; Say = { param($d) "$($d.name) ($($d.osVersion))" } }
     )
@@ -2253,9 +2257,27 @@ function Global:Get-DeviceAttentionItems {
         $hit = @(@($Devices) | Where-Object { $_ -and (& $k.Hit $_) } | Sort-Object { [string]$_.name })
         if (-not $hit.Count) { continue }
         $names = @($hit | Select-Object -First 10 | ForEach-Object { & $k.Say $_ }) -join ', '
-        $out.Add([ordered]@{ app = '(devices)'; outcome = 'devices'; text = "$($hit.Count) $($k.Text): $names$(if ($hit.Count -gt 10) { ", and $($hit.Count - 10) more" }) - Devices shows them." })
+        # kind and names (sweep 2.80.32): which devices, to tell what is new since the night before (Set-DeviceAttentionKnown).
+        $out.Add([ordered]@{ app = '(devices)'; outcome = 'devices'; text = "$($hit.Count) $($k.Text): $names$(if ($hit.Count -gt 10) { ", and $($hit.Count - 10) more" }) - Devices shows them."
+                kind = $(if ($k.Kind) { [string]$k.Kind } else { [string]$k.Text }); names = @($hit | ForEach-Object { [string]$_.name }) })
     }
     return $out.ToArray()
+}
+
+function Global:Set-DeviceAttentionKnown {
+    <#
+      Pure (sweep 2.80.32): the device items (Get-DeviceAttentionItems) whose every device was in the same kind last night
+      (-Last: kind -> device names) marked 'devices known' - those don't alert at the attention level. Compared by device,
+      not by the line's text (free space or a version in it changed each night, so the same PC alerted every night).
+    #>
+    param([object[]]$Items, [hashtable]$Last = @{})
+    foreach ($it in @($Items)) {
+        if (-not $it) { continue }
+        $was = @($Last[[string]$it.kind])
+        $new = @(@($it.names) | Where-Object { $was -notcontains $_ })
+        if (@($it.names).Count -and -not $new.Count) { $it.outcome = 'devices known' }
+    }
+    return @($Items)
 }
 
 function Global:Get-ManagedRunAlert {
@@ -2615,8 +2637,11 @@ exit 0
 
 function Global:New-InstalledAppUninstallScript {
     # Pure: Uninstall.ps1 for an .exe app - runs the uninstaller Windows lists for -DisplayName (exactly, or with a version or "(x64)" after it), silently.
-    param([string]$DisplayName, [string]$ExeKind)
+    # -All (sweep 2.80.32, Remove from devices): every entry Windows lists under the name, not the first only - a program
+    # listed twice (64-bit and 32-bit) was still found after the install, which then failed on every device.
+    param([string]$DisplayName, [string]$ExeKind, [switch]$All)
     $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName)
+    if ($All) { return (New-InstalledAppUninstallAllScript -Pattern $pat) }
     $sw = switch ($ExeKind) { 'inno' { '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } 'nsis' { '/S' } 'burn' { '/uninstall /quiet /norestart' } 'installshield' { '/s' } default { '/S' } }
     return @"
 # Uninstalls the app: the uninstaller Windows lists for it, silently. Written by Intune App Catalog.
@@ -2640,6 +2665,38 @@ if (`$p.ExitCode -in 1641, 3010) { exit `$p.ExitCode }
 for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath `$entry.PSPath); `$i++) { Start-Sleep -Seconds 5 }
 if (Test-Path -LiteralPath `$entry.PSPath) { Write-Output "Still installed after 5 minutes (the uninstaller ended with `$(`$p.ExitCode))."; exit `$(if (`$p.ExitCode) { `$p.ExitCode } else { 1 }) }
 exit 0
+"@
+}
+
+function Global:New-InstalledAppUninstallAllScript {
+    # Pure (sweep 2.80.32): New-InstalledAppUninstallScript -All - each entry Windows lists under -Pattern (a PowerShell
+    # literal) uninstalled in turn, silently; the first failure's code, else a restart's (3010/1641), else 0.
+    param([string]$Pattern)
+    return @"
+# Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.
+`$pattern = $Pattern
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+`$entries = @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern })
+if (-not `$entries.Count) { Write-Output 'Not installed.'; exit 0 }
+`$fail = 0; `$reboot = 0
+foreach (`$entry in `$entries) {
+    if (`$entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}`$' -and [string]`$entry.UninstallString -match 'msiexec') {
+        `$p = Start-Process msiexec.exe -ArgumentList "/x `$(`$entry.PSChildName) /qn /norestart" -Wait -PassThru
+        if (`$p.ExitCode -in 1641, 3010) { `$reboot = `$p.ExitCode } elseif (`$p.ExitCode -notin 0, 1605 -and -not `$fail) { `$fail = `$p.ExitCode }
+        continue
+    }
+    `$cmd = if (`$entry.QuietUninstallString) { [string]`$entry.QuietUninstallString } else { [string]`$entry.UninstallString + ' /S' }
+    `$m = [regex]::Match(`$cmd, '^\s*"([^"]+)"\s*(.*)`$')
+    if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
+    if (-not `$m.Success) { Write-Output "Can't read the uninstall command of `$(`$entry.DisplayName): `$cmd"; if (-not `$fail) { `$fail = 1 }; continue }
+    `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$m.Groups[2].Value -Wait -PassThru
+    if (`$p.ExitCode -in 1641, 3010) { `$reboot = `$p.ExitCode; continue }
+    # Inno Setup's and NSIS's uninstallers return at once and finish from a copy - up to five minutes for the entry to go.
+    for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath `$entry.PSPath); `$i++) { Start-Sleep -Seconds 5 }
+    if ((Test-Path -LiteralPath `$entry.PSPath) -and -not `$fail) { Write-Output "`$(`$entry.DisplayName) still installed after 5 minutes (its uninstaller ended with `$(`$p.ExitCode))."; `$fail = `$(if (`$p.ExitCode) { `$p.ExitCode } else { 1 }) }
+}
+if (`$fail) { exit `$fail }
+exit `$reboot
 "@
 }
 
@@ -5283,6 +5340,9 @@ function Global:Test-CpeMatchVersion {
     $f = ([string]$Match.criteria) -split ':'
     if ($f.Count -lt 6 -or $f[2] -ne 'a' -or "$($f[3]):$($f[4])".ToLowerInvariant() -ne $Product.ToLowerInvariant()) { return $false }
     $v = $f[5] -replace '\\', ''
+    $ranged = [string]$Match.versionStartIncluding -or [string]$Match.versionStartExcluding -or [string]$Match.versionEndIncluding -or [string]$Match.versionEndExcluding
+    # "-" is "not applicable" in CPE, not "every version" (sweep 2.80.32: it matched each version, so no update cleared it).
+    if ($v -eq '-' -and -not $ranged) { return $false }
     if ($v -notin '*', '-', '') { return ((Compare-AppVersionText $v $Version) -eq 0) }
     $cmp = { param($a, $b) Compare-AppVersionText $a $b }
     if ([string]$Match.versionStartIncluding -and (& $cmp ([string]$Match.versionStartIncluding) $Version) -notin 0, 1) { return $false }
@@ -5412,7 +5472,8 @@ function Global:Get-SoftwareMatchers {
     param([object[]]$Apps, [hashtable]$Hints = @{})
     $out = New-Object System.Collections.Generic.List[object]
     $exact = { param($n) '^' + [regex]::Escape(([string]$n).Trim()) + '$' }
-    foreach ($a in @($Apps | Where-Object { $_ -and $_.appName })) { foreach ($n in @($a.inventoryNames | Where-Object { $_ })) { $out.Add(@{ App = [string]$a.appName; How = 'link'; Pat = (& $exact $n) }) } }
+    # Linked by hand: by the name without its version (sweep 2.80.32: "KeePass Password Safe 2.56" linked didn't find 2.57).
+    foreach ($a in @($Apps | Where-Object { $_ -and $_.appName })) { foreach ($n in @($a.inventoryNames | Where-Object { $_ })) { $out.Add(@{ App = [string]$a.appName; How = 'link'; Pat = (Get-InstalledNamePattern (Get-ListedBaseName ([string]$n))) }) } }
     foreach ($a in @($Apps | Where-Object { $_ -and $_.appName -and -not $_.office })) { $out.Add(@{ App = [string]$a.appName; How = 'name'; Pat = (Get-InstalledNamePattern $(if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })) }) }
     foreach ($a in @($Apps | Where-Object { $_ -and $_.appName })) {
         $w = [string]$a.wingetId
@@ -5444,7 +5505,8 @@ function Global:Get-SoftwareLinkSuggestion {
     $words = { param($t) @([regex]::Matches(([string]$t).ToLowerInvariant(), '[a-z][a-z0-9+]{2,}') | ForEach-Object { $_.Value } | Where-Object { $common -notcontains $_ } | Select-Object -Unique) }
     $have = @(& $words $Name)
     if (-not $have.Count) { return '' }
-    $fit = @(@($Apps) | Where-Object { $_ -and $_.appName } | ForEach-Object {
+    # Not one of the removal apps (sweep 2.80.32: "Remove KeePass Password Safe" was offered for KeePass on devices).
+    $fit = @(@($Apps) | Where-Object { $_ -and $_.appName -and [string]$_.appName -notmatch '^Remove ' } | ForEach-Object {
             $an = [string]$_.appName
             $need = if ($null -ne $Cache -and $Cache.ContainsKey($an)) { @($Cache[$an]) } else { @(& $words $an) }
             if ($null -ne $Cache -and -not $Cache.ContainsKey($an)) { $Cache[$an] = $need }

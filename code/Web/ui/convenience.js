@@ -393,8 +393,11 @@ function renderHome() {
   // as "today: these" rather than a long list. A busy row stays shown wherever it is.
   const HOME_TOP = 3;
   // 2.80.29: every problem stays shown, however many - only what is less urgent waits behind the line.
-  const shown = homeShowAll || items.length <= HOME_TOP + 1 ? items : items.filter((i, n) => n < HOME_TOP || i.level === 'err' || homeRunning.has(i.go));
+  const collapsed = items.length <= HOME_TOP + 1 ? items : items.filter((i, n) => n < HOME_TOP || i.level === 'err' || homeRunning.has(i.go));
+  const shown = homeShowAll ? items : collapsed;
   const hiddenN = items.length - shown.length;
+  // Sweep 2.80.32: the line only when collapsing leaves something out (all problems stay - it could hide nothing).
+  const canCollapse = collapsed.length < items.length;
   $('homeList').replaceChildren(...(items.length ? shown.map(i => { const w = where[i.go], p = pill[i.level] || pill.info;
     const busy = homeRunning.has(i.go);
     // 2.56.0: one button per row - its main action (a release to give out first, else the first action, else where to
@@ -418,7 +421,7 @@ function renderHome() {
     : [el('li', { class: 'att ' + (setupOpen ? 'info' : 'ok') }, el('span', { class: setupOpen ? 'pill fixw' : 'pill fixw ok', text: setupOpen ? 'Setting up' : asideAll.length ? 'Seen' : 'All good' }), el('div', { class: 'body' }, el('b', { text: setupOpen ? 'Nothing here yet' : asideAll.length ? 'Nothing new' : 'Nothing to do' }), el('span', { class: 'muted', text: setupOpen ? 'Getting started shows what comes next.' : asideAll.length ? 'Everything left is put aside - it shows again when it changes.' : 'Every app is deployed, nothing is on hold, and the last nightly run went fine.' })))]));
   // Getting started hidden with steps left (sweep 2.49.0): one quiet line says so, with the way back.
   if (setupHidden && setupLeft) $('homeList').prepend(el('li', { class: 'att aside' }, el('span', { class: 'muted', text: `Getting started is hidden - ${nWord(setupLeft, 'step')} left. ` }), el('button', { type: 'button', class: 'linkbtn', text: 'Show', onclick: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } renderHome(); } })));
-  if (hiddenN > 0 || (homeShowAll && items.length > HOME_TOP + 1)) $('homeList').append(el('li', { class: 'att aside homemore' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAll ? 'Show only the first three' : `${hiddenN} more - less urgent`, 'aria-expanded': String(homeShowAll), onclick: () => { homeShowAll = !homeShowAll; try { localStorage.setItem('homeShowAll', homeShowAll ? '1' : '0'); } catch (e) { } renderHome(); } })));
+  if (canCollapse) $('homeList').append(el('li', { class: 'att aside homemore' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAll ? 'Show fewer' : `${hiddenN} more - less urgent`, 'aria-expanded': String(homeShowAll), onclick: () => { homeShowAll = !homeShowAll; try { localStorage.setItem('homeShowAll', homeShowAll ? '1' : '0'); } catch (e) { } renderHome(); } })));
   // What was put aside: one line to see it again (2.48.2).
   if (asideAll.length) $('homeList').append(el('li', { class: 'att aside' }, el('button', { type: 'button', class: 'linkbtn', text: homeShowAck ? 'Hide the ones put aside' : `Show ${asideAll.length} put aside`, onclick: () => { homeShowAck = !homeShowAck; renderHome(); } })));
 }
