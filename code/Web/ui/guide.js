@@ -439,6 +439,13 @@ async function panelRollout(a, box) {
       can ? el('div', { class: 'pacts' }, btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true)) : '');
     return;
   }
+  // Managed, but not in Intune yet (or no version pinned): nothing is rolled out - what comes first is said.
+  if (!a.hasAppId || !r.current) {
+    box.replaceChildren(el('p', { class: 'muted', text: !r.current ? 'Managed updates, but no version is pinned yet - pin one first (Overview); new versions then go to the pilot groups first, then the rings, then everyone.'
+        : `Not in Intune yet - send it first. ${r.current} then goes to its groups; later versions are released to the pilot groups first, then the rings, then everyone.` }),
+      a.hasAppId ? '' : el('div', { class: 'pacts' }, btn('Send to Intune...', 'Create it in Intune with its settings and groups', () => openDeploy([a.name]), !!r.current)));
+    return;
+  }
   const p = r.pilot, st = r.pilotStatus && r.pilotStatus.ok ? r.pilotStatus : null;
   const verdict = st ? ({ promote: ['ok', 'Ready'], advance: ['ok', 'Ready for the next ring'], wait: ['muted', 'Waiting'], hold: ['warn', 'On hold'] }[st.action] || ['muted', st.action]) : null;
   const c = st && st.counts ? st.counts : null;

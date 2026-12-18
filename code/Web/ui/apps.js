@@ -139,8 +139,9 @@ const filters = {
 };
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
 // All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
-// 2.80.37: In pilot and Managed updates too - what the Releases view lists, one click away here.
-const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo', 'pilot', 'managed'];
+// 2.80.37: In pilot too - a release under way, one click away here (Managed updates stays in the Show list: one more chip
+// put the row on two lines).
+const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo', 'pilot'];
 function renderViewChips() {
   const box = $('viewChips'); if (!box) return;
   const cur = showIntuneOnly ? '' : $('filter').value;

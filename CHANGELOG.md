@@ -4,7 +4,7 @@
 
 - Apps and their updates are closer together:
   - The Updates view is now called Releases, beside Apps.
-  - The Apps list has the chips "In pilot" and "Managed updates", so what Releases lists is one click away there too.
+  - The Apps list has the chip "In pilot", so a release under way is one click away there too.
   - The Releases toolbar keeps the main steps (Release all, Promote ready, Check winget). Names on devices, By device, Get new installers, Check downloads and the Compliance report moved into a More menu.
 - An app's side panel has the app page's parts as tabs: Overview, Rollout, Devices, Versions and Activity, so one app is looked at in one place. The tab chosen last stays.
 - The new Rollout tab says where the app's release stands: the version everyone has, the version in release with its ring and status, its devices, a newer version, and earlier releases. It also shows what went wrong with this package before, and the release steps (release, next ring, promote, withdraw, roll back). An app without managed updates says how it is updated and offers to turn managed updates on.
