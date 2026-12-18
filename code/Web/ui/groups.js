@@ -827,7 +827,7 @@ async function openRemoveStdGroups(names) {
     if (window.wcSetup) wcSetup(d);
   }
   $('rsTitle').textContent = list.length === 1 ? `Remove ${list[0].name}'s standard groups` : `Remove the standard groups of ${nWord(list.length, 'app')}`;
-  $('rsText').textContent = "Its own standard groups (named as in Settings > Updates) are taken off - its other groups stay as they are. The catalog's change can be undone (Recent changes).";
+  $('rsText').textContent = "Its own standard groups (named as in Settings > Releases) are taken off - its other groups stay as they are. The catalog's change can be undone (Recent changes).";
   $('rsRows').replaceChildren(...rows.map((x, i) => el('tr', {},
     el('td', {}, (() => { const c = el('input', { type: 'checkbox', 'data-rs': String(i), 'aria-label': `${x.name} (${roleWord[x.field]}, ${x.app})` }); c.checked = true; c.addEventListener('change', rsNote); return c; })()),
     el('td', { class: 'mono wrapany', text: x.name }), el('td', {}, el('span', { class: 'pill fixw ' + (x.field === 'uninstallFor' ? 'muted' : 'info'), text: roleWord[x.field] })),
@@ -1088,7 +1088,7 @@ $('devFind').addEventListener('keydown', e => {
   else if (e.key === 'ArrowDown') { const f = $('devFound').firstElementChild; if (f) { e.preventDefault(); f.focus(); } }
 });
 // All software on the device (2.80.26): Intune's inventory as it is - the catalog app it is said beside it.
-let devSw = [], devSwWin = false;
+let devSw = [], devSwWin = false, devSwCat = false;
 // 2.80.35: what a list shows for a publisher and a version. A Store / MSIX package's publisher is its certificate's
 // subject (CN=..., O=..., L=...) - its organisation shown, else its name; a Store ID (a GUID) is said as one. The full
 // text stays in the tooltip. A "version" Intune took from somewhere else (a folder path, a sentence) isn't shown as one.
@@ -1105,10 +1105,11 @@ function swVer(v) { v = String(v || ''); return swVerOk(v) ? el('span', { class:
 function drawDevSoftware() {
   const q = ($('devSwFilter').value || '').trim().toLowerCase();
   // 2.80.35: Windows' own packages left out until shown - as in Devices > Software.
-  const nWin = devSw.filter(x => x.windows).length, base = devSwWin ? devSw : devSw.filter(x => !x.windows);
+  // 2.80.36: the catalog apps are in the table above - left out here until shown.
+  const nWin = devSw.filter(x => x.windows).length, nCat = devSw.filter(x => x.app).length, base = devSw.filter(x => (devSwWin || !x.windows) && (devSwCat || !x.app));
   const rows = base.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
   $('devSwCount').textContent = base.length ? `(${q ? `${rows.length} of ` : ''}${base.length})` : '';
-  $('devSwWin').replaceChildren(...(nWin ? [el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devSwWin), title: devSwWin ? 'Shown - click to leave them out again' : 'Left out: frameworks, runtimes, AI workloads, language packs, codecs and the apps Windows comes with. Click to show them.', onclick: () => { devSwWin = !devSwWin; drawDevSoftware(); } }, "Windows' own packages", ' ', el('span', { class: 'chipn', text: String(nWin) }))] : []));
+  $('devSwWin').replaceChildren(...(nCat ? [el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devSwCat), title: devSwCat ? 'Shown - click to leave them out again' : 'Left out: they are in Catalog apps above. Click to show them here too.', onclick: () => { devSwCat = !devSwCat; drawDevSoftware(); } }, 'Catalog apps', ' ', el('span', { class: 'chipn', text: String(nCat) }))] : []), ...(nWin ? [el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devSwWin), title: devSwWin ? 'Shown - click to leave them out again' : 'Left out: frameworks, runtimes, AI workloads, language packs, codecs and the apps Windows comes with. Click to show them.', onclick: () => { devSwWin = !devSwWin; drawDevSoftware(); } }, "Windows' own packages", ' ', el('span', { class: 'chipn', text: String(nWin) }))] : []));
   $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', {}, swVer(x.version)), el('td', { class: 'wrapany muted' }, swPub(x.publisher)),
     el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : ''),
     // 2.80.34: off this device - a catalog app by its own uninstall (its uninstall group), another program by a "Remove ..." app.
@@ -1200,7 +1201,7 @@ const swCls = m => m >= 9 ? 'err' : m >= 7 ? 'warn' : 'info';
 function swRisk(x) {
   const c = x.cve;
   if (!c || !c.product) return '';
-  if (!c.checked) return el('span', { class: 'muted', text: 'not looked up', title: `NVD product ${c.product} - the nightly run looks it up (Settings > Automation)` });
+  if (!c.checked) return el('span', { class: 'muted', text: 'not looked up', title: `NVD product ${c.product} - the nightly run looks it up (Settings > Security)` });
   if (!c.max) return el('span', { class: 'muted', text: 'none known', title: `NVD product ${c.product}` });
   return el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS ${c.max}`, title: `Known vulnerabilities on ${nWord(c.devices, 'device')} (NVD, ${c.product})` });
 }
@@ -1219,7 +1220,7 @@ function swCveFacts(x) {
   const worst = Object.entries(c.versions || {}).sort((p, q) => q[1].max - p[1].max)[0];
   const list = worst ? el('div', { class: 'swcves' }, ...worst[1].items.map(i => el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(i.id)}`, target: '_blank', rel: 'noopener', class: 'swcve', title: i.text || '' }, el('span', { class: `pill ${swCls(i.score)}`, text: String(i.score) }), ' ', i.id))) : '';
   const state = !c.product ? el('span', { class: 'muted', text: 'no NVD product - not looked up' })
-    : !c.checked ? el('span', { class: 'muted', text: 'not looked up yet (the nightly run, Settings > Automation)' })
+    : !c.checked ? el('span', { class: 'muted', text: 'not looked up yet (the nightly run, Settings > Security)' })
     : !c.max ? el('span', { class: 'muted', text: 'none known in its versions' })
     : el('span', {}, el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS up to ${c.max}` }), ` on ${nWord(c.devices, 'device')}`);
   return [el('span', { class: 'k', text: 'Vulnerabilities' }), el('span', { class: 'v' }, state, list),
@@ -1306,7 +1307,7 @@ async function openDevicePage(id) {
   setEnabled($('btnDevSync'), false, 'Reading the device...'); setEnabled($('btnDevHelp'), false, 'Reading the device...');
   setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('btnDevSummary').textContent = 'Error summary...'; $('btnDevSummary').classList.remove('hasdot'); devSum = null;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }
-  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); skeleton($('devApps'), 4, 6); skeleton($('devOther'), 3, 2); skeleton($('devSoftware'), 4, 4); $('devSwCount').textContent = ''; devSw = [];
+  $('devName').textContent = 'Reading...'; $('devMeta').textContent = ''; $('devGroups').replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); skeleton($('devApps'), 4, 6); skeleton($('devOther'), 6, 1); skeleton($('devSoftware'), 4, 4); $('devSwCount').textContent = ''; devSw = [];
   const r = await api('/api/device-apps', { id });
   if (seq !== devOpenSeq) return;   // another device opened meanwhile
   if (!r.ok) { $('devName').textContent = 'Not read'; $('devMeta').textContent = r.error; $('devApps').replaceChildren(); $('devOther').replaceChildren(); $('devGroups').replaceChildren(); $('devSoftware').replaceChildren(); return; }
@@ -1339,7 +1340,7 @@ async function openDevicePage(id) {
   const rows = (r.assigned || []).slice().sort((p, q) => rank(p) - rank(q) || String(p.app).localeCompare(String(q.app)));
   $('devApps').replaceChildren(...(rows.length ? rows.map(x => { const st = state_(x); return el('tr', {},
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
-    el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why', text: 'via ' + x.via.join(', ') })),
+    el('td', { class: 'devassign' }, el('span', { class: 'pill ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why inl', text: 'via ' + x.via.join(', ') })),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
     el('td', { class: 'devinv' }, el('span', { class: 'pill fixw ' + st[0], text: st[1] })),
     el('td', { class: 'devstate', 'data-app': x.app }, x.inIntune && x.role !== 'Excluded' ? el('span', { class: 'muted', text: '…' }) : el('span', { class: 'muted', text: '-' }))); })
@@ -1348,8 +1349,11 @@ async function openDevicePage(id) {
   devStates(id, seq, rows.filter(x => x.inIntune && x.role !== 'Excluded').map(x => x.app));
   const mine = new Set(rows.map(x => x.app));
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
-  $('devOther').replaceChildren(...(other.length ? other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })), el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version, title: x.why ? `Older, but ${x.why}` : '' }), el('td', { class: 'mono', text: x.current || '-' })))
-    : [el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'None.' }))]));
+  // 2.80.36: catalog apps on it that none of its groups gives - in the same table, below the assigned ones.
+  $('devOther').replaceChildren(...other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
+    el('td', { class: 'devassign' }, el('span', { class: 'pill muted', text: 'Not assigned', title: 'Found by Intune\'s inventory, but none of its groups gives it - installed by hand, or by an older assignment' })),
+    el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version, title: x.why ? `Older, but ${x.why}` : '' }), el('td', { class: 'mono', text: x.current || '-' }),
+    el('td', {}, el('span', { class: 'pill fixw ' + (x.old ? 'warn' : 'ok'), text: x.old ? 'Older' : 'Up to date' })), el('td', {}, el('span', { class: 'muted', text: '-' })))));
   devSw = r.software || []; drawDevSoftware();
 }
 // Intune's own state of each of them on this device (2.40.0) - read after the table is drawn (one report each).
@@ -1403,7 +1407,8 @@ function devStatesShow(r, part) {
       staleMark(s.state, s.lastSeen, devCur && devCur.lastSync),
       // Failed here (2.54.0): the app's failed devices and why, one click - on the state's line (2.54.5), the why below.
       cls === 'err' && apps.some(a => a.name === td.dataset.app) ? el('button', { type: 'button', class: 'linkbtn', text: 'Failed devices', title: `Open ${td.dataset.app}'s page at its failed devices`, onclick: () => openStatus(td.dataset.app) }) : '',
-      s.detail && !s.error ? el('span', { class: 'why', text: s.detail }) : '',
+      // Intune's routine note (2.80.36: "Superseded applications are detected.") only in the tooltip - not on every row.
+      s.detail && !s.error && !/superseded applications are detected/i.test(s.detail) ? el('span', { class: 'why', text: s.detail }) : '',
       s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
   devAppCount();

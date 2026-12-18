@@ -205,7 +205,7 @@
         <thead><tr><th data-usort="name" title="The app's name in the catalog. Sorted by name - click a header to sort by it, again for the other way round.">App</th><th data-usort="type" title="Where it installs from">Source</th><th data-usort="managed" title="Managed updates: a pinned version, new ones released through the pilot">Managed updates</th><th data-usort="current" title="The version everyone gets">Current</th><th data-usort="devices" title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th data-usort="failed" title="Devices where the install failed - click for why">Failed</th><th data-usort="release" title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th data-usort="available" title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th data-usort="older" title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th data-usort="superseded" title="Earlier releases kept in Intune for rollback">Superseded</th><th title="What to know about it: its detection, its own release rule, its download">Notes</th><th><span class="sr">Actions</span></th></tr></thead>
         <tbody id="updBody"></tbody>
       </table>
-      <div class="empty" id="updEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M5 21h14"/></svg><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Turn on managed updates. The pilot groups and the release rule are in Settings &gt; Updates.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
+      <div class="empty" id="updEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M5 21h14"/></svg><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Turn on managed updates. The pilot groups and the release rule are in Settings &gt; Releases.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
     </div>
     <section class="trend" id="updTrend" aria-labelledby="updTrendTitle" hidden>
       <h2 id="updTrendTitle">Devices on the current version, last 30 days</h2>
@@ -367,13 +367,10 @@
           <p class="muted" id="devMeta"></p>
           <h3>Groups <span class="muted" id="devGroupCount"></span></h3>
           <div class="chipbox ro" id="devGroups"></div>
-          <h3>Catalog apps for it <span class="muted" id="devAppCount"></span></h3>
-          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th title="What Intune's inventory finds on the device, compared with the catalog's version">Inventory</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody></table></div>
-          <h3>Other catalog apps found on it</h3>
-          <p class="muted small">Found by Intune's inventory, but none of its groups gives it - installed by hand, or by an older assignment.</p>
-          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>On the device</th><th>Catalog</th></tr></thead><tbody id="devOther"></tbody></table></div>
-          <div class="hrow"><h3>All software on it <span class="muted" id="devSwCount"></span></h3><span class="viewchips" id="devSwWin"></span><input type="search" class="apfilter" id="devSwFilter" placeholder="Filter by name or publisher" aria-label="Filter the software on this device" autocomplete="off"></div>
-          <p class="muted small">Everything Intune's inventory lists on it - Intune renews it about once a week and after a restart, so a change of the last days may not show yet.</p>
+          <h3>Catalog apps <span class="muted" id="devAppCount"></span></h3>
+          <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th title="What Intune's inventory finds on the device, compared with the catalog's version">Inventory</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody><tbody id="devOther" class="devother"></tbody></table></div>
+          <div class="hrow"><h3>Other software on it <span class="muted" id="devSwCount"></span></h3><span class="viewchips" id="devSwWin"></span><input type="search" class="apfilter" id="devSwFilter" placeholder="Filter by name or publisher" aria-label="Filter the software on this device" autocomplete="off"></div>
+          <p class="muted small">What Intune's inventory lists on it besides the catalog apps above - renewed about once a week and after a restart.</p>
           <div class="tablewrap"><table class="plan"><thead><tr><th>Name</th><th>Version</th><th>Publisher</th><th>In the catalog</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="devSoftware"></tbody></table></div>
         </div>
       </section>
@@ -437,9 +434,11 @@
     <nav class="subtabs" role="tablist" aria-label="Settings sections">
       <button class="subtab" role="tab" id="stab-connection" data-sec="connection" aria-controls="sec-connection" aria-selected="false">Connection</button>
       <button class="subtab" role="tab" id="stab-defaults" data-sec="defaults" aria-controls="sec-defaults" aria-selected="false">Apps &amp; defaults</button>
-      <button class="subtab" role="tab" id="stab-updates" data-sec="updates" aria-controls="sec-updates" aria-selected="false">Updates</button>
-      <button class="subtab" role="tab" id="stab-automation" data-sec="automation" aria-controls="sec-automation" aria-selected="false">Nightly run &amp; alerts</button>
-      <button class="subtab" role="tab" id="stab-packaging" data-sec="packaging" aria-controls="sec-packaging" aria-selected="false" data-server-text="Packaging">Packaging &amp; folders</button>
+      <button class="subtab" role="tab" id="stab-updates" data-sec="updates" aria-controls="sec-updates" aria-selected="false">Releases</button>
+      <button class="subtab" role="tab" id="stab-automation" data-sec="automation" aria-controls="sec-automation" aria-selected="false">Nightly run</button>
+      <button class="subtab" role="tab" id="stab-reports" data-sec="reports" aria-controls="sec-reports" aria-selected="false">Reports &amp; alerts</button>
+      <button class="subtab" role="tab" id="stab-security" data-sec="security" aria-controls="sec-security" aria-selected="false">Security</button>
+      <button class="subtab" role="tab" id="stab-packaging" data-sec="packaging" aria-controls="sec-packaging" aria-selected="false" >Storage</button>
       <button class="subtab" role="tab" id="stab-diagnostics" data-sec="diagnostics" aria-controls="sec-diagnostics" aria-selected="false">Diagnostics</button>
       <button class="subtab" role="tab" id="stab-about" data-sec="about" aria-controls="sec-about" aria-selected="false">About</button>
     </nav>
@@ -538,6 +537,13 @@
         </article>
       </div>
     </div>
+    <!-- Permissions: the whole width - its "For" texts are sentences. -->
+    <article class="card permcard">
+      <h2>Permissions</h2>
+      <p class="sub" id="permNote">The Graph permissions the app registration has, against what this catalog uses - what to add, and what to remove (the fewer, the less the certificate can do).</p>
+      <div class="actions"><button class="btn" id="btnPermCheck" title="Read the permissions from the sign-in and compare them with the features in use">Check permissions</button></div>
+      <div class="tablewrap short" id="permWrap" hidden><table class="grid"><thead><tr><th>Permission</th><th>Status</th><th>For</th></tr></thead><tbody id="permRows"></tbody></table></div>
+    </article>
     </div>
     <div class="setsec" id="sec-defaults" data-sec="defaults" role="tabpanel" aria-labelledby="stab-defaults" hidden>
     <div class="cols">
@@ -677,12 +683,6 @@
           </div>
           <div id="runList" class="runlist" aria-live="polite"></div>
           <ul id="healthList" class="healthlist" aria-live="polite" hidden></ul>
-          <h3>Reports</h3>
-          <div class="actions">
-            <button class="btn" id="btnMonthly" title="Last month's report, from the nightly runs - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create last month's report</button>
-            <button class="btn" id="btnWeekly" title="This week's summary of what needs a look - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create this week's summary</button>
-            <button class="desktoponly btn" id="btnReports" title="Open the folder with every run's report (HTML and JSON)">Open reports folder</button>
-          </div>
           <h3 class="desktoponly">Run while nobody is signed in</h3>
           <ul id="unattSteps" class="desktoponly healthlist"></ul>
           <div class="actions">
@@ -691,20 +691,38 @@
           </div>
           <p class="desktoponly sub" id="unattNote" hidden></p>
           <h3>Every night, too</h3>
+          <p class="sub">Besides releases - each only when ticked.</p>
+          <h4 class="seth">Intune</h4>
           <label class="chk" title="Each deployed app against Intune - settings, groups, dependencies, assignments the catalog doesn't have - reported (and alerted) when something changed in the portal"><input type="checkbox" id="rpDrift">Check every app against Intune (drift)</label>
-          <label class="chk" title="When an app's assignments drifted, Send assignments puts the catalog's back - Intune's own changes are overwritten"><input type="checkbox" id="rpDriftFix">... and put the catalog's groups back when assignments drifted</label>
-          <label class="chk" title="A zip of the catalog's app files in the Backups folder, the last 30 kept"><input type="checkbox" id="rpBackup">Back up the catalog</label>
-          <label class="chk" title="Only for a git repository you created yourself in the catalog folder: it's run with its hooks, fsmonitor and filters off, and not at all when its .git belongs to someone else"><input type="checkbox" id="rpBackupGit">... and commit the app files to the catalog folder's git repository</label>
-          <label class="full" title="The backup zip copied here too (the last 30 kept) - a share or another disk, so a lost server or disk keeps its catalog. Empty: only the Backups folder">... and copy it to <span class="muted">(optional, a second place)</span><input id="rpBackupCopy" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\backup\intune-app-catalog" data-server-placeholder="e.g. /mnt/backup/intune-app-catalog (a folder the server reaches)"></label>
-          <label class="chk" title="The NVD (National Vulnerability Database, services.nvd.nist.gov) asked once a week per product for the versions in Intune; an app's page lists them, and one of CVSS 7 or more is in the report and alerted when new. Products are guessed from the winget ID (Google.Chrome: google:chrome) - an app's page sets another"><input type="checkbox" id="rpCve">Look up known vulnerabilities of the versions in Intune (NVD)</label>
-          <label class="full" title="A free key from the NVD (nvd.nist.gov/developers/request-an-api-key): 50 lookups in 30 seconds instead of 5 - every program on your devices in one night. Kept on this computer, never shown again">NVD API key <span class="muted" id="rpNvdState">(optional)</span><input id="rpNvdKey" type="password" class="full" autocomplete="off" spellcheck="false" placeholder="Paste the key the NVD mailed you"></label>
-          <label class="chk" id="rpNvdClearRow" hidden><input type="checkbox" id="rpNvdClear">Remove the saved NVD API key</label>
-          <label class="chk" title="On the first run of a month: last month's report (released, promoted, withdrawn, held; devices on the current version) in Logs\reports, sent by email / Teams when alerts are set up"><input type="checkbox" id="rpMonthly">Monthly report</label>
-          <label class="chk" title="On the first nightly run of a week (Monday): what needs a look - new versions waiting, failed installs, changes not sent, pinned versions gone from winget - by email / Teams when alerts are set up"><input type="checkbox" id="rpWeekly">Weekly summary</label>
+          <label class="chk subopt" data-needs="rpDrift" title="When an app's assignments drifted, Send assignments puts the catalog's back - Intune's own changes are overwritten"><input type="checkbox" id="rpDriftFix">... and put the catalog's groups back when assignments drifted</label>
+          <h4 class="seth">Download apps</h4>
           <label class="chk" title="Script apps of the starter set that fetch the newest from their vendor and watch a winget package (TeamViewer): when winget has a newer version, the nightly run updates their scripts (so devices with an older one update), builds and sends them - in the release window. Scripts changed here are left alone."><input type="checkbox" id="rpWatchScripts">Keep download apps' minimum version current</label>
-          <label class="full" title="A test tenant's catalog folder (a share both PCs reach): Winget apps here are released by themselves only in a version that is promoted there. Empty: no test tenant">Test tenant's catalog folder <span class="muted">(optional)</span><input id="rpGate" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\intune-test\app-data" data-server-placeholder="e.g. /app/data/test-tenant (a folder the server reaches)"></label>
+          <h4 class="seth">Test tenant</h4>
+          <label class="full fieldw" title="A test tenant's catalog folder (a share both PCs reach): Winget apps here are released by themselves only in a version that is promoted there. Empty: no test tenant">Test tenant's catalog folder <span class="muted">(optional)</span><input id="rpGate" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\intune-test\app-data" data-server-placeholder="e.g. /app/data/test-tenant (a folder the server reaches)"></label>
           <div class="actions"><button class="btn primary" id="btnSaveNightly" title="Save what the nightly run does besides releases">Save</button></div>
         </article>
+      </div>
+    </div>
+    </div>
+    <div class="setsec" id="sec-reports" data-sec="reports" role="tabpanel" aria-labelledby="stab-reports" hidden>
+    <div class="cols">
+      <div class="col">
+        <article class="card">
+          <h2>Reports</h2>
+          <p class="sub">Made from the nightly runs - kept in Logs\reports, and sent with the alerts when they are set up.</p>
+          <h3 class="seth">Now</h3>
+          <div class="actions">
+            <button class="btn" id="btnMonthly" title="Last month's report, from the nightly runs - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create last month's report</button>
+            <button class="btn" id="btnWeekly" title="This week's summary of what needs a look - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create this week's summary</button>
+            <button class="desktoponly btn" id="btnReports" title="Open the folder with every run's report (HTML and JSON)">Open reports folder</button>
+          </div>
+          <h3 class="seth">By themselves</h3>
+          <label class="chk" title="On the first run of a month: last month's report (released, promoted, withdrawn, held; devices on the current version) in Logs\reports, sent by email / Teams when alerts are set up"><input type="checkbox" id="rpMonthly">Monthly report</label>
+          <label class="chk" title="On the first nightly run of a week (Monday): what needs a look - new versions waiting, failed installs, changes not sent, pinned versions gone from winget - by email / Teams when alerts are set up"><input type="checkbox" id="rpWeekly">Weekly summary</label>
+          <div class="actions"><button class="btn primary" id="btnSaveReports" title="Save which reports the nightly run makes">Save</button></div>
+        </article>
+      </div>
+      <div class="col">
         <article class="card">
           <h2>Alerts</h2>
           <p class="sub" id="alertHint">After each run, a message to a Teams channel (a Workflows webhook: in the channel, ... &gt; Workflows &gt; "Post to a channel when a webhook request is received") and/or an email, sent with Graph from a mailbox you name (the app registration needs Mail.Send).</p>
@@ -719,6 +737,30 @@
             <button class="btn" id="btnAlertTest" title="Send a test message with what is saved">Send a test</button>
             <button class="btn primary" id="btnSaveAlerts" title="Save the alert settings">Save</button>
           </div>
+        </article>
+      </div>
+    </div>
+    </div>
+    <!-- 2.80.36: Security - known vulnerabilities (NVD) of the catalog's apps and of every program on the devices. -->
+    <div class="setsec" id="sec-security" data-sec="security" role="tabpanel" aria-labelledby="stab-security" hidden>
+    <div class="cols">
+      <div class="col">
+        <article class="card">
+          <h2>Known vulnerabilities</h2>
+          <p class="sub">The nightly run asks the NVD (National Vulnerability Database) for the products of the catalog's apps and of the programs on your devices. An app's page and Devices &gt; Software show what it found; CVSS 7 or more is in the report and alerted when new.</p>
+          <label class="chk" title="The NVD (National Vulnerability Database, services.nvd.nist.gov) asked once a week per product for the versions in Intune; an app's page lists them, and one of CVSS 7 or more is in the report and alerted when new. Products are guessed from the winget ID (Google.Chrome: google:chrome) - an app's page sets another"><input type="checkbox" id="rpCve">Look up known vulnerabilities of the versions in Intune (NVD)</label>
+          <label class="full subopt fieldw" data-needs="rpCve" title="A free key from the NVD (nvd.nist.gov/developers/request-an-api-key): 50 lookups in 30 seconds instead of 5 - every program on your devices in one night. Kept on this computer, never shown again">NVD API key <span class="muted" id="rpNvdState">(optional)</span><input id="rpNvdKey" type="password" class="full" autocomplete="off" spellcheck="false" placeholder="Paste the key the NVD mailed you"></label>
+          <p class="sub subopt">Without a key the NVD answers 5 lookups in 30 seconds - about 40 products a night. With a free key: 50 - about 400. <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">Get a free key</a></p>
+          <label class="chk subopt" data-needs="rpCve" id="rpNvdClearRow" hidden><input type="checkbox" id="rpNvdClear">Remove the saved NVD API key</label>
+          <div class="actions"><button class="btn" id="btnNvdTest" title="Ask the NVD once with the key pasted (or the one saved) - nothing is saved">Test the key</button><button class="btn primary" id="btnSaveSecurity" title="Save the vulnerability lookup and the NVD API key">Save</button></div>
+        </article>
+      </div>
+      <div class="col">
+        <article class="card">
+          <h2>What it found</h2>
+          <p class="sub">From the last lookups - the nightly run renews them.</p>
+          <div id="secFound" aria-live="polite"></div>
+          <div class="actions"><button class="btn" id="btnSecSoftware" title="Devices &gt; Software, only the programs with known vulnerabilities - worst first">Show vulnerable programs</button></div>
         </article>
       </div>
     </div>
@@ -750,6 +792,14 @@
             <button class="btn" id="btnCleanOrphans" title="Move the packages folders no app in the catalog uses to the Backups folder - deleted from there after 30 days">Clean up folders</button>
           </div>
         </article>
+        <article class="card">
+          <h2>Backup</h2>
+          <p class="sub">Every night a zip of the catalog's app files in the Backups folder (the last 30 kept).</p>
+          <label class="chk" title="A zip of the catalog's app files in the Backups folder, the last 30 kept"><input type="checkbox" id="rpBackup">Back up the catalog</label>
+          <label class="chk subopt" data-needs="rpBackup" title="Only for a git repository you created yourself in the catalog folder: it's run with its hooks, fsmonitor and filters off, and not at all when its .git belongs to someone else"><input type="checkbox" id="rpBackupGit">... and commit the app files to the catalog folder's git repository</label>
+          <label class="full subopt fieldw" data-needs="rpBackup" title="The backup zip copied here too (the last 30 kept) - a share or another disk, so a lost server or disk keeps its catalog. Empty: only the Backups folder">... and copy it to <span class="muted">(optional, a second place)</span><input id="rpBackupCopy" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\backup\intune-app-catalog" data-server-placeholder="e.g. /mnt/backup/intune-app-catalog (a folder the server reaches)"></label>
+          <div class="actions"><button class="btn primary" id="btnSaveBackup" title="Save the nightly backup">Save</button></div>
+        </article>
       </div>
       <div class="col">
         <article class="card desktoponly">
@@ -762,13 +812,6 @@
     </div>
     </div>
     <div class="setsec" id="sec-diagnostics" data-sec="diagnostics" role="tabpanel" aria-labelledby="stab-diagnostics" hidden>
-    <!-- Permissions: the whole width - its "For" texts are sentences. -->
-    <article class="card permcard">
-      <h2>Permissions</h2>
-      <p class="sub" id="permNote">The Graph permissions the app registration has, against what this catalog uses - what to add, and what to remove (the fewer, the less the certificate can do).</p>
-      <div class="actions"><button class="btn" id="btnPermCheck" title="Read the permissions from the sign-in and compare them with the features in use">Check permissions</button></div>
-      <div class="tablewrap short" id="permWrap" hidden><table class="grid"><thead><tr><th>Permission</th><th>Status</th><th>For</th></tr></thead><tbody id="permRows"></tbody></table></div>
-    </article>
     <div class="cols">
       <div class="col">
         <article class="card">
@@ -801,7 +844,7 @@
       </div>
       <div class="col">
         <article class="card">
-          <h2>Updates</h2>
+          <h2>Updates of this app</h2>
           <p class="sub" id="aboutUpdText">Ask GitHub whether a newer version is out.</p>
           <div class="actions">
             <button class="btn" id="btnAboutCheck" title="Ask GitHub now for the latest release">Check for updates</button>
@@ -823,7 +866,7 @@
       <div class="col wide">
         <article class="card" id="aboutFoldersCard" hidden>
           <h2>Folders</h2>
-          <p class="sub">Where this app keeps its files - Settings &gt; Packaging &amp; folders changes them.</p>
+          <p class="sub">Where this app keeps its files - Settings &gt; Storage changes them.</p>
           <dl class="about" id="aboutFolders"></dl>
         </article>
       </div>
@@ -1119,7 +1162,7 @@
           <input type="file" id="aIconFile" accept="image/png,image/jpeg" hidden>
         </div>
         <h3 id="aUpdHead">Version and updates</h3>
-        <label class="chk" id="aManagedRow" title="Install a fixed version (the App version) and release new versions to the pilot groups first (with none set: to all its assigned groups at once) - Settings > Updates"><input type="checkbox" id="aManaged">Managed updates <button type="button" class="help" data-help="managed" aria-label="What are managed updates?">?</button> <span class="muted" id="aManagedNote"></span></label>
+        <label class="chk" id="aManagedRow" title="Install a fixed version (the App version) and release new versions to the pilot groups first (with none set: to all its assigned groups at once) - Settings > Releases"><input type="checkbox" id="aManaged">Managed updates <button type="button" class="help" data-help="managed" aria-label="What are managed updates?">?</button> <span class="muted" id="aManagedNote"></span></label>
         <label class="chk" id="aSelfRow" hidden title="The app keeps itself up to date on the device (its own updater) - Intune installs winget's latest once, and Home doesn't suggest managed updates for it"><input type="checkbox" id="aSelfUpd">Updates itself <span class="muted">- winget's latest, no version pinned (browsers, meeting apps)</span></label>
         <div class="methodrow" id="aMethodRow" hidden>
           <label title="How devices install this Winget app - and so which version they get">Install with<select id="aMethod"><option value="Managed">Managed updates - a fixed version, pilot first</option><option value="Winget">The winget command - newest when installed, not updated</option><option value="Self">The winget command - the app keeps itself up to date</option><option value="WAU" disabled>Winget-AutoUpdate (no longer used)</option><option value="Custom" disabled>Own command (edited by hand)</option></select></label>
@@ -1328,7 +1371,7 @@
 <dialog id="dlgScriptStatus" class="wide" aria-labelledby="sStatusTitle">
   <h2 id="sStatusTitle">Run status</h2>
   <p class="sub" id="sStatusSummary"></p>
-  <div class="tablewrap short"><table class="plan"><thead><tr><th>Device</th><th>User</th><th>State</th><th>Output</th><th>Error</th><th>Last run</th></tr></thead><tbody id="sStatusRows"></tbody></table></div>
+  <div class="tablewrap short" id="sStatusWrap" hidden><table class="plan"><thead><tr><th>Device</th><th>User</th><th>State</th><th>Output</th><th>Error</th><th>Last run</th></tr></thead><tbody id="sStatusRows"></tbody></table></div>
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 
@@ -1482,7 +1525,7 @@
     <label>Required for<textarea id="adRequired" rows="2" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
     <label>Available for<textarea id="adAvailable" rows="2" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
     <div class="favchips" id="adFavs" role="group" aria-label="Favourite groups"></div>
-    <label class="chk addstd" title="Each new app without a group gets its own groups, named as in Settings > Updates (Name of standard groups) - the ones ticked last in Standard groups... (Required and Uninstall to start with) - made in Entra ID, then added to it"><input type="checkbox" id="adStd">Make standard groups for apps added without a group</label>
+    <label class="chk addstd" title="Each new app without a group gets its own groups, named as in Settings > Releases (Name of standard groups) - the ones ticked last in Standard groups... (Required and Uninstall to start with) - made in Entra ID, then added to it"><input type="checkbox" id="adStd">Make standard groups for apps added without a group</label>
   </div>
   <p class="formerror" id="addError" hidden></p>
   <div class="actions end"><span class="spacer"></span><button class="btn" id="btnAddCancel">Cancel</button><button class="btn" id="btnAddSend" disabled title="Add it, build its package if it has one, then show what is ready - and send that to Intune with its groups">Add and send...</button><button class="btn primary" id="btnAddGo" disabled>Add</button></div>

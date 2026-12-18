@@ -796,10 +796,13 @@ try {
       const inv = await page.evaluate(async () => {
         devSw = [{ name: 'ZZ Alpha', version: '1.0', publisher: 'A Corp', app: 'ZZ Alpha' }, { name: 'ZZ Beta', version: '2.0', publisher: 'B Corp', app: '' }];
         $('devSwFilter').value = ''; drawDevSoftware();
+        // 2.80.36: the catalog app left out (it is in Catalog apps above) until its chip is clicked.
+        const hidden = [$('devSoftware').querySelectorAll('tr').length, $('devSwCount').textContent].join('|');
+        devSwCat = true; drawDevSoftware();
         const all = $('devSoftware').querySelectorAll('tr').length, count = $('devSwCount').textContent, link = !!$('devSoftware').querySelector('button.linkbtn');
         $('devSwFilter').value = 'b corp'; drawDevSoftware();
         const one = [...$('devSoftware').querySelectorAll('tr')].map(r => r.cells[0].textContent).join('|'), count2 = $('devSwCount').textContent;
-        $('devSwFilter').value = ''; devSw = []; drawDevSoftware();
+        $('devSwFilter').value = ''; devSw = []; devSwCat = false; drawDevSoftware();
         const now = Date.now(), iso = ms => new Date(ms).toISOString();
         const app = { sentAt: { g: iso(now - 3 * 864e5) } };
         const stuck = [
@@ -860,10 +863,10 @@ try {
           api = keep2; swShowWin = false; swOpen = '';
           sorts.push(`${winHidden}/${winChip}/${winShown}/${sugText}/${linkCalls.join(';')}`);
           $('swDetail').hidden = true; $('devEmpty').hidden = false;
-          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
+          return { behind, behindMark, most, hidden, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
         } finally { api = keep; }
       });
-      check(inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
+      check(inv.hidden === '1|(1)' && inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
       check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.sorts === 'ZZ Linked,ZZ Tool | ZZ Linked,ZZ Tool/ascending | ZZ Tool,ZZ Linked | ZZ Linked,ZZ Tool | ZZ Tool,ZZ Linked | true/Windows\' own packages 1/true/looks like ZZ Linked?/{"name":"ZZ Tool Pro Edition 9","app":"ZZ Linked"}' && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28); sorted by its headers (2.80.32)`, JSON.stringify(inv));
@@ -1070,7 +1073,7 @@ try {
       await page.click('#stab-connection');
       await page.click('#guideReg summary');
       await noOverflow('Settings'); await unnamed('Settings'); await a11y('Settings'); await shot('settings');
-      for (const sec of ['defaults', 'updates', 'automation', 'packaging']) {
+      for (const sec of ['defaults', 'updates', 'automation', 'reports', 'security', 'packaging']) {
         await page.click(`#stab-${sec}`);
         if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows'), `${label}: Settings > Apps & defaults has the default values and the profiles`);
         if (sec === 'updates') {
@@ -1082,13 +1085,21 @@ try {
         if (sec === 'automation') {
           // The nightly run's list (no run yet on a fresh test machine), and alerts.
           await page.waitForFunction(() => /No run yet|run is going|plan only/i.test(document.getElementById('runList').textContent));
-          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#alLevel'), `${label}: Settings > Nightly run & alerts has the nightly run and the alerts`);
+          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#rpDrift') && !(await page.isVisible('#alLevel')), `${label}: Settings > Nightly run has the nightly run and its jobs, the alerts are on their own tab`);
+        }
+        // 2.80.36: Reports & alerts, Security - each with its own Save; an option that needs another greyed out while it is off.
+        if (sec === 'reports') check(await page.isVisible('#btnMonthly') && await page.isVisible('#rpMonthly') && await page.isVisible('#alLevel'), `${label}: Settings > Reports & alerts has the reports and the alerts`);
+        if (sec === 'security') {
+          const sc = await page.evaluate(() => { const c = document.getElementById('rpCve'), was = c.checked; c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true }));
+            const off = document.getElementById('rpNvdKey').disabled; c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); const on = !document.getElementById('rpNvdKey').disabled;
+            c.checked = was; c.dispatchEvent(new Event('change', { bubbles: true })); return { off, on }; });
+          check(await page.isVisible('#rpCve') && await page.isVisible('#btnNvdTest') && await page.isVisible('#secFound') && sc.off && sc.on, `${label}: Settings > Security has the lookup, the NVD key (greyed out while the lookup is off), its test and what was found`, JSON.stringify(sc));
         }
         if (sec === 'packaging') {
           // 2.38.60: the shared package and the packages folders each a part of their own, each said either way.
           await page.waitForFunction(() => document.getElementById('pkgOrphans').textContent.trim() !== '', null, { timeout: 8000 }).catch(() => {});
           const pk = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#sec-packaging h3')].map(h => h.textContent), orph: document.getElementById('pkgOrphans').textContent, shared: document.getElementById('pkgShared').textContent }));
-          check(pk.heads.join('|') === 'Shared Winget package|Packages folders' && pk.orph && pk.shared.includes('init.intunewin'), `${label}: Settings > Packaging - the shared package and the packages folders in parts of their own`, JSON.stringify(pk));
+          check(pk.heads.join('|') === 'Shared Winget package|Packages folders' && pk.orph && pk.shared.includes('init.intunewin') && await page.isVisible('#rpBackup'), `${label}: Settings > Storage - the shared package and the packages folders in parts of their own, the backup`, JSON.stringify(pk));
           await shot('settings-packaging');
         }
         check(await page.isVisible(`#sec-${sec}`) && !(await page.isVisible('#sec-connection')), `${label}: Settings > ${sec} shows only its own cards`);

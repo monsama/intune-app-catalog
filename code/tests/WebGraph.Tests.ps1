@@ -257,6 +257,8 @@ $answers['nvd'] = @{ 'vendor:zzmanaged' = @{ totalResults = 2; resultsPerPage = 
                     configurations = @(@{ nodes = @(@{ operator = 'OR'; negate = $false; cpeMatch = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:vendor:zzmanaged:*:*:*:*:*:*:*:*'; versionEndExcluding = '2.0' }) }) }) } },
             @{ cve = @{ id = 'CVE-2026-2222'; vulnStatus = 'Analyzed'; descriptions = @(@{ lang = 'en'; value = 'Another product.' }); metrics = @{}
                     configurations = @(@{ nodes = @(@{ operator = 'OR'; negate = $false; cpeMatch = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:other:zzmanaged:*:*:*:*:*:*:*:*' }) }) }) } }) } }
+# 2.80.36: the NVD API keys the test NVD takes (Test the key).
+$answers['nvdKeys'] = @('abcdef12-3456-7890-abcd-ef1234567890')
 Set-Content -LiteralPath $answersFile -Value ($answers | ConvertTo-Json -Depth 20) -Encoding UTF8
 
 $hostExe = (Get-Process -Id $PID).Path
@@ -865,7 +867,11 @@ try {
     $nvdOk = Invoke-Api '/api/prefs-save' @{ nvdApiKey = 'abcdef12-3456-7890-abcd-ef1234567890' }
     $nvdPrefs = Invoke-Api '/api/prefs'
     $nvdBad = Invoke-Api '/api/prefs-save' @{ nvdApiKey = 'not a key' }
+    # 2.80.36: Test the key - the saved one, one pasted, a refused one, none at all.
+    $nvdT1 = Invoke-Api '/api/nvd-test' @{ key = '' }; $nvdT2 = Invoke-Api '/api/nvd-test' @{ key = 'ffffffff-0000-1111-2222-333333333333' }; $nvdT3 = Invoke-Api '/api/nvd-test' @{ key = 'short' }
     $nvdClear = Invoke-Api '/api/prefs-save' @{ clearNvdKey = $true }
+    $nvdT4 = Invoke-Api '/api/nvd-test' @{ key = '' }
+    Check ($nvdT1.ok -and $nvdT1.message -match 'takes this key' -and -not $nvdT2.ok -and $nvdT2.error -match 'refused this key' -and -not $nvdT3.ok -and $nvdT3.error -match 'looks wrong' -and -not $nvdT4.ok -and $nvdT4.error -match 'Paste a key') 'NVD API key (2.80.36): Test the key - the saved one taken, another refused, a malformed one and none said' "$($nvdT1 | ConvertTo-Json -Compress) / $($nvdT2 | ConvertTo-Json -Compress)"
     # (Test mode never writes the settings file - each save says so; what counts is what the server holds.)
     Check ($nvdPrefs.nvdKeySet -and -not ($nvdPrefs | ConvertTo-Json -Depth 8 -Compress).Contains('abcdef12-3456') -and -not $nvdBad.ok -and $nvdBad.error -match 'looks wrong' -and -not (Invoke-Api '/api/prefs').nvdKeySet) 'NVD API key (2.80.35): saved, the page learns only that it is, a wrong one refused, removed' "$($nvdOk | ConvertTo-Json -Compress) / $($nvdPrefs.nvdKeySet) / $($nvdBad | ConvertTo-Json -Compress) / $($nvdClear | ConvertTo-Json -Compress)"
     # 2.80.34: a catalog app taken off one device - its uninstall group, the device's Entra ID object, its Required

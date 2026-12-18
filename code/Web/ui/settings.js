@@ -493,7 +493,7 @@ async function loadPrefs() {
   const rdays = rp.ReleaseDays || [0, 1, 2, 3, 4, 5, 6];
   for (const c of document.querySelectorAll('[data-rday]')) c.checked = rdays.includes(+c.dataset.rday);
   $('rpSkipLast').checked = !!rp.SkipLastWeek; $('rpWithdraw').value = rp.AutoWithdrawPercent ?? 0;
-  $('rpDrift').checked = rp.DriftCheck !== false; $('rpDriftFix').checked = !!rp.DriftFix; $('rpBackup').checked = rp.BackupCatalog !== false; $('rpBackupGit').checked = !!rp.BackupGit; $('rpMonthly').checked = !!rp.MonthlyReport; $('rpWatchScripts').checked = !!rp.AutoWatchScripts; $('rpWeekly').checked = !!rp.WeeklyDigest; $('rpGate').value = rp.GatePath || ''; $('rpBackupCopy').value = rp.BackupCopyTo || ''; $('rpCve').checked = !!rp.CveCheck;
+  $('rpDrift').checked = rp.DriftCheck !== false; $('rpDriftFix').checked = !!rp.DriftFix; $('rpBackup').checked = rp.BackupCatalog !== false; $('rpBackupGit').checked = !!rp.BackupGit; $('rpMonthly').checked = !!rp.MonthlyReport; $('rpWatchScripts').checked = !!rp.AutoWatchScripts; $('rpWeekly').checked = !!rp.WeeklyDigest; $('rpGate').value = rp.GatePath || ''; $('rpBackupCopy').value = rp.BackupCopyTo || ''; $('rpCve').checked = !!rp.CveCheck; syncNeeds();
   $('rpFastHours').value = rp.FastTrackHours ?? 4; $('rpDeadline').value = rp.DeadlineDays ?? 0; $('rpGrace').value = rp.RestartGraceMinutes ?? 0; $('rpNotif').value = rp.Notifications || 'showAll';
   $('releaseRings').value = (p.releaseRings || []).map(r => `${r.name}: ${r.groups.join(', ')}`).join('\n');
   const al = p.alerts || {};
@@ -529,6 +529,7 @@ async function savePrefs(part, okText, errEl) {
     .map(x => [x, x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value]);
   await loadPrefs();
   for (const [x, v] of keep) { if (x.type === 'checkbox' || x.type === 'radio') x.checked = v; else x.value = v; }
+  syncNeeds();
   return true;
 }
 $('btnSaveChecks').addEventListener('click', () => savePrefs({ checks: Object.fromEntries([...document.querySelectorAll('[data-check]')].map(c => [c.dataset.check, c.checked])) }, 'Saved.'));
@@ -540,11 +541,49 @@ const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), rele
   AutoRelease: $('rpAutoRelease').checked, AutoPromote: $('rpAutoPromote').checked, CleanupOld: $('rpCleanup').checked, AutoRaiseUnused: $('rpAutoRaise').checked, SyncPilot: $('rpSyncPilot').checked, OlderGroupName: $('rpOlderName').value.trim() || '{app}-update', AutoOlderGroups: $('rpAutoOlder').checked, RunAt: (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00' } }, okText);
 // A refused save opens Advanced (2.43.0): the field it names may be in there.
 $('btnSavePilot').addEventListener('click', async () => { if (!(await savePolicy('Managed updates saved.'))) $('rpAdvanced').open = true; });
-$('btnSaveNightly').addEventListener('click', async () => {
+$('btnSaveNightly').addEventListener('click', () => savePolicy('Nightly run saved.'));
+// 2.80.36: the nightly run's other jobs on the tabs they belong to - each Save sends the whole policy, as before.
+$('btnSaveBackup').addEventListener('click', () => savePolicy('Backup saved.'));
+$('btnSaveReports').addEventListener('click', () => savePolicy('Reports saved.'));
+$('btnSaveSecurity').addEventListener('click', async () => {
   // The NVD key (2.80.35) on its own - a refused key stops the save, the rest is saved after it.
   const k = $('rpNvdKey').value.trim(), clear = $('rpNvdClear').checked;
   if ((k || clear) && !(await savePrefs({ nvdApiKey: k, clearNvdKey: clear }, clear ? 'NVD API key removed.' : 'NVD API key saved.'))) return;
-  savePolicy('Nightly run saved.');
+  savePolicy('Security saved.');
+});
+// 2.80.36: does the NVD take the key - the one pasted, else the one saved; nothing is saved.
+$('btnNvdTest').addEventListener('click', async () => {
+  const b = $('btnNvdTest'); b.disabled = true;
+  try { const r = await api('/api/nvd-test', { key: $('rpNvdKey').value.trim() }); toast(r.ok ? r.message : r.error, !r.ok); } finally { b.disabled = false; }
+});
+// 2.80.36: an option that only counts when another is on - indented, and greyed out while that one is off.
+function syncNeeds() {
+  for (const n of document.querySelectorAll('#viewSettings [data-needs]')) {
+    const on = !!($(n.dataset.needs) || {}).checked;
+    n.classList.toggle('needsoff', !on);
+    for (const i of n.querySelectorAll('input, select, textarea, button')) i.disabled = !on;
+  }
+}
+document.getElementById('viewSettings').addEventListener('change', e => { if (e.target.id && document.querySelector(`#viewSettings [data-needs="${e.target.id}"]`)) syncNeeds(); });
+// 2.80.36: Settings > Security - what the lookups found, from the software list (read from Intune, kept a while).
+async function loadSecurity() {
+  const box = $('secFound');
+  box.replaceChildren(el('span', { class: 'muted', text: 'Reading...' }));
+  const r = await api('/api/software', {});
+  if (!r.ok) { box.replaceChildren(el('span', { class: 'muted', text: r.error })); return; }
+  const items = (r.items || []).filter(x => x.cve && x.cve.max).sort((p, q) => q.cve.max - p.cve.max || q.cve.devices - p.cve.devices);
+  const looked = (r.items || []).filter(x => x.cve && x.cve.checked).length;
+  if (!looked) { box.replaceChildren(el('span', { class: 'muted', text: $('rpCve').checked ? 'Nothing looked up yet - the next nightly run does it.' : 'The lookup is off - tick it on the left and save.' })); return; }
+  const crit = items.filter(x => x.cve.max >= 9).length, high = items.filter(x => x.cve.max >= 7 && x.cve.max < 9).length;
+  box.replaceChildren(
+    el('div', { class: 'secsum' }, el('span', { class: `pill ${crit ? 'err' : 'ok'}`, text: `${crit} critical` }), ' ', el('span', { class: `pill ${high ? 'warn' : 'ok'}`, text: `${high} high` }), ' ',
+      el('span', { class: 'muted', text: `${nWord(items.length, 'program')} with known vulnerabilities, of ${looked} looked up` })),
+    ...(items.length ? [el('ul', { class: 'seclist' }, ...items.slice(0, 8).map(x => el('li', {}, el('span', { class: `pill ${x.cve.max >= 9 ? 'err' : x.cve.max >= 7 ? 'warn' : 'info'}`, text: `CVSS ${x.cve.max}` }), ' ',
+      el('span', { text: x.name }), el('span', { class: 'muted', text: ` - ${nWord(x.cve.devices, 'device')}${x.app ? ' (catalog app)' : ''}` }))))] : []));
+}
+$('btnSecSoftware').addEventListener('click', () => {
+  if (typeof devConnected === 'function' && !devConnected()) { toast('Devices are read from Intune once the connection is set up (Settings > Connection).', true); return; }
+  showView('devices'); swOnly = 'vuln'; swOpen = ''; openSoftware(false);
 });
 const alertPart = () => ({ alerts: { level: $('alLevel').value, webhookUrl: $('alWebhook').value.trim(), clearWebhook: $('alClearHook').checked, mailFrom: $('alFrom').value.trim(), mailTo: $('alTo').value.split(/[,;\s]+/).filter(Boolean) } });
 $('btnSaveAlerts').addEventListener('click', () => savePrefs(alertPart(), 'Alerts saved.'));
@@ -698,8 +737,8 @@ $('btnUnattScript').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- permissions: granted vs used
-// From Home, Getting started or a page that hit a missing permission: Settings > Diagnostics, the check run at once.
-function checkPermissionsNow() { showSettings('diagnostics'); $('btnPermCheck').click(); $('btnPermCheck').scrollIntoView({ block: 'center' }); }
+// From Home, Getting started or a page that hit a missing permission: Settings > Connection, the check run at once.
+function checkPermissionsNow() { showSettings('connection'); $('btnPermCheck').click(); $('btnPermCheck').scrollIntoView({ block: 'center' }); }
 $('btnPermCheck').addEventListener('click', async () => {
   const b = $('btnPermCheck'); b.disabled = true; $('permNote').textContent = 'Signing in to read the permissions...';
   try {

@@ -210,6 +210,36 @@ function Global:Get-WebProductCves {
         items = @($found | Select-Object -First 10 | ForEach-Object { [ordered]@{ id = $_.id; score = $_.score; severity = $_.severity; text = $_.text } }) }
 }
 
+function Global:Test-WebNvdKey {
+    <#
+      2.80.36: does the NVD take -Data.key (typed, not saved yet) - or the saved key? One small request with it
+      (a single CVE). @{ ok; message } or @{ ok = $false; error }. The key never comes back.
+    #>
+    param($Data)
+    $k = ([string]$Data.key).Trim()
+    if (-not $k) { $k = [string]$Global:App.NvdApiKey }
+    if (-not $k) { return @{ ok = $false; error = 'Paste a key first - or save one.' } }
+    if ($k -notmatch '^[A-Za-z0-9-]{20,64}$') { return @{ ok = $false; error = 'The NVD API key looks wrong - paste it as the NVD mailed it (letters, digits and dashes).' } }
+    try {
+        if ($Global:App.TestGraph) {
+            if (@($Global:App.TestGraph.Answers.nvdKeys) -notcontains $k) { throw '404 Not Found' }
+        }
+        else {
+            $bytes = Invoke-WebHttpsGet -Uri 'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2021-44228' -MaxBytes 4MB -TimeoutSec 30 -Headers @{ apiKey = $k }
+            $j = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+            if ([int]$j.totalResults -lt 1) { throw 'The NVD answered, but without the CVE asked for.' }
+        }
+        return @{ ok = $true; message = 'The NVD takes this key - 50 lookups in 30 seconds.' }
+    }
+    catch {
+        $m = $_.Exception.Message
+        $why = if ($m -match '^(401|403|404)\b') { "The NVD refused this key ($m) - check it was copied whole, and that the link in the NVD's email was opened (that activates it)." }
+               elseif ($m -match '^429\b|^503\b') { "The NVD is busy ($m) - try again in a minute." }
+               else { "The NVD couldn't be reached: $m" }
+        return @{ ok = $false; error = $why }
+    }
+}
+
 function Global:Get-WebSoftwareProduct {
     <#
       2.80.35: the NVD product of a program on devices (a Get-WebSoftware item) - set by hand for it (software-cpe.json,

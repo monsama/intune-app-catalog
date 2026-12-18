@@ -3183,3 +3183,21 @@ td.devswact { white-space: nowrap; text-align: right; }
 .chip:has(> .chipn) { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; }
 .chip > .chipn { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--bd2); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] > .chipn { background: var(--accent); color: var(--surface); }
+
+/* 2.80.36: Settings - a card's parts headed small, options that need another indented (greyed out while it is off),
+   fields as wide as a path needs rather than the whole page; Security's summary. */
+#viewSettings .seth { margin: 14px 0 4px; font-size: var(--h-label); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+#viewSettings .subopt { margin-left: 24px; }
+#viewSettings .subopt.needsoff { opacity: .55; }
+#viewSettings label.fieldw, #viewSettings label.fieldw > input { max-width: 560px; }
+.secsum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.seclist { list-style: none; margin: 0; padding: 0; }
+.seclist li { padding: 5px 0; border-bottom: 1px solid var(--bd2); overflow-wrap: anywhere; }
+.seclist li:last-child { border-bottom: 0; }
+
+/* 2.80.36: a device's page, shorter - the assignment's group on the pill's line; the catalog apps no group gives under a
+   line of their own; Uninstall... shown on the row the pointer is on (always on touch screens and with the keyboard). */
+.plan td .why.inl { display: inline; margin: 0 0 0 6px; }
+.plan td.devassign { min-width: 16ch; }
+tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
+@media (hover: hover) { #devSoftware tr:not(:hover):not(:focus-within) .devswact button { opacity: 0; } }

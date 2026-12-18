@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.80.36
+
+- Settings is regrouped into clearer tabs:
+  - Connection now includes Permissions.
+  - Updates is renamed Releases.
+  - Nightly run keeps the schedule, the runs and its other jobs.
+  - Reports & alerts is new: the reports and their switches, Teams and email.
+  - Security is new: the vulnerability lookup and the NVD API key.
+  - Packaging & folders is renamed Storage and gets a Backup card.
+  - The About card for this app's own updates is now called "Updates of this app", so it is no longer confused with Releases.
+- In Settings, an option that only counts when another is on is indented and greyed out while that one is off.
+- Text fields in Settings are as wide as a path needs, not the whole page.
+- Settings > Security has "Test the key". It asks the NVD once with the pasted key (or the saved one) and says whether the NVD takes it. Nothing is saved.
+- Settings > Security has "What it found": the critical and high counts and the programs with the worst known vulnerabilities. "Show vulnerable programs" opens Devices > Software filtered to them.
+- An app's Devices list has "Retry now..." on a failed device. It copies a script to run on that PC as administrator, and Intune tries the install again within minutes instead of after 24 hours. "Why installs fail" offers the same script.
+- A device's page is shorter:
+  - Catalog apps that none of the device's groups gives are rows of the Catalog apps table, marked "Not assigned". They no longer have a table of their own.
+  - "Other software on it" leaves out the catalog apps shown above; a chip shows them.
+  - The assignment's group stands on the same line as its pill.
+  - Intune's routine "Superseded applications are detected." is in the tooltip, not on every row.
+  - Uninstall... shows on the row the pointer is on.
+- A platform script's Run status with no run reported yet shows the sentence alone, without an empty table under it.
+- The reset script clears the Intune agent's state for every Win32 app. This is the reset that worked on a stuck PC. A reset of one app could leave the agent waiting, because the agent records when it last looked at an app under a hashed name that does not contain the app's ID. Installed apps are only detected again, not installed again.
+
 ## 2.80.35
 
 - Devices > Software shows known vulnerabilities for every program on your devices, not only catalog apps. A new Risk column gives the highest CVSS score of the installed versions. A Vulnerable filter and a sort by risk put the worst programs first.

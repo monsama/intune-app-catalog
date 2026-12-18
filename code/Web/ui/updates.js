@@ -757,7 +757,7 @@ $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpd
 // Where a release goes (2.48.1): the first ring's groups, or - with none - its own groups, everyone at once.
 function releaseWhereText(x) {
   const g = pilotGroupsKnown || [], rings = updRingGroups.length;
-  if (pilotGroupsKnown && !g.length) return `Release ${x.available} to all its assigned groups at once - no pilot groups are set (Settings > Updates)`;
+  if (pilotGroupsKnown && !g.length) return `Release ${x.available} to all its assigned groups at once - no pilot groups are set (Settings > Releases)`;
   const first = `Release ${x.available} to the pilot group${g.length === 1 ? '' : 's'} first${g.length ? ` (${g.join(', ')})` : ''}`;
   return first + (rings > 1 ? ', then ring by ring' : '') + ' - Promote then gives it to all its assigned groups';
 }

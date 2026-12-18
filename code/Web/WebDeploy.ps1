@@ -81,7 +81,7 @@ function Global:Get-WebDeployPlan {
         # Linked to a type it can't become (2.38.42) - the same refusals Start-WebDeploy gives, said here instead of mid-queue.
         elseif ($store -and $lt -and $lt -ne $(if ($a.office -and -not $a.wingetId) { 'officeSuiteApp' } else { 'winGetApp' })) { $reason = "It is linked to a $(Get-FriendlyIntuneAppType -ODataType $lt) in Intune, which can't become $(if ($a.office -and -not $a.wingetId) { 'Microsoft 365 Apps' } else { 'a Microsoft Store app' }) - clear its App ID (More > Clear App ID) and send it again." }
         elseif (-not $pkg.Found -and -not $build) {
-            $reason = if ($unc) { "No installer in its packages folder yet - upload it in the editor (App: Upload an installer)." } else { "The shared Winget package (init.intunewin) isn't built yet - Settings > Packaging builds it." }
+            $reason = if ($unc) { "No installer in its packages folder yet - upload it in the editor (App: Upload an installer)." } else { "The shared Winget package (init.intunewin) isn't built yet - Settings > Storage builds it." }
         }
         elseif (-not $store -and $a.managedUpdates -and $a.wingetId -and -not (Test-ReleaseVersionText ([string]$(if ($a.metadata) { $a.metadata.appVersion })))) { $reason = "Managed updates deploy a fixed version - set its App version first (Pin newest in its side panel)." }
         elseif ($unc -and -not $store -and -not ($a.metadata -and $a.metadata.detectionRule)) { $reason = "No detection rule yet - an app with a custom package needs one (the editor's Detection)." }
