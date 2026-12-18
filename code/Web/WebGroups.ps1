@@ -328,6 +328,84 @@ function Global:Get-WebTestDevice {
     return @{ ok = $true; app = [string]$a.appName; group = $group; device = $read.value.Name; entraId = $read.value.Entra; inIntune = [bool]$a.appId; already = (@($a.requiredFor) | Where-Object { ([string]$_).Trim() -ieq $group }).Count -gt 0 }
 }
 
+function Global:Get-WebTargetDevices {
+    <#
+      2.80.34: an app for chosen devices only - -Data.name, -Data.deviceIds (Intune's managed device ids), -Data.role:
+      uninstallFor (a catalog app taken off these devices: its standard uninstall group, its own uninstall command) or
+      requiredFor (a "Remove <program>" app: its standard install group). The devices' Entra ID objects (for the group),
+      and for uninstall where Intune would install it again: Required wins over Uninstall in Intune, so a device in a
+      Required group of the app keeps it - its standard install group (taken out of it), any other (said).
+      @{ ok; app; group; already; inIntune; devices = @(@{ id; name; entraId }); noEntra; removeFrom; removeIds; conflicts; everyone }.
+    #>
+    param($Data)
+    $guid = '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+    $role = [string]$Data.role
+    if ($role -notin 'uninstallFor', 'requiredFor') { return @{ ok = $false; error = 'Unknown role.' } }
+    $ids = @(@($Data.deviceIds) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ -match $guid } | Select-Object -Unique)
+    if (-not $ids.Count) { return @{ ok = $false; error = 'Choose at least one device.' } }
+    if ($ids.Count -gt 500) { return @{ ok = $false; error = 'At most 500 devices at once.' } }
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = "No app called '$($Data.name)' in the catalog." } }
+    if ((Get-NonPackageAppHint $a) -and -not $a.wingetId) { return @{ ok = $false; error = "$($a.appName) is Microsoft's own app in Intune - its groups are set there." } }
+    if ($role -eq 'uninstallFor' -and $a.metadata -and -not ([string]$a.metadata.uninstallCommand).Trim() -and -not $a.wingetId -and -not $a.office) { return @{ ok = $false; error = "$($a.appName) has no uninstall command - set one in its editor first." } }
+    $std = Get-StandardGroupNames -AppName ([string]$a.appName) -Pattern ([string]$Global:App.ReleasePolicy.StandardGroupName)
+    # The app's own group of that role when it has one by the pattern, else the name the pattern gives.
+    $group = [string]$std[$role]
+    $own = @(@($a.$role) | Where-Object { ([string]$_).Trim() -ieq $group })
+    $install = [string]$std['requiredFor']
+    $required = @(@($a.requiredFor) | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })
+    $read = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All and Device.Read.All' -Action {
+        param($Graph)
+        $batch = {
+            param([string[]]$Urls)
+            $out = @{}
+            for ($i = 0; $i -lt $Urls.Count; $i += 20) {
+                $chunk = @($Urls[$i..([Math]::Min($i + 20, $Urls.Count) - 1)])
+                $k = $i
+                $body = @{ requests = @($chunk | ForEach-Object { @{ id = "$k"; method = 'GET'; url = $_ }; $k++ }) }
+                $res = & $Graph 'https://graph.microsoft.com/v1.0/$batch' 'POST' $body
+                foreach ($x in @($res.responses)) {
+                    if ([int]$x.status -in 401, 403) { throw "403 Forbidden: $([string]$x.body.error.message)" }
+                    if ([int]$x.status -lt 300) { $out[[int]$x.id] = $x.body }
+                }
+            }
+            $out
+        }
+        $md = & $batch @($ids | ForEach-Object { "/deviceManagement/managedDevices/$_`?`$select=id,deviceName,azureADDeviceId" })
+        $devs = @(for ($i = 0; $i -lt $ids.Count; $i++) { $d = $md[$i]; if ($d) { [ordered]@{ id = [string]$d.id; name = [string]$d.deviceName; aad = ([string]$d.azureADDeviceId).Trim(); entraId = '' } } })
+        $withAad = @($devs | Where-Object { $_.aad -match $guid -and $_.aad -ne '00000000-0000-0000-0000-000000000000' })
+        $en = & $batch @($withAad | ForEach-Object { "/devices?`$filter=" + [Uri]::EscapeDataString("deviceId eq '$($_.aad)'") + '&$select=id' })
+        for ($i = 0; $i -lt $withAad.Count; $i++) { $hit = @($en[$i].value) | Select-Object -First 1; if ($hit) { $withAad[$i].entraId = [string]$hit.id } }
+        # For an uninstall: the groups each device is in (directly or through another group), to find a Required one.
+        $groupsOf = @{}
+        if ($role -eq 'uninstallFor' -and $required.Count) {
+            $withEntra = @($devs | Where-Object { $_.entraId })
+            $mo = & $batch @($withEntra | ForEach-Object { "/devices/$($_.entraId)/transitiveMemberOf?`$select=displayName&`$top=999" })
+            for ($i = 0; $i -lt $withEntra.Count; $i++) { $groupsOf[$withEntra[$i].entraId] = @(@($mo[$i].value) | ForEach-Object { [string]$_.displayName } | Where-Object { $_ }) }
+        }
+        @{ Devices = $devs; GroupsOf = $groupsOf }
+    }.GetNewClosure()
+    if (-not $read.ok) { return $read }
+    $devices = @($read.value.Devices)
+    $ok = @($devices | Where-Object { $_.entraId })
+    $conflicts = New-Object System.Collections.Generic.List[object]
+    $removeIds = New-Object System.Collections.Generic.List[string]
+    if ($role -eq 'uninstallFor') {
+        foreach ($d in $ok) {
+            $in = @($read.value.GroupsOf[$d.entraId])
+            $req = @($required | Where-Object { $r = $_; @($in | Where-Object { $_ -ieq $r }).Count })
+            if (@($req | Where-Object { $_ -ieq $install }).Count) { $removeIds.Add([string]$d.entraId) }
+            $other = @($req | Where-Object { $_ -ine $install })
+            if ($other.Count) { $conflicts.Add([ordered]@{ device = [string]$d.name; groups = $other }) }
+        }
+    }
+    return @{ ok = $true; app = [string]$a.appName; role = $role; group = $group; already = [bool]$own.Count; inIntune = [bool]$a.appId
+        devices = @($ok | ForEach-Object { [ordered]@{ id = $_.id; name = $_.name; entraId = $_.entraId } }); noEntra = @($devices | Where-Object { -not $_.entraId } | ForEach-Object { [string]$_.name })
+        removeFrom = $(if ($removeIds.Count) { $install } else { '' }); removeIds = $removeIds.ToArray(); conflicts = $conflicts.ToArray()
+        # [All devices] / [All users] as Required: no device can be taken out of it - an exclusion would be needed.
+        everyone = @($required | Where-Object { $_ -match '^\[All (devices|users)\]$' }) }
+}
+
 function Global:Find-WebDirectory {
     # Users, groups and devices whose name (or a user's sign-in name) starts with the text, to add as members.
     param($Data)

@@ -1094,8 +1094,11 @@ function drawDevSoftware() {
   const rows = devSw.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
   $('devSwCount').textContent = devSw.length ? `(${q ? `${rows.length} of ` : ''}${devSw.length})` : '';
   $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'wrapany muted', text: x.publisher || '' }),
-    el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : '')))
-    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: devSw.length ? 'Nothing matches the filter.' : 'Intune lists nothing on it yet - its inventory comes in after the device checks in.' }))]));
+    el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : ''),
+    // 2.80.34: off this device - a catalog app by its own uninstall (its uninstall group), another program by a "Remove ..." app.
+    el('td', { class: 'devswact' }, !devCur || !devCur.id ? '' : x.app ? (!(apps.find(a => a.name === x.app) || {}).msHint ? el('button', { type: 'button', class: 'btn small', text: 'Uninstall here...', title: `Take ${x.app} off ${devCur.name} - its uninstall command, through its uninstall group`, onclick: () => targetDevices(x.app, 'uninstallFor', [devCur.id]) }) : '')
+      : !/^CN=/.test(x.publisher || '') ? el('button', { type: 'button', class: 'btn small', text: 'Remove here...', title: `Take ${x.name} off ${devCur.name} - a "Remove ..." app runs its uninstaller there`, onclick: () => removeProgramFrom(x.name, x.publisher, [devCur.id]) }) : '')))
+    : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: devSw.length ? 'Nothing matches the filter.' : 'Intune lists nothing on it yet - its inventory comes in after the device checks in.' }))]));
 }
 $('devSwFilter').addEventListener('input', drawDevSoftware);
 // Software on all devices (2.80.26): each program by name, its versions and on how many devices - a version opens its devices.
@@ -1223,15 +1226,15 @@ function swDetail(x) {
   if (x.app && x.how === 'link') acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Unlink from ${x.app}`, title: 'It was linked here by hand - take the link back', onclick: e => { e.stopPropagation(); swLink(x, ''); } })));
   if (x.app) acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Open ${x.app}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })));
   // Off the devices - an app of its own that runs its uninstaller (not for a catalog app, nor a Store / MSIX package).
-  if (!x.app && !/^CN=/.test(x.publisher || '')) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Remove from devices...', title: `A script app that takes ${x.name} off the devices it is assigned to - its own uninstaller, silently`, onclick: async e => {
+  // Off the devices - all that have it, the ones chosen, or none yet (its editor then); a catalog app by its own uninstall.
+  if (!x.app && !/^CN=/.test(x.publisher || '')) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Remove from devices...', title: `A script app that takes ${x.name} off chosen devices - its own uninstaller, silently`, onclick: async e => {
     e.stopPropagation();
-    if (!(await ask(`Add an app that takes ${x.name} off devices?\n\nIt runs the uninstaller Windows lists for it, silently (an MSI by its product code), and counts as installed once Windows lists it no more. It is added without groups - its editor opens to choose the group of the devices it should go from. Nothing is sent yet.`, { ok: 'Add' }))) return;
-    const r = await api('/api/software-remove', { name: x.name, publisher: x.publisher || '' });
-    if (!r.ok) { toast(r.error, true); return; }
-    await loadApps();
-    toast(`${r.name} added - assign it to the group of the devices ${x.name} should go from, then send it.`);
-    openEditor(r.name);
+    const devs = await swDevicesOf(x); if (!devs) return;
+    const ids = await chooseDevices({ title: `Remove ${x.name} from which devices?`, text: `The devices that have it - untick the ones that keep it. A script app "Remove ..." runs its uninstaller there, silently (every version, every entry Windows lists). Nothing happens before it is sent.`, devices: devs, ok: 'Continue' });
+    if (ids === null) return;
+    removeProgramFrom(x.name, x.publisher, ids);
   } })));
+  if (x.app && !(apps.find(a => a.name === x.app) || {}).msHint) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Uninstall from devices...', title: `Take ${x.app} off chosen devices - its uninstall command, through its uninstall group`, onclick: e => { e.stopPropagation(); uninstallCatalogApp(x.app, x); } })));
   return el('div', { class: 'swpanel' },
     el('div', { class: 'swvers' }, el('h4', { text: `Versions (${vers.length})` }), ...rows, more),
     el('div', { class: 'swside' },
@@ -1449,6 +1452,88 @@ $('btnDevGroup').addEventListener('click', async () => {
   }, { path: '/api/group-job', log: 'runLog', startText: `Adding ${name} to ${g}...` });
 });
 
+// ---------------------------------------------------------------- an app for chosen devices only (2.80.34)
+// Choose devices from a list - each ticked to start with; the ids chosen, or null when cancelled.
+function chooseDevices({ title, text, devices, ok }) {
+  return new Promise(resolve => {
+    const boxes = devices.map(d => el('input', { type: 'checkbox', checked: true, 'aria-label': d.name || d.id }));
+    const okBtn = el('button', { type: 'button', class: 'btn primary', text: ok || 'Continue' });
+    const count = el('span', { class: 'muted devchcount' });
+    const upd = () => { const n = boxes.filter(b => b.checked).length; count.textContent = `${n} of ${devices.length} chosen`; okBtn.disabled = !n; };
+    const setAll = v => { boxes.forEach(b => { b.checked = v; }); upd(); };
+    const dlg = el('dialog', { class: 'ask devchoose', 'aria-label': title },
+      el('h2', { text: title }), el('p', { class: 'asktext', text }),
+      el('div', { class: 'devchbar' }, el('button', { type: 'button', class: 'linkbtn', text: 'All', onclick: () => setAll(true) }), el('button', { type: 'button', class: 'linkbtn', text: 'None', onclick: () => setAll(false) }), count),
+      el('ul', { class: 'devchlist' }, ...devices.map((d, i) => el('li', {}, el('label', {}, boxes[i], el('span', { class: 'devchname', text: d.name || d.id }), el('span', { class: 'muted', text: [d.user, d.version].filter(Boolean).join(' · ') }))))),
+      el('div', { class: 'actions end' }, el('button', { type: 'button', class: 'btn', text: 'Cancel', onclick: () => done(null) }), okBtn));
+    let finished = false;
+    // The toast (and the send cards) may have moved into this dialog while it was on top - put back before it goes, or
+    // they went with it and every later message failed.
+    const done = v => { if (finished) return; finished = true; dlg.close(); for (const id of ['toast', 'sendStack', 'dlgRun']) { const n = document.getElementById(id); if (n && dlg.contains(n)) document.body.append(n); } dlg.remove(); if (typeof wcStack !== 'undefined') { const i = wcStack.indexOf(dlg); if (i >= 0) wcStack.splice(i, 1); } resolve(v); };
+    okBtn.addEventListener('click', () => done(devices.filter((d, i) => boxes[i].checked).map(d => d.id)));
+    boxes.forEach(b => b.addEventListener('change', upd));
+    dlg.addEventListener('cancel', e => { e.preventDefault(); done(null); });
+    document.body.append(dlg); upd(); dlg.showModal();
+  });
+}
+// The devices that have a program (Devices > Software): every version's, each once.
+async function swDevicesOf(x) {
+  const seen = new Map();
+  for (const v of x.versions) {
+    const d = await api('/api/software-devices', { id: v.id });
+    if (!d.ok) { toast(d.error, true); return null; }
+    for (const dv of d.devices || []) if (!seen.has(dv.id)) seen.set(dv.id, { ...dv, version: v.version });
+  }
+  return [...seen.values()].sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+// The app (a catalog app to take off, role uninstallFor - or a "Remove <program>" app, role requiredFor) for these devices
+// only: they go into its standard group of that role, the group is assigned to it, and its groups are sent (the app with
+// them when it isn't in Intune yet). Taken off: a device it would install again (Required wins in Intune) is said first,
+// and taken out of the app's own install group.
+async function targetDevices(appName, role, ids) {
+  if (!devConnected()) { toast('Set up the connection first (Settings > Connection).', true); return; }
+  const t = await api('/api/target-devices', { name: appName, role, deviceIds: ids });
+  if (!t.ok) { toast(t.error, true); return; }
+  if (!t.devices.length) { toast(`None of them has an Entra ID object - they can't be put in a group${t.noEntra.length ? ` (${t.noEntra.join(', ')})` : ''}.`, true); return; }
+  const off = role === 'uninstallFor', n = nWord(t.devices.length, 'device');
+  const lines = [
+    `${n} ${t.devices.length === 1 ? 'goes' : 'go'} into ${t.group}, which ${t.already ? 'is already' : 'becomes'} ${off ? 'an Uninstall' : 'a Required'} group of ${appName}; then ${t.inIntune ? 'its groups are sent to Intune' : `${appName} is sent to Intune with its groups`}.`,
+    off ? `Intune runs its uninstall command there at the next check-in (Company Portal > Sync speeds it up).` : `It takes the program off there at the next check-in.`,
+    t.removeFrom ? `They are taken out of ${t.removeFrom} (its install group) - in Intune, Required wins over Uninstall.` : '',
+    (t.conflicts || []).length ? `Careful: ${t.conflicts.map(c => `${c.device} gets it through ${c.groups.join(', ')}`).join('; ')} - Required wins over Uninstall in Intune: take them out of that group (or exclude them there), or it stays.` : '',
+    (t.everyone || []).length ? `Careful: ${appName} is Required for ${t.everyone.join(' and ')} - an exclusion is needed there, or it stays installed.` : '',
+    t.noEntra.length ? `Left out (no Entra ID object): ${t.noEntra.join(', ')}.` : '',
+  ].filter(Boolean);
+  if (!(await ask(`${off ? 'Uninstall' : 'Remove'} ${off ? appName : appName.replace(/^Remove /, '')} on ${t.devices.length === 1 ? t.devices[0].name : n}?\n\n${lines.join('\n\n')}`, { ok: off ? 'Uninstall there' : 'Remove there', danger: false }))) return;
+  runDialog(`${appName}: ${n}`, t.group);
+  const jobs = [{ mode: 'Save', name: t.group, keepDescription: true, memberIds: t.devices.map(d => d.entraId) }];
+  if (t.removeFrom && (t.removeIds || []).length) jobs.push({ mode: 'Save', name: t.removeFrom, keepDescription: true, memberIds: [], removeIds: t.removeIds });
+  const done = await runEach(jobs.map(j => j.name), g => jobs.find(j => j.name === g), { path: '/api/group-job', log: 'runLog', startText: 'Updating ' });
+  if (done.length < jobs.length) { toast(`The group${jobs.length > 1 ? 's' : ''} couldn't all be updated - see the log; nothing was sent.`, true); return; }
+  if (!t.already) {
+    const r = await api('/api/batch-groups', { mode: 'add', names: [appName], roles: { [role]: [t.group] } });
+    if (!r.ok) { toast(r.error, true); return; }
+  }
+  await loadApps();
+  if (t.inIntune) sendGroupsNow([appName]);
+  else { $('dpGroups').checked = true; if (!(await openDeploy([appName], { autostart: true }))) { toast(`The devices are in ${t.group}, but ${appName} wasn't sent - send it to Intune.`, true); return; } }
+  toast(`${n} in ${t.group} - Intune ${off ? `uninstalls ${appName}` : 'removes the program'} there at the next check-in.`);
+}
+// A program not in the catalog off chosen devices: its "Remove <program>" app (made, or the one there), for them.
+async function removeProgramFrom(name, publisher, devices) {
+  const r = await api('/api/software-remove', { name, publisher: publisher || '' });
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps();
+  if (!devices || !devices.length) { toast(`${r.name} ${r.existing ? 'is there already' : 'added'} - assign it to the group of the devices ${name} should go from, then send it.`); openEditor(r.name); return; }
+  await targetDevices(r.name, 'requiredFor', devices);
+}
+// A catalog app off chosen devices - the ones that have it to choose from.
+async function uninstallCatalogApp(appName, x) {
+  const devs = await swDevicesOf(x); if (!devs) return;
+  if (!devs.length) { toast(`Intune names no device with ${x.name} now.`, true); return; }
+  const ids = await chooseDevices({ title: `Uninstall ${appName} on which devices?`, text: `The devices that have it (${x.name}) - untick the ones that keep it. They go into ${appName}'s uninstall group; its own uninstall command runs there.`, devices: devs, ok: 'Continue' });
+  if (ids && ids.length) targetDevices(appName, 'uninstallFor', ids);
+}
 // ---------------------------------------------------------------- Test on a device (2.40.0)
 // A real install on one PC before anyone else gets it - through Intune, as everyone will get it: the PC goes into the
 // app's test group (Settings' standard group name with "test"), that group is Required for the app, and its groups are

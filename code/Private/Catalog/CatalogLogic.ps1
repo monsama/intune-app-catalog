@@ -2628,7 +2628,8 @@ function Global:New-RemovedAppDetectionScript {
     $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName)
     return @"
 `$pattern = $pat
-`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+# The PC's programs and (2.80.34) those installed for one user only, of the users signed in (their hives are loaded).
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 if (@(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern }).Count) { exit 1 }
 Write-Output 'Removed'
 exit 0
@@ -2675,7 +2676,9 @@ function Global:New-InstalledAppUninstallAllScript {
     return @"
 # Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.
 `$pattern = $Pattern
-`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+# The PC's programs and (2.80.34) those installed for one user only, of the users signed in - as SYSTEM, HKCU is
+# SYSTEM's own, so their hives under HKEY_USERS.
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
 `$entries = @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern })
 if (-not `$entries.Count) { Write-Output 'Not installed.'; exit 0 }
 `$fail = 0; `$reboot = 0

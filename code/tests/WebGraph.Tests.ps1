@@ -247,6 +247,10 @@ $answers = [ordered]@{
 $answersFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::NewGuid().ToString('N') + ".json")
 # The other pages read the app list without publishingState (2.38.106: Checks asks for it) - the same answer.
 $answers['GET beta/deviceAppManagement/mobileApps?$select=id,displayName&$top=999'] = $answers['GET beta/deviceAppManagement/mobileApps?$select=id,displayName,publishingState&$top=999']
+# 2.80.34: an app for chosen devices only - the managed device, its Entra ID object and the groups it is in.
+$answers["GET v1.0/deviceManagement/managedDevices/$md1`?`$select=id,deviceName,azureADDeviceId"] = @{ id = $md1; deviceName = 'PC-T1'; azureADDeviceId = 'aaaaaaaa-0000-4000-8000-0000000000d1' }
+$answers["GET v1.0/devices?`$filter=deviceId eq 'aaaaaaaa-0000-4000-8000-0000000000d1'&`$select=id"] = @{ value = @(@{ id = 'eeee0000-0000-4000-8000-0000000000d1' }) }
+$answers["GET v1.0/devices/eeee0000-0000-4000-8000-0000000000d1/transitiveMemberOf?`$select=displayName&`$top=999"] = @{ value = @(@{ displayName = 'SG-ZZ-Exists' }, @{ displayName = 'zz-graph-managed-old-install' }) }
 # 2.80.28: the NVD's answer for the managed test apps' product (Vendor.ZZManaged -> vendor:zzmanaged) - one vulnerability before 2.0.
 $answers['nvd'] = @{ 'vendor:zzmanaged' = @{ totalResults = 2; resultsPerPage = 2; vulnerabilities = @(
             @{ cve = @{ id = 'CVE-2026-1111'; vulnStatus = 'Analyzed'; descriptions = @(@{ lang = 'en'; value = 'A flaw in ZZ Managed before 2.0.' }); metrics = @{ cvssMetricV31 = @(@{ cvssData = @{ baseScore = 8.1; baseSeverity = 'HIGH' } }) }
@@ -847,6 +851,14 @@ try {
         $cvNow.ok -and $cvNow.cves.count -eq 1 -and $cvNow.cves.max -eq 8.1 -and $ckAfter.level -eq 'err' -and @($ckAfter.items | Where-Object { $_.level -eq 'err' -and $_.text -match 'CVE-2026-1111' }).Count -eq 1 -and @($ckAfter.checked) -contains 'vulnerabilities' -and
         @($relInfo.preflight | Where-Object { $_ -match 'Before here: .*rolled back' }).Count -eq 1 -and
         $cpeSet.ok -and $cpeSet.cpe -eq 'other:name' -and -not $cpeBad.ok -and $cpeCheck.cves.product -eq 'other:name' -and -not $cpeCheck.cves.checked -and $cpeReset.ok -and $cpeReset.cpe -eq 'vendor:zzmanaged' -and -not (Invoke-Api '/api/app-get' @{ name = $relOldName }).app.cpe) 'check before sending (2.80.28): the rollback a known problem (check and Release dialog), the NVD asked and its version judged, the NVD product set, refused and reset' "$($ckAfter | ConvertTo-Json -Depth 6 -Compress) / $($relInfo.preflight -join ' | ')"
+    # 2.80.34: a catalog app taken off one device - its uninstall group, the device's Entra ID object, its Required
+    # groups said (Required wins in Intune), out of its own install group; a removal app's install group; a bad request refused.
+    $tdU = Invoke-Api '/api/target-devices' @{ name = $relOldName; role = 'uninstallFor'; deviceIds = @($md1) }
+    $tdR = Invoke-Api '/api/target-devices' @{ name = $relOldName; role = 'requiredFor'; deviceIds = @($md1) }
+    Check ($tdU.ok -and $tdU.group -match 'uninstall' -and @($tdU.devices).Count -eq 1 -and $tdU.devices[0].entraId -eq 'eeee0000-0000-4000-8000-0000000000d1' -and $tdU.devices[0].name -eq 'PC-T1' -and
+        @($tdU.conflicts | Where-Object { $_.device -eq 'PC-T1' -and @($_.groups) -contains 'SG-ZZ-Exists' }).Count -eq 1 -and
+        $tdR.ok -and $tdR.group -match 'install' -and -not @($tdR.conflicts).Count -and
+        -not (Invoke-Api '/api/target-devices' @{ name = $relOldName; role = 'availableFor'; deviceIds = @($md1) }).ok -and -not (Invoke-Api '/api/target-devices' @{ name = $relOldName; role = 'uninstallFor'; deviceIds = @('not-a-guid') }).ok) 'target devices (2.80.34): uninstall group, Entra ID object, Required groups said; install group for a removal app; bad role or device refused' ($tdU | ConvertTo-Json -Depth 5 -Compress)
     $clPlan = Invoke-Api '/api/release-cleanup' @{ name = $relOldName; planOnly = $true }
     Check ($clPlan.ok -and @($clPlan.plan) -contains '2.0' -and @($clPlan.kept).Count -eq 0) 'clean-up: the rolled-back 2.0 would be deleted too; nothing superseded is left to keep' ($clPlan | ConvertTo-Json -Compress)
     # 2.38.96: never the app's own current release - an App ID set (by hand) to one of its old releases isn't deleted.

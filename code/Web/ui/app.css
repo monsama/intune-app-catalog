@@ -3162,3 +3162,13 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 .swtable th .thsort:focus-visible { outline: 2px solid var(--accent, #175cd3); outline-offset: 2px; border-radius: 3px; }
 .swtable th.sorted .thsort::after { content: " \25B2"; font-size: 9px; }
 .swtable th.sorted.desc .thsort::after { content: " \25BC"; }
+/* 2.80.34: choose devices (an app taken off or a program removed on these only) - each ticked, a long list scrolls */
+dialog.devchoose { width: min(560px, calc(100vw - 32px)); }
+.devchbar { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
+.devchcount { margin-left: auto; }
+.devchlist { list-style: none; margin: 0 0 12px; padding: 0; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--bd); border-radius: 8px; }
+.devchlist li + li { border-top: 1px solid var(--bd2); }
+.devchlist label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; }
+.devchlist label:hover { background: var(--hover); }
+.devchname { overflow-wrap: anywhere; }
+td.devswact { white-space: nowrap; text-align: right; }
