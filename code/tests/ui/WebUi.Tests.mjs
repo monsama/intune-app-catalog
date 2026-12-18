@@ -843,6 +843,23 @@ try {
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
       check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28)`, JSON.stringify(inv));
+      // 2.80.30: Help the user... - the steps; the code typed (spaces and dashes taken out) goes into a message copied for
+      // the user; Remote Help opens the device in Intune; a code that isn't 6 letters and digits copies nothing.
+      const help = await page.evaluate(async () => {
+        const keepAsk = ask, clip = navigator.clipboard, wo = window.open;
+        let asked = '', copied = '', opened = '';
+        try {
+          Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { copied = t; } }, configurable: true });
+          ask = async t => { asked = t; return 'ab-c 123'; };
+          await devHelp({ name: 'PC-9', user: 'n@x', id: 'd9', osVersion: '10.0.26200.7462' });
+          const first = copied;
+          window.open = u => { opened = u; };
+          ask = async () => 'alt'; await devHelp({ name: 'PC-9', id: 'd9' });
+          ask = async () => '12'; copied = ''; await devHelp({ name: 'PC-9', id: 'd9' });
+          return { title: asked.split('\n\n')[0], facts: /Primary user: n@x - Windows 10\.0\.26200\.7462/.test(asked), first, opened, bad: copied };
+        } finally { ask = keepAsk; window.open = wo; Object.defineProperty(navigator, 'clipboard', { value: clip, configurable: true }); }
+      });
+      check(help.title === 'Help the user of PC-9' && help.facts && /ABC123/.test(help.first) && /(Ctrl \+ Windows key \+ Q|Strg \+ Windows-Taste \+ Q)/.test(help.first) && help.opened.includes('mdmDeviceId/d9') && help.bad === '', `${label}: a device's page - Help the user... walks through Quick Assist, copies the message with the code, opens Remote Help in Intune; a wrong code copies nothing (2.80.30)`, JSON.stringify(help));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];

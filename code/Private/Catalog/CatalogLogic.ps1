@@ -3368,6 +3368,8 @@ function Global:Get-StarterAppSet {
     return @(
         [ordered]@{ id = (Get-OfficeStarterId); name = 'Microsoft 365 Apps'; category = 'Microsoft'; recommended = $true; why = 'Word, Excel, Outlook, PowerPoint, OneNote, Teams, OneDrive and Access - Intune''s own Office app: Monthly Enterprise Channel, 64-bit, the language of Windows, older Office removed (each changeable in the editor).' },
         [ordered]@{ id = '9WZDNCRFJ3PZ'; name = 'Company Portal'; category = 'Microsoft'; recommended = $true; why = 'Where users install the apps they are offered (Available) - the Microsoft Store app, kept up to date by the Store.' },
+        # 2.80.30: Quick Assist (its Microsoft Store app) - a device's page helps its user through it (Help the user...).
+        [ordered]@{ id = '9P7BP5VNWKX5'; name = 'Quick Assist'; category = 'Microsoft'; recommended = $true; why = 'Remote help for users at their PC: they give you a code and allow you to look or take control - a device''s page here walks you through it. Windows 11 brings it; the Store app keeps it on every PC and current.' },
         # 2.38.58: script apps that take what PCs come with off them - see Get-CleanupAppSet.
         (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3), (Get-CleanupStarterItem 4),
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
