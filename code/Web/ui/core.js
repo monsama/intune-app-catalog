@@ -747,3 +747,44 @@ function fmtWhen(v) {
   if (day(d) === day(new Date(Date.now() - 864e5))) return `Yesterday ${hm}`;
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${hm}`;
 }
+
+// 2.80.31: text cut with "..." gets the room its table has to spare. The stylesheet caps names, second lines and note
+// pills (in parts of the window) so a table stays inside its box on any window - on a wide one that cut them with space
+// left over. After a table is drawn, and when its box changes size, each cut one is let out (the shortest first) as long
+// as the table still fits its box and the page doesn't scroll sideways. Rows stay one line: only the caps move.
+const relaxBoxes = new WeakSet();
+function relaxCuts(table) {
+  if (!table || !table.isConnected || !table.offsetParent) return;
+  const box = table.closest('.tablewrap'); if (!box) return;
+  for (const e of table.querySelectorAll('[data-relaxed]')) { e.style.maxWidth = ''; delete e.dataset.relaxed; }
+  const fits = () => box.scrollWidth <= box.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+  if (!fits()) return;
+  // A table shares its room out anew with each one let out - one that didn't fit may fit after the others: again, at most three times.
+  for (let pass = 0; pass < 3; pass++) {
+  const list = [...table.querySelectorAll('tbody *')].filter(e => e.scrollWidth > e.clientWidth + 1 && e.offsetParent && e.textContent.trim() && getComputedStyle(e).textOverflow === 'ellipsis')
+    .sort((a, b) => (a.scrollWidth - a.clientWidth) - (b.scrollWidth - b.clientWidth)).slice(0, 80);
+  let moved = false;
+  for (const e of list) {
+    const was = e.clientWidth, full = e.scrollWidth;
+    e.dataset.relaxed = '1'; e.style.maxWidth = 'none';
+    if (fits()) { moved = true; continue; }
+    // Not all of it: as much as fits (a few steps of halving).
+    let lo = was, hi = full;
+    for (let i = 0; i < 7 && hi - lo > 4; i++) { const mid = Math.floor((lo + hi) / 2); e.style.maxWidth = mid + 'px'; if (fits()) lo = mid; else hi = mid; }
+    if (lo > was + 4) { e.style.maxWidth = lo + 'px'; moved = true; } else { e.style.maxWidth = ''; delete e.dataset.relaxed; }
+  }
+  if (!moved) break;
+  }
+}
+function relaxSoon(table) {
+  if (!table) return;
+  requestAnimationFrame(() => relaxCuts(table));
+  const box = table.closest('.tablewrap');
+  if (box && !relaxBoxes.has(box)) {
+    relaxBoxes.add(box);
+    // Again when its box changes size (the window, a side panel) or its cells change after drawing (counts read later).
+    let t = 0; const again = () => { clearTimeout(t); t = setTimeout(() => relaxCuts(table), 120); };
+    if (typeof ResizeObserver === 'function') new ResizeObserver(again).observe(box);
+    if (typeof MutationObserver === 'function') new MutationObserver(again).observe(table, { childList: true, subtree: true, characterData: true });
+  }
+}

@@ -60,6 +60,27 @@ try {
               };
               return [...document.querySelectorAll('.kv')].filter(x => x.offsetParent && x.children.length >= 2).map(x => { const a = line(x.children[0]), b = line(x.children[1]); return a == null || b == null ? null : { k: x.children[0].textContent.trim(), off: Math.round(Math.abs(a - b) * 10) / 10 }; }).filter(x => x && x.off > 3);
             })(),
+            // 2.80.31: text cut with "..." although there is room for all of it (Updates' second line was held to 10 % of
+            // the window, a note pill to 22 characters, with the table far from its box's edge). Each cut one is let out
+            // for a moment: when its table still fits its box and the page doesn't scroll sideways, it was cut for nothing.
+            cut: (() => {
+              const fits = () => document.documentElement.scrollWidth <= innerWidth + 1 && [...document.querySelectorAll('.tablewrap')].filter(x => x.offsetParent).every(x => x.scrollWidth <= x.clientWidth + 1);
+              if (!fits()) return [];
+              const out = [];
+              for (const e of document.querySelectorAll('body *')) {
+                if (!e.offsetParent || !e.textContent.trim()) continue;
+                const cs = getComputedStyle(e);
+                if (cs.textOverflow !== 'ellipsis' || cs.overflowX === 'visible' || e.scrollWidth <= e.clientWidth + 1) continue;
+                const need = e.scrollWidth - e.clientWidth, keep = e.getAttribute('style');
+                e.style.maxWidth = 'none'; e.style.overflow = 'visible'; e.style.textOverflow = 'clip';
+                if (getComputedStyle(e).width !== 'auto' && /^\d/.test(e.style.width || '') === false && cs.display !== 'table-cell') e.style.width = 'auto';
+                const ok = fits() && e.scrollWidth <= e.clientWidth + 1;
+                if (keep === null) e.removeAttribute('style'); else e.setAttribute('style', keep);
+                if (ok) out.push(`${e.tagName.toLowerCase()}${e.id ? '#' + e.id : ''}.${String(e.className).trim().split(/\s+/).join('.')} "${e.textContent.trim().slice(0, 40)}" (${need}px cut)`);
+                if (out.length >= 8) break;
+              }
+              return out;
+            })(),
             // A card or panel wider than its parent (the members' sign-in names did that).
             boxes: [...document.querySelectorAll('.hcard, .gcard, .card, .apppanel, .tablewrap')].filter(x => x.offsetParent && x.parentElement && x.getBoundingClientRect().right > x.parentElement.getBoundingClientRect().right + 2).map(x => x.className),
           }));
@@ -72,6 +93,7 @@ try {
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
           check(!m.kvOff.length, `${label}: every fact's label on the line of its value`, JSON.stringify(m.kvOff));
+          check(!m.cut.length, `${label}: no text cut with "..." while its box has room for it (2.80.31)`, m.cut.join(', '));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
           if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
             const sz = await page.evaluate(() => [...document.querySelectorAll('#updBody td.act .btn.iconbtn.next, #gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
@@ -80,7 +102,10 @@ try {
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
             // Room to spare (2.50.0): CI's fonts run up to ~40px wider - the table's narrowest still leaves 6 % of its box.
-            const room = await page.evaluate(() => { const t = $('updGrid'), box = t.closest('.tablewrap').clientWidth; t.style.width = 'min-content'; const n = t.getBoundingClientRect().width; t.style.width = ''; return { box, n: Math.round(n) }; });
+            const room = await page.evaluate(() => { const t = $('updGrid'), box = t.closest('.tablewrap').clientWidth;
+              // Without the room given to cut text (2.80.31: relaxCuts) - that adapts to the fonts it finds; the caps are what must leave room.
+              for (const e of t.querySelectorAll('[data-relaxed]')) { e.style.maxWidth = ''; delete e.dataset.relaxed; }
+              t.style.width = 'min-content'; const n = t.getBoundingClientRect().width; t.style.width = ''; return { box, n: Math.round(n) }; });
             check(room.n <= room.box * 0.94, `${label}: the Updates table has room to spare for wider fonts`, JSON.stringify(room));
             const hs = await page.evaluate(() => [...document.querySelectorAll('#updBody tr')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);

@@ -3130,3 +3130,6 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 .pcheck .cktext { flex: 1 1 240px; min-width: 0; }
 .pcheck .ckhead { margin: 4px 0; overflow-wrap: anywhere; }
 .pcheck .ckcve { margin-top: 8px; }
+/* 2.80.31: a note pill in Updates wraps inside itself when its column is narrow (a smaller window, wider fonts) - not cut
+   with "...", and the table's narrowest leaves room (it held the Notes column to the whole pill). */
+#updGrid td.notes .pill.quiet { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
