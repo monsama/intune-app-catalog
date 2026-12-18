@@ -5515,6 +5515,21 @@ function Global:Get-SoftwareLinkSuggestion {
     return $fit[0].App
 }
 
+function Global:Get-SoftwareOutdated {
+    <#
+      Pure (sweep 2.80.33): how many devices have a version older than winget's newest (-Versions: @{ version; devices }).
+      @{ Outdated; Lags } - Lags when a device has a newer version than winget's: its listing lags behind (OneDrive and Edge
+      update themselves), so nothing is counted by it. (2.80.27 counted the devices with a NEWER version as outdated.)
+    #>
+    param([object[]]$Versions, [string]$WingetVersion)
+    $vs = @(@($Versions) | Where-Object { $_ -and [string]$_.version })
+    if (-not $WingetVersion -or -not $vs.Count) { return @{ Outdated = 0; Lags = $false } }
+    $lags = @($vs | Where-Object { (Compare-AppVersionText $WingetVersion ([string]$_.version)) -eq 1 }).Count -gt 0
+    if ($lags) { return @{ Outdated = 0; Lags = $true } }
+    $n = 0; foreach ($v in $vs) { if ((Compare-AppVersionText ([string]$v.version) $WingetVersion) -eq 1) { $n += [int]$v.devices } }
+    return @{ Outdated = $n; Lags = $false }
+}
+
 function Global:Test-WindowsOwnPackage {
     <#
       Pure (2.80.32): one of Windows' own packages - the frameworks, runtimes, AI workloads, language and handwriting

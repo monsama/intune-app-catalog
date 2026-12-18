@@ -229,6 +229,7 @@ $testableFunctionNames = @(
     "Find-SoftwareCatalogApp",
     "Get-SoftwareLinkSuggestion",
     "Test-WindowsOwnPackage",
+    "Get-SoftwareOutdated",
     "Set-DeviceAttentionKnown",
     "New-InstalledAppUninstallAllScript",
     "New-RemovedAppDetectionScript",
@@ -4506,6 +4507,12 @@ $uaErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput
 $lgWas = $lpTxt.IndexOf('$was = Get-ItemProperty -LiteralPath $ActiveSetupKey')
 $lgOrder = $lgWas -gt 0 -and $lgWas -lt $lpTxt.IndexOf('New-Item -Path $ActiveSetupKey') -and $lpTxt.Contains('if (-not (Test-Path -LiteralPath $ActiveSetupKey)) { [void](New-Item -Path $ActiveSetupKey')
 Assert-True ($dkItems[0].outcome -eq 'devices known' -and $dkItems[1].outcome -eq 'devices' -and @($dkKinds | Where-Object { $_.kind -eq 'older build' -and @($_.names) -contains 'Z' }).Count -eq 1 -and $cpeDash -and $ccOk -and -not $rmSug -and $lkNext -and $lkNext.App -eq 'Pw Tool' -and -not @($uaErr).Count -and $uaTxt -match 'foreach \(\$entry in \$entries\)' -and $lgOrder) "Logic check (sweep 2.80.32): device lines known by their devices, CPE '-' matches nothing, --close inside --override isn't the option, no removal app suggested, a link finds the next version, removal takes every entry, the language step reads its version first" "$($dkItems | ForEach-Object { $_.outcome }) / $ccOk / $rmSug / $(@($uaErr).Count) / $lgOrder"
+
+# Sweep 2.80.33: outdated = devices older than winget's newest; none when a device is newer (winget's listing lags).
+$odA = Get-SoftwareOutdated -Versions @(@{ version = '24.09'; devices = 3 }, @{ version = '25.01'; devices = 5 }) -WingetVersion '25.01'
+$odB = Get-SoftwareOutdated -Versions @(@{ version = '26.218.1108.0006'; devices = 39 }, @{ version = '21.220.1024.0005'; devices = 1 }) -WingetVersion '22.131.0619.0001'
+$odC = Get-SoftwareOutdated -Versions @(@{ version = '2.0'; devices = 4 }) -WingetVersion ''
+Assert-True ($odA.Outdated -eq 3 -and -not $odA.Lags -and $odB.Outdated -eq 0 -and $odB.Lags -and $odC.Outdated -eq 0) "Outdated (sweep 2.80.33): devices older than winget's newest counted; none when devices are ahead of winget's listing" "$($odA.Outdated) $($odB.Outdated) $($odB.Lags)"
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

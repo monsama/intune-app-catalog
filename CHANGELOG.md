@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.34
+
+- Devices > Software, an open row: its versions beside a card - newest first, a bar for how many devices have each, those older than winget's marked; with many versions the first five and Show all. The card says who publishes it, on how many devices, whether and how it is in the catalog and what winget has, with what can be done below it (Remove from devices set apart). Devices opens and closes a version's devices in place.
+- Outdated counted the wrong devices: those with a NEWER version than winget's (OneDrive and Edge were "outdated" on nearly every device). It counts those with an older one now - and none when devices are ahead of winget's listing (it lags behind apps that update themselves); the card says so.
+
 ## 2.80.33
 
 A full logic and bug check of 2.80.27 to 2.80.32 - what it found, fixed:

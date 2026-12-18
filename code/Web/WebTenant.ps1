@@ -732,8 +732,8 @@ function Global:Get-WebSoftware {
             $found = Find-WingetIndexByNames -Names @($base.Values)
             foreach ($it in @($items | Where-Object { -not $_.app })) {
                 $w = $found[([string]$base[[string]$it.name]).ToLowerInvariant()]; if (-not $w) { continue }
-                $old = [int]$(@($it.versions | Where-Object { $_.version -and (Compare-AppVersionText ([string]$_.version) ([string]$w.Version)) -eq -1 } | ForEach-Object { [int]$_.devices }) | Measure-Object -Sum).Sum
-                $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version }; $it['outdated'] = $old
+                $od = Get-SoftwareOutdated -Versions @($it.versions) -WingetVersion ([string]$w.Version)
+                $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version; lags = [bool]$od.Lags }; $it['outdated'] = [int]$od.Outdated
             }
             $wingetRead = $true
         }
