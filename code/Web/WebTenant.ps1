@@ -131,7 +131,10 @@ function Global:Get-WebInstallOverview {
     $depOnly = @($apps | Where-Object { $needed.ContainsKey(([string]$_.appName).ToLowerInvariant()) } | ForEach-Object { ([string]$_.appId).ToLowerInvariant() })
     foreach ($r in $rows) { if ($depOnly -contains [string]$r.appId) { $r['viaDependency'] = $true } }
     # Each its own share (2.80.1): with many failing apps the dependencies were never reached.
-    $withFail = @(@($rows | Where-Object { $_.failed -gt 0 } | Select-Object -First 15) + @($rows | Where-Object { $_.viaDependency -and -not $_.failed } | Select-Object -First 15))
+    # 2.80.32: also the apps the summary says aren't on every device yet (pending or not installed) - there a signed-in
+    # user's own count read as a device more: "4 of 5" for four PCs that all had it (the app's Devices tab said 4 of 4).
+    $notAll = @($rows | Where-Object { -not $_.failed -and -not $_.viaDependency -and ([int]$_.pending + [int]$_.notInstalled) -gt 0 } | Select-Object -First 15)
+    $withFail = @(@($rows | Where-Object { $_.failed -gt 0 } | Select-Object -First 15) + @($rows | Where-Object { $_.viaDependency -and -not $_.failed } | Select-Object -First 15) + $notAll)
     $depIds = @($rows | Where-Object { $_.viaDependency } | ForEach-Object { [string]$_.appId })
     if ($withFail.Count) {
         $ids = @($withFail | ForEach-Object { $_.appId })
@@ -436,7 +439,9 @@ function Global:Find-WebInventoryNames {
             $own = @((Get-WebInventoryEntries -Graph $Graph -Name $w.App -MaxPages 1).Entries)
             if (@((Get-InventoryVersionSummary -Entries $own -Name $w.App -Reference '').Rows).Count) { continue }
             $hit = Find-WebNameOnDevices -Graph $Graph -Names $w.Names -MaxPages 2
-            if ($hit) { $out.Add([ordered]@{ app = $w.App; name = $hit.Name; devices = [int]$hit.Summary.Devices }) }
+            # Without its version (2.80.32): "Microsoft Windows Desktop Runtime 10.0.16 (x64)" is "Microsoft Windows Desktop
+            # Runtime" - as a name on devices it finds the next version too (with the version, detection lost it after an update).
+            if ($hit) { $out.Add([ordered]@{ app = $w.App; name = (Get-ListedBaseName ([string]$hit.Name)); devices = [int]$hit.Summary.Devices }) }
         }
         $out.ToArray()
     }.GetNewClosure()
@@ -461,7 +466,8 @@ function Global:Get-WebInventoryNameHints {
     if (-not (Test-Path -LiteralPath $f)) { return @() }
     $j = $null; try { $j = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return @() }
     $open = @{}; foreach ($a in @($Apps)) { if (-not [string]$a.detectedName) { $open[[string]$a.appName] = $true } }
-    return @(@($j.found) | Where-Object { $_ -and $open.ContainsKey([string]$_.app) -and [string]$_.name })
+    # Written by 2.80.31 and before with the version in it - said (and taken) without it (2.80.32).
+    return @(@($j.found) | Where-Object { $_ -and $open.ContainsKey([string]$_.app) -and [string]$_.name } | ForEach-Object { [pscustomobject]@{ app = [string]$_.app; name = (Get-ListedBaseName ([string]$_.name)); devices = [int]$_.devices } })
 }
 
 function Global:Get-WebAppInventory {
@@ -685,7 +691,12 @@ function Global:Get-WebSoftware {
         @{ Apps = $all.ToArray(); More = [bool]$u }
     }
     if (-not $r.ok) { return $r }
-    $pats = @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.office } | ForEach-Object { @{ Name = [string]$_.appName; Pat = (Get-InstalledNamePattern $(if ($_.detectedName) { [string]$_.detectedName } else { [string]$_.appName })) } })
+    # 2.80.32: which catalog app each one is - its name on devices, a name linked here by hand, its Store or MSIX package,
+    # the names the nightly run found, Microsoft 365 Apps' own (Get-SoftwareMatchers) - for this list only.
+    $catApps = @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.retiringSince })
+    $hints = @{}; try { foreach ($h in @(Get-WebInventoryNameHints -Apps $catApps)) { $hints[[string]$h.app] = [string]$h.name } } catch { }
+    $matchers = @(Get-SoftwareMatchers -Apps $catApps -Hints $hints)
+    $wordCache = @{}
     $by = @{}
     foreach ($x in @($r.value.Apps)) {
         $n = ([string]$x.displayName).Trim(); if (-not $n) { continue }
@@ -698,9 +709,13 @@ function Global:Get-WebSoftware {
     }
     $items = @($by.Values | ForEach-Object {
             $v = $_
-            $cat = @($pats | Where-Object { $v.name -match $_.Pat } | Select-Object -First 1)
+            $cat = Find-SoftwareCatalogApp -Name $v.name -Matchers $matchers
             $vers = @($v.versions | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.version }; Descending = $true })
-            [ordered]@{ name = $v.name; publisher = $v.publisher; devices = [int]$(($vers | ForEach-Object { [int]$_.devices } | Measure-Object -Sum).Sum); versions = $vers; app = $(if ($cat.Count) { [string]$cat[0].Name } else { '' }) }
+            [ordered]@{ name = $v.name; publisher = $v.publisher; devices = [int]$(($vers | ForEach-Object { [int]$_.devices } | Measure-Object -Sum).Sum); versions = $vers; app = $(if ($cat) { [string]$cat.App } else { '' })
+                how = $(if ($cat) { [string]$cat.How } else { '' })
+                # Not matched: a catalog app it looks like (offered, linked once someone says so); one of Windows' own packages.
+                suggest = $(if ($cat) { '' } else { Get-SoftwareLinkSuggestion -Name $v.name -Apps $catApps -Cache $wordCache })
+                windows = [bool]$(if ($cat) { $false } else { Test-WindowsOwnPackage -Name $v.name -Publisher $v.publisher }) }
         } | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.name } })
     # 2.80.27: what winget has newer, for programs not in the catalog - by their name in winget's source (the name Windows
     # lists, without its version). Outdated: devices on a version older than winget's newest. Without the index, none.
@@ -740,6 +755,29 @@ function Global:Get-WebSoftwareDevices {
             $ls = ConvertTo-WebUtcTime $_.lastSyncDateTime
             [ordered]@{ id = [string]$_.id; name = [string]$_.deviceName; user = [string]$_.userPrincipalName; lastSync = $(if ($ls -and $ls.Year -gt 2000) { $ls.ToString('o') } else { '' }) } } | Sort-Object { $_.name })
     return @{ ok = $true; devices = $list }
+}
+
+function Global:Set-WebSoftwareLink {
+    <#
+      2.80.32: Devices > Software - a program on devices linked by hand to the catalog app it is (-Data.name: its name
+      there, -Data.app: the app; empty: taken off whichever app had it). Kept in the app's inventoryNames - for this list
+      only: its detection in Intune doesn't change, nothing is sent.
+    #>
+    param($Data)
+    $name = ([string]$Data.name).Trim(); $appName = ([string]$Data.app).Trim()
+    if (-not $name -or $name.Length -gt 200 -or $name -match '[\x00-\x1f]') { return @{ ok = $false; error = 'Which program?' } }
+    $apps = @((Read-WebCatalogRecords).Apps)
+    $target = if ($appName) { @($apps | Where-Object { [string]$_.appName -eq $appName }) | Select-Object -First 1 } else { $null }
+    if ($appName -and -not $target) { return @{ ok = $false; error = "No app called '$appName' in the catalog." } }
+    foreach ($a in @($apps | Where-Object { @($_.inventoryNames) -contains $name -and [string]$_.appName -ne $appName })) {
+        [void](Update-WebCatalogApp -Name ([string]$a.appName) -Change { param($x) $x | Add-Member -NotePropertyName inventoryNames -NotePropertyValue @(@($x.inventoryNames) | Where-Object { $_ -and $_ -ne $name }) -Force }.GetNewClosure())
+    }
+    if ($target -and @($target.inventoryNames) -notcontains $name) {
+        if (@($target.inventoryNames).Count -ge 20) { return @{ ok = $false; error = "$appName has 20 linked names already - unlink one first." } }
+        [void](Update-WebCatalogApp -Name $appName -Change { param($x) $x | Add-Member -NotePropertyName inventoryNames -NotePropertyValue @(@($x.inventoryNames | Where-Object { $_ }) + $name) -Force }.GetNewClosure())
+    }
+    $Global:App.SoftwareCache = $null
+    return @{ ok = $true; name = $name; app = $appName }
 }
 
 function Global:Add-WebRemovalApp {

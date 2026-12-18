@@ -240,6 +240,7 @@ function Global:Merge-WebAppEdit {
         packagePath      = $(if ($Existing) { [string]$Existing.packagePath } else { '' })
         # Sweep 2.80.14: its MSIX package family (from winget's manifest) stays - lost, a save wrote its detection without it.
         cpe              = $(if ($Existing) { [string]$Existing.cpe } else { '' })
+        inventoryNames   = @($(if ($Existing) { $Existing.inventoryNames }))
         msixFamily       = $(if ($Existing -and $Existing.PSObject.Properties['msixFamily'] -and ([string]$Existing.wingetId).Trim() -eq ([string]$Edit.wingetId).Trim()) { [string]$Existing.msixFamily } else { '' })
         # Managed updates: what the editor says (only a Winget app can have them), else what the app had - or, for a new app, the default install method.
         managedUpdates   = $(if ($null -ne $Edit.managedUpdates) { [bool]$Edit.managedUpdates } elseif ($Existing) { [bool]$Existing.managedUpdates } else { ([string]$Edit.wingetId).Trim() -and -not (Test-StoreProductId ([string]$Edit.wingetId).Trim()) -and [string]$Global:App.DefaultAppSettings.WingetInstallMethod -eq 'Managed' })
@@ -574,7 +575,7 @@ function Global:Get-WebAppBackups {
                         if ((@($old.$k) -join '|') -ne (@($app.$k) -join '|')) { $changed += $k }
                     }
                     # 2.80.19: the rest one edits too - a copy differing only there read "nothing - same as now", and Restore was off.
-                    foreach ($k in 'managedUpdates', 'releaseRule', 'autoRelease', 'detectedName', 'cpe', 'downloadUrl', 'watchWinget', 'delivery', 'selfUpdating', 'blockedVersions', 'icon', 'office') {
+                    foreach ($k in 'managedUpdates', 'releaseRule', 'autoRelease', 'detectedName', 'cpe', 'inventoryNames', 'downloadUrl', 'watchWinget', 'delivery', 'selfUpdating', 'blockedVersions', 'icon', 'office') {
                         if ((ConvertTo-Json -InputObject $old.$k -Depth 6 -Compress) -ne (ConvertTo-Json -InputObject $app.$k -Depth 6 -Compress)) { $changed += $k }
                     }
                     $oldMeta = if ($old.metadata) { $old.metadata | ConvertTo-Json -Depth 8 -Compress } else { '' }
@@ -647,7 +648,7 @@ function Global:Get-WebChangeSource {
     # The first that fits (2.51.2): a request matching a name and a wildcard below it got both ("Build package
     # Packages folder") - the specific names come first.
     $hit = @(switch -Wildcard ($Path) {
-        '/api/starter-language' { 'Language and region' } '/api/language-add' { 'Another language app' } '/api/package-retry' { 'Try again on all devices' } '/api/software-remove' { 'Remove from devices' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
+        '/api/starter-language' { 'Language and region' } '/api/language-add' { 'Another language app' } '/api/package-retry' { 'Try again on all devices' } '/api/software-remove' { 'Remove from devices' } '/api/software-link' { 'Devices > Software (linked)' } '/api/starter-update' { 'Update scripts' } '/api/winget-commands-update' { 'Winget commands brought up to date' }
         '/api/app-save' { 'Editor' } '/api/app-quick' { 'Side panel' } '/api/app-restore' { 'Earlier versions (restore)' } '/api/history-undo' { 'History (undo)' }
         '/api/batch-*' { 'Batch edit' } '/api/replace-group' { 'Replace group' } '/api/assignments-set' { 'Groups x apps' } '/api/undo-last' { 'Undo' }
         '/api/pull-apply' { 'Pull from Intune' } '/api/csv-import' { 'CSV import' } '/api/add-*' { 'Add apps' } '/api/checks-fix' { 'Checks (fix)' }
@@ -852,7 +853,8 @@ function Global:Update-WebAppQuick {
     }
     # 2.46.0: the name it has in Intune's inventory of apps on devices - set from its page's Versions tab.
     if ($field -eq 'detectedName') {
-        $v = ([string]$Data.value).Trim()
+        # Without a version in it (2.80.32): "Name 10.0.16 (x64)" would find that version only - the next one wasn't detected.
+        $v = Get-ListedBaseName (([string]$Data.value).Trim())
         if ($v.Length -gt 100 -or $v -match '[\x00-\x1f]') { return @{ ok = $false; error = 'That name is too long, or has characters a name on devices doesn''t.' } }
         if ($v -ieq [string]$a.appName) { $v = '' }
         # Sweep 2.80.15: a managed app's detection looks for the new name too - its script keeps the pattern it has

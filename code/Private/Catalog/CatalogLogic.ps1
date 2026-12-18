@@ -1017,6 +1017,7 @@ function Global:ConvertTo-TemplateAppRecord {
         releaseRule      = $App.releaseRule
         detectedName     = [string]$App.detectedName
         cpe              = [string]$App.cpe
+        inventoryNames   = @($App.inventoryNames)
         autoRelease      = [bool]$App.autoRelease
         downloadUrl      = [string]$App.downloadUrl
         watchWinget      = [string]$App.watchWinget
@@ -5378,4 +5379,92 @@ function Global:Get-CveUrgentFix {
     $max = [double](@($fixed | ForEach-Object { [double]$_.score }) | Measure-Object -Maximum).Maximum
     $ids = @($fixed | ForEach-Object { [string]$_.id })
     return @{ Urgent = $true; Ids = $ids; Max = $max; Text = "it fixes $($fixed.Count) known vulnerabilit$(if ($fixed.Count -eq 1) { 'y' } else { 'ies' }) of the current version with CVSS $Min or more ($(@($ids | Select-Object -First 3) -join ', ')$(if ($ids.Count -gt 3) { ', ...' }); highest $max)" }
+}
+
+# ---------------------------------------------------------------- 2.80.32: Devices > Software - which catalog app a program is
+
+function Global:Get-StorePackageName {
+    <#
+      Pure (2.80.32): the package name Windows lists a Microsoft Store app under (Intune's inventory shows that, not the
+      Store's name) - Microsoft's own apps and those on the recommended list. '' for one not known here; Devices >
+      Software links it by hand then.
+    #>
+    param([string]$StoreId)
+    $map = @{
+        '9WZDNCRFJ3PZ' = 'Microsoft.CompanyPortal'; '9P7BP5VNWKX5' = 'MicrosoftCorporationII.QuickAssist'; '9MZ95KL8MR0L' = 'Microsoft.ScreenSketch'
+        '9PMMSR1CGPWG' = 'Microsoft.HEIFImageExtension'; '9WZDNCRFJ4MV' = 'E046963F.LenovoCompanion'; '9WZDNCRD29V9' = 'Microsoft.MicrosoftOfficeHub'
+        '9N0DX20HK701' = 'Microsoft.WindowsTerminal'; '9MSPC6MP8FM4' = 'Microsoft.Whiteboard'; '9NBLGGH5R558' = 'Microsoft.Todos'
+        '9NFTCH6J7FHV' = 'Microsoft.PowerAutomateDesktop'; '9WZDNCRFJ3PS' = 'Microsoft.RemoteDesktop'; '9WZDNCRFHVN5' = 'Microsoft.WindowsCalculator'
+        '9WZDNCRFJBH4' = 'Microsoft.Windows.Photos'
+    }
+    $k = ([string]$StoreId).Trim().ToUpperInvariant()
+    if ($map.ContainsKey($k)) { return $map[$k] }
+    return ''
+}
+
+function Global:Get-SoftwareMatchers {
+    <#
+      Pure (2.80.32): how Devices > Software finds each catalog app among the programs on devices - by what it is, first
+      match wins: a name linked by hand (inventoryNames), its name on devices (or its own), its Store package or MSIX
+      package name, the names the nightly run found on devices for it (-Hints: app -> name), Microsoft 365 Apps' own
+      names. Only for the list: an app's detection in Intune isn't touched by any of this. @(@{ App; How; Pat }).
+    #>
+    param([object[]]$Apps, [hashtable]$Hints = @{})
+    $out = New-Object System.Collections.Generic.List[object]
+    $exact = { param($n) '^' + [regex]::Escape(([string]$n).Trim()) + '$' }
+    foreach ($a in @($Apps | Where-Object { $_ -and $_.appName })) { foreach ($n in @($a.inventoryNames | Where-Object { $_ })) { $out.Add(@{ App = [string]$a.appName; How = 'link'; Pat = (& $exact $n) }) } }
+    foreach ($a in @($Apps | Where-Object { $_ -and $_.appName -and -not $_.office })) { $out.Add(@{ App = [string]$a.appName; How = 'name'; Pat = (Get-InstalledNamePattern $(if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName })) }) }
+    foreach ($a in @($Apps | Where-Object { $_ -and $_.appName })) {
+        $w = [string]$a.wingetId
+        $pkg = if ($w -and (Test-StoreProductId $w)) { Get-StorePackageName $w } elseif ([string]$a.msixFamily) { ([string]$a.msixFamily -split '_')[0] } else { '' }
+        if ($pkg) { $out.Add(@{ App = [string]$a.appName; How = 'store'; Pat = (& $exact $pkg) }) }
+        if ($Hints -and $Hints.ContainsKey([string]$a.appName) -and [string]$Hints[[string]$a.appName]) { $out.Add(@{ App = [string]$a.appName; How = 'hint'; Pat = (Get-InstalledNamePattern ([string]$Hints[[string]$a.appName])) }) }
+        if ($a.office -and -not $w) { $out.Add(@{ App = [string]$a.appName; How = 'office'; Pat = '^Microsoft 365( Apps)?( for (business|enterprise))? - [a-z]{2,3}-[a-z]{2,4}$|^Microsoft Office (Professional|Standard|Home|365)\b' }) }
+    }
+    return $out.ToArray()
+}
+
+function Global:Find-SoftwareCatalogApp {
+    # Pure (2.80.32): the catalog app -Name is (Get-SoftwareMatchers, first match) - @{ App; How } or $null.
+    param([string]$Name, [object[]]$Matchers)
+    foreach ($m in @($Matchers)) { try { if ($Name -match "(?i)$($m.Pat)") { return @{ App = [string]$m.App; How = [string]$m.How } } } catch { } }
+    return $null
+}
+
+function Global:Get-SoftwareLinkSuggestion {
+    <#
+      Pure (2.80.32): a catalog app a program on devices that matched none looks like - every word of the app's name
+      (three letters or more, not one of the words most names share) is in the program's name. "KeePass Password Safe
+      2.56" -> KeePass; "Microsoft OLE DB Driver for SQL Server" -> Microsoft OLE DB Driver 18 for SQL Server. Only a
+      suggestion - linked once someone says so. '' for none (or when two apps would fit as well).
+    #>
+    # -Cache: a hashtable kept across calls (an app's words worked out once, not for each of hundreds of programs).
+    param([string]$Name, [object[]]$Apps, [hashtable]$Cache = $null)
+    $common = @('microsoft', 'windows', 'app', 'apps', 'the', 'for', 'and', 'client', 'software', 'tool', 'tools', 'edition', 'bit', 'x64', 'x86', 'version', 'setup', 'installer', 'runtime', 'default', 'defaults', 'remove', 'settings', 'config')
+    $words = { param($t) @([regex]::Matches(([string]$t).ToLowerInvariant(), '[a-z][a-z0-9+]{2,}') | ForEach-Object { $_.Value } | Where-Object { $common -notcontains $_ } | Select-Object -Unique) }
+    $have = @(& $words $Name)
+    if (-not $have.Count) { return '' }
+    $fit = @(@($Apps) | Where-Object { $_ -and $_.appName } | ForEach-Object {
+            $an = [string]$_.appName
+            $need = if ($null -ne $Cache -and $Cache.ContainsKey($an)) { @($Cache[$an]) } else { @(& $words $an) }
+            if ($null -ne $Cache -and -not $Cache.ContainsKey($an)) { $Cache[$an] = $need }
+            if ($need.Count -and -not @($need | Where-Object { $have -notcontains $_ }).Count) { [pscustomobject]@{ App = [string]$_.appName; Score = $need.Count } } } | Sort-Object Score -Descending)
+    if (-not $fit.Count -or ($fit.Count -gt 1 -and $fit[0].Score -eq $fit[1].Score)) { return '' }
+    return $fit[0].App
+}
+
+function Global:Test-WindowsOwnPackage {
+    <#
+      Pure (2.80.32): one of Windows' own packages - the frameworks, runtimes, AI workloads, language and handwriting
+      packs, codecs and the apps Windows comes with (Microsoft's MSIX packages, signed "CN=Microsoft Corporation" or
+      "CN=Microsoft Windows"). Devices > Software hides them unless asked; the Microsoft apps people use on their own
+      (Teams, the new Outlook, Copilot, Company Portal, Quick Assist, To Do, Whiteboard ...) stay shown.
+    #>
+    param([string]$Name, [string]$Publisher)
+    if ([string]$Name -match '^WindowsWorkload\.') { return $true }
+    if ([string]$Publisher -notmatch '^CN=Microsoft (Corporation|Windows)\b') { return $false }
+    $keep = @('MSTeams', 'MicrosoftTeams', 'Microsoft.OutlookForWindows', 'Microsoft.Copilot', 'Microsoft.MicrosoftOfficeHub', 'Microsoft.CompanyPortal', 'MicrosoftCorporationII.QuickAssist',
+        'Microsoft.RemoteDesktop', 'Microsoft.Whiteboard', 'Microsoft.PowerAutomateDesktop', 'Microsoft.Todos', 'Microsoft.MicrosoftJournal', 'Microsoft.WindowsTerminal', 'Microsoft.Office.OneNote',
+        'Microsoft.SkypeApp', 'Microsoft.M365Companions', 'Microsoft.Office.Desktop.Outlook', 'Microsoft.Office.Excel', 'Microsoft.Office.Desktop.Publisher')
+    return ($keep -notcontains [string]$Name)
 }

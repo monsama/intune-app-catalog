@@ -3133,3 +3133,8 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 /* 2.80.31: a note pill in Updates wraps inside itself when its column is narrow (a smaller window, wider fonts) - not cut
    with "...", and the table's narrowest leaves room (it held the Notes column to the whole pill). */
 #updGrid td.notes .pill.quiet { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+/* 2.80.32: Devices > Software sorts by its headers - each a button, the arrow on the one it sorts by */
+.swtable th .thsort { all: unset; cursor: pointer; font: inherit; color: inherit; }
+.swtable th .thsort:focus-visible { outline: 2px solid var(--accent, #175cd3); outline-offset: 2px; border-radius: 3px; }
+.swtable th.sorted .thsort::after { content: " \25B2"; font-size: 9px; }
+.swtable th.sorted.desc .thsort::after { content: " \25BC"; }

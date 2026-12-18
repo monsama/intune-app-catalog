@@ -349,7 +349,7 @@
           <div class="gcardhead"><h2>Software on your devices</h2><span class="spacer"></span><button class="btn small" id="btnSwRefresh" title="Read Intune's inventory again now (kept an hour)">Refresh</button></div>
           <p class="muted small" id="swNote" role="status">Everything Intune's inventory lists on your Windows devices. Intune renews a device's inventory about once a week and after a restart - not live.</p>
           <div class="apfilterrow"><div class="apchips" id="swChips" role="group" aria-label="Show software"></div><input type="search" class="apfilter" id="swFilter" placeholder="Filter by name or publisher" aria-label="Filter the software" autocomplete="off"></div>
-          <div class="tablewrap"><table class="plan swtable"><thead><tr><th>Name</th><th>Publisher</th><th>Devices</th><th>Versions</th><th>In the catalog</th></tr></thead><tbody id="swRows"></tbody></table></div>
+          <div class="tablewrap"><table class="plan swtable"><thead><tr><th data-swsort="name"><button type="button" class="thsort">Name</button></th><th data-swsort="publisher"><button type="button" class="thsort">Publisher</button></th><th data-swsort="devices"><button type="button" class="thsort">Devices</button></th><th data-swsort="versions"><button type="button" class="thsort">Versions</button></th><th data-swsort="app"><button type="button" class="thsort">In the catalog</button></th></tr></thead><tbody id="swRows"></tbody></table></div>
         </div>
         <div id="userDetail" hidden>
           <div class="gcardhead"><h2 id="usrName"></h2><span class="spacer"></span><button class="btn" id="btnUserAnother">Another user...</button></div>

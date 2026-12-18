@@ -829,20 +829,44 @@ try {
           swAll = null; swOnly = ''; swOpen = '';
           await openSoftware(true);
           const rows = $('swRows').querySelectorAll('tr.swrow').length, chips = [...$('swChips').children].map(c => c.textContent).join('|'), shown = !$('swDetail').hidden;
-          $('swRows').querySelector('tr.swrow').click();
+          [...$('swRows').querySelectorAll('tr.swrow')].find(r => r.textContent.startsWith('ZZ Tool')).click();
           const vers = $('swRows').querySelectorAll('.swver').length;
           const ownPkg = [...$('swRows').querySelectorAll('.swact button')].some(b => b.textContent === 'Add as own package...');
           $('swRows').querySelector('.swver button').click(); await new Promise(r => setTimeout(r, 50));
           const devs = [...$('swRows').querySelectorAll('.swdevs .chip')].map(c => c.textContent).join('|');
           swOnly = 'catalog'; drawSoftware(); const cat = $('swRows').querySelectorAll('tr.swrow').length;
+          // 2.80.32: sorted by a header's click - most devices first until then; again the other way.
+          swOnly = ''; swOpen = ''; swSort = 'devices'; swDesc = true; drawSoftware();
+          const order = () => [...$('swRows').querySelectorAll('tr.swrow td:first-child')].map(t => t.textContent).join(',');
+          const head = k => document.querySelector(`.swtable th[data-swsort="${k}"] button`);
+          const sorts = [order()];
+          head('name').click(); sorts.push(order() + '/' + document.querySelector('.swtable th[data-swsort="name"]').getAttribute('aria-sort'));
+          head('name').click(); sorts.push(order());
+          head('devices').click(); sorts.push(order());
+          head('devices').click(); sorts.push(order());
+          // 2.80.32: Windows' own packages left out until shown; a suggestion links with one click (its request named).
+          const linkCalls = [];
+          const keep2 = api;
+          api = (path, body) => { if (path === '/api/software-link') { linkCalls.push(JSON.stringify(body)); return Promise.resolve({ ok: true, name: body.name, app: body.app }); } return keep2(path, body); };
+          swAll = [...swAll, { name: 'Microsoft.UI.Xaml.2.8', publisher: 'CN=Microsoft Corporation', devices: 50, versions: [{ id: 'sw-9', version: '8.2', devices: 50 }], app: '', windows: true },
+            { name: 'ZZ Tool Pro Edition 9', publisher: 'ZZ Corp', devices: 2, versions: [{ id: 'sw-8', version: '9', devices: 2 }], app: '', suggest: 'ZZ Linked' }];
+          swSort = 'name'; swDesc = false; drawSoftware();
+          const winHidden = !order().includes('Microsoft.UI.Xaml'), winChip = ($('swChips').querySelector('.swwin') || {}).textContent || '';
+          $('swChips').querySelector('.swwin').click(); const winShown = order().includes('Microsoft.UI.Xaml');
+          const sugText = [...$('swRows').querySelectorAll('.swsug')].map(s => s.textContent).join('|');
+          swOpen = 'ZZ Tool Pro Edition 9'; drawSoftware();
+          const linkBtn = [...$('swRows').querySelectorAll('.swact button')].find(b => b.textContent === 'Link to ZZ Linked');
+          if (linkBtn) linkBtn.click(); await new Promise(r => setTimeout(r, 30));
+          api = keep2; swShowWin = false; swOpen = '';
+          sorts.push(`${winHidden}/${winChip}/${winShown}/${sugText}/${linkCalls.join(';')}`);
           $('swDetail').hidden = true; $('devEmpty').hidden = false;
-          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg };
+          return { behind, behindMark, most, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
         } finally { api = keep; }
       });
       check(inv.all === 2 && inv.count === '(2)' && inv.link && inv.one === 'ZZ Beta' && inv.count2 === '(1 of 2)', `${label}: device page - all software on it, filtered, the catalog app linked`, JSON.stringify(inv));
       check(inv.stuck === 'true,false,true,false,false,false,false' && inv.scriptOk, `${label}: a device that checked in a day after its last state (or after the send) and didn't move is stuck - not a failed one, not a fresh one; the reset script names the app`, inv.stuck);
       check(inv.behind === 'true,false,false' && inv.behindMark === 'Updates behind' && inv.marks === '8 GB free|Build 22631|Not compliant' && inv.none === 0 && inv.most === 26200, `${label}: device list - little free space, an older Windows build, behind on updates (2.80.27), not compliant marked; a healthy one not`, `${inv.marks} / ${inv.behind}`);
-      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28)`, JSON.stringify(inv));
+      check(inv.shown && inv.rows === 2 && /^All 2\|In the catalog 1\|Not in the catalog 1\|Outdated 0\|Not in winget 1\|Several versions 1$/.test(inv.chips) && inv.ownPkg && inv.sorts === 'ZZ Linked,ZZ Tool | ZZ Linked,ZZ Tool/ascending | ZZ Tool,ZZ Linked | ZZ Linked,ZZ Tool | ZZ Tool,ZZ Linked | true/Windows\' own packages 1/true/looks like ZZ Linked?/{"name":"ZZ Tool Pro Edition 9","app":"ZZ Linked"}' && inv.vers === 2 && inv.devs === 'PC-9' && inv.cat === 1, `${label}: software on all devices - by name, its versions and their devices, chips by catalog and versions; not in winget either offers an own package (2.80.28); sorted by its headers (2.80.32)`, JSON.stringify(inv));
       // 2.80.30: Help the user... - the steps; the code typed (spaces and dashes taken out) goes into a message copied for
       // the user; Remote Help opens the device in Intune; a code that isn't 6 letters and digits copies nothing.
       const help = await page.evaluate(async () => {
