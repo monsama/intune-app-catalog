@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.37
+
+- Apps and their updates are closer together:
+  - The Updates view is now called Releases, beside Apps.
+  - The Apps list has the chips "In pilot" and "Managed updates", so what Releases lists is one click away there too.
+  - The Releases toolbar keeps the main steps (Release all, Promote ready, Check winget). Names on devices, By device, Get new installers, Check downloads and the Compliance report moved into a More menu.
+- The whole app has square corners: buttons, fields, cards, pills, chips and badges. Only status dots stay round.
+
 ## 2.80.36
 
 - Settings is regrouped into clearer tabs:

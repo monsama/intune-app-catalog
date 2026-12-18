@@ -139,7 +139,8 @@ const filters = {
 };
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
 // All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
-const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo'];
+// 2.80.37: In pilot and Managed updates too - what the Releases view lists, one click away here.
+const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo', 'pilot', 'managed'];
 function renderViewChips() {
   const box = $('viewChips'); if (!box) return;
   const cur = showIntuneOnly ? '' : $('filter').value;
@@ -149,7 +150,7 @@ function renderViewChips() {
     if (k !== cur && !n) return '';
     // Pressed again: back to all apps. 2.57.1: as the counts beside them - the number first, in the colour of what it
     // means (work to do, a problem), then the words.
-    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info' }[k] || '') : 'zero';
+    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info', pilot: 'warn' }[k] || '') : 'zero';
     const t = opt.textContent;
     return el('button', { type: 'button', class: 'wchip ' + tone, 'aria-pressed': String(k === cur), title: `${t}: ${n} - click to show only these apps${k === cur ? ' (again: all apps)' : ''}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } },
       el('b', { text: String(n) }), el('span', { text: t.charAt(0).toLowerCase() + t.slice(1) }));

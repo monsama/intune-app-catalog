@@ -495,7 +495,7 @@ dialog.ask h2 { font-size: var(--h-title); line-height: 1.4; }
 .progress[hidden] { display: flex !important; visibility: hidden; }
 .progress > span:last-child { min-height: 1.4em; }
 /* The bar the whole width, its text under it (2.38.66: the bar grew and shrank with the text beside it). */
-.progress .bar { flex: 1 1 100%; height: 6px; border-radius: 999px; background: var(--bd2); overflow: hidden; }
+.progress .bar { flex: 1 1 100%; height: 6px; border-radius: 2px; background: var(--bd2); overflow: hidden; }
 .progress .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .3s; }
 #deployRows td .why.pkgwarn { color: var(--warn); }
 #dlgDeploy .actions .spacer { flex: 1; }
@@ -535,7 +535,7 @@ td .pill.newer { margin-left: 6px; }
 .tsbody details p { margin: 4px 0 0; overflow-wrap: anywhere; }
 .tsact { flex: none; align-self: center; }
 .plan.ov td.num.ok { color: var(--ok); } .plan.ov td.num.err { color: var(--err); font-weight: 600; } .plan.ov td.num.info { color: var(--info); }
-.ovbar { display: flex; width: 120px; height: 8px; border-radius: 999px; overflow: hidden; background: var(--bd2); }
+.ovbar { display: flex; width: 120px; height: 8px; border-radius: 2px; overflow: hidden; background: var(--bd2); }
 .ovbar span { display: block; height: 100%; }
 /* 2.47.1: no colour judged against another (simultaneous contrast) - each part stands on its own with a neutral gap
    around it, and only two hues: green installed, red failed. Pending is grey hatching, not installed plain grey -
@@ -641,7 +641,7 @@ dialog.addapps:not(.maxed) { margin-top: 6vh; max-height: 88vh; }
 .dropzone strong { font-size: var(--fs-base); }
 .dropzone:hover, .dropzone.over, .dropzone:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
 .upbar { display: flex; flex-direction: column; gap: 6px; margin: 20px 0; }
-.upbar .bar { height: 8px; border-radius: 999px; background: var(--bd2); overflow: hidden; }
+.upbar .bar { height: 8px; border-radius: 2px; background: var(--bd2); overflow: hidden; }
 .upbar .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .formgrid.two { grid-template-columns: 1fr 1fr; gap: 10px 16px; }
 .formgrid.three { grid-template-columns: 2fr 2fr 1fr; gap: 10px 16px; }
@@ -765,7 +765,7 @@ dialog.tray .log { max-height: 34vh; }
 /* ---- menu headings ---- */
 
 /* ---- getting started ---- */
-.setup .bar { height: 6px; border-radius: 999px; background: var(--bd2); overflow: hidden; margin: 12px 16px 8px; }
+.setup .bar { height: 6px; border-radius: 2px; background: var(--bd2); overflow: hidden; margin: 12px 16px 8px; }
 .setup .setupdone { padding: 0 16px 12px; }
 .tips { list-style: none; margin: 0; padding: 6px 0; }
 .tips li { display: flex; flex-direction: column; gap: 2px; padding: 8px 16px; font-size: 13px; }
@@ -835,7 +835,7 @@ td.src { font-size: 12px; color: var(--muted); }
 /* ==== 2.15 refresh: softer surfaces, clearer hierarchy, calmer controls ====
    One block on top of the rules above, so every page and dialog changes together. */
 :root {
-  --r-s: 3px; --r-m: 4px; --r-l: 6px;
+  --r-s: 2px; --r-m: 2px; --r-l: 3px; /* 2.80.37: square corners - plainer, more like a tool */
   --field: #f9fafb; --field-hover: #f3f5f8;
   --ring: 0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent);
   --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 1px 3px rgba(16, 24, 40, .06);
@@ -982,7 +982,7 @@ tr.swdetail > td { background: var(--row-alt); padding: 0; }
 .swdevs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; }
 .swdevs:empty { display: none; }
 .swmore { align-self: flex-start; margin-top: 6px; }
-.swside { border: 1px solid var(--bd); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.swside { border: 1px solid var(--bd); border-radius: 3px; background: var(--surface); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .swfacts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 14px; font-size: 13px; }
 .swfacts .k { color: var(--muted); }
 .swfacts .v { overflow-wrap: anywhere; min-width: 0; }
@@ -2263,7 +2263,7 @@ pre.log .ltag::before { text-indent: 0; }
 @supports not selector(::-webkit-scrollbar) { * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--fg) 28%, transparent) transparent; } pre.log { scrollbar-color: rgba(255, 255, 255, .25) transparent; } }
 ::-webkit-scrollbar { width: 14px; height: 14px; }
 ::-webkit-scrollbar-track { background: transparent; margin: 12px 0; }
-::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 24%, transparent); border: 4px solid transparent; background-clip: padding-box; border-radius: 6px; min-height: 40px; }
+::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 24%, transparent); border: 4px solid transparent; background-clip: padding-box; border-radius: 3px; min-height: 40px; }
 ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--fg) 40%, transparent); }
 ::-webkit-scrollbar-corner { background: transparent; }
 pre.log::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .22); }
@@ -2405,7 +2405,7 @@ input[aria-invalid="true"] { border-color: var(--err); }
 
 /* Notifications (2.39.0): the bell with its count, and its list under it. */
 .iconbtn.bell { position: relative; }
-.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 999px; background: var(--err); color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
+.bellcount { position: absolute; top: 1px; right: 1px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 2px; background: var(--err); color: #fff; font-size: 11px; line-height: 16px; font-weight: 700; text-align: center; }
 .bellmenu { position: fixed; z-index: 60; width: min(420px, calc(100vw - 16px)); max-height: min(70vh, 520px); overflow: auto; padding: 6px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-m); box-shadow: var(--shadow); }
 .bellmenu:focus { outline: none; }
 .bellmenu .bellhead { display: flex; align-items: center; gap: 8px; padding: 6px 8px 8px; border-bottom: 1px solid var(--bd2); margin-bottom: 4px; }
@@ -2823,7 +2823,7 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
   #viewUpdates > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
 }
 /* 2.54.5: an install state not renewed for long - a small marker after its time or state. */
-.stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
+.stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
 /* The device's Intune column: state, its marker, why and Failed devices with room between them (2.54.5). */
 #devApps td.devstate { min-width: 220px; }
 #devApps td.devstate > .pill + .stale { margin-left: 8px; }
@@ -3010,7 +3010,7 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 #homeStats .statgo { text-align: left; font: inherit; color: inherit; cursor: pointer; transition: border-color .12s, transform .12s, box-shadow .12s; }
 #homeStats .statgo:hover, #homeStats .statgo:focus-visible { border-color: var(--accent); box-shadow: var(--shadow); transform: translateY(-1px); }
 .health { border: 0; padding: 0; gap: 8px; background: none; }
-.health .hl { border: 1px solid var(--bd); border-radius: 999px; padding: 4px 12px; background: var(--surface); }
+.health .hl { border: 1px solid var(--bd); border-radius: 2px; padding: 4px 12px; background: var(--surface); }
 .health .hl:has(.hlgo):hover { border-color: var(--accent); }
 .health .hlgo { text-decoration: none; }
 @media (min-width: 1300px) { .homegrid { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); } .homegrid:has(#homeSetup:not([hidden])) { grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr); } .homegrid:has(#homeSetup:not([hidden])) > .homeside { order: 0; } }
@@ -3055,9 +3055,9 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .sendcard .sclose { flex: none; width: 24px; height: 24px; border: 0; border-radius: var(--r-s); background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
 .sendcard .sclose:hover:not(:disabled) { background: var(--hover); color: var(--fg); }
 .sendcard .sclose:disabled { opacity: .35; cursor: default; }
-.sendcard .sbar { height: 3px; margin: 10px 0 0; border-radius: 999px; background: var(--bd2); overflow: hidden; display: none; }
+.sendcard .sbar { height: 3px; margin: 10px 0 0; border-radius: 2px; background: var(--bd2); overflow: hidden; display: none; }
 .sendcard.sending .sbar { display: block; }
-.sendcard .sbar span { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 999px; animation: sbar 1.3s ease-in-out infinite; }
+.sendcard .sbar span { display: block; width: 40%; height: 100%; background: var(--accent); border-radius: 2px; animation: sbar 1.3s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .sendcard .sbar span { animation: none; width: 100%; } }
 .sendcard .sfoot { display: flex; align-items: center; gap: 8px; }
 .sendcard .sfoot:has(> :not([hidden])) { margin-top: 8px; }
@@ -3166,7 +3166,7 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 dialog.devchoose { width: min(560px, calc(100vw - 32px)); }
 .devchbar { display: flex; align-items: center; gap: 12px; margin: 4px 0 8px; }
 .devchcount { margin-left: auto; }
-.devchlist { list-style: none; margin: 0 0 12px; padding: 0; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--bd); border-radius: 8px; }
+.devchlist { list-style: none; margin: 0 0 12px; padding: 0; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--bd); border-radius: 3px; }
 .devchlist li + li { border-top: 1px solid var(--bd2); }
 .devchlist label { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 7px 10px; cursor: pointer; }
 .devchlist label:hover { background: var(--hover); }
@@ -3181,7 +3181,7 @@ td.devswact { white-space: nowrap; text-align: right; }
 .swvnum { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 2.80.35: a filter chip's count as a badge - the label reads first, the number stands apart. */
 .chip:has(> .chipn) { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 10px; }
-.chip > .chipn { min-width: 20px; padding: 0 6px; border-radius: 999px; background: var(--bd2); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
+.chip > .chipn { min-width: 20px; padding: 0 6px; border-radius: 2px; background: var(--bd2); color: var(--muted); font-size: 11px; font-weight: 600; line-height: 17px; text-align: center; font-variant-numeric: tabular-nums; }
 .chip[aria-pressed="true"] > .chipn { background: var(--accent); color: var(--surface); }
 
 /* 2.80.36: Settings - a card's parts headed small, options that need another indented (greyed out while it is off),

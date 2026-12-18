@@ -336,7 +336,8 @@ function exportUpdatesCsv(updRows) {
 for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => { if (!$('viewUpdates').hidden) setTimeout(() => loadUpdates(true), 300); });
 
 // 2.32.0: the two occasional actions in one menu; Reload as an icon.
-foldIntoMenu(['btnUpdWatched', 'btnUpdDownloads', 'btnUpdExport'], { id: 'btnUpdMore', title: 'Get new installers, check downloads, compliance report' });
+// 2.80.37: Names on devices and By device too - the toolbar keeps the main steps.
+foldIntoMenu(['btnUpdNames', 'btnUpdDevice', 'btnUpdWatched', 'btnUpdDownloads', 'btnUpdExport'], { id: 'btnUpdMore', title: 'Names on devices, by device, get new installers, check downloads, compliance report' });
 reloadIcon('btnUpdReload');
 
 $('btnUpdOpenApps').addEventListener('click', () => showView('apps'));
@@ -692,7 +693,7 @@ function bulkCandidates() {
 }
 // only (2.54.0): Retry failed in the toast - the ones that failed, if they still can go.
 async function updReleaseAll(only) {
-  const list = bulkCandidates().release.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be released now - Updates shows why.', true); return; }
+  const list = bulkCandidates().release.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be released now - Releases shows why.', true); return; }
   const ri = await api('/api/release-info', { name: list[0].name }), pilots = (ri.ok && ri.pilotGroups) || [];
   const lines = list.map(x => `- ${x.name}: ${x.current} -> ${x.available}${x.inPlace ? ' (nobody gets it: raised in place)' : x.kind === 'package' ? ' (its package is built first)' : ''}`).join('\n');
   if (!(await ask(`Release ${nWord(list.length, 'new version')}?\n\n${lines}\n\nEach goes ${pilots.length ? `to the pilot groups (${pilots.join(', ')})` : 'to its own groups at once (there are no pilot groups)'} as its own app in Intune - one after another, in one log. An own package is built from the installer in its folder first.`, { ok: 'Release all', danger: false }))) return;
@@ -702,7 +703,7 @@ async function updReleaseAll(only) {
     return r.ok ? { ok: true, text: x.inPlace ? 'Raised in place' : 'Released' } : { ok: false, error: r.error || 'The log says why.' };
   } }));
   // A failed release can be in Intune already, made but not assigned (2.54.0): Release again isn't the step for it -
-  // Promote or Withdraw is (Updates > Release ready). After the first run and after each Try again.
+  // Promote or Withdraw is (Releases > Release ready). After the first run and after each Try again.
   const after = async (ok, ran) => {
     await loadApps(); await loadUpdates(true);
     const failedNames = list.filter((x, i) => ran[i] && ran[i].state === 'failed').map(x => x.name);
@@ -739,7 +740,7 @@ async function releaseOneUpdate(x) {
   return { ok: r.ok && !(r.after || {}).nextError && (!r.after || r.after.flowDone !== false), error: (r.after || {}).nextError || r.error };
 }
 async function updPromoteAll(only) {
-  const list = bulkCandidates().promote.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be promoted now - Updates shows why.', true); return; }
+  const list = bulkCandidates().promote.filter(x => !Array.isArray(only) || only.includes(x.name)); if (!list.length) { if (Array.isArray(only)) toast('None of them can be promoted now - Releases shows why.', true); return; }
   if (!(await ask(`Promote ${nWord(list.length, 'release')} the rule says ${list.length === 1 ? 'is' : 'are'} ready?\n\n${list.map(x => { const ap = apps.find(y => y.name === x.name); return `- ${x.name} ${x.pilot.version}: ${x.pilot.reason}${ap ? `\n    to ${appGroupsText(ap)}` : ''}`; }).join('\n')}\n\nEach gets the catalog's groups and becomes the current version; the old one's assignments come off.`, { ok: 'Promote all', danger: false }))) return;
   // One card (2.55.0): each app a step - one failing doesn't stop the others; Try again promotes the failed ones again.
   await runFlow(`Promote ${nWord(list.length, 'release')}`, list.map(x => ({ label: `${x.name} ${x.pilot.version}`, keepGoing: true, run: async () => {
@@ -749,6 +750,7 @@ async function updPromoteAll(only) {
   } })), { done: () => { loadApps(); return loadUpdates(true); } });
 }
 $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
+
 $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);
 $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); });
 
