@@ -710,13 +710,13 @@
         <article class="card">
           <h2>Reports</h2>
           <p class="sub">Made from the nightly runs - kept in Logs\reports, and sent with the alerts when they are set up.</p>
-          <h4 class="seth">Now</h4>
+          <h3 class="seth">Now</h3>
           <div class="actions">
             <button class="btn" id="btnMonthly" title="Last month's report, from the nightly runs - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create last month's report</button>
             <button class="btn" id="btnWeekly" title="This week's summary of what needs a look - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create this week's summary</button>
             <button class="desktoponly btn" id="btnReports" title="Open the folder with every run's report (HTML and JSON)">Open reports folder</button>
           </div>
-          <h4 class="seth">By themselves</h4>
+          <h3 class="seth">By themselves</h3>
           <label class="chk" title="On the first run of a month: last month's report (released, promoted, withdrawn, held; devices on the current version) in Logs\reports, sent by email / Teams when alerts are set up"><input type="checkbox" id="rpMonthly">Monthly report</label>
           <label class="chk" title="On the first nightly run of a week (Monday): what needs a look - new versions waiting, failed installs, changes not sent, pinned versions gone from winget - by email / Teams when alerts are set up"><input type="checkbox" id="rpWeekly">Weekly summary</label>
           <div class="actions"><button class="btn primary" id="btnSaveReports" title="Save which reports the nightly run makes">Save</button></div>
@@ -750,7 +750,7 @@
           <p class="sub">The nightly run asks the NVD (National Vulnerability Database) for the products of the catalog's apps and of the programs on your devices. An app's page and Devices &gt; Software show what it found; CVSS 7 or more is in the report and alerted when new.</p>
           <label class="chk" title="The NVD (National Vulnerability Database, services.nvd.nist.gov) asked once a week per product for the versions in Intune; an app's page lists them, and one of CVSS 7 or more is in the report and alerted when new. Products are guessed from the winget ID (Google.Chrome: google:chrome) - an app's page sets another"><input type="checkbox" id="rpCve">Look up known vulnerabilities of the versions in Intune (NVD)</label>
           <label class="full subopt fieldw" data-needs="rpCve" title="A free key from the NVD (nvd.nist.gov/developers/request-an-api-key): 50 lookups in 30 seconds instead of 5 - every program on your devices in one night. Kept on this computer, never shown again">NVD API key <span class="muted" id="rpNvdState">(optional)</span><input id="rpNvdKey" type="password" class="full" autocomplete="off" spellcheck="false" placeholder="Paste the key the NVD mailed you"></label>
-          <p class="sub subopt" data-needs="rpCve">Without a key the NVD answers 5 lookups in 30 seconds - about 40 products a night. With a free key: 50 - about 400. <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">Get a free key</a></p>
+          <p class="sub subopt">Without a key the NVD answers 5 lookups in 30 seconds - about 40 products a night. With a free key: 50 - about 400. <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">Get a free key</a></p>
           <label class="chk subopt" data-needs="rpCve" id="rpNvdClearRow" hidden><input type="checkbox" id="rpNvdClear">Remove the saved NVD API key</label>
           <div class="actions"><button class="btn" id="btnNvdTest" title="Ask the NVD once with the key pasted (or the one saved) - nothing is saved">Test the key</button><button class="btn primary" id="btnSaveSecurity" title="Save the vulnerability lookup and the NVD API key">Save</button></div>
         </article>

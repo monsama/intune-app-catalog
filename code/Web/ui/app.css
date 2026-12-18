@@ -3186,7 +3186,7 @@ td.devswact { white-space: nowrap; text-align: right; }
 
 /* 2.80.36: Settings - a card's parts headed small, options that need another indented (greyed out while it is off),
    fields as wide as a path needs rather than the whole page; Security's summary. */
-#viewSettings h4.seth { margin: 14px 0 4px; font-size: var(--h-label); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+#viewSettings .seth { margin: 14px 0 4px; font-size: var(--h-label); color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
 #viewSettings .subopt { margin-left: 24px; }
 #viewSettings .subopt.needsoff { opacity: .55; }
 #viewSettings label.fieldw, #viewSettings label.fieldw > input { max-width: 560px; }
