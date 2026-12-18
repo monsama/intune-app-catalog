@@ -1317,7 +1317,7 @@ try {
         // 2.80.39: on an app's page the editor fills the page; closed, it is its usual size again (elsewhere too).
         {
           const ed = await page.evaluate(async n => { openAppPage(n); await editOnPage(n); const d = $('dlgApp'), on = d.open && d.classList.contains('maxed');
-            d.close(); const after = d.classList.contains('maxed'); showView('apps'); return { on, after }; }, testApp);
+            d.close(); await new Promise(r => setTimeout(r, 100)); const after = d.classList.contains('maxed'); showView('apps'); return { on, after }; }, testApp);
           check(ed.on && !ed.after, `${label}: the editor fills an app's page and is its usual size again once closed`, JSON.stringify(ed));
           await page.waitForSelector('#appPanel:not([hidden]) .pfacts', { timeout: 10000 }).catch(() => {});
         }
