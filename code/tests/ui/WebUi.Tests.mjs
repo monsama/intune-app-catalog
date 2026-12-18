@@ -513,7 +513,7 @@ try {
       await page.evaluate(had => { if (had) $('viewGroups').classList.add('noconn'); showView('updates'); }, hadNoconn);
 
       // Checks: runs, and says Intune wasn't checked.
-      await page.click('#tabChecks');
+      await page.click('#tabApps'); await page.click('#segChecks');
       await page.click('#btnRunChecks');
       await page.waitForFunction(() => document.getElementById('btnRunChecks').textContent === 'Run checks');
       // 2.32.0: said once - in the empty state, not again in the note above it.
@@ -862,7 +862,7 @@ try {
           if (linkBtn) linkBtn.click(); await new Promise(r => setTimeout(r, 30));
           api = keep2; swShowWin = false; swOpen = '';
           sorts.push(`${winHidden}/${winChip}/${winShown}/${sugText}/${linkCalls.join(';')}`);
-          $('swDetail').hidden = true; $('devEmpty').hidden = false;
+          showView('devices'); $('devEmpty').hidden = false;
           return { behind, behindMark, most, hidden, all, count, link, one, count2, stuck, scriptOk: script.includes("$AppId = '11111111-2222-3333-4444-555555555555'") && script.includes('Restart-Service -Name IntuneManagementExtension'), marks, none, rows, chips, shown, vers, devs, cat, ownPkg, sorts: sorts.join(' | ') };
         } finally { api = keep; }
       });
@@ -1055,7 +1055,7 @@ try {
       await a11y('Changes to send card');
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
       await page.evaluate(`api = window.__api; apps = apps.filter(a => a.name !== 'ZZ Unsent'); renderApps();`);
-      await page.click('#tabChecks');
+      await page.click('#tabApps'); await page.click('#segChecks');
 
       // Groups and Platform scripts: empty, explained.
       await page.click('#tabGroups');
@@ -1063,7 +1063,7 @@ try {
       await page.waitForSelector('#btnGroupsSetup:not([hidden])');
       check(!(await page.isVisible('#groupSearch')) && /needs the connection/.test(await page.textContent('#groupEmpty')), `${label}: Groups without a connection says so once, with a way to set it up`);
       await noOverflow('Groups'); await unnamed('Groups'); await a11y('Groups'); await shot('groups');
-      await page.click('#tabScripts');
+      await page.click('#tabDevices'); await page.click('#segScripts');
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('scriptNote').textContent));
       check(await page.isVisible('#setupBanner') && !(await page.getAttribute('#scriptNote', 'class')).includes('warntext'), `${label}: Platform scripts - the banner says it isn't connected, the page's note isn't a warning`);
       await noOverflow('Platform scripts'); await unnamed('Platform scripts'); await a11y('Platform scripts'); await shot('scripts');
@@ -1525,6 +1525,14 @@ try {
         check(/Add groups/.test(await page.textContent('#recentUndo')), `${label}: Recent changes names the last bulk change`, await page.textContent('#recentUndo'));
         check(/SG-ZZ-UI/.test(await page.textContent('#recentList')) || (await page.locator('#recentList > li').count()) > 0, `${label}: Recent changes lists the changes`);
         await a11y('Recent changes');
+        // 2.80.38: Activity - the same dialog has the notifications and this session's log as tabs; back to the changes.
+        await page.click('#acttab-log');
+        const actLog = await page.evaluate(() => ({ shown: !document.getElementById('actLog').hidden, lines: document.getElementById('actLogText').textContent.split('\n').filter(Boolean).length, changesHidden: document.getElementById('actChanges').hidden }));
+        await page.click('#acttab-notif');
+        const actNotif = await page.evaluate(() => !document.getElementById('actNotif').hidden && document.getElementById('actNotifList').children.length > 0);
+        await a11y('Activity, Notifications');
+        await page.click('#acttab-changes');
+        check(actLog.shown && actLog.lines > 0 && actLog.changesHidden && actNotif && !(await page.isHidden('#recentUndo')), `${label}: Activity - notifications, catalog changes and the log as tabs of one dialog`, JSON.stringify({ actLog, actNotif }));
         await page.click('#recentUndo .btn');
         await page.waitForSelector('#dlgAsk[open]');
         await page.click('#askOk');

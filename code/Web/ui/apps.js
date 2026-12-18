@@ -139,9 +139,8 @@ const filters = {
 };
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
 // All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
-// 2.80.37: In pilot too - a release under way, one click away here (Managed updates stays in the Show list: one more chip
-// put the row on two lines).
-const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo', 'pilot'];
+// In pilot and Managed updates stay in the Show list and on Releases (2.80.37: one more chip left no room in the row).
+const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo'];
 function renderViewChips() {
   const box = $('viewChips'); if (!box) return;
   const cur = showIntuneOnly ? '' : $('filter').value;
@@ -151,7 +150,7 @@ function renderViewChips() {
     if (k !== cur && !n) return '';
     // Pressed again: back to all apps. 2.57.1: as the counts beside them - the number first, in the colour of what it
     // means (work to do, a problem), then the words.
-    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info', pilot: 'warn' }[k] || '') : 'zero';
+    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info' }[k] || '') : 'zero';
     const t = opt.textContent;
     return el('button', { type: 'button', class: 'wchip ' + tone, 'aria-pressed': String(k === cur), title: `${t}: ${n} - click to show only these apps${k === cur ? ' (again: all apps)' : ''}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } },
       el('b', { text: String(n) }), el('span', { text: t.charAt(0).toLowerCase() + t.slice(1) }));
@@ -423,7 +422,10 @@ function updateActions() {
   setEnabled($('btnEditApp'), n === 1, n === 0 ? 'Select an app first.' : 'Select exactly one app to edit.');
   setEnabled($('btnDeploy'), n > 0, 'Select one or more apps first.');
   setEnabled($('btnPush'), n > 0 && notInIntune.length === 0, n === 0 ? 'Select one or more apps first.' : `Only apps already in Intune - send ${notInIntune.length === 1 ? notInIntune[0] : notInIntune.length + ' of the selected apps'} to Intune first.`);
-  $('btnDeploy').textContent = n > 1 ? `Send to Intune (${n})` : 'Send to Intune';
+  // 2.80.38: "Send changes" when every selected app only has changes waiting - just those go (sendSelected).
+  const changesOnly = n > 0 && typeof sendSelectedPlan === 'function' && !!sendSelectedPlan([...selected]);
+  $('btnDeploy').textContent = (changesOnly ? 'Send changes' : 'Send to Intune') + (n > 1 ? ` (${n})` : '');
+  $('btnDeploy').title = changesOnly ? 'Only what changed since the last send - settings, assignments, a new package - for the selected apps (More > Send to Intune sends everything again)' : 'Create or update the selected apps in Intune - package, settings and assignments';
   $('btnPush').textContent = n > 1 ? `Send assignments (${n})` : 'Send assignments';
 }
 
@@ -1350,8 +1352,42 @@ function whenText(iso) {
   const d = new Date(iso); if (isNaN(d)) return iso;
   return fmtWhen(d);
 }
+// 2.80.38: Activity - one dialog for the bell's notifications, the catalog's changes and the log; opened at a part.
+let actTab = 'changes';
+function actShow(k) {
+  actTab = k;
+  for (const b of document.querySelectorAll('[data-act-tab]')) { const on = b.dataset.actTab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  $('actNotif').hidden = k !== 'notif'; $('actChanges').hidden = k !== 'changes'; $('actLog').hidden = k !== 'log';
+  if (k === 'notif') actRenderNotif();
+  if (k === 'log') actRenderLog();
+  if (k === 'changes' && !recentData) openRecent();
+}
+function actRenderNotif() {
+  const close = () => $('dlgRecent').close();
+  const fresh = new Set(bellItems.filter(x => !bellSeen.has(x.key)).map(x => x.key));
+  $('actNotifNote').textContent = bellItems.length ? `${nWord(bellItems.length, 'notification')}${fresh.size ? `, ${fresh.size} new` : ''}` : '';
+  setEnabled($('btnActNotifRead'), fresh.size > 0, 'Nothing new.');
+  $('actNotifList').replaceChildren(...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
+    el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, close), el('span', { class: 'muted small', text: x.time })))
+    : [el('p', { class: 'muted', text: 'Nothing yet - what fails, and releases, promotions and withdrawals, show here.' })]));
+}
+function actRenderLog() {
+  const q = $('actLogFilter').value.trim().toLowerCase();
+  const lines = ($('jobLog').textContent || '').split('\n'), shown = q ? lines.filter(l => l.toLowerCase().includes(q)) : lines;
+  $('actLogText').textContent = shown.join('\n');
+  $('actLogNote').textContent = q ? `${shown.length} of ${lines.length} lines` : `${lines.length} lines - this session`;
+  $('actLogText').scrollTop = $('actLogText').scrollHeight;
+}
+function openActivity(tab) {
+  if (!$('dlgRecent').open) { if (wcResume('dlgRecent')) { actShow(tab || actTab); return; } $('recentFilter').value = ''; $('actLogFilter').value = ''; recentData = null; $('dlgRecent').showModal(); }
+  actShow(tab || 'changes');
+}
+for (const b of document.querySelectorAll('[data-act-tab]')) b.addEventListener('click', () => actShow(b.dataset.actTab));
+$('actLogFilter').addEventListener('input', actRenderLog);
+$('btnActNotifRead').addEventListener('click', () => { bellMarkRead(); actRenderNotif(); });
 async function openRecent() {
   if (!$('dlgRecent').open) { if (wcResume('dlgRecent')) return; $('recentFilter').value = ''; }
+  if (actTab !== 'changes') actShow('changes');
   $('recentNote').textContent = 'Reading...';
   if (!$('dlgRecent').open) $('dlgRecent').showModal();
   const r = await api('/api/catalog-history', { limit: 300 });
@@ -1396,7 +1432,7 @@ function renderRecent() {
   }) : [el('li', { class: 'muted rempty', text: q ? 'No change matches.' : 'No changes yet.' })]));
 }
 $('recentFilter').addEventListener('input', renderRecent);
-$('btnRecent').addEventListener('click', openRecent);
+$('btnRecent').addEventListener('click', () => openActivity('changes'));
 
 // ---------------------------------------------------------------- the Catalog menu (the whole catalog)
 const catMenu = $('catalogMenu');
@@ -1665,7 +1701,7 @@ function readDeploy() {
 // ---------------------------------------------------------------- deploy
 let deployPlan = [], deployNote = '';
 const sendingNow = new Set();
-$('btnDeploy').addEventListener('click', () => openDeploy([...selected]));
+$('btnDeploy').addEventListener('click', () => sendSelected([...selected]));
 function sendSummary(s, name) {
   // What Intune gets (2.48.3): a link that opens it in a card on hover or click - the row stays one line.
   // Laid out in parts (2.53.1): the facts, the commands as code, the groups as chips by role.

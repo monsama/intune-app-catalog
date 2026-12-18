@@ -3203,10 +3203,16 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 @media (hover: hover) { #devSoftware tr:not(:hover):not(:focus-within) .devswact button { opacity: 0; } }
 
 /* 2.80.37: the side panel's tabs - the app page's parts, one at a time. */
-.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--bd); margin: 4px 0 10px; overflow-x: auto; }
+.ptabs { display: flex; gap: 2px; border-bottom: 1px solid var(--bd); margin: 4px 0 10px; overflow-x: auto; flex-shrink: 0; /* the panel is a column that scrolls - the bar kept its height */ }
 .ptab { font: inherit; font-size: 13px; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 6px 10px; cursor: pointer; white-space: nowrap; }
 .ptab:hover { color: var(--fg); }
 .ptab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .ptab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .ptabbody .tablewrap { max-width: 100%; }
 .pprefl { margin: 8px 0; padding-left: 18px; }
+
+/* 2.80.38: Activity - notifications, catalog changes and the log in one dialog. */
+.acttabs { margin: 4px 0 10px; }
+.actnotif { max-height: 60vh; overflow: auto; }
+#actLogText { max-height: 60vh; min-height: 200px; }
+.bellfoot { border-top: 1px solid var(--bd2); padding: 8px 10px 4px; text-align: right; }

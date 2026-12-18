@@ -964,7 +964,7 @@ async function openUserLookup(q) {
   if (q === undefined) { q = ((await askText('Which user?\n\nTheir sign-in name, or the start of their name.', '', 'Look up')) || '').trim(); if (!q) return; }
   showView('devices');
   const seq = ++usrSeq;
-  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('swDetail').hidden = true; $('userDetail').hidden = false;
+  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = false;
   $('usrName').textContent = q; $('usrMeta').textContent = 'Reading from Entra ID and Intune...'; $('usrPick').replaceChildren();
   skeleton($('usrApps'), 4, 3); for (const id of ['usrDevices', 'usrGroups']) $(id).replaceChildren(el('span', { class: 'muted', text: 'Reading...' })); for (const id of ['usrAppCount', 'usrDevCount', 'usrGroupCount']) $(id).textContent = '';
   const r = await api('/api/user-apps', { q });
@@ -1145,7 +1145,8 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
   drawSoftware();
 });
 async function openSoftware(fresh) {
-  $('devEmpty').hidden = true; $('devDetail').hidden = true; $('userDetail').hidden = true; $('swDetail').hidden = false;
+  // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
+  if ($('viewSoftware').hidden) { showView('software'); if (!fresh) return; }
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });
@@ -1303,7 +1304,7 @@ $('swFilter').addEventListener('input', () => drawSoftware());
 let devOpenSeq = 0;
 async function openDevicePage(id) {
   const seq = ++devOpenSeq;
-  $('devEmpty').hidden = true; $('devDetail').hidden = false; $('swDetail').hidden = true; $('userDetail').hidden = true;
+  $('devEmpty').hidden = true; $('devDetail').hidden = false; $('userDetail').hidden = true;
   setEnabled($('btnDevSync'), false, 'Reading the device...'); setEnabled($('btnDevHelp'), false, 'Reading the device...');
   setEnabled($('btnDevSummary'), false, 'Reading the device...'); $('btnDevSummary').textContent = 'Error summary...'; $('btnDevSummary').classList.remove('hasdot'); devSum = null;
   { const b = $('btnDevOlder'); devCur = null; b.textContent = 'Bring up to date...'; b.classList.remove('primary'); setEnabled(b, false, 'Reading the device...'); }

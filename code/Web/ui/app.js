@@ -31,7 +31,7 @@
     // the box stayed off, and every later check skipped the settings and groups in Intune).
     $('chkDetails').checked = true;
     const shownN = shownFindings().length;
-    if (shownN) $('tabChecks').dataset.count = shownN;
+    if (shownN) { $('tabChecks').dataset.count = shownN; $('segChecks').dataset.count = shownN; }
     if (shownN) activity(`${stamp()} Checks at start: ${nWord(shownN, 'finding')} - see Checks.`);
   }
 })();

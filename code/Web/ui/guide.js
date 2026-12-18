@@ -1331,9 +1331,10 @@ function sendChangesNow(names) {
 // Everything waiting to go to Intune (2.64.0), for every app at once: what each app's stage says it needs - its changed
 // settings and groups (Changes to send), its new package (New package to send, Rebuild package - built first), the same
 // version's package replaced (managed updates). One card, a step per kind; one app failing doesn't stop the others.
-function pendingSends() {
+function pendingSends(only) {
   const out = { settings: [], groups: [], deploy: [], replace: [] };
   for (const a of apps) {
+    if (only && !only.includes(a.name)) continue;
     if (!a.hasAppId || a.busy || tenantState(a) === 'missing') continue;
     const k = stageOf(a).key;
     const unsent = () => { const u = (a.unsent || '').split(',').filter(Boolean); if (u.includes('settings')) out.settings.push(a.name); if (u.includes('groups')) out.groups.push(a.name); };
@@ -1348,8 +1349,8 @@ function pendingSends() {
   out.names = [...new Set([...out.settings, ...out.groups, ...out.deploy, ...out.replace])];
   return out;
 }
-async function sendAllPending() {
-  const p = pendingSends();
+async function sendAllPending(only) {
+  const p = pendingSends(Array.isArray(only) ? only : null);
   if (!p.names.length) { toast('Nothing is waiting to be sent - Intune has what the catalog has.'); return; }
   const line = (l, n) => n.length ? `\n${l}: ${n.join(', ')}` : '';
   if (!(await ask(`Send everything waiting for ${nWord(p.names.length, 'app')}?\n${line('Settings', p.settings)}${line('Assignments', p.groups)}${line('New package (built first when needed)', p.deploy)}${line('Package replaced (same version)', p.replace)}\n\nOne app failing doesn't stop the others; the card says which.`, { ok: 'Send all', danger: false }))) return;
@@ -1363,6 +1364,15 @@ async function sendAllPending() {
 // Build and send (2.55.0): the package built, then sent - two steps of one card.
 // Built and sent, always (sweep 2.72.0): new scripts need a new package even where none was built here yet (another PC,
 // a cleared folder) - sendSettingsNow sent only the settings then, and Intune kept the old scripts with the new detection.
+// 2.80.38: the toolbar's one Send for the selected apps - when each of them is in Intune and has something waiting, only
+// what changed goes (settings, assignments, a new package - as Send all does); otherwise Send to Intune as before.
+function sendSelectedPlan(names) {
+  const list = names.map(n => apps.find(a => a.name === n)).filter(Boolean);
+  if (!list.length || list.some(a => !a.hasAppId)) return null;
+  const p = pendingSends(names);
+  return p.names.length === list.length ? p : null;
+}
+function sendSelected(names) { if (sendSelectedPlan(names)) sendAllPending(names); else openDeploy(names); }
 function buildSendNamed(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
   if (a.managed) { a.packageStale = true; sendWithPackage(name); } else buildAndSendFlow(name);
@@ -1596,7 +1606,8 @@ function apHead(a) {
 }
 // One page (2.49.1): the overview, the devices, the versions and the test one under the other - the bar above jumps
 // to a part instead of hiding the others.
-const apParts = [['overview', ''], ['settings', 'Settings'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
+// 2.80.38: Rollout too - the same parts as the side panel's tabs, with Settings and Test besides.
+const apParts = [['overview', ''], ['rollout', 'Rollout'], ['settings', 'Settings'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
 async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
@@ -1640,6 +1651,7 @@ function apRefreshPart(k) {
 }
 async function apRenderPart(a, seq, body, tab) {
   if (tab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
+  if (tab === 'rollout') { await panelRollout(a, body); return; }
   if (tab === 'devices') {
     if (!a.hasAppId) { body.replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Not in Intune yet' }), el('p', { text: 'Once it is sent, every device that gets it shows here - installed, failed (with the error explained), pending.' }), el('button', { class: 'btn primary', text: 'Prepare deployment...', onclick: () => makeReady([a.name]) }))); return; }
     const r = await api('/api/install-status', { name: a.name, fresh: apFresh });

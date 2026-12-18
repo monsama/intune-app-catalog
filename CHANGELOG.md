@@ -1,10 +1,20 @@
 # Changelog
 
-## 2.80.37
+## 2.80.38
 
+- One place for what happened: the dialog "Activity" has three tabs.
+  - Notifications: what the bell shows, all of it.
+  - Catalog changes: the former Recent changes, with Undo.
+  - Log: this session's log, with a filter.
+  The bell's list has "All activity..." at its foot, and the clock button on the Apps page opens Catalog changes. Ctrl+K finds "Activity". Settings > Diagnostics keeps its live log.
+- One Send for the selected apps. When each of them is in Intune and has something waiting, the Apps toolbar's button reads "Send changes" and sends only what changed: settings, assignments, or a new package. It says which before it starts. Otherwise it is "Send to Intune" as before. More > Send to Intune... still sends everything again.
+- Fewer places in the menu on the left: Home, Apps, Groups, Devices, Settings.
+  - Apps has four views above it: Apps, Releases, Software (moved from Devices) and Checks (moved from the menu). Checks still shows its count.
+  - Devices has two views: Devices and Platform scripts (moved from the menu).
+  - The Software button on Devices and "Show vulnerable programs" in Settings > Security open the Software view.
+- An app's page has the side panel's Rollout part too: Overview, Rollout, Settings, Devices, Versions, Activity and Test.
 - Apps and their updates are closer together:
   - The Updates view is now called Releases, beside Apps.
-  - The Apps list has the chip "In pilot", so a release under way is one click away there too.
   - The Releases toolbar keeps the main steps (Release all, Promote ready, Check winget). Names on devices, By device, Get new installers, Check downloads and the Compliance report moved into a More menu.
 - An app's side panel has the app page's parts as tabs: Overview, Rollout, Devices, Versions and Activity, so one app is looked at in one place. The tab chosen last stays.
 - The new Rollout tab says where the app's release stands: the version everyone has, the version in release with its ring and status, its devices, a newer version, and earlier releases. It also shows what went wrong with this package before, and the release steps (release, next ring, promote, withdraw, roll back). An app without managed updates says how it is updated and offers to turn managed updates on.
