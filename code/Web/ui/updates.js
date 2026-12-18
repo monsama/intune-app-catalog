@@ -149,6 +149,7 @@ function renderUpdates() {
       el('td', { class: 'notes' }, ...updNotes(x)),
       el('td', { class: 'act' }, el('div', { class: 'fixes' }, ...acts)));
   }));
+  relaxSoon($('updGrid'));
 }
 
 // What to know about an app, as quiet notes in their own column (2.48.2) - not beside its name.
@@ -157,7 +158,7 @@ function selfUpdHint(x) { return x.managed && x.kind === 'winget' && !x.updatesI
 function updNotes(x) {
   const n = [];
   // Detection without a version (2.47.2): Intune can't tell its versions apart - no managed updates, no version reports.
-  if (x.detectionProblem) n.push(el('span', { class: 'pill quiet', text: 'detection ignores version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }));
+  if (x.detectionProblem) n.push(el('span', { class: 'pill quiet', text: 'detects no version', title: `${x.detectionProblem}\n\nIntune only sees that it is there, not which version - so it can't have managed updates and devices on an older version stay "installed". Give it a detection rule that compares the version (editor, Detection) to change that.` }));
   if (x.download && ['gone', 'notinwinget'].includes(x.download.status)) n.push(el('span', { class: 'pill quiet errq', text: x.download.latestOnly ? 'download gone (latest only)' : 'download gone', title: `${x.download.text}\n(checked ${x.download.at})` }));
   if (x.ownRule) n.push(el('span', { class: 'pill quiet', text: 'own release rule', title: 'It has a release rule of its own (editor, Updates)' }));
   if (x.autoRelease) n.push(el('span', { class: 'pill quiet', text: 'released automatically', title: 'The nightly run releases new versions of it by itself' }));

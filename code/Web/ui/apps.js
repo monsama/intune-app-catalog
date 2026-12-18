@@ -382,6 +382,7 @@ function renderApps() {
   // "only in Intune" shows its rows also with an empty catalog (adding them is how a new catalog starts).
   $('emptyState').hidden = apps.length > 0 || showIntuneOnly;
   $('grid').hidden = apps.length === 0 && !showIntuneOnly;  updateTenantBanner();
+  relaxSoon($('grid'));
 }
 function selectRow(name, e) {
   if (e.shiftKey && lastClicked && visible.includes(lastClicked)) {

@@ -3930,6 +3930,19 @@ $ssLog = & {
     $r = @((Set-SetupValue 'HKCU:\A' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\B' 'TaskbarDa' 0 -Protected 'Widgets protected'), (Set-SetupValue 'HKCU:\C' 'Other' 0))
     @{ r = $r; said = @($said) } }
 Assert-True ($ssFn -and -not @($ssLog.r | Where-Object { $_ }).Count -and $ssLog.said.Count -eq 2 -and $ssLog.said[0] -eq '  Widgets protected' -and $ssLog.said[1] -like '  not set: HKCU:\C\Other (*disk full*') "Set-SetupValue (2.80.17): a protected value is said once and plainly, another refusal with its error" ($ssLog.said -join ' | ')
+# 2.80.31: a higher settings version doesn't overwrite what users changed - the profiles already on the PC only the first
+# time (or with $OverwriteUsers); the language's sign-in step raised only for a new choice (or with $OverwriteUsers).
+$spFn = $ssAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-SetupProfilesDue' }, $true)
+$spRes = & { . ([scriptblock]::Create($spFn.Extent.Text)); @((Test-SetupProfilesDue '' $false), (Test-SetupProfilesDue '1' $false), (Test-SetupProfilesDue '1' $null), (Test-SetupProfilesDue '1' $true)) }
+$avFn = $lgAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Get-LanguageActiveSetupVersion' }, $true)
+$avRes = & { . ([scriptblock]::Create($avFn.Extent.Text))
+    @((Get-LanguageActiveSetupVersion '' '' '2|de-CH|de-CH|de-CH|223|0807:00000807' '2' $false),
+        (Get-LanguageActiveSetupVersion '2,1,0,0' '2|de-CH|de-CH|de-CH|223|0807:00000807' '2|de-CH|de-CH|de-CH|223|0807:00000807' '2' $false),
+        (Get-LanguageActiveSetupVersion '2,1,0,0' '2|de-CH|de-CH|de-CH|223|0807:00000807' '3|de-CH|de-CH|de-CH|223|0807:00000807' '3' $false),
+        (Get-LanguageActiveSetupVersion '2,1,0,0' '2|de-CH|de-CH|de-CH|223|0807:00000807' '3|de-CH|de-CH|de-CH|223|0807:00000807' '3' $true),
+        (Get-LanguageActiveSetupVersion '2,1,0,0' '2|de-CH|de-CH|de-CH|223|0807:00000807' '2|fr-CH|fr-CH|fr-CH|223|100C:0000100C' '2' $false)) }
+$dtTxt = (Get-Content -LiteralPath (Join-Path $setDir 'DesktopDefaults.ps1') -Raw) + (Get-Content -LiteralPath (Join-Path $setDir 'Wallpaper.ps1') -Raw)
+Assert-True ($spFn -and ($spRes -join ',') -eq 'True,False,False,True' -and $avFn -and ($avRes -join ' ') -eq '2,1,0,0 2,1,0,0 2,1,0,0 2,2,0,0 2,2,0,0' -and ([regex]::Matches($dtTxt, '(?m)^\$OverwriteUsers = \$false\r?$')).Count -eq 2 -and $lpTxt -match '(?m)^\$OverwriteUsers = \$false\r?$' -and (Get-Content -LiteralPath (Join-Path $setDir 'Common.ps1') -Raw) -match 'if \(\$profilesDue\)') "Set-up apps (2.80.31): a higher settings version leaves existing profiles and users' language settings as they are - only the first time, a new choice, or `$OverwriteUsers" "$($spRes -join ',') / $($avRes -join ' ')"
 # 2.80.17: several language apps - the key after the choice's lines (none for the first); a PC in two apps' groups: the
 # second time one would overwrite the other it stops; a PC moved to another group once, or the same app again, goes on.
 $lhK = Get-LanguageScriptHead 'fr-CH' -Key 'fr-CH'

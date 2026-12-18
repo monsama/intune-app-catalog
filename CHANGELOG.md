@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.80.31
+
+- No text cut with "..." while there is room for it: the Apps and Updates lists give names, second lines ("Custom installer · updates not managed"), versions and note pills the room their table has to spare. The caps that keep a table inside its window stay; on a wider window the text gets the rest - again when the window or a side panel changes size. Rows stay one line.
+- Updates: the note "detection ignores version" is "detects no version" now (its tooltip says the rest), and a note wraps inside its pill rather than being cut when the column is narrow.
+- Windows set-up apps don't overwrite what users changed: a higher $SettingsVersion in desktop defaults or the desktop wallpaper sets the PC and the default profile (new users) again, and the profiles already on the PC only the first time. Windows language and region gives its users their settings again only for a new choice (another language, region or keyboard), not for a higher settings version. $OverwriteUsers = $true at the top of a script does it for everyone, e.g. a new company wallpaper for all. A script that is only updated (same settings version) runs nothing on PCs that have it, as before.
+- A layout test for this kind of case: on every page the layout tests open, at every window size, each text cut with "..." is let out for a moment - if its table still fits its box and the page doesn't scroll sideways, the test fails.
+
 ## 2.80.30
 
 - Help the user... on a device's page: helping a user at their PC with Quick Assist (Microsoft's, in Windows) in three steps - Ctrl + Windows key + Q on your PC gives a code; type it in and a message for the user with the code is copied (German when the browser is), to send by Teams or mail; they enter it and allow you to look or take control. With the device's primary user, Windows version and last sync beside it; Remote Help in Intune (Intune Suite) opens the device in Intune instead. Quick Assist can't be embedded or started from a web page - Microsoft allows neither.

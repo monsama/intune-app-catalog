@@ -6,13 +6,19 @@
 #   Lock screen- the same picture (Windows Enterprise and Education - on Pro it is Windows' own picture).
 # A default, not a rule: it goes into the default profile (everyone who signs in for the first time) and into the
 # profiles already on the PC (after they sign in again) - each user can change it afterwards. Another picture: put it
-# in the packages folder, raise $SettingsVersion (Install.ps1 and the detection script) and send it again.
+# in the packages folder, raise $SettingsVersion (Install.ps1 and the detection script) and send it again - new users get
+# it then; for the profiles already on the PC too (overwriting a picture their users chose), set $OverwriteUsers = $true.
 # Log: C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsWallpaper.log
 
 $SettingsVersion = '1'
 $SetupName = 'Windows desktop wallpaper'
 $MarkerKey = 'HKLM:\SOFTWARE\IntuneAppCatalog\Setup\WindowsWallpaper'
 $LogName = 'WindowsWallpaper'
+# 2.80.31: a higher $SettingsVersion sets the PC and the default profile (new users) again - the profiles already on the
+# PC only the first time, so what their users changed since stays. $true: those profiles get it again too.
+$OverwriteUsers = $false
+# Only $true overwrites - anything else typed here counts as off.
+if ($OverwriteUsers -isnot [bool]) { $OverwriteUsers = $false }
 # Common.ps1 below reads these four - all of them must be set.
 if (-not ($SettingsVersion -and $SetupName -and $MarkerKey -and $LogName)) { exit 1 }
 $LockScreenKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
