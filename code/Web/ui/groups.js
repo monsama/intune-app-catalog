@@ -1340,7 +1340,7 @@ async function openDevicePage(id) {
   const rows = (r.assigned || []).slice().sort((p, q) => rank(p) - rank(q) || String(p.app).localeCompare(String(q.app)));
   $('devApps').replaceChildren(...(rows.length ? rows.map(x => { const st = state_(x); return el('tr', {},
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
-    el('td', {}, el('span', { class: 'pill fixw ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why inl', text: 'via ' + x.via.join(', ') })),
+    el('td', { class: 'devassign' }, el('span', { class: 'pill ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why inl', text: 'via ' + x.via.join(', ') })),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
     el('td', { class: 'devinv' }, el('span', { class: 'pill fixw ' + st[0], text: st[1] })),
     el('td', { class: 'devstate', 'data-app': x.app }, x.inIntune && x.role !== 'Excluded' ? el('span', { class: 'muted', text: '…' }) : el('span', { class: 'muted', text: '-' }))); })
@@ -1351,7 +1351,7 @@ async function openDevicePage(id) {
   const other = [...(r.older || []).map(x => ({ ...x, old: true })), ...(r.current || [])].filter(x => !mine.has(x.app));
   // 2.80.36: catalog apps on it that none of its groups gives - in the same table, below the assigned ones.
   $('devOther').replaceChildren(...other.map(x => el('tr', {}, el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
-    el('td', {}, el('span', { class: 'pill fixw muted', text: 'Not assigned', title: 'Found by Intune\'s inventory, but none of its groups gives it - installed by hand, or by an older assignment' })),
+    el('td', { class: 'devassign' }, el('span', { class: 'pill muted', text: 'Not assigned', title: 'Found by Intune\'s inventory, but none of its groups gives it - installed by hand, or by an older assignment' })),
     el('td', { class: 'mono' + (x.old ? ' warntext' : ''), text: x.version, title: x.why ? `Older, but ${x.why}` : '' }), el('td', { class: 'mono', text: x.current || '-' }),
     el('td', {}, el('span', { class: 'pill fixw ' + (x.old ? 'warn' : 'ok'), text: x.old ? 'Older' : 'Up to date' })), el('td', {}, el('span', { class: 'muted', text: '-' })))));
   devSw = r.software || []; drawDevSoftware();

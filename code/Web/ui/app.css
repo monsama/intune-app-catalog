@@ -3198,5 +3198,6 @@ td.devswact { white-space: nowrap; text-align: right; }
 /* 2.80.36: a device's page, shorter - the assignment's group on the pill's line; the catalog apps no group gives under a
    line of their own; Uninstall... shown on the row the pointer is on (always on touch screens and with the keyboard). */
 .plan td .why.inl { display: inline; margin: 0 0 0 6px; }
+.plan td.devassign { min-width: 16ch; }
 tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 @media (hover: hover) { #devSoftware tr:not(:hover):not(:focus-within) .devswact button { opacity: 0; } }
