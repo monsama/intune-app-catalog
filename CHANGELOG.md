@@ -6,6 +6,11 @@
 - The software panel shows the CVEs per installed version, linked to the NVD, and the NVD product the program is looked up by. You can change it (vendor:product), set it to none, or let it be guessed again.
 - The nightly vulnerability lookup now also covers the products of the programs on your devices. The nightly report names programs outside the catalog with a critical vulnerability (CVSS 9 or higher).
 - Settings > Automation has a field for a free NVD API key. With a key the nightly run looks up about 400 products instead of 40. The key stays on the server; the page only learns whether one is saved.
+- A Store or MSIX package's publisher shows its organisation instead of the full certificate subject (CN=..., O=..., L=...). A Store ID shows as "Store publisher". The full text is in the tooltip.
+- A version that is not a version (Intune sometimes reports a folder path) shows as "(no version)".
+- In a software panel, the version bars now start in one line.
+- A device's software list says "Uninstall..." for every program. The panel says "Uninstall from devices..." for every program too.
+- Filter chips show their count as a badge.
 
 ## 2.80.34
 

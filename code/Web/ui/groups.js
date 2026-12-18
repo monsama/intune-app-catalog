@@ -1024,7 +1024,7 @@ function devChips(all) {
   devNewestRev = {}; { const c = {}; for (const r of all.map(devRev).filter(Boolean)) { c[r.build] = c[r.build] || {}; c[r.build][r.rev] = (c[r.build][r.rev] || 0) + 1; }
     for (const b of Object.keys(c)) devNewestRev[b] = +Object.entries(c[b]).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0][0]; }
   $('devChips').replaceChildren(...devViews.map(([k, t, f]) => [k, t, all.filter(f).length]).filter(([k, , n]) => n || devOnly === k)
-    .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), text: `${t} ${n}`, onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } })));
+    .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } }, t, ' ', el('span', { class: 'chipn', text: String(n) }))));
 }
 async function devLoadAll(fresh) {
   if (devAll && !fresh) return devAll;
@@ -1089,15 +1089,28 @@ $('devFind').addEventListener('keydown', e => {
 });
 // All software on the device (2.80.26): Intune's inventory as it is - the catalog app it is said beside it.
 let devSw = [];
+// 2.80.35: what a list shows for a publisher and a version. A Store / MSIX package's publisher is its certificate's
+// subject (CN=..., O=..., L=...) - its organisation shown, else its name; a Store ID (a GUID) is said as one. The full
+// text stays in the tooltip. A "version" Intune took from somewhere else (a folder path, a sentence) isn't shown as one.
+function swPub(p) {
+  p = String(p || '');
+  if (!/^CN=/i.test(p)) return el('span', { text: p });
+  const part = k => { const m = p.match(new RegExp(`(?:^|,\\s*)${k}=("([^"]*)"|[^,]*)`, 'i')); return m ? (m[2] !== undefined ? m[2] : m[1]).trim() : ''; };
+  const o = part('O'), cn = part('CN');
+  const text = o || (/^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/i.test(cn) ? 'Store publisher' : cn) || p;
+  return el('span', { text, title: p });
+}
+const swVerOk = v => !!v && v.length <= 40 && !/[\\/:]|\s{2,}/.test(v);
+function swVer(v) { v = String(v || ''); return swVerOk(v) ? el('span', { class: 'mono', text: v }) : v ? el('span', { class: 'muted', text: '(no version)', title: `Intune reports "${v}" as its version` }) : el('span', { class: 'muted', text: '-' }); }
 function drawDevSoftware() {
   const q = ($('devSwFilter').value || '').trim().toLowerCase();
   const rows = devSw.filter(x => !q || `${x.name} ${x.publisher} ${x.app}`.toLowerCase().includes(q));
   $('devSwCount').textContent = devSw.length ? `(${q ? `${rows.length} of ` : ''}${devSw.length})` : '';
-  $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'wrapany muted', text: x.publisher || '' }),
+  $('devSoftware').replaceChildren(...(rows.length ? rows.map(x => el('tr', {}, el('td', { class: 'wrapany', text: x.name }), el('td', {}, swVer(x.version)), el('td', { class: 'wrapany muted' }, swPub(x.publisher)),
     el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app, 'overview') }) : ''),
     // 2.80.34: off this device - a catalog app by its own uninstall (its uninstall group), another program by a "Remove ..." app.
-    el('td', { class: 'devswact' }, !devCur || !devCur.id ? '' : x.app ? (!(apps.find(a => a.name === x.app) || {}).msHint ? el('button', { type: 'button', class: 'btn small', text: 'Uninstall here...', title: `Take ${x.app} off ${devCur.name} - its uninstall command, through its uninstall group`, onclick: () => targetDevices(x.app, 'uninstallFor', [devCur.id]) }) : '')
-      : !/^CN=/.test(x.publisher || '') ? el('button', { type: 'button', class: 'btn small', text: 'Remove here...', title: `Take ${x.name} off ${devCur.name} - a "Remove ..." app runs its uninstaller there`, onclick: () => removeProgramFrom(x.name, x.publisher, [devCur.id]) }) : '')))
+    el('td', { class: 'devswact' }, !devCur || !devCur.id ? '' : x.app ? (!(apps.find(a => a.name === x.app) || {}).msHint ? el('button', { type: 'button', class: 'btn small', text: 'Uninstall...', title: `Take ${x.app} off ${devCur.name} - its uninstall command, through its uninstall group`, onclick: () => targetDevices(x.app, 'uninstallFor', [devCur.id]) }) : '')
+      : !/^CN=/.test(x.publisher || '') ? el('button', { type: 'button', class: 'btn small', text: 'Uninstall...', title: `Take ${x.name} off ${devCur.name} - a "Remove ..." app runs its uninstaller there`, onclick: () => removeProgramFrom(x.name, x.publisher, [devCur.id]) }) : '')))
     : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: devSw.length ? 'Nothing matches the filter.' : 'Intune lists nothing on it yet - its inventory comes in after the device checks in.' }))]));
 }
 $('devSwFilter').addEventListener('input', drawDevSoftware);
@@ -1148,9 +1161,9 @@ function drawSoftware() {
     // 2.80.35: a known vulnerability (NVD) in a version on devices.
     ...(all.some(x => x.cve) ? [['vuln', 'Vulnerable', x => !!(x.cve && x.cve.max)]] : []), ['multi', 'Several versions', x => x.versions.length > 1]];
   if (swOnly === 'nowinget' && !swWinget) swOnly = '';
-  $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${base.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })),
+  $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), onclick: () => { swOnly = k; drawSoftware(); } }, t, ' ', el('span', { class: 'chipn', text: String(base.filter(f).length) }))),
     // 2.80.32: Windows' own packages - hidden until shown (they're half of the list on most PCs, and nothing to manage here).
-    nWin ? el('button', { type: 'button', class: 'chip swwin', 'aria-pressed': String(swShowWin), text: `Windows' own packages ${nWin}`, title: swShowWin ? 'Shown - click to leave them out again' : 'Left out: frameworks, runtimes, AI workloads, language packs, codecs and the apps Windows comes with. Click to show them.', onclick: () => { swShowWin = !swShowWin; drawSoftware(); } }) : '');
+    nWin ? el('button', { type: 'button', class: 'chip swwin', 'aria-pressed': String(swShowWin), title: swShowWin ? 'Shown - click to leave them out again' : 'Left out: frameworks, runtimes, AI workloads, language packs, codecs and the apps Windows comes with. Click to show them.', onclick: () => { swShowWin = !swShowWin; drawSoftware(); } }, "Windows' own packages", ' ', el('span', { class: 'chipn', text: String(nWin) })) : '');
   const f = (views.find(v => v[0] === swOnly) || views[0])[2];
   const cmp = swCmp[swSort] || swCmp.devices;
   // Ties by name, so the order is the same each time.
@@ -1165,8 +1178,8 @@ function drawSoftware() {
   for (const x of rows.slice(0, 1000)) {
     const open = swOpen === x.name;
     out.push(el('tr', { class: 'swrow' + (open ? ' open' : ''), tabindex: '0', title: 'Show its versions and the devices they are on', onclick: () => { swOpen = open ? '' : x.name; drawSoftware(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swOpen = open ? '' : x.name; drawSoftware(); } } },
-      el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'wrapany muted', text: x.publisher || '' }), el('td', { text: String(x.devices) }),
-      el('td', {}, el('span', { class: 'mono', text: x.versions.length === 1 ? (x.versions[0].version || '-') : `${x.versions.length} versions` }),
+      el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'wrapany muted' }, swPub(x.publisher)), el('td', { text: String(x.devices) }),
+      el('td', {}, x.versions.length === 1 ? swVer(x.versions[0].version) : el('span', { text: `${x.versions.length} versions` }),
         // 2.80.27: winget has a newer one - on how many devices it is older.
         x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
       el('td', {}, swRisk(x)),
@@ -1226,7 +1239,7 @@ function swDetail(x) {
     const old = !!(wg && !wg.lags && v.version && cmpVersion(v.version, wg.version) < 0);
     const fill = el('span'); fill.style.width = `${Math.max(3, Math.round(100 * (v.devices || 0) / maxDev))}%`;
     return el('div', { class: 'swver' + (old ? ' old' : '') },
-      el('span', { class: 'mono swvnum', text: v.version || '(no version)' }),
+      el('span', { class: 'swvnum', title: v.version || '' }, swVer(v.version)),
       el('span', { class: 'swtag' }, (() => { const cv = x.cve && x.cve.versions && x.cve.versions[v.version];
         if (cv) return el('span', { class: `pill ${swCls(cv.max)}`, text: `${cv.count} CVE${cv.count === 1 ? '' : 's'} · ${cv.max}`, title: cv.ids.join(', ') + (cv.count > cv.ids.length ? ', ...' : '') });
         return v.version && v.version === newest ? el('span', { class: 'pill ok', text: 'newest here' }) : old ? el('span', { class: 'pill warn', text: 'older than winget' }) : ''; })()),
@@ -1263,7 +1276,7 @@ function swDetail(x) {
   if (x.app) acts.push(el('div', { class: 'swact' }, el('button', { type: 'button', class: 'btn small', text: `Open ${x.app}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })));
   // Off the devices - an app of its own that runs its uninstaller (not for a catalog app, nor a Store / MSIX package).
   // Off the devices - all that have it, the ones chosen, or none yet (its editor then); a catalog app by its own uninstall.
-  if (!x.app && !/^CN=/.test(x.publisher || '')) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Remove from devices...', title: `A script app that takes ${x.name} off chosen devices - its own uninstaller, silently`, onclick: async e => {
+  if (!x.app && !/^CN=/.test(x.publisher || '')) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Uninstall from devices...', title: `A script app that takes ${x.name} off chosen devices - its own uninstaller, silently`, onclick: async e => {
     e.stopPropagation();
     const devs = await swDevicesOf(x); if (!devs) return;
     const ids = await chooseDevices({ title: `Remove ${x.name} from which devices?`, text: `The devices that have it - untick the ones that keep it. A script app "Remove ..." runs its uninstaller there, silently (every version, every entry Windows lists). Nothing happens before it is sent.`, devices: devs, ok: 'Continue' });
@@ -1272,9 +1285,10 @@ function swDetail(x) {
   } })));
   if (x.app && !(apps.find(a => a.name === x.app) || {}).msHint) acts.push(el('div', { class: 'swact swdanger' }, el('button', { type: 'button', class: 'btn small danger', text: 'Uninstall from devices...', title: `Take ${x.app} off chosen devices - its uninstall command, through its uninstall group`, onclick: e => { e.stopPropagation(); uninstallCatalogApp(x.app, x); } })));
   return el('div', { class: 'swpanel' },
-    el('div', { class: 'swvers' }, el('h4', { text: `Versions (${vers.length})` }), ...rows, more),
+    // The bars start in one line: the version column as wide as its longest version (at most 24 characters).
+    el('div', { class: 'swvers', style: `--swvw: ${Math.min(24, Math.max(8, ...shown.map(v => swVerOk(v.version) ? v.version.length : 12))) + 1}ch` }, el('h4', { text: `Versions (${vers.length})` }), ...rows, more),
     el('div', { class: 'swside' },
-      el('div', { class: 'swfacts' }, ...fact('Publisher', x.publisher || '-'), ...fact('Devices', `${x.devices} in ${nWord(vers.length, 'version')}`),
+      el('div', { class: 'swfacts' }, ...fact('Publisher', x.publisher ? swPub(x.publisher) : '-'), ...fact('Devices', `${x.devices} in ${nWord(vers.length, 'version')}`),
         ...fact('Catalog', x.app ? el('span', {}, x.app, el('span', { class: 'muted', text: ` - ${swHowText[x.how] || 'by its name'}` })) : el('span', { class: 'muted', text: x.suggest ? `not in it - looks like ${x.suggest}` : 'not in it' })),
         ...fact('winget', wgFact), ...swCveFacts(x)),
       acts.length ? el('div', { class: 'swacts' }, ...acts) : ''));
