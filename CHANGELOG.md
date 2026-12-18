@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.80.35
+
+- Devices > Software shows known vulnerabilities for every program on your devices, not only catalog apps. A new Risk column gives the highest CVSS score of the installed versions. A Vulnerable filter and a sort by risk put the worst programs first.
+- The software panel shows the CVEs per installed version, linked to the NVD, and the NVD product the program is looked up by. You can change it (vendor:product), set it to none, or let it be guessed again.
+- The nightly vulnerability lookup now also covers the products of the programs on your devices. The nightly report names programs outside the catalog with a critical vulnerability (CVSS 9 or higher).
+- Settings > Automation has a field for a free NVD API key. With a key the nightly run looks up about 400 products instead of 40. The key stays on the server; the page only learns whether one is saved.
+
 ## 2.80.34
 
 - Devices > Software, an open row: its versions beside a card - newest first, a bar for how many devices have each, those older than winget's marked; with many versions the first five and Show all. The card says who publishes it, on how many devices, whether and how it is in the catalog and what winget has, with what can be done below it (Remove from devices set apart). Devices opens and closes a version's devices in place.

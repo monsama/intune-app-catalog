@@ -739,7 +739,25 @@ function Global:Get-WebSoftware {
         }
     }
     catch { Write-Log "[WARN] Software: winget's index couldn't be read for newer versions - $($_.Exception.Message)" }
-    $value = @{ ok = $true; items = $items; truncated = [bool]$r.value.More; at = [DateTime]::UtcNow.ToString('o'); wingetRead = $wingetRead }
+    # 2.80.35: each program's known vulnerabilities per version (the NVD's answers kept - no lookup here): its product, and
+    # for each version how many, the highest CVSS and the first ids; the program's worst version on top.
+    $cveOn = [bool]($Global:App.ReleasePolicy -and $Global:App.ReleasePolicy.CveCheck)
+    foreach ($it in @($items)) {
+        try {
+            $p = Get-WebSoftwareProduct -Item $it -Apps $catApps
+            # No product (none known, or set to none): still said, so the panel can offer to set one.
+            if (-not $p) { $it['cve'] = [ordered]@{ product = ''; checked = $false; max = 0.0; devices = 0; versions = [ordered]@{} }; continue }
+            $worst = 0.0; $n = 0; $checked = $false; $per = [ordered]@{}
+            foreach ($v in @($it.versions)) {
+                $c = Get-WebProductCves -Product $p -Version ([string]$v.version)
+                if ($c.checked) { $checked = $true }
+                if ($c.count) { $per[[string]$v.version] = [ordered]@{ count = $c.count; max = $c.max; ids = @($c.ids | Select-Object -First 5); items = @($c.items | Select-Object -First 5) }; if ($c.max -gt $worst) { $worst = [double]$c.max }; $n += [int]$v.devices }
+            }
+            $it['cve'] = [ordered]@{ product = $p; checked = $checked; max = $worst; devices = $n; versions = $per }
+        }
+        catch { }
+    }
+    $value = @{ ok = $true; items = $items; truncated = [bool]$r.value.More; at = [DateTime]::UtcNow.ToString('o'); wingetRead = $wingetRead; cveOn = $cveOn }
     $Global:App.SoftwareCache = @{ At = [DateTime]::UtcNow; Value = $value }
     return $value
 }

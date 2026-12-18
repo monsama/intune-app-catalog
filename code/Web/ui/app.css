@@ -3172,3 +3172,7 @@ dialog.devchoose { width: min(560px, calc(100vw - 32px)); }
 .devchlist label:hover { background: var(--hover); }
 .devchname { overflow-wrap: anywhere; }
 td.devswact { white-space: nowrap; text-align: right; }
+/* 2.80.35: an open program's known vulnerabilities, linked to the NVD */
+.swcves { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
+.swcve { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+.swcve .pill { min-width: 3.2em; text-align: center; font-size: 11px; }

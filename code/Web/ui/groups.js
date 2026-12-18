@@ -1119,11 +1119,12 @@ const swCmp = {
   publisher: (a, b) => (a.publisher || '\uffff').localeCompare(b.publisher || '\uffff', undefined, { sensitivity: 'base' }),
   devices: (a, b) => a.devices - b.devices,
   versions: (a, b) => a.versions.length - b.versions.length,
+  risk: (a, b) => ((a.cve && a.cve.max) || 0) - ((b.cve && b.cve.max) || 0) || ((a.cve && a.cve.devices) || 0) - ((b.cve && b.cve.devices) || 0),
   app: (a, b) => (a.app || '\uffff').localeCompare(b.app || '\uffff', undefined, { sensitivity: 'base' }),
 };
 for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.querySelector('button').addEventListener('click', () => {
   const k = th.dataset.swsort;
-  if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions'; }
+  if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions' || k === 'risk'; }
   drawSoftware();
 });
 async function openSoftware(fresh) {
@@ -1131,7 +1132,7 @@ async function openSoftware(fresh) {
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });
-  if (!r.ok) { $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'formerror', text: r.error }))); return; }
+  if (!r.ok) { $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'formerror', text: r.error }))); return; }
   swAll = r.items || []; swWinget = !!r.wingetRead;
   $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`;
   drawSoftware();
@@ -1143,7 +1144,9 @@ function drawSoftware() {
   const base = swShowWin ? all : all.filter(x => !x.windows);
   const views = [['', 'All', () => true], ['catalog', 'In the catalog', x => !!x.app], ['other', 'Not in the catalog', x => !x.app], ['outdated', 'Outdated', x => x.outdated > 0],
     // 2.80.28: in neither the catalog nor winget - the programs only an own package keeps current (when winget's index was read).
-    ...(swWinget ? [['nowinget', 'Not in winget', x => !x.app && !x.winget]] : []), ['multi', 'Several versions', x => x.versions.length > 1]];
+    ...(swWinget ? [['nowinget', 'Not in winget', x => !x.app && !x.winget]] : []),
+    // 2.80.35: a known vulnerability (NVD) in a version on devices.
+    ...(all.some(x => x.cve) ? [['vuln', 'Vulnerable', x => !!(x.cve && x.cve.max)]] : []), ['multi', 'Several versions', x => x.versions.length > 1]];
   if (swOnly === 'nowinget' && !swWinget) swOnly = '';
   $('swChips').replaceChildren(...views.map(([k, t, f]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(swOnly === k), text: `${t} ${base.filter(f).length}`, onclick: () => { swOnly = k; drawSoftware(); } })),
     // 2.80.32: Windows' own packages - hidden until shown (they're half of the list on most PCs, and nothing to manage here).
@@ -1166,15 +1169,46 @@ function drawSoftware() {
       el('td', {}, el('span', { class: 'mono', text: x.versions.length === 1 ? (x.versions[0].version || '-') : `${x.versions.length} versions` }),
         // 2.80.27: winget has a newer one - on how many devices it is older.
         x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
+      el('td', {}, swRisk(x)),
       el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `${x.app} - ${swHowText[x.how] || 'by its name'}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })
         : x.suggest ? el('span', { class: 'muted swsug', text: `looks like ${x.suggest}?`, title: 'Open the row to link it' }) : '')));
-    if (open) out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 5 }, swDetail(x))));
+    if (open) out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 6 }, swDetail(x))));
   }
-  $('swRows').replaceChildren(...(out.length ? out : [el('tr', {}, el('td', { colspan: 5, class: 'muted', text: swAll.length ? 'Nothing matches.' : 'Intune lists no software yet.' }))]));
+  $('swRows').replaceChildren(...(out.length ? out : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: swAll.length ? 'Nothing matches.' : 'Intune lists no software yet.' }))]));
 }
 // Sweep 2.80.33: an open row - its versions (newest first, a bar for how many devices, which are older than winget's)
 // beside a card with what is known about it and what can be done; with many versions, the first five and "Show all".
 let swAllVers = false;
+// 2.80.35: its known vulnerabilities - the highest CVSS of its versions on devices (red from 9, amber from 7).
+const swCls = m => m >= 9 ? 'err' : m >= 7 ? 'warn' : 'info';
+function swRisk(x) {
+  const c = x.cve;
+  if (!c || !c.product) return '';
+  if (!c.checked) return el('span', { class: 'muted', text: 'not looked up', title: `NVD product ${c.product} - the nightly run looks it up (Settings > Automation)` });
+  if (!c.max) return el('span', { class: 'muted', text: 'none known', title: `NVD product ${c.product}` });
+  return el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS ${c.max}`, title: `Known vulnerabilities on ${nWord(c.devices, 'device')} (NVD, ${c.product})` });
+}
+// The NVD product it is looked up by (Change...), and its worst version's vulnerabilities linked to the NVD.
+function swCveFacts(x) {
+  const c = x.cve || {};
+  const change = el('button', { type: 'button', class: 'linkbtn', text: c.product ? 'Change...' : 'Set...', title: 'How the NVD names this program (vendor:product) - or - for none', onclick: async e => {
+    e.stopPropagation();
+    const v = await ask(`NVD product for ${x.name}\n\nHow the National Vulnerability Database names it - vendor:product, as in its CPE names (cpe:2.3:a:vendor:product:...). - for none (not looked up); empty: the one guessed again.`, { ok: 'Save', input: c.product || '', danger: false });
+    if (v === null || v === undefined || v === false) return;
+    const r = await api('/api/software-cpe', { name: x.name, value: v.trim() });
+    if (!r.ok) { toast(r.error, true); return; }
+    toast(r.product && r.product !== '-' ? `${x.name} is looked up as ${r.product} - at the next nightly run.` : r.product === '-' ? `${x.name} isn't looked up any more.` : `${x.name}: the NVD product is guessed again.`);
+    swAll = null; openSoftware(true);
+  } });
+  const worst = Object.entries(c.versions || {}).sort((p, q) => q[1].max - p[1].max)[0];
+  const list = worst ? el('div', { class: 'swcves' }, ...worst[1].items.map(i => el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(i.id)}`, target: '_blank', rel: 'noopener', class: 'swcve', title: i.text || '' }, el('span', { class: `pill ${swCls(i.score)}`, text: String(i.score) }), ' ', i.id))) : '';
+  const state = !c.product ? el('span', { class: 'muted', text: 'no NVD product - not looked up' })
+    : !c.checked ? el('span', { class: 'muted', text: 'not looked up yet (the nightly run, Settings > Automation)' })
+    : !c.max ? el('span', { class: 'muted', text: 'none known in its versions' })
+    : el('span', {}, el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS up to ${c.max}` }), ` on ${nWord(c.devices, 'device')}`);
+  return [el('span', { class: 'k', text: 'Vulnerabilities' }), el('span', { class: 'v' }, state, list),
+    el('span', { class: 'k', text: 'NVD product' }), el('span', { class: 'v' }, c.product ? el('code', { text: c.product }) : el('span', { class: 'muted', text: 'none' }), ' ', change)];
+}
 function swDetail(x) {
   const wg = x.winget, maxDev = Math.max(1, ...x.versions.map(v => v.devices || 0));
   const vers = [...x.versions].sort((a, b) => cmpVersion(b.version, a.version));
@@ -1193,7 +1227,9 @@ function swDetail(x) {
     const fill = el('span'); fill.style.width = `${Math.max(3, Math.round(100 * (v.devices || 0) / maxDev))}%`;
     return el('div', { class: 'swver' + (old ? ' old' : '') },
       el('span', { class: 'mono swvnum', text: v.version || '(no version)' }),
-      el('span', { class: 'swtag' }, v.version && v.version === newest ? el('span', { class: 'pill ok', text: 'newest here' }) : old ? el('span', { class: 'pill warn', text: 'older than winget' }) : ''),
+      el('span', { class: 'swtag' }, (() => { const cv = x.cve && x.cve.versions && x.cve.versions[v.version];
+        if (cv) return el('span', { class: `pill ${swCls(cv.max)}`, text: `${cv.count} CVE${cv.count === 1 ? '' : 's'} · ${cv.max}`, title: cv.ids.join(', ') + (cv.count > cv.ids.length ? ', ...' : '') });
+        return v.version && v.version === newest ? el('span', { class: 'pill ok', text: 'newest here' }) : old ? el('span', { class: 'pill warn', text: 'older than winget' }) : ''; })()),
       el('span', { class: 'swbar', 'aria-hidden': 'true' }, fill),
       el('span', { class: 'swvcount', text: nWord(v.devices, 'device') }), btn, list);
   });
@@ -1240,7 +1276,7 @@ function swDetail(x) {
     el('div', { class: 'swside' },
       el('div', { class: 'swfacts' }, ...fact('Publisher', x.publisher || '-'), ...fact('Devices', `${x.devices} in ${nWord(vers.length, 'version')}`),
         ...fact('Catalog', x.app ? el('span', {}, x.app, el('span', { class: 'muted', text: ` - ${swHowText[x.how] || 'by its name'}` })) : el('span', { class: 'muted', text: x.suggest ? `not in it - looks like ${x.suggest}` : 'not in it' })),
-        ...fact('winget', wgFact)),
+        ...fact('winget', wgFact), ...swCveFacts(x)),
       acts.length ? el('div', { class: 'swacts' }, ...acts) : ''));
 }
 $('btnSoftware').addEventListener('click', () => { if (!devConnected()) { toast('Devices are read from Intune once the connection is set up (Settings > Connection).', true); return; } openSoftware(false); });
