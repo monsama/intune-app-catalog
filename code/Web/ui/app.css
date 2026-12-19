@@ -3246,3 +3246,5 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 #viewSettings .cols + .cols { margin-top: 16px; }
 .btngroup > #btnAppsReload { border-top-right-radius: var(--r-m); border-bottom-right-radius: var(--r-m); }
 .hhead:has(.homeact) .homebusy { margin-left: 8px; }
+/* Sweep 2.80.40: the device page's Reload as an icon - as tall as the buttons beside it (an empty icon button collapsed). */
+.gcardhead #btnDevReload.iconbtn { height: 34px; min-width: 36px; padding: 0 8px; align-self: center; }
