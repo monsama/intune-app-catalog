@@ -457,7 +457,7 @@ function palCommands() {
     { label: 'Add apps', hint: 'Action', run: () => openAdd() }, { label: 'Add an installer or package (MSI, EXE, folder with Install.ps1)', hint: 'Action', run: () => openAdd('installer') },
     { label: 'Add a PowerShell script app', hint: 'Action', run: () => openAdd('script') }, { label: 'Add apps from a list (winget export)', hint: 'Action', run: () => openAdd('list') },
     cat('Groups and apps grid', 'matrix'), cat('Apps worth adding', 'suggest'), cat('Check winget for new versions', 'wingetcheck'), cat('Install status of every app', 'overview'),
-    cat('Set up this tenant', 'tenantsetup'), cat('Recent changes (with Undo)', 'recent'), cat('Export to CSV', 'export'), cat('Import from CSV', 'import'), cat('Undo last bulk change', 'undo'),
+    cat('Set up this tenant', 'tenantsetup'), cat('Catalog changes (with Undo)', 'recent'), cat('Export to CSV', 'export'), cat('Import from CSV', 'import'), cat('Undo last bulk change', 'undo'),
     { label: 'Run checks', hint: 'Action', run: () => { showView('checks'); $('btnRunChecks').click(); } },
     { label: 'Switch theme (automatic, light, dark)', hint: 'Action', run: () => $('btnTheme').click() },
     ...apps.map(a => ({ label: a.name, hint: a.hasAppId ? 'App' : 'App - not in Intune yet', run: () => openAppPage(a.name) })),
@@ -618,7 +618,7 @@ async function wauSwitch() {
   if (!r.changed.length) { toast(msg + ids, (r.byHand || []).length + (r.mismatch || []).length > 0); loadHome(); return; }
   if (r.deployed.length) {
     const done = await runEach(r.deployed, name => ({ name, metadataOnly: true }), { path: '/api/deploy-start', startText: 'Sending settings for ' });
-    toast(`${msg}${ids}${dropped} Pushed to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [undoAction()]);
+    toast(`${msg}${ids}${dropped} Sent to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [undoAction()]);
   } else toast(msg + ids + dropped, (r.mismatch || []).length > 0, [undoAction()]);
   loadHome();
 }

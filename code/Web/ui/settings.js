@@ -606,8 +606,8 @@ async function switchExistingWinget(method) {
   await loadApps();
   const msg = `Switched ${nWord(r.changed.length, 'app')}.` + (r.kept.length ? ` Kept the hand-edited commands of ${r.kept.join(', ')}.` : '');
   if (!r.deployed.length) { toast(msg); return; }
-  const done = await runEach(r.deployed, name => ({ name, metadataOnly: true }), { path: '/api/deploy-start', startText: 'Pushing ' });
-  toast(`${msg} Pushed to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [{ label: 'Undo', run: () => undoLast() }]);
+  const done = await runEach(r.deployed, name => ({ name, metadataOnly: true }), { path: '/api/deploy-start', startText: 'Sending ' });
+  toast(`${msg} Sent to Intune for ${done.length} of ${r.deployed.length}.`, done.length < r.deployed.length, [{ label: 'Undo', run: () => undoLast() }]);
 }
 $('btnSaveDefaults').addEventListener('click', async () => {
   const before = dWingetSaved, method = $('dWinget').value, olderName = $('rpOlderName').value.trim() || '{app}-update';

@@ -368,7 +368,7 @@ async function openTenantSetup() {
       [[`Send ${ready.length} app${ready.length === 1 ? '' : 's'}...`, 'Opens Send to Intune for the apps that are ready - nothing starts until you confirm there', () => openDeploy(ready.length ? ready : r.notDeployed)],
         ...(r.sharedMissing ? [['Open Packaging', 'Settings > Storage: download the packaging tool and build the shared Winget package', () => { $('dlgTenantSetup').close(); showSettings('packaging'); }]] : [])]),
     step(4, 'Send the groups', states[3], 'No app in Intune has groups to send.',
-      `${r.pushGroups.length} deployed app${r.pushGroups.length === 1 ? ' has' : 's have'} groups in the catalog. Deploys push them already (Settings > Apps & defaults); Send assignments compares the catalog with Intune and shows what would change - "nothing to change" means it's done.`, list(r.pushGroups),
+      `${r.pushGroups.length} deployed app${r.pushGroups.length === 1 ? ' has' : 's have'} groups in the catalog. Sending an app sends them already (Settings > Apps & defaults); Send assignments compares the catalog with Intune and shows what would change - "nothing to change" means it's done.`, list(r.pushGroups),
       [['Send assignments...', 'Compare the catalog\'s groups with Intune, then apply', () => openPushGroups(r.pushGroups)]]));
 }
 $('btnTsRefresh').addEventListener('click', openTenantSetup);
@@ -608,7 +608,7 @@ async function openInventoryNames() {
   $('btnNdUse').disabled = true;
   const r = await api('/api/inventory-names');
   if (!r.ok) { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: r.error }))); return; }
-  $('ndNote').textContent = r.found.length ? `${nWord(r.found.length, 'app')} of ${r.checked} winget apps ${r.found.length === 1 ? 'is' : 'are'} on devices under another name. Taking it lets the Updates page find their versions; send them afterwards - their detection looks for that name too.` : `All ${r.checked} winget apps are found under their own names (or winget's manifest names no other).`;
+  $('ndNote').textContent = r.found.length ? `${nWord(r.found.length, 'app')} of ${r.checked} winget apps ${r.found.length === 1 ? 'is' : 'are'} on devices under another name. Taking it lets Releases find their versions; send them afterwards - their detection looks for that name too.` : `All ${r.checked} winget apps are found under their own names (or winget's manifest names no other).`;
   $('ndRows').replaceChildren(...(r.found.length ? r.found.map(f => el('tr', {},
     el('td', {}, el('input', { type: 'checkbox', checked: true, 'data-app': f.app, 'data-name': f.name, 'aria-label': `Use "${f.name}" for ${f.app}` })),
     el('td', { class: 'name', text: f.app }), el('td', { text: f.name }), el('td', { class: 'num', text: String(f.devices) })))

@@ -1329,6 +1329,40 @@ try {
             findings = keep; return r; }, testApp);
           check(am.items === 3 && am.shown && am.addOff && am.panel, `${label}: Add apps lists the other ways in (Intune, devices, suggestions); an app's panel shows its own Checks findings`, JSON.stringify(am));
         }
+        // 2.80.42: one word for one thing - the names the pages and steps have now, not older ones (in the page and the
+        // scripts' texts; comments left out).
+        {
+          const words = await page.evaluate(async () => {
+            const files = ['index.html', ...[...document.scripts].map(x => x.getAttribute('src')).filter(Boolean)];
+            const old = [/(?<!\/\^)\bPush(ed|ing)? (to Intune|settings|their groups|the apps)\b/i, /\bUpdates page\b/, /Settings (>|&gt;) (Updates|Automation|About|Diagnostics)\b/, /Packaging (&|&amp;) folders/, /\bBy device\.\.\./, /\bRecent changes\b(?! \(with Undo\))/];
+            const hits = [];
+            for (const f of files) {
+              let t = await (await fetch(f)).text();
+              t = t.replace(/<!--[\s\S]*?-->/g, '').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.replace(/(^|[^:'"`\\])\/\/.*$/, '$1')).join('\n');
+              for (const re of old) { const m = re.exec(t); if (m) hits.push(`${f}: "${m[0]}"`); }
+            }
+            return hits;
+          });
+          check(!words.length, `${label}: the texts use today's names (Releases, Send, Help & diagnostics ...) - no older ones`, words.join(' | '));
+        }
+        // 2.80.42: every dialog the same way round - at its foot Cancel / Close before the main step, the main step (blue) last,
+        // a step that deletes, retires or withdraws red.
+        {
+          const order = await page.evaluate(() => {
+            const bad = [];
+            for (const d of document.querySelectorAll('dialog')) {
+              const acts = [...d.querySelectorAll('.actions')].pop(); if (!acts) continue;
+              const bs = [...acts.querySelectorAll(':scope > .btn')];
+              const pi = bs.findIndex(b => b.classList.contains('primary'));
+              const ci = bs.findIndex(b => b.hasAttribute('data-close') || /^(Cancel|Close)$/.test(b.textContent.trim()));
+              if (pi >= 0 && pi !== bs.length - 1) bad.push(`${d.id}: the main step isn't last`);
+              if (pi >= 0 && ci > pi) bad.push(`${d.id}: Cancel/Close after the main step`);
+              for (const b of d.querySelectorAll('.btn')) if (/^(Delete|Retire|Withdraw)\b/.test(b.textContent.trim()) && !b.classList.contains('danger')) bad.push(`${d.id}: "${b.textContent.trim()}" isn't red`);
+            }
+            return bad;
+          });
+          check(!order.length, `${label}: every dialog has Cancel/Close first, the main step last, and deleting steps in red`, order.join(' | '));
+        }
         // Sweep 2.80.41: Releases read - its rings kept (a comment once swallowed the line that keeps them).
         {
           const rr = await page.evaluate(async () => {

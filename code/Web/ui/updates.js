@@ -757,7 +757,7 @@ $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);
 $('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); });
 
 
-// 2.47.0: managed updates on for one app from the Updates list - asked first, as from the Apps page.
+// 2.47.0: managed updates on for one app from the Releases list - asked first, as from the Apps page.
 // Where a release goes (2.48.1): the first ring's groups, or - with none - its own groups, everyone at once.
 function releaseWhereText(x) {
   const g = pilotGroupsKnown || [], rings = updRingGroups.length;
