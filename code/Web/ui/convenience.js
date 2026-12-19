@@ -453,7 +453,7 @@ function palCommands() {
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
     { label: 'Settings: Releases - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run', hint: 'Page', run: () => showSettings('automation') },
     { label: 'Settings: Reports & alerts - monthly, weekly, Teams, email', hint: 'Page', run: () => showSettings('reports') }, { label: 'Settings: Security - known vulnerabilities, NVD API key', hint: 'Page', run: () => showSettings('security') },
-    { label: 'Settings: Storage - packaging, folders, backup', hint: 'Page', run: () => showSettings('packaging') }, { label: 'Settings: Diagnostics', hint: 'Page', run: () => showSettings('diagnostics') }, { label: 'Settings: About (version, updates)', hint: 'Page', run: () => showSettings('about') },
+    { label: 'Settings: Storage - packaging, folders, backup', hint: 'Page', run: () => showSettings('packaging') }, { label: 'Settings: Help & diagnostics - version, updates, diagnostics, log', hint: 'Page', run: () => showSettings('diagnostics') },
     { label: 'Add apps', hint: 'Action', run: () => openAdd() }, { label: 'Add an installer or package (MSI, EXE, folder with Install.ps1)', hint: 'Action', run: () => openAdd('installer') },
     { label: 'Add a PowerShell script app', hint: 'Action', run: () => openAdd('script') }, { label: 'Add apps from a list (winget export)', hint: 'Action', run: () => openAdd('list') },
     cat('Groups and apps grid', 'matrix'), cat('Apps worth adding', 'suggest'), cat('Check winget for new versions', 'wingetcheck'), cat('Install status of every app', 'overview'),
@@ -666,10 +666,12 @@ makeSplitter({ bar: $('devSplitter'), side: () => document.querySelector('#viewD
 
 // 2.80.13: Home's Recent activity - the bell's latest notifications (released, sent, failed, a device checked in), newest
 // first, each one opening what it is about as in the bell.
+$('btnHomeActivity').addEventListener('click', () => openActivity('notif'));
 function renderHomeRecent() {
   const box = $('homeRecentList'); if (!box || typeof bellItems === 'undefined') return;
   const list = bellItems.slice(0, 12);
-  $('homeRecent').hidden = false;
+  // 2.80.40: the bell and Activity show what happened - Home keeps to what needs a look (its "All activity..." link).
+  $('homeRecent').hidden = true; return;
   box.replaceChildren(...(list.length ? list.map(x => el('li', { class: 'recentitem' }, el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, () => {}), el('span', { class: 'muted small rtime', text: x.time })))
     : [el('li', { class: 'muted recentempty', text: 'Nothing yet - releases, sends, what failed and devices that checked in show here as they happen.' })]));
 }

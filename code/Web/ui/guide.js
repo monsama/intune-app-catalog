@@ -1607,7 +1607,7 @@ function apHead(a) {
   // Make ready only when something is missing (2.40.1: it was there for an app that was done, and said so in a toast).
   $('btnApReady').hidden = !needsPreparing(a);
   $('btnApLang').hidden = !a.languageApp;
-  $('btnApLangAdd').hidden = !a.languageApp;
+  $('btnApLangAdd').hidden = true;   // 2.80.40: in the Language menu
   apMark(apTab);
   document.title = `${a.name} - Intune App Catalog`;
 }
@@ -1949,7 +1949,8 @@ function appPageBack() {
 }
 $('btnApBack').addEventListener('click', appPageBack);
 // Windows language and region (2.51.0): another choice - its scripts are written again, then Send to Intune.
-$('btnApLang').addEventListener('click', async () => {
+// 2.80.40: one Language button - its language changed, or another language app added (two buttons before).
+async function apLangChange() {
   const a = apps.find(x => x.name === apName); if (!a) return;
   const r = await api('/api/package-list', { starter: true });
   if (!r.ok) { toast(r.error, true); return; }
@@ -1965,6 +1966,10 @@ $('btnApLang').addEventListener('click', async () => {
   if (!x.ok) { toast(x.error, true); return; }
   await loadApps();
   toast(`${a.name}: ${pick.label} now.`, false, a.hasAppId ? [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }] : []);
+}
+$('btnApLang').addEventListener('click', e => {
+  e.stopPropagation();
+  popMenu($('btnApLang'), [['Change its language...', 'The language and region this app sets on its PCs', apLangChange], ['Add another language...', 'A second language app - for another group of PCs', () => $('btnApLangAdd').click()]]);
 });
 // 2.80.17: another language for other PCs - its own app (one per language), added without groups: its editor opens for
 // the device group, and the other language apps then exclude that group (Home says so while they don't).
