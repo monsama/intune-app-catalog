@@ -2726,6 +2726,8 @@ function versionEditInline(td, a) {
 function olderHint(a) {
   const u = typeof updRows !== 'undefined' && updRows.length ? updRows.find(x => x.name === a.name) : null;
   if (!u || !u.older || !Number(u.older.devices)) return '';
+  // Only where Releases offers it (sweep 2.80.41): a package whose detection doesn't compare versions can't be updated this way.
+  if (!u.deployed || !(u.managed || (u.refKind === 'package' && !u.detectionProblem))) return '';
   return el('button', { type: 'button', class: 'linkbtn olderhint', text: `${u.older.devices} older`, title: `${nWord(Number(u.older.devices), 'device')} with an older version (Intune's inventory) - Bring up to date`, onclick: e => { e.stopPropagation(); openOlder(a.name); } });
 }
 function versionCell(a) {

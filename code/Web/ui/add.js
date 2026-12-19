@@ -81,7 +81,7 @@ function showAddSrc(src) {
 for (const t of document.querySelectorAll('[data-asrc]')) t.addEventListener('click', () => showAddSrc(t.dataset.asrc));
 // From the PowerShell script tab (2.38.99): a script with files of its own is uploaded as a package.
 $('asToPackage').addEventListener('click', () => { showAddSrc('installer'); $('aiDrop').focus(); });
-// 2.80.41: From Intune or devices - the other ways an app comes into the catalog, listed where apps are added.
+// 2.80.41: More sources - the other ways an app comes into the catalog, listed where apps are added.
 function addMoreShow() {
   const conn = !!(state && (state.configured || state.testMode));
   const go = run => () => { $('dlgAdd').close(); run(); };
@@ -90,8 +90,9 @@ function addMoreShow() {
   const noConn = conn ? '' : 'Needs the connection to Intune (Settings > Connection).';
   $('amList').replaceChildren(
     item('Apps in Intune the catalog doesn\'t have', 'Checks compares the catalog with Intune - an app only in Intune is added with its settings and groups ("Add to catalog").', 'Open Checks...', () => { showView('checks'); if (typeof runChecks === 'function') runChecks(); }, noConn),
-    item('Programs on your devices', 'Devices > Software, the programs not in the catalog - winget\'s package added with managed updates, or an own package.', 'Open Software...', () => { swOnly = 'other'; swOpen = ''; showView('software'); }, noConn),
+    item('Programs on your devices', 'Apps > Software, the programs not in the catalog - winget\'s package added with managed updates, or an own package.', 'Open Software...', () => { swOnly = 'other'; swOpen = ''; showView('software'); }, noConn),
     item('Apps worth adding', 'Programs on at least three devices the catalog doesn\'t have, from Intune\'s inventory.', 'Show suggestions...', () => openSuggest(), noConn));
+  requestAnimationFrame(() => equalizeButtons($('asec-more')));
 }
 function updateAddButton() {
   const b = $('btnAddGo');

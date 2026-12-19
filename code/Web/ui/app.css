@@ -3254,3 +3254,7 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 .pchecks ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 
 .vcell .olderhint { margin-left: 6px; font-size: 11px; color: var(--warn); }
+
+/* 2.80.41: one width per button group (equalizeButtons) - the text centred in the wider ones. */
+.replist li > .btn, dialog .actions > .btn { text-align: center; justify-content: center; }
+.replist li > .btn { flex-shrink: 0; }

@@ -1318,7 +1318,7 @@ try {
           const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
           check(/^Overview\|Rollout\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
         }
-        // 2.80.41: Add apps > From Intune or devices - the other ways in, listed; the add button off there. The panel shows
+        // 2.80.41: Add apps > More sources - the other ways in, listed; the add button off there. The panel shows
         // the app's own Checks findings with their way to Checks.
         {
           const am = await page.evaluate(async n => { openAdd(); showAddSrc('more'); const r = { items: document.querySelectorAll('#amList li').length, shown: !$('asec-more').hidden, addOff: $('btnAddGo').disabled };
@@ -1328,6 +1328,30 @@ try {
             r.panel = !!document.querySelector('#appPanel .pchecks') && /Checks found 1 thing/.test(document.querySelector('#appPanel .pchecks').textContent);
             findings = keep; return r; }, testApp);
           check(am.items === 3 && am.shown && am.addOff && am.panel, `${label}: Add apps lists the other ways in (Intune, devices, suggestions); an app's panel shows its own Checks findings`, JSON.stringify(am));
+        }
+        // Sweep 2.80.41: Releases read - its rings kept (a comment once swallowed the line that keeps them).
+        {
+          const rr = await page.evaluate(async () => {
+            const keep = api, kr = updRows, kg = updRingGroups, kn = updRings, kt = updLoadedAt;
+            api = (path, body) => path === '/api/updates-overview' ? Promise.resolve({ ok: true, rows: [], rings: [{ name: 'Pilot', groups: ['SG-Pilot'] }, { name: 'Ring 1', groups: ['SG-R1'] }], summary: { managed: 0, inPilot: 0, ready: 0, held: 0, available: 0, onCurrentPercent: null, devices: 0, olderDevices: 0 }, connected: false, at: '' }) : keep(path, body);
+            try { updLoadedAt = 0; await loadUpdates(true); return { rings: (updRings || []).join('|'), groups: updRingGroups.flat().join('|') }; }
+            finally { api = keep; updRows = kr; updRingGroups = kg; updRings = kn; updLoadedAt = kt; }
+          });
+          check(rr.rings === 'Pilot|Ring 1' && rr.groups === 'SG-Pilot|SG-R1', `${label}: Releases keeps its release rings when it is read`, JSON.stringify(rr));
+        }
+        // 2.80.41: one width per button group in a dialog - the row buttons of Reports, Remove and More sources, and the
+        // buttons at a dialog's foot (Add apps).
+        {
+          const eq = await page.evaluate(async n => {
+            const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const widths = sel => [...document.querySelectorAll(sel)].filter(b => b.offsetParent !== null).map(b => Math.round(b.getBoundingClientRect().width));
+            const same = w => w.length > 1 && Math.max(...w) - Math.min(...w) <= 1;
+            openReports(); await frame(); const rep = widths('#reportsList li > .btn'); $('dlgReports').close();
+            openRemoveWizard(n); await frame(); const rem = widths('#rwList li > .btn'); $('dlgRemoveWiz').close();
+            openAdd(); await frame(); const foot = widths('#dlgAdd .actions > .btn'); showAddSrc('more'); await frame(); const more = widths('#amList li > .btn'); $('dlgAdd').close();
+            return { rep, rem, more, foot, ok: [rep, rem, more, foot].every(same) };
+          }, testApp);
+          check(eq.ok, `${label}: the buttons of one group in a dialog are one width (Reports, Remove, More sources, Add apps' foot)`, JSON.stringify(eq));
         }
         // 2.80.40: Remove - every way to remove an app in one dialog; uninstall on chosen devices needs it in Intune.
         {

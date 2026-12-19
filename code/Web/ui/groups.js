@@ -737,7 +737,15 @@ $('btnStdGo').addEventListener('click', async () => {
 });
 $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').value.trim()], true));
 // 2.80.41: the editor can take them off too, as the side panel can (one way to handle an app's standard groups).
-$('btnStdGroupsOff').addEventListener('click', () => { const n = editingName || $('aName').value.trim(); if (n) openRemoveStdGroups([n]); });
+$('btnStdGroupsOff').addEventListener('click', () => {
+  // In the editor (sweep 2.80.41): its standard groups taken out of the editor's own fields - saved with the editor's Save,
+  // so the file isn't changed behind the open editor (its Save would refuse then, and edits made here be lost).
+  const a = apps.find(x => x.name === editingName); const std = ((a && a.stdAssigned) || []).map(x => String(x.name || x).toLowerCase());
+  if (!std.length) return;
+  let n = 0;
+  for (const id of ['gRequired', 'gAvailable', 'gUninstall']) { const box = $(id); const keep = box.value.split('\n').filter(l => { const off = std.includes(l.trim().toLowerCase()); if (off) n++; return !off; }); box.value = keep.join('\n'); box.dispatchEvent(new Event('input', { bubbles: true })); }
+  toast(n ? `${nWord(n, 'standard group')} taken off here - Save keeps it (they stay in Entra ID; the side panel's Remove... can delete them).` : 'Its standard groups are not in these fields.');
+});
 
 // Closed without Continue: Prepare deployment stops there.
 $('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
@@ -1167,7 +1175,7 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
 });
 async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
-  if ($('viewSoftware').hidden) { showView('software'); if (!fresh) return; }
+  if ($('viewSoftware').hidden) { if (fresh) swAll = null; showView('software'); return; }
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });
