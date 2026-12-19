@@ -18,7 +18,8 @@ async function loadUpdates(force) {
   try {
     const r = await api('/api/updates-overview');
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').closest('.updsbar').hidden = true; } return; }
-    updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name); updRingGroups = (r.rings || []).map(x => x.groups || []); refreshPilotGroups().then(() => { renderUpdates(); });
+    // 2.80.41: the Apps list shows older versions from it - drawn again once they are read.
+    updRows = r.rows; updLoadedAt = Date.now(); if (typeof renderApps === 'function') renderApps(); updRings = (r.rings || []).map(x => x.name); updRingGroups = (r.rings || []).map(x => x.groups || []); refreshPilotGroups().then(() => { renderUpdates(); });
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
     // 2.57.0: a short line - when the counts were read, and winget if it was never asked; the whole sentence is its tooltip.
     const watchesWinget = typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget);

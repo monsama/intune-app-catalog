@@ -92,6 +92,8 @@ function visibleGroups() {
   const re = q.includes('*') ? new RegExp('^' + q.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$') : null;
   // 2.80.8: the empty ones (Home's health line opens this) - from the check Apps and Home read.
   if (show === 'empty') return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && typeof groupReach !== 'undefined' && groupReach && groupReach.empty.has(lc(g.name)));
+  // 2.80.41: the favourites - every one, also those no app uses yet (so they can be taken off here too).
+  if (show === 'fav') return favs.filter(f => !q || (re ? re.test(lc(f)) : lc(f).includes(q))).map(f => groups.find(g => lc(g.name) === lc(f)) || { name: f, uses: [], apps: [] }).sort((p, q2) => p.name.localeCompare(q2.name));
   if (show.startsWith('kind:')) return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && groupKinds(g).has(show.slice(5)));
   return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && (!show || !entra || (show === 'missing') === !entra.has(lc(g.name))));
 }
@@ -734,6 +736,17 @@ $('btnStdGo').addEventListener('click', async () => {
   if (groupsLoaded) loadGroups();
 });
 $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').value.trim()], true));
+// 2.80.41: the editor can take them off too, as the side panel can (one way to handle an app's standard groups).
+$('btnStdGroupsOff').addEventListener('click', () => {
+  // In the editor (sweep 2.80.41): its standard groups taken out of the editor's own fields - saved with the editor's Save,
+  // so the file isn't changed behind the open editor (its Save would refuse then, and edits made here be lost).
+  const a = apps.find(x => x.name === editingName); const std = ((a && a.stdAssigned) || []).map(x => String(x.name || x).toLowerCase());
+  if (!std.length) return;
+  let n = 0;
+  for (const id of ['gRequired', 'gAvailable', 'gUninstall']) { const box = $(id); const keep = box.value.split('\n').filter(l => { const off = std.includes(l.trim().toLowerCase()); if (off) n++; return !off; }); box.value = keep.join('\n'); box.dispatchEvent(new Event('input', { bubbles: true })); }
+  toast(n ? `${nWord(n, 'standard group')} taken off here - Save keeps it (they stay in Entra ID; the side panel's Remove... can delete them).` : 'Its standard groups are not in these fields.');
+});
+
 // Closed without Continue: Prepare deployment stops there.
 $('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
 
@@ -1162,7 +1175,7 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
 });
 async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
-  if ($('viewSoftware').hidden) { showView('software'); if (!fresh) return; }
+  if ($('viewSoftware').hidden) { if (fresh) swAll = null; showView('software'); return; }
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
   const r = await api('/api/software', { fresh: !!fresh });

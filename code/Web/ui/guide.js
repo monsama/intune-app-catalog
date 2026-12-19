@@ -305,6 +305,12 @@ async function fillPanel(a, into) {
     // An MSI line-of-business app in Intune, not moved yet: what to do.
     !a.lobToRetire && a.hasAppId && isLobMsi(a) ? el('div', { class: 'plob' }, el('span', { text: "In Intune it is an MSI line-of-business app - it can't be updated as Win32, and Intune never gives the .msi back. Upload the .msi in the editor (App), Package it, then Send to Intune creates it as a Win32 app with its groups." })) : '',
     app.managedUpdates ? releaseTimeline(pilot ? pilot.ring : (a.hasAppId ? 99 : -1), !!(pilot && pilot.fastTrack), null, pilot ? pilot.version : a.version) : '',
+    // 2.80.41: what the last Checks found for this app, here - its fixes are one click away (Checks lists every app's).
+    (() => { const mine = typeof shownFindings === 'function' ? shownFindings().filter(f => (f.catalogName || f.app) === a.name) : [];
+      if (!mine.length) return '';
+      return el('div', { class: 'pchecks' }, el('b', { text: `Checks found ${nWord(mine.length, 'thing')} to look at` }),
+        el('ul', {}, ...mine.slice(0, 4).map(f => el('li', { text: `${f.area ? f.area + ': ' : ''}${String(f.problem || f.intune || '').slice(0, 160)}` }))),
+        btn('Fix in Checks...', 'Every finding for this app, with its fixes', () => showChecksFor(a.name))); })(),
     el('div', { class: 'pfacts' },
       // No version to pick for an app Microsoft or the Store keeps up to date - the row isn't shown at all.
       noVersion ? '' : (() => {
@@ -402,7 +408,9 @@ function panelTabs(p, a) {
   const ov = el('div', { class: 'ptabov', role: 'tabpanel', 'aria-label': 'Overview' }, ...[...p.children].filter(c => c !== head));
   // The list read again draws the panel again (sweep 2.80.38): the tab open for this app keeps what it read - not read anew
   // (and its filter and chips reset) on every refresh. Reload or another app reads it again.
-  const kept = p._ptab && p._ptab.app === a.name && p._ptab.tab === panelTab && panelTab !== 'overview' && Date.now() - p._ptab.at < 120000 ? p._ptab.body : null;
+  // ...but only while the app itself is unchanged (sweep 2.80.41: after a promote or an undo the tab showed the old state).
+  const stamp = [a.version, a.pilotVersion, (a.previousVersions || []).length, a.unsent, a.hasAppId].join('|');
+  const kept = p._ptab && p._ptab.app === a.name && p._ptab.tab === panelTab && p._ptab.stamp === stamp && panelTab !== 'overview' && Date.now() - p._ptab.at < 120000 ? p._ptab.body : null;
   const body = kept || el('div', { class: 'ptabbody', role: 'tabpanel' });
   const nav = el('div', { class: 'ptabs', role: 'tablist', 'aria-label': `${a.name}: parts` });
   const show = k => {
@@ -412,7 +420,7 @@ function panelTabs(p, a) {
     ov.hidden = k !== 'overview'; body.hidden = k === 'overview';
     if (k === 'overview') return;
     if (reuse) { reuse = false; return; }
-    p._ptab = { app: a.name, tab: k, body, at: Date.now() };
+    p._ptab = { app: a.name, tab: k, body, at: Date.now(), stamp };
     body.setAttribute('aria-label', panelTabList.find(t => t[0] === k)[1]);
     body.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
     const done = readingFrom(body);
@@ -1527,7 +1535,7 @@ function openAppPage(name, tab) {
   if ($('viewApps').hidden) { const was = navFromHistory; navFromHistory = true; try { showView('apps'); } finally { navFromHistory = was; } }
   apName = name; apTab = tab || 'overview';
   apFrom = from && navCurrent && navCurrent.n !== undefined ? from : null;
-  const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Updates', groups: 'Groups', checks: 'Checks', settings: 'Settings', devices: 'Devices', scripts: 'Platform scripts' }[apFrom.view] || 'Back') : 'Apps';
+  const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Releases', software: 'Software', groups: 'Groups', checks: 'Checks', settings: 'Settings', devices: 'Devices', scripts: 'Platform scripts' }[apFrom.view] || 'Back') : 'Apps';
   $('btnApBack').textContent = '← ' + fromName; $('btnApBack').title = !apFrom ? 'Back to the list of apps' : fromName === 'Back' ? 'Back to the previous page' : `Back to ${fromName}`;
   selected.clear(); selected.add(name); lastClicked = name;
   $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;

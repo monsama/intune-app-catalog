@@ -822,3 +822,22 @@ function relaxSoon(table) {
     if (typeof MutationObserver === 'function') new MutationObserver(again).observe(table, { childList: true, subtree: true, characterData: true });
   }
 }
+
+// 2.80.41: buttons of one group in a dialog are one width - a list's row buttons (Reports, Remove, More sources) and the
+// row of buttons at a dialog's foot. Measured when the dialog opens (and when a list is drawn again); never wider than
+// 240 px, and only where every button of the group is shown - one that wraps or is hidden leaves the group as it is.
+function equalizeButtons(root) {
+  if (!root) return;
+  const groups = [...root.querySelectorAll('.replist, .actions')];
+  for (const g of groups) {
+    const bs = g.classList.contains('replist') ? [...g.querySelectorAll(':scope > li > .btn')] : [...g.querySelectorAll(':scope > .btn')];
+    const shown = bs.filter(b => b.offsetParent !== null && !b.classList.contains('iconbtn'));
+    for (const b of bs) b.style.minWidth = '';
+    if (shown.length < 2) continue;
+    const w = Math.max(...shown.map(b => Math.ceil(b.getBoundingClientRect().width)));
+    if (w > 240) continue;
+    for (const b of shown) b.style.minWidth = w + 'px';
+  }
+}
+new MutationObserver(list => { for (const m of list) if (m.target.tagName === 'DIALOG' && m.target.open) requestAnimationFrame(() => equalizeButtons(m.target)); })
+  .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
