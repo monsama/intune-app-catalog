@@ -3230,3 +3230,13 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 /* Sweep 2.80.39: the names that open the other direction of Bring up to date - the row's text colour (a ticked row's
    background left the accent colour too faint), underlined so it still reads as a link. */
 #dvRows .linkbtn, #olRows .linkbtn { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+
+/* 2.80.40: the bell has the undo dot (the clock button is gone) and the last bulk change's Undo. */
+.iconbtn.bell #recentDot { position: absolute; bottom: 4px; right: 4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+.bellundo { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--bd2); padding: 8px 10px; font-size: 12px; }
+.bellundo span { flex: 1; }
+
+/* 2.80.40: Home without Recent activity - one column unless Getting started is shown beside it. */
+.homegrid:not(:has(#homeSetup:not([hidden]))) { grid-template-columns: minmax(0, 1fr) !important; }
+.homegrid:not(:has(#homeSetup:not([hidden]))) > .homeside { display: none; }
+.hhead .homeact { margin-left: auto; font-size: 12px; }

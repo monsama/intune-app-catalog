@@ -6,7 +6,7 @@
   const why = { takenover: 'You were signed out: someone signed in from another browser.', expired: 'Your session ended after a while without use - sign in again.', signedout: 'Signed out.', signin: '',
     'entra-expired': 'That sign-in took too long or was already used - try again.',
     'entra-cancelled': 'Signing in with Microsoft was cancelled.',
-    'entra-failed': "Signing in with Microsoft didn't work - the server's log says why (Settings > Diagnostics, or docker compose logs).",
+    'entra-failed': "Signing in with Microsoft didn't work - the server's log says why (Settings > Help & diagnostics, or docker compose logs).",
     'entra-notmember': "Your Microsoft account isn't in the group that may sign in here. An admin adds it in Entra ID.",
     'entra-groupcheck': "Your account couldn't be checked against the sign-in group - the app registration needs GroupMember.Read.All (Settings > Connection).",
     'entra-off': 'Sign in with Microsoft is turned off.', 'entra-noconnection': 'Sign in with Microsoft needs the connection set up first.', 'entra-busy': 'Too many sign-ins at once - try again in a minute.' };

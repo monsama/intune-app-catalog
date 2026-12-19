@@ -1115,7 +1115,8 @@ try {
       check((await page.textContent('#diagLog')).includes('Skipped'), `${label}: Diagnostics skips Intune without a connection`);
       await noOverflow('Settings diagnostics'); await unnamed('Settings diagnostics'); await a11y('Settings diagnostics');
       // 2.38.34: Settings > About - the version, where it runs, the folders (desktop), updates and the project's pages.
-      await page.click('#stab-about');
+      // 2.80.40: About is part of Help & diagnostics (its own tab is gone).
+      check(!(await page.$('#stab-about')) && await page.isVisible('#aboutFacts'), `${label}: Help & diagnostics has About too`);
       await page.waitForFunction(() => /Version/.test(document.getElementById('aboutFacts').textContent));
       const about = await page.evaluate(() => ({ facts: document.getElementById('aboutFacts').textContent, folders: document.querySelectorAll('#aboutFolders dt').length, links: document.querySelectorAll('[data-about]').length }));
       check(/\d+\.\d+\.\d+/.test(about.facts) && /PowerShell/.test(about.facts) && about.folders >= 3 && about.links === 5, `${label}: Settings > About shows the version, PowerShell, the folders and the project links`, JSON.stringify(about));
@@ -1313,6 +1314,13 @@ try {
           await page.click('#appPanel .ptab[data-ptab="overview"]');
           const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
           check(/^Overview\|Rollout\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
+        }
+        // 2.80.40: Remove - every way to remove an app in one dialog; uninstall on chosen devices needs it in Intune.
+        {
+          const rw = await page.evaluate(n => { openRemoveWizard(n); const d = $('dlgRemoveWiz'), items = [...d.querySelectorAll('#rwList li')];
+            const r = { open: d.open, n: items.length, firstOff: items[0].querySelector('button').disabled, lastOn: !items[items.length - 1].querySelector('button').disabled, menu: !!document.querySelector('#appMenu [data-act="removewiz"]') }; d.close(); return r; }, testApp);
+          check(rw.open && rw.n === 5 && rw.firstOff && rw.lastOn && rw.menu, `${label}: Remove lists every way to remove an app; uninstalling on chosen devices waits until it is in Intune`, JSON.stringify(rw));
+          await a11y('the Remove dialog').catch(() => {});
         }
         // 2.80.39: on an app's page the editor fills the page; closed, it is its usual size again (elsewhere too).
         {
@@ -1531,7 +1539,12 @@ try {
         // Undo the last bulk change (Add groups): the group is gone again, the owner from Batch edit stays.
         // Recent changes: the dot says a bulk change can be undone; the panel lists it and takes it back.
         await page.waitForSelector('#recentDot:not([hidden])');
-        await page.click('#btnRecent');
+        // 2.80.40: the dot is on the bell now; its list offers the Undo and All activity (the clock button is gone).
+        check(!(await page.isVisible('#btnRecent')) && await page.evaluate(() => !!document.querySelector('#btnBell #recentDot')), `${label}: the bell carries the undo dot - no clock button on the Apps page`);
+        await page.click('#btnBell'); await page.waitForSelector('#bellMenu:not([hidden]) .bellundo');
+        check(/Add groups/.test(await page.textContent('#bellMenu .bellundo')), `${label}: the bell's list offers the last bulk change's Undo`, await page.textContent('#bellMenu .bellundo'));
+        await page.click('#bellMenu .bellfoot button');
+        await page.click('#acttab-changes');
         await page.waitForSelector('#recentUndo:not([hidden])');
         check(/Add groups/.test(await page.textContent('#recentUndo')), `${label}: Recent changes names the last bulk change`, await page.textContent('#recentUndo'));
         check(/SG-ZZ-UI/.test(await page.textContent('#recentList')) || (await page.locator('#recentList > li').count()) > 0, `${label}: Recent changes lists the changes`);

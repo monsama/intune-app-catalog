@@ -1,5 +1,20 @@
 # Changelog
 
+## 2.80.40
+
+- Fewer buttons on a device's page: Bring up to date, Help the user, Sync now and Error summary stay in view. Test an app here, Put in a group and Logs in Intune are in a More menu, and Reload is the round icon the other pages have.
+- An app's page has one Language button. It offers "Change its language..." and "Add another language..." (two buttons before).
+- Remove: an app's menu has one "Remove..." that lists every way to get rid of it, each with what it does:
+  - Uninstall on some devices (new from here: choose the devices Intune reports it installed on, and they go into its uninstall group).
+  - Retire.
+  - Delete from Intune.
+  - Delete from Intune and the catalog.
+  - Remove from the catalog.
+  The single items are still under More actions.
+- The clock button on the Apps page is gone. The bell has it all: its dot says a bulk change can be undone, its list offers that Undo, and "All activity..." opens the Catalog changes.
+- Settings has one tab "Help & diagnostics" with the version, updates, diagnostics, the log and the project's links. Diagnostics and About were two tabs. Links to Settings > About land there.
+- Home keeps to what needs a look. Its Recent activity card is gone, and "All activity..." beside Needs attention opens the Activity window. Without Getting started, Home is one column.
+
 ## 2.80.39
 
 - Reports in one place: the "Reports" window lists every report and export with its button.

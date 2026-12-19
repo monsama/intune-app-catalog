@@ -420,6 +420,9 @@ function bellText(x, close) {
       ...(bellItems.length ? bellItems.map(x => el('div', { class: 'bellitem' + (fresh.has(x.key) ? ' new' : '') },
           el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, close), el('span', { class: 'muted small', text: x.time })))
         : [el('p', { class: 'muted', text: (bellCleared.size ? 'Nothing new' : 'Nothing yet') + ' - what fails, and releases, promotions and withdrawals, show here.' })]),
+      // 2.80.40: the last bulk change, undoable from here (the Apps page's clock button did that before).
+      typeof undoInfo !== 'undefined' && undoInfo ? el('div', { class: 'bellundo' }, el('span', { text: `Last bulk change: ${undoInfo.label} - ${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}` }),
+        el('button', { type: 'button', class: 'btn small', text: 'Undo...', title: 'Put back each app file as it was before this change - files changed since are left alone', onclick: () => { close(); undoLast(); } })) : '',
       // 2.80.38: everything in one place - the notifications, the catalog's changes with Undo, the log.
       el('div', { class: 'bellfoot' }, el('button', { type: 'button', class: 'linkbtn', text: 'All activity...', title: 'Notifications, the catalog\'s changes (with Undo) and the log, in one window', onclick: () => { close(); bellMarkRead(); openActivity('notif'); } })));
   };
@@ -604,13 +607,15 @@ function showView(v) {
 let settingsSec = (() => { try { return localStorage.getItem('settingsSec') || 'connection'; } catch (e) { return 'connection'; } })();
 function showSettings(sec) {
   if (sec) settingsSec = sec;
+  // About is part of Help & diagnostics (2.80.40) - a link or a saved place that names it lands there.
+  if (settingsSec === 'about') settingsSec = 'diagnostics';
   if (!$('sec-' + settingsSec)) settingsSec = 'connection';
   if (!$('viewSettings').hidden || sec) showViewOnly('settings');
   for (const b of document.querySelectorAll('.subtab[data-sec]')) { const on = b.dataset.sec === settingsSec; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   for (const p of document.querySelectorAll('.setsec')) p.hidden = p.dataset.sec !== settingsSec;
   if (settingsSec === 'automation' && typeof loadUpdateRuns === 'function') loadUpdateRuns();
   if (settingsSec === 'connection' && typeof loadSignIn === 'function') loadSignIn();
-  if (settingsSec === 'about' && typeof loadAbout === 'function') loadAbout();
+  if (settingsSec === 'diagnostics' && typeof loadAbout === 'function') loadAbout();
   if (settingsSec === 'security' && typeof loadSecurity === 'function') loadSecurity();
   if (typeof syncNeeds === 'function') syncNeeds();
   try { localStorage.setItem('settingsSec', settingsSec); } catch (e) { }

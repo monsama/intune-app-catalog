@@ -1338,7 +1338,8 @@ async function openDevicePage(id) {
   $('devMeta').textContent = [d.user ? `Primary user ${d.user}` : 'No primary user', d.osVersion ? `${d.os || 'Windows'} ${d.osVersion}` : d.os, d.totalGB ? `${d.freeGB} of ${d.totalGB} GB free` : '', d.lastSync ? `last sync ${fmtWhen(d.lastSync)}` : 'never synced'].filter(Boolean).join(' · ');
   setEnabled($('btnDevSummary'), !!d.id, 'Not an Intune device.'); if (d.id) loadDevSummary(d.id);
   // 2.80.6: all of its logs - Collect diagnostics on its page in the Intune admin center (Intune refuses it this app).
-  { const a = $('devFullLogs'); a.hidden = !d.id; if (d.id) a.href = `https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(d.id)}`; }
+  { const a = $('devFullLogs'); a.classList.toggle('gone', !d.id);   // in the More menu (2.80.40) - left out there without an Intune ID
+ if (d.id) a.href = `https://intune.microsoft.com/#view/Microsoft_Intune_Devices/DeviceSettingsMenuBlade/~/overview/mdmDeviceId/${encodeURIComponent(d.id)}`; }
   setEnabled($('btnDevHelp'), true, '');
   setEnabled($('btnDevSync'), !!d.id && !devSynced.has(d.id), devSynced.has(d.id) ? 'Asked already - it checks in within a few minutes; Reload shows its state then.' : 'Not an Intune device.');
   setEnabled($('btnDevGroup'), !!d.entraId, 'Its Entra ID object wasn\'t found - it can\'t be put in a group from here.');
@@ -1645,6 +1646,9 @@ async function testOnDevice(appName, deviceId) {
   else { $('dpGroups').checked = true; if (!(await openDeploy([appName], { autostart: true }))) { toast(`${t.device} is in ${t.group}, but ${appName} wasn't sent - send it to Intune (its test starts then).`, true); return; } }
   toast(`${t.device} is in ${t.group} - Intune installs ${appName} there at its next check-in.`, false, [{ label: 'Open the Test tab', run: () => openAppPage(appName, 'test') }]);
 }
+// 2.80.40: the device's page keeps its main steps in view (Bring up to date, Help the user, Sync now, Error summary);
+// the rest in one More menu, Reload as the round icon the other pages have.
+setTimeout(() => { foldIntoMenu(['btnDevTest', 'btnDevGroup', 'devFullLogs'], { id: 'btnDevMore', title: 'Test an app here, put it in a group, its logs in Intune' }); reloadIcon('btnDevReload'); }, 0);
 $('btnDevTest').addEventListener('click', async () => {
   if (!devCur) return;
   const id = devCur.id;

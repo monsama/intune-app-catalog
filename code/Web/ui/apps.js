@@ -1315,6 +1315,7 @@ async function loadUndo() {
   undoInfo = r.ok ? r.undo : null;
   // No bar over the list: a dot on Recent changes says a bulk change can be undone (the panel has it).
   $('recentDot').hidden = !undoInfo;
+  $('btnBell').classList.toggle('canundo', !!undoInfo);
   $('btnRecent').title = undoInfo ? `Recent changes - "${undoInfo.label}" (${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}) can be undone` : 'Recent changes - every change to the catalog, with Undo';
 }
 // The Undo of a change's own message (2.54.0): it remembers which change that was - undone without a question then,
@@ -1441,6 +1442,9 @@ function renderRecent() {
 }
 $('recentFilter').addEventListener('input', renderRecent);
 $('btnRecent').addEventListener('click', () => openActivity('changes'));
+// 2.80.40: the clock button is gone from the Apps toolbar - the bell has it all: its dot says a bulk change can be undone,
+// its list offers the Undo and "All activity..." (Catalog changes with Undo, as the clock opened).
+$('btnBell').append($('recentDot')); $('btnRecent').hidden = true; $('btnRecent').classList.add('gone');
 
 // ---------------------------------------------------------------- the Catalog menu (the whole catalog)
 const catMenu = $('catalogMenu');
@@ -1544,6 +1548,35 @@ catMenu.addEventListener('click', e => {
   ({ export: exportCsv, import: openCsvImport, libexport: () => openLibExport([]), libimport: openLibImport, fillall: () => fillDetails([]), replace: () => openReplace({}), undo: undoLast, recent: openRecent, tenantsetup: openTenantSetup, overview: openOverview, retired: openRetired, suggest: openSuggest, matrix: openMatrix, wingetcheck: checkWingetVersions,
     reload: () => { loadApps(); loadState(); }, folder: () => openFolder('catalog-folder') })[b.dataset.cact]();
 });
+// 2.80.40: Remove - one entry for every way to get rid of an app; each option runs what its own menu item did (they are
+// under More actions too), and the new one: uninstall on chosen devices (its uninstall standard group).
+function openRemoveWizard(name) {
+  const a = apps.find(x => x.name === name); if (!a) return;
+  const d = $('dlgRemoveWiz');
+  const item = (title, text, label, run, off, danger) => el('li', {}, el('div', { class: 'reptext' }, el('b', { text: title }), el('span', { class: 'muted', text }), off ? el('span', { class: 'muted small', text: off }) : ''),
+    el('button', { type: 'button', class: 'btn small' + (danger ? ' danger' : ''), text: label, disabled: off || null, onclick: () => { d.close(); selected.clear(); selected.add(name); run(); } }));
+  const notIn = !a.hasAppId ? 'It isn\'t in Intune.' : '';
+  $('rwTitle').textContent = `Remove ${name}`;
+  $('rwSub').textContent = 'What should happen? Each step says what it does before it starts.';
+  $('rwList').replaceChildren(
+    item('Uninstall on some devices', 'Choose the devices that have it: they go into its uninstall group, and Intune runs its uninstall command there. It stays in the catalog and on the other devices.', 'Choose devices...', () => uninstallOnSomeDevices(name), notIn || (a.msHint && !a.wingetId ? 'Microsoft\'s own app - remove it through its groups in Intune.' : '')),
+    item('Retire', 'Uninstall it from every device its groups reach, wait until they report it gone, then delete it from Intune and archive it.', 'Retire...', () => menuAction('retire'), notIn, true),
+    item('Delete from Intune', 'The app in Intune goes; devices keep what is installed. The catalog keeps it.', 'Delete...', () => menuAction('delete'), notIn, true),
+    item('Delete from Intune and the catalog', 'Both go; devices keep what is installed.', 'Delete both...', () => menuAction('deleteall'), notIn, true),
+    item('Remove from the catalog', 'Only the catalog forgets it - Intune and the devices keep it.', 'Remove...', () => menuAction('remove'), '', true));
+  d.showModal();
+}
+// The devices Intune reports it installed on (its install status) - choose, then into its uninstall standard group.
+async function uninstallOnSomeDevices(name) {
+  const r = await api('/api/install-status', { name });
+  if (!r.ok) { toast(r.error, true); return; }
+  const seen = new Map();
+  for (const x of r.rows || []) if (x.deviceId && /^installed/i.test(String(x.state || '')) && !seen.has(x.deviceId)) seen.set(x.deviceId, { id: x.deviceId, name: x.device || x.deviceId, user: x.user || '', version: x.version || '' });
+  const devs = [...seen.values()].sort((p, q) => String(p.name).localeCompare(String(q.name)));
+  if (!devs.length) { toast(`Intune reports ${name} installed on no device right now.`, true); return; }
+  const ids = await chooseDevices({ title: `Uninstall ${name} on which devices?`, text: `The devices Intune reports it installed on - untick the ones that keep it. They go into ${name}'s uninstall group; its own uninstall command runs there.`, devices: devs, ok: 'Next' });
+  if (ids && ids.length) targetDevices(name, 'uninstallFor', ids);
+}
 // 2.80.39: Reports - every report and export in one list; each item runs what its own button did.
 function openReports() {
   const d = $('dlgReports'), server = document.documentElement.classList.contains('servermode');
@@ -2269,6 +2302,7 @@ async function menuAction(act) {
   switch (act) {
     // After this click is done: the click going on to the page would close it again at once.
     case 'catalog': setTimeout(() => openCatalogMenu(true), 0); return;
+    case 'removewiz': if (one) openRemoveWizard(one.name); else toast('Choose one app - Remove asks what to do with it.', true); return;
     // 2.61.0: the whole list, where it was - focus on the first action it adds.
     case 'moreacts': {
       const op = menuOpener, [x, y, r, f] = menuArgs || [0, 0, false, false];
