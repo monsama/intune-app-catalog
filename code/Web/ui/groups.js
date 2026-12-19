@@ -248,7 +248,7 @@ gMenu.addEventListener('click', async e => {
 // Creates each missing group in Entra ID (as a security group, no members), one step each, in the Run dialog.
 async function createGroups(names, onDone) {
   if (!names.length) return;
-  if (!(await ask(`Create ${names.length === 1 ? `"${names[0]}"` : names.length + ' groups'} in Entra ID?\n\n${names.length > 1 ? names.join('\n') + '\n\n' : ''}Each becomes an empty security group with exactly this name. Add members on the Groups page; push the apps' groups to Intune once they are deployed.`, { ok: 'Create' }))) return;
+  if (!(await ask(`Create ${names.length === 1 ? `"${names[0]}"` : names.length + ' groups'} in Entra ID?\n\n${names.length > 1 ? names.join('\n') + '\n\n' : ''}Each becomes an empty security group with exactly this name. Add members on the Groups page; send the apps' groups to Intune once they are deployed.`, { ok: 'Create' }))) return;
   runDialog('Create groups in Entra ID', names.join(', '));
   const done = await runEach(names, name => ({ mode: 'Save', name, description: '', memberIds: [] }), { path: '/api/group-job', log: 'runLog', startText: 'Creating ' });
   toast(`Created ${done.length} of ${nWord(names.length, 'group')} in Entra ID.`, done.length < names.length);
@@ -274,7 +274,7 @@ async function unassignGroups(names) {
   const roles = {}; for (const k of Object.keys(ROLES)) roles[k] = names;
   const r = await api('/api/batch-groups', { mode: 'remove', names: users, roles });
   if (!r.ok) { toast(r.error, true); return; }
-  toast(`Removed from ${nWord(r.changed.length, 'app')} in the catalog.${r.deployed.length ? ` ${r.deployed.length} of them are in Intune - push their groups.` : ''}`);
+  toast(`Removed from ${nWord(r.changed.length, 'app')} in the catalog.${r.deployed.length ? ` ${r.deployed.length} of them are in Intune - send their assignments.` : ''}`);
   gSel.clear(); loadApps(); await loadGroups();
   if (group) openGroup(group.name);
   if (r.deployed.length && await ask(`Send assignments for the ${nWord(r.deployed.length, 'deployed app')} now?\n\n${r.deployed.join('\n')}`, { ok: 'Send assignments', danger: false })) openPushGroups(r.deployed);
@@ -414,7 +414,7 @@ $('btnGroupAssignGo').addEventListener('click', async () => {
   const r = await api('/api/batch-groups', { mode: 'add', names, roles: { [field]: [name] } });
   if (!r.ok) { toast(r.error, true); return; }
   $('dlgGroupAssign').close();
-  toast(`${name} added to ${nWord(r.changed.length, 'app')} as ${ROLES[field]}.${r.deployed.length ? ` ${r.deployed.length} are in Intune - push their groups to apply.` : ''}`);
+  toast(`${name} added to ${nWord(r.changed.length, 'app')} as ${ROLES[field]}.${r.deployed.length ? ` ${r.deployed.length} are in Intune - send their assignments to apply it.` : ''}`);
   loadApps(); await loadGroups(); openGroup(name);
 });
 $('btnGroupCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(group.name); toast('Copied ' + group.name); } catch (e) { toast('Could not copy.', true); } });
@@ -856,7 +856,7 @@ async function openRemoveStdGroups(names) {
     if (window.wcSetup) wcSetup(d);
   }
   $('rsTitle').textContent = list.length === 1 ? `Remove ${list[0].name}'s standard groups` : `Remove the standard groups of ${nWord(list.length, 'app')}`;
-  $('rsText').textContent = "Its own standard groups (named as in Settings > Releases) are taken off - its other groups stay as they are. The catalog's change can be undone (Recent changes).";
+  $('rsText').textContent = "Its own standard groups (named as in Settings > Releases) are taken off - its other groups stay as they are. The catalog's change can be undone (the bell, or Activity > Catalog changes).";
   $('rsRows').replaceChildren(...rows.map((x, i) => el('tr', {},
     el('td', {}, (() => { const c = el('input', { type: 'checkbox', 'data-rs': String(i), 'aria-label': `${x.name} (${roleWord[x.field]}, ${x.app})` }); c.checked = true; c.addEventListener('change', rsNote); return c; })()),
     el('td', { class: 'mono wrapany', text: x.name }), el('td', {}, el('span', { class: 'pill fixw ' + (x.field === 'uninstallFor' ? 'muted' : 'info'), text: roleWord[x.field] })),

@@ -1317,7 +1317,6 @@ async function loadUndo() {
   // No bar over the list: a dot on Recent changes says a bulk change can be undone (the panel has it).
   $('recentDot').hidden = !undoInfo;
   $('btnBell').classList.toggle('canundo', !!undoInfo);
-  if (false) $('btnRecent').title = undoInfo ? `Recent changes - "${undoInfo.label}" (${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}) can be undone` : 'Recent changes - every change to the catalog, with Undo';
 }
 // The Undo of a change's own message (2.54.0): it remembers which change that was - undone without a question then,
 // and asked first when another bulk change came after it (Undo takes back the last one).

@@ -7,15 +7,64 @@ relying on a release. About 45 minutes, plus about 30 for managed updates
 (section 10), 15 for what 2.20-2.24 added (section 10b) and 20 for the
 blocks and the code editor (section 10c).
 
+## Quick round (2.80.41 and later)
+
+The short version - one test app, one test PC, about an hour. The full sections below follow it.
+
+The automated tests run without a real Intune tenant. This round checks the parts that need one. Use **one test app**
+(a small Winget app, e.g. a text editor) and **one test PC** that you can sign in to. It takes about an hour, most of
+it waiting for the PC to check in.
+
+Tick each step; if one doesn't do what it says, note what you saw (a screenshot of the page and of the bell is enough).
+
+### Before you start
+- [ ] Settings > Connection: *Test connection* is green; Settings > Connection > Permissions shows nothing missing.
+- [ ] Settings > Releases: at least one pilot group that contains the test PC.
+
+### Add and send
+1. [ ] Apps > *Add apps...* > Winget: add the test app with managed updates. It appears in the list as *Draft* or *Ready*.
+2. [ ] Pin its version in the side panel (Overview > Version) - not the newest one, one before it.
+3. [ ] Give it a Required group that contains the test PC (side panel > Assignments > + Add).
+4. [ ] Select it: the toolbar button says *Send to Intune*. Send it - the corner card ends green; the app shows *In Intune*.
+5. [ ] Change one setting in the editor (e.g. its description) and save. The toolbar button now says *Send changes*;
+   sending it sends only the settings (the card says so).
+
+### On the PC
+6. [ ] On the device page (Devices > the test PC): *Sync now*. Within an hour the app is installed; the side panel's
+   *Devices* tab shows the PC as *Installed*.
+7. [ ] *Error summary...* on the device page returns a summary within an hour (it runs as a platform script).
+
+### Release a newer version
+8. [ ] Releases: the test app shows the newer winget version. *Release...* sends it to the pilot groups.
+9. [ ] The side panel's *Rollout* tab shows it in the pilot, with its status (*Waiting* / *Ready*).
+10. [ ] After the PC installed it: *Promote...* (or *Next ring...*) gives it to everyone; Rollout shows *Everyone has* the new version.
+
+### Older versions and removal
+11. [ ] Bring up to date: from the device page (*Bring up to date...*) and from the app (Releases > the app's row) - both
+    open, and a name in one opens the other.
+12. [ ] App menu > *Remove...* > *Uninstall on some devices*: choose the test PC. It goes into the app's uninstall group;
+    after a sync the app is gone from the PC.
+
+### Software, security, reports
+13. [ ] Apps > Software lists the programs on the devices; the test PC's programs are among them (the inventory is
+    renewed about once a week - it may lag).
+14. [ ] Settings > Security: paste the NVD API key, *Test the key* says the NVD takes it, *Save*. After the next nightly
+    run, *What it found* and the Risk column in Software are filled.
+15. [ ] *Reports* (Settings > Reports & alerts > All reports...): *This week* creates the summary; *Compliance (CSV)* downloads.
+
+### Afterwards
+- [ ] App menu > *Remove...* > *Retire* the test app (or keep it).
+- [ ] The bell lists what happened; *All activity...* shows the same with the catalog's changes and the log.
+
 ## Setup
 
 - A test tenant, and an Entra ID app registration for it - Settings > Setup
   guide walks through it.
 - Two throwaway groups, e.g. `ZZ-Test-A` and `ZZ-Test-B` (you'll create
   them in section 6 if they don't exist).
-- Work on a copy of your catalog (Settings > Packaging & folders > Folders), or remove
+- Work on a copy of your catalog (Settings > Storage > Folders), or remove
   the test apps afterwards.
-- Keep an eye on **Settings > Activity** and the black log box of each
+- Keep an eye on **Settings > Help & diagnostics > Activity** and the black log box of each
   dialog. Settings > Apps & defaults > Automatic checks > **Detailed Graph log** stays off
   until section 1 says otherwise.
 
@@ -65,7 +114,7 @@ blocks and the code editor (section 10c).
 
 - [ ] **Add app**, **Find...** next to Winget ID, search `7zip` and **Use**
       `7zip.7zip`. Set `ZZ-Test-A` as Required. Save.
-- [ ] Settings > Packaging: tool found, init.intunewin built (build it if
+- [ ] Settings > Storage: tool found, init.intunewin built (build it if
       not).
 - [ ] **Send to Intune** - the plan says Create; the log shows `[GRAPH] POST ...`
       lines for the create and the upload, and **no** line containing
@@ -156,7 +205,7 @@ blocks and the code editor (section 10c).
       save, **Send groups only**: in the portal, every included group has
       the filter, the excluded group none. Checks reports no difference;
       change the filter mode to *exclude* and it reports one.
-- [ ] Settings > Packaging & folders, *Build packages with: Built in*.
+- [ ] Settings > Storage, *Build packages with: Built in*.
       Package an app with its own installer, send it to Intune: the
       upload commits and the app installs on a test device.
 - [ ] An app's **History...**: the edits above are listed field by field
@@ -175,7 +224,7 @@ Use a small Winget app with an older version still in winget (e.g.
 `7zip.7zip`), one pilot group with one test device in it, and a second
 group with another device.
 
-- [ ] Settings > Updates: pilot group `ZZ-Test-A`, rule
+- [ ] Settings > Releases: pilot group `ZZ-Test-A`, rule
       "0 days, 50 %, 1 installed", all three automatic switches **off**.
       Save.
 - [ ] Add the app, tick **Managed updates**, App version = an *older*
@@ -208,7 +257,7 @@ group with another device.
       supersedence to the deleted one is gone.
 - [ ] Release once more, then **More > Withdraw pilot release...** - the
       pilot app is deleted from the portal.
-- [ ] Settings > Nightly run & alerts > **Plan only** - a report under Logs\reports
+- [ ] Settings > Nightly run > **Plan only** - a report under Logs\reports
       (Open reports folder) lists the app with what the run would do;
       nothing changes in the portal.
 - [ ] **Schedule** at a time two minutes from now - the task "Intune App
@@ -216,8 +265,8 @@ group with another device.
       automatically", release nothing yourself, and wait. The run releases
       the newest winget version to pilot, and Settings lists the run.
       Then **Remove** the task.
-- [ ] **Release rings:** Settings > Updates > rings
-      `Second: ZZ-Test-B`. Release a new version: the Updates page shows
+- [ ] **Release rings:** Settings > Releases > rings
+      `Second: ZZ-Test-B`. Release a new version: Releases shows
       "ring 1 of 2 - Pilot". **Next ring...** - the pilot app is now
       assigned Required to `ZZ-Test-A` *and* `ZZ-Test-B`; the row says
       ring 2 of 2. Promote, then clear the rings again.
@@ -232,10 +281,10 @@ group with another device.
       and the pilot device installed it, that task promotes it (even with
       automatic promotion off).
 - [ ] **App's own rule:** in the editor, Managed updates > this app's rule
-      "In each ring at least 0 days". The Updates page marks it "own rule",
+      "In each ring at least 0 days". Releases marks it "own rule",
       and the verdict says "This app's own rule".
 - [ ] **Older versions on devices:** on a device, install an older 7-Zip by
-      hand. A day later (inventory runs about daily) the Updates page's
+      hand. A day later (inventory runs about daily) Releases's
       "On older versions" counts it - with the permission
       DeviceManagementManagedDevices.Read.All; without it, the page says
       so.
@@ -244,7 +293,7 @@ group with another device.
       Alerts, Send: when something needs a look; Save; **Send a test** - the
       card appears in the channel. With an email (from a mailbox, to you,
       and Mail.Send granted), the test email arrives too.
-- [ ] **Trend:** after two nightly runs, the Updates page shows the line
+- [ ] **Trend:** after two nightly runs, Releases shows the line
       "Devices on the current version, last 30 days".
 - [ ] **Health:** Settings > **Check health now** - the certificate's expiry
       and "Signing in to Microsoft Graph works".
@@ -253,7 +302,7 @@ group with another device.
       window". Tick it again.
 - [ ] **Hold reason and automatic withdraw:** release a version whose
       install fails on the pilot device (e.g. a wrong install command);
-      the Updates page shows "on hold ... Why: 1 device: 0x...". With
+      Releases shows "on hold ... Why: 1 device: 0x...". With
       *Withdraw automatically at* 30 % and three failed devices, the next
       run withdraws it.
 - [ ] **Drift:** change an app's assignment in the portal, **Run now** -
@@ -291,7 +340,7 @@ group with another device.
       open the same catalog, start **Release new version...** on the managed
       app; on the first PC the Apps list shows the row as "Being changed"
       with the other user and PC. When it's done, the row is back to normal.
-      **More > Whole catalog > Recent changes** shows who made each change.
+      **More > Whole catalog > Activity > Catalog changes** shows who made each change.
 - [ ] **Windows in another language:** on a PC with German (or another)
       display language, without the WinGet PowerShell module: search winget
       on Add apps, open a Winget app's version picker, run Checks with
@@ -306,7 +355,7 @@ group with another device.
 - [ ] **Compliance report:** Updates > **Compliance report** - the CSV has
       a Compliance column per app and a totals row; Excel opens it with
       umlauts intact.
-- [ ] **Recent changes, Undo:** edit an app's owner, then More > Whole catalog > Recent
+- [ ] **Activity > Catalog changes, Undo:** edit an app's owner, then More > Whole catalog > Recent
       changes > **Undo** - the old value is back.
 
 ## 10c. Blocks and the code editor (2.25 - 2.26)
@@ -360,7 +409,7 @@ apps > Script, any template); keep a test device in the pilot group.
       Release on one - the other shows "Being changed" with the user and
       PC, and its Release is refused. A double click on Release on one PC
       creates only one pilot app in Intune.
-- [ ] **Recent changes:** the script save shows there with your user name.
+- [ ] **Activity > Catalog changes:** the script save shows there with your user name.
 
 ## 11. Clean up
 

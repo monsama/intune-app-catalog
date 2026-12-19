@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.42
+
+- Every dialog is the same way round: Cancel or Close first, the main step (blue) last, and steps that delete, retire or withdraw in red. A test checks this for every dialog. The one dialog that had it the other way (Names on devices) is fixed, and deleting a platform script is red now. A question whose button deletes, retires or withdraws shows that button in red, however the question begins.
+- One word for one thing: the texts say Releases, Send, Catalog changes, Help & diagnostics and Storage, as the pages are called now - not Updates page, Push, Recent changes or the older settings names. A test finds the older ones in the page and its scripts.
+- docs/tenant-test-checklist.md starts with a quick round for a real tenant: one test app and one test PC, about an hour. It covers what the automated tests can't: send, rollout, Bring up to date, Remove, Software, the NVD key and reports. The docs use today's names throughout.
+
 ## 2.80.41
 
 - Add apps has a tab "More sources". It lists the other ways an app comes into the catalog, each opening where it is done:

@@ -125,7 +125,7 @@ Who actually has an app, and which devices failed:
 - An **Entra ID app registration** with a certificate, for app-only
   sign-in. Settings > Setup guide walks through it.
 - **init.intunewin** (the one package every Winget app deploys with) -
-  Settings > Packaging & folders builds it. Packages are built by the app
+  Settings > Storage builds it. Packages are built by the app
   itself; Microsoft's **IntuneWinAppUtil.exe** is optional (the same
   settings page downloads it, and *Build packages with* chooses).
 
@@ -165,14 +165,14 @@ people open it in the browser and sign in with the admin password, and the night
    certificate**, **Add required permissions**, then have an admin grant
    consent in Entra, and **Test connection**. The setup guide on that page
    has the steps.
-4. **Settings > Packaging & folders**: **Download packaging tool**, then
+4. **Settings > Storage**: **Download packaging tool**, then
    **Build init.intunewin**.
 5. **Checks** lists the apps already in Intune - tick them and **Add to
    catalog**. Or **Add app**: search winget and pick several, drop an MSI
    or EXE, or write a PowerShell script app (see
    [docs/adding-apps.md](docs/adding-apps.md)).
 
-Settings > Packaging & folders > Folders points the catalog, packages, tools, scripts, logs and
+Settings > Storage > Folders points the catalog, packages, tools, scripts, logs and
 backups somewhere else; leave a box empty to keep the default beside the
 app.
 
@@ -193,7 +193,7 @@ Application permissions, with admin consent:
 **Add required permissions** in Settings adds them for you, except `Mail.Send`.
 `Directory.Read.All` isn't needed - the permissions above cover what the app reads. When Graph
 refuses a request, the app says which of these is likely missing.
-**Settings > Diagnostics > Check permissions** compares what the
+**Settings > Help & diagnostics > Check permissions** compares what the
 registration has with the features you use: what to add, and what to
 remove - the fewer it has, the less its certificate can do.
 

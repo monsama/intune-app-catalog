@@ -19,7 +19,8 @@ function ask(text, { ok = '', danger = null, input = null, alt = '', check = nul
   const [head, ...rest] = String(text).split('\n\n');
   const first = (head.match(/^\w+/) || [''])[0];
   const verb = first === 'Permanently' ? 'Delete' : first;
-  const isDanger = danger === null ? /^(Delete|Permanently|Remove)$/.test(first) : danger;
+  // ...or its button deletes, retires or withdraws (2.80.42: an OK labelled Delete wasn't red when the question began otherwise).
+  const isDanger = danger === null ? /^(Delete|Permanently|Remove)$/.test(first) || /^(Delete|Retire|Withdraw)\b/.test(ok) : danger;
   const dlg = $('dlgAsk'), okBtn = $('askOk'), field = $('askInput');
   $('askTitle').textContent = head;
   $('askText').textContent = rest.join('\n\n');

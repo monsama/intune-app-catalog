@@ -1561,7 +1561,7 @@ async function apInventory(a, box, seq) {
     nameSaved(String(v).trim()); await loadApps(); if (apName === a.name) apRefreshPart('versions');
   } });
   // 2.63.3: found under the name winget's manifest gives Windows' list - read now, kept with one click.
-  const useName = r.manifestName ? el('button', { type: 'button', class: 'btn small', text: 'Always look for this name', title: `From now on, look for "${r.manifestName}" on devices - the Updates page and its detection too. ${a.name} keeps its own name.`, onclick: async () => {
+  const useName = r.manifestName ? el('button', { type: 'button', class: 'btn small', text: 'Always look for this name', title: `From now on, look for "${r.manifestName}" on devices - Releases and its detection too. ${a.name} keeps its own name.`, onclick: async () => {
     const q = await api('/api/app-quick', { name: a.name, field: 'detectedName', value: r.manifestName });
     if (!q.ok) { toast(q.error, true); return; }
     nameSaved(r.manifestName); await loadApps(); if (apName === a.name) apRefreshPart('versions');

@@ -90,7 +90,7 @@
         <button class="btn iconbtn" id="btnListLook" aria-haspopup="true" aria-expanded="false" aria-controls="listLook" aria-label="View options" title="Which columns the list shows, how tight its rows are - and the mouse and keys"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
         <button class="btn small" id="btnDeleteView" hidden title="Forget this saved view">Delete view</button>
         <button class="btn iconbtn" id="btnAppsReload" aria-label="Reload" title="Read the catalog and Intune again (F5)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button>
-        <button class="btn iconbtn recentbtn" id="btnRecent" aria-label="Recent changes" title="Recent changes - every change to the catalog, with Undo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></svg><span class="dot" id="recentDot" hidden></span></button>
+        <button class="btn iconbtn recentbtn" id="btnRecent" aria-label="Catalog changes" title="Catalog changes - every change to the catalog, with Undo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v4h4"/><path d="M12 7v5l3 2"/></svg><span class="dot" id="recentDot" hidden></span></button>
       </div>
       <div class="menu looks" id="listLook" hidden role="group" aria-label="Columns and rows">
         <div class="mhead">Columns</div>
@@ -417,7 +417,7 @@
       <div class="btngroup" role="group" aria-label="The selected script" id="scriptSelGroup" hidden>
         <button class="btn" id="btnScriptEdit" disabled title="Open the selected script (double-click a row does the same)">Edit</button>
         <button class="btn" id="btnScriptStatus" disabled title="How the script went on each device">Run status</button>
-        <button class="btn" id="btnScriptDelete" disabled title="Delete the selected script - from Intune, or the local copy if it is only local">Delete</button>
+        <button class="btn danger" id="btnScriptDelete" disabled title="Delete the selected script - from Intune, or the local copy if it is only local">Delete</button>
       </div>
       <div class="btngroup" role="group" aria-label="All scripts">
         <button class="btn" id="btnScriptsSave" title="Reads every script in Intune in full - body and groups - and keeps a local copy of each. Only reads Intune.">Save local copies</button>
@@ -954,7 +954,7 @@
   <button role="menuitem" data-cact="wingetcheck" title="Ask winget for the newest version of every Winget app - then filter Newer on winget">Check winget for new versions</button>
   <button role="menuitem" data-cact="fillall" title="Publisher, description, links, developer and owner for every Winget app, where they are still empty">Fill in missing details (all apps)...</button>
   <button role="menuitem" data-cact="replace" title="Swap one group for another on every app, in every role - the catalog only">Replace a group in all apps...</button>
-  <button role="menuitem" data-cact="recent" title="Every change to the catalog, newest first - with Undo">Recent changes...</button>
+  <button role="menuitem" data-cact="recent" title="Every change to the catalog, newest first - with Undo">Catalog changes...</button>
   <button role="menuitem" data-cact="undo" title="Take back the last batch edit, group change, App ID clearing or CSV import">Undo last bulk change...</button>
   <button role="menuitem" data-cact="retired" title="Apps retired from Intune and archived - bring one back into the catalog">Retired apps...</button>
   <hr>
@@ -1213,7 +1213,7 @@
           </div>
           <label class="chk" id="arAutoRow" title="The nightly run builds and releases a newer installer by itself - one put in the app's folder, or downloaded from the address below"><input type="checkbox" id="arAuto">Release a newer installer automatically (nightly run)</label>
           <label id="arUrlRow" title="Optional. The nightly run downloads the installer from here; it is used only if it carries a valid digital signature - from the same publisher as the installer already in the folder">Download the installer from <span class="muted">(https, optional)</span><input id="arUrl" type="url" maxlength="2000" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="https://vendor.example/latest/setup.msi"></label>
-          <label title="How the app is named in Intune's inventory of apps on devices (Apps > Monitor > Discovered apps), when that isn't the catalog's name - the Updates page counts older versions on devices by it">Name on devices <span class="muted">(empty: the catalog's name)</span><input id="arDetected" maxlength="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. 7-Zip"></label>
+          <label title="How the app is named in Intune's inventory of apps on devices (Apps > Monitor > Discovered apps), when that isn't the catalog's name - Releases counts older versions on devices by it">Name on devices <span class="muted">(empty: the catalog's name)</span><input id="arDetected" maxlength="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. 7-Zip"></label>
         </fieldset>
         <label id="aWatchRow" title="Optional, for an app with a custom installer: a winget package with the same app (its Winget ID). It is only watched - the Apps list shows when it has a newer version, and More > Get new installer downloads it (checked against winget's SHA256). Devices still install this app's custom package.">Winget package to watch <span class="muted">(optional - only for new versions)</span><input id="aWatch" maxlength="128" placeholder="e.g. Vendor.App" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         <h3 class="withtool" id="aAssignHead">Assignments <button type="button" class="help" data-help="assignments" aria-label="What do Required, Available, Uninstall and Excluded mean?">?</button> <button type="button" class="btn small" id="btnStdGroups" title="Make this app's own groups - install, uninstall, available - by the name in Settings, and add them here">Standard groups...</button><button type="button" class="btn small" id="btnStdGroupsOff" hidden title="Take its standard groups off - its other groups stay (as the side panel's Standard groups: Remove...)">Remove standard groups...</button> <select id="aProfile" class="small" aria-label="Apply an assignment profile"><option value="">Apply a profile...</option></select></h3>
@@ -1657,7 +1657,7 @@
   <div class="tablewrap" tabindex="0" aria-label="Names on devices">
     <table class="grid"><thead><tr><th><span class="sr">Use</span></th><th>App</th><th>Name on devices</th><th>Devices</th></tr></thead><tbody id="ndRows"></tbody></table>
   </div>
-  <div class="actions end"><button class="btn primary" id="btnNdUse" title="Use the ticked names - the Updates page then finds their versions on devices">Use ticked names</button><button class="btn" data-close>Close</button></div>
+  <div class="actions end"><button class="btn" data-close>Close</button><button class="btn primary" id="btnNdUse" title="Use the ticked names - Releases then finds their versions on devices">Use ticked names</button></div>
 </dialog>
 
 <dialog id="dlgTenantSetup" class="wide" aria-labelledby="dlgTenantSetupTitle">

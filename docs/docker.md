@@ -37,11 +37,11 @@ Without NOBS Inventory's proxy: `sudo ./deploy-ica.sh --no-proxy`, and forward `
      opens the page for the admin consent. (By hand: **Download .cer**, then in Entra ID Certificates & secrets >
      Upload certificate, and API permissions > Add a permission - Diagnostics > Check permissions lists them.)
 3. **Test connection**, Save.
-4. **Settings > Packaging & folders > Build init.intunewin** - the shared package every Winget app deploys with.
+4. **Settings > Storage > Build init.intunewin** - the shared package every Winget app deploys with.
 5. Your apps: they are in Intune already from the desktop version - **Checks > Run checks**, tick "In Intune, not in
    the catalog", **Add to catalog**. Their settings and groups come along. Apps with their own installer need it
    again (Add apps > Installer), so updates can be packaged here.
-6. **Settings > Nightly run & alerts > Schedule**: the nightly run (and the fast-track run every 2 hours) now runs
+6. **Settings > Nightly run > Schedule**: the nightly run (and the fast-track run every 2 hours) now runs
    on the server, at the time set there.
 
 ## Sign-in
@@ -94,7 +94,7 @@ To change the password: write the new one (at least 12 characters) into `secrets
 | Desktop (Windows) | Server version |
 | --- | --- |
 | winget.exe answers search, versions and details | winget's package index from cdn.winget.microsoft.com, read on the server (refreshed every 6 hours) |
-| Windows scheduled tasks for the nightly run | the server's own schedule (Settings > Nightly run & alerts) |
+| Windows scheduled tasks for the nightly run | the server's own schedule (Settings > Nightly run) |
 | Certificate in the Windows store; Upload to Entra / Add permissions sign you in | Certificate in the server's store (data volume); import a .pfx or create one; the Entra setup script adds it and the permissions from a Windows PC |
 | IntuneWinAppUtil.exe or built in | built in only |
 | Detection from an app on this PC | a script lists the PC's apps; the one picked is pasted back and becomes the rule |
