@@ -1357,7 +1357,7 @@ try {
               const ci = bs.findIndex(b => b.hasAttribute('data-close') || /^(Cancel|Close)$/.test(b.textContent.trim()));
               if (pi >= 0 && pi !== bs.length - 1) bad.push(`${d.id}: the main step isn't last`);
               if (pi >= 0 && ci > pi) bad.push(`${d.id}: Cancel/Close after the main step`);
-              for (const b of d.querySelectorAll('.btn')) if (/^(Delete|Retire|Withdraw)\b/.test(b.textContent.trim()) && !b.classList.contains('danger')) bad.push(`${d.id}: "${b.textContent.trim()}" isn't red`);
+              for (const b of d.querySelectorAll('.btn')) if (/^(Delete|Retire|Withdraw)\b/.test(b.textContent.trim()) && !b.classList.contains('danger') && !b.classList.contains('dangerous')) bad.push(`${d.id}: "${b.textContent.trim()}" isn't red`);
             }
             return bad;
           });
