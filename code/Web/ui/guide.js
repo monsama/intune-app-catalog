@@ -305,6 +305,12 @@ async function fillPanel(a, into) {
     // An MSI line-of-business app in Intune, not moved yet: what to do.
     !a.lobToRetire && a.hasAppId && isLobMsi(a) ? el('div', { class: 'plob' }, el('span', { text: "In Intune it is an MSI line-of-business app - it can't be updated as Win32, and Intune never gives the .msi back. Upload the .msi in the editor (App), Package it, then Send to Intune creates it as a Win32 app with its groups." })) : '',
     app.managedUpdates ? releaseTimeline(pilot ? pilot.ring : (a.hasAppId ? 99 : -1), !!(pilot && pilot.fastTrack), null, pilot ? pilot.version : a.version) : '',
+    // 2.80.41: what the last Checks found for this app, here - its fixes are one click away (Checks lists every app's).
+    (() => { const mine = typeof findings !== 'undefined' ? findings.filter(f => (f.catalogName || f.app) === a.name) : [];
+      if (!mine.length) return '';
+      return el('div', { class: 'pchecks' }, el('b', { text: `Checks found ${nWord(mine.length, 'thing')} to look at` }),
+        el('ul', {}, ...mine.slice(0, 4).map(f => el('li', { text: `${f.area ? f.area + ': ' : ''}${String(f.problem || f.intune || '').slice(0, 160)}` }))),
+        btn('Fix in Checks...', 'Every finding for this app, with its fixes', () => showChecksFor(a.name))); })(),
     el('div', { class: 'pfacts' },
       // No version to pick for an app Microsoft or the Store keeps up to date - the row isn't shown at all.
       noVersion ? '' : (() => {

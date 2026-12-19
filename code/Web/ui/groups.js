@@ -92,6 +92,8 @@ function visibleGroups() {
   const re = q.includes('*') ? new RegExp('^' + q.split('*').map(x => x.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*') + '$') : null;
   // 2.80.8: the empty ones (Home's health line opens this) - from the check Apps and Home read.
   if (show === 'empty') return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && typeof groupReach !== 'undefined' && groupReach && groupReach.empty.has(lc(g.name)));
+  // 2.80.41: the favourites - every one, also those no app uses yet (so they can be taken off here too).
+  if (show === 'fav') return favs.filter(f => !q || (re ? re.test(lc(f)) : lc(f).includes(q))).map(f => groups.find(g => lc(g.name) === lc(f)) || { name: f, uses: [], apps: [] }).sort((p, q2) => p.name.localeCompare(q2.name));
   if (show.startsWith('kind:')) return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && groupKinds(g).has(show.slice(5)));
   return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && (!show || !entra || (show === 'missing') === !entra.has(lc(g.name))));
 }
@@ -734,6 +736,9 @@ $('btnStdGo').addEventListener('click', async () => {
   if (groupsLoaded) loadGroups();
 });
 $('btnStdGroups').addEventListener('click', () => openStdGroups([$('aName').value.trim()], true));
+// 2.80.41: the editor can take them off too, as the side panel can (one way to handle an app's standard groups).
+$('btnStdGroupsOff').addEventListener('click', () => { const n = editingName || $('aName').value.trim(); if (n) openRemoveStdGroups([n]); });
+
 // Closed without Continue: Prepare deployment stops there.
 $('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
 

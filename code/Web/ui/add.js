@@ -70,15 +70,29 @@ function showAddSrc(src) {
   addSrc = src;
   for (const t of document.querySelectorAll('[data-asrc]')) t.setAttribute('aria-selected', String(t.dataset.asrc === src));
   const sec = src === 'store' ? 'winget' : src;
-  for (const s of ['winget', 'office', 'installer', 'script', 'psadt', 'list']) $('asec-' + s).hidden = s !== sec;
+  for (const s of ['winget', 'office', 'installer', 'script', 'psadt', 'list', 'more']) $('asec-' + s).hidden = s !== sec;
+  if (src === 'more') addMoreShow();
   if (src === 'office') aoShow();
   if (sec === 'winget') { setSearchMode(src); $('asec-winget').setAttribute('aria-labelledby', 'atab-' + src); }
   updateAddButton();
-  (sec === 'winget' ? $('awQuery') : src === 'office' ? $('aoChannel') : src === 'installer' ? $('aiDrop') : src === 'list' ? $('btnAlFile') : src === 'psadt' ? $('apName') : $('asName')).focus();
+  const first = sec === 'winget' ? $('awQuery') : src === 'office' ? $('aoChannel') : src === 'installer' ? $('aiDrop') : src === 'list' ? $('btnAlFile') : src === 'psadt' ? $('apName') : src === 'more' ? $('amList').querySelector('button:not([disabled])') : $('asName');
+  if (first) first.focus();
 }
 for (const t of document.querySelectorAll('[data-asrc]')) t.addEventListener('click', () => showAddSrc(t.dataset.asrc));
 // From the PowerShell script tab (2.38.99): a script with files of its own is uploaded as a package.
 $('asToPackage').addEventListener('click', () => { showAddSrc('installer'); $('aiDrop').focus(); });
+// 2.80.41: From Intune or devices - the other ways an app comes into the catalog, listed where apps are added.
+function addMoreShow() {
+  const conn = !!(state && (state.configured || state.testMode));
+  const go = run => () => { $('dlgAdd').close(); run(); };
+  const item = (title, text, label, run, off) => el('li', {}, el('div', { class: 'reptext' }, el('b', { text: title }), el('span', { class: 'muted', text }), off ? el('span', { class: 'muted small', text: off }) : ''),
+    el('button', { type: 'button', class: 'btn small', text: label, disabled: off || null, onclick: go(run) }));
+  const noConn = conn ? '' : 'Needs the connection to Intune (Settings > Connection).';
+  $('amList').replaceChildren(
+    item('Apps in Intune the catalog doesn\'t have', 'Checks compares the catalog with Intune - an app only in Intune is added with its settings and groups ("Add to catalog").', 'Open Checks...', () => { showView('checks'); if (typeof runChecks === 'function') runChecks(); }, noConn),
+    item('Programs on your devices', 'Devices > Software, the programs not in the catalog - winget\'s package added with managed updates, or an own package.', 'Open Software...', () => { swOnly = 'other'; swOpen = ''; showView('software'); }, noConn),
+    item('Apps worth adding', 'Programs on at least three devices the catalog doesn\'t have, from Intune\'s inventory.', 'Show suggestions...', () => openSuggest(), noConn));
+}
 function updateAddButton() {
   const b = $('btnAddGo');
   // The button names what it adds: only the open tab counts - what is filled in on the other tabs is left as it is.
@@ -87,6 +101,7 @@ function updateAddButton() {
   else if (addSrc === 'office') { const have = apps.find(a => a.office && !a.wingetId); b.textContent = 'Add Microsoft 365 Apps'; setEnabled(b, !have && !!$('aoName').value.trim() && [...document.querySelectorAll('[data-aoapp]')].some(c => c.checked), have ? `${have.name} is Microsoft 365 Apps already - change its settings in the editor.` : 'Give it a name and keep at least one app.'); }
   else if (addSrc === 'psadt') { b.textContent = 'Add PSADT app'; setEnabled(b, !!($('apName').value.trim() && $('apVersion').value.trim()), 'Give the app a name and the version you are packaging.'); }
   else if (addSrc === 'list') { b.textContent = alPicked.size ? `Add ${alPicked.size} from the list` : 'Add from the list'; setEnabled(b, alPicked.size > 0, 'Read a list and tick the packages first.'); }
+  else if (addSrc === 'more') { b.textContent = 'Add'; setEnabled(b, false, 'Each source below opens where its apps are added.'); }
   else { b.textContent = 'Add script app'; setEnabled(b, !!$('asName').value.trim(), 'Give the app a name first.'); }
   const nameField = { installer: 'aiName', script: 'asName', psadt: 'apName', office: 'aoName' }[addSrc];
   if (nameField && !b.disabled && catalogTwin($(nameField).value)) setEnabled(b, false, 'An app of that name is in the catalog - choose another name.');

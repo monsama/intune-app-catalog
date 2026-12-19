@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.80.41
+
+- Add apps has a tab "From Intune or devices". It lists the other ways an app comes into the catalog, each opening where it is done:
+  - apps Intune has that the catalog doesn't (Checks, "Add to catalog");
+  - the programs on your devices (Software, filtered to those not in the catalog);
+  - Apps worth adding.
+- An app's side panel shows what the last Checks found for it, with "Fix in Checks...". Checks still lists every app's findings.
+- The Apps list shows how many devices have an older version of an app (from Releases, once it has been read), and a click opens Bring up to date.
+- Groups has a "Favourites" view. It lists every favourite group, also one no app uses yet, and right-click adds or removes favourites there. Settings > Apps & defaults says so.
+- The editor's Assignments offers "Remove standard groups..." beside "Standard groups...", as the side panel does.
+
 ## 2.80.40
 
 - Fewer buttons on a device's page: Bring up to date, Help the user, Sync now and Error summary stay in view. Test an app here, Put in a group and Logs in Intune are in a More menu, and Reload is the round icon the other pages have.

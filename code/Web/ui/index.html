@@ -267,7 +267,7 @@
         </div>
         <div class="gfilter">
           <select class="gscope" id="groupShow" aria-label="Which groups to show" title="The groups the catalog uses (all, or those Entra ID has or lacks), or every group in Entra ID">
-            <option value="">Used by the catalog</option><option value="missing">Used, not in Entra ID</option><option value="found">Used, in Entra ID</option><option value="empty">Used, empty (reach nobody)</option><optgroup label="By kind (2.80.39)"><option value="kind:standard">Standard groups of apps</option><option value="kind:update">Update groups (older versions)</option><option value="kind:pilot">Pilot and ring groups</option><option value="kind:test">Test groups</option><option value="kind:removal">Groups of "Remove ..." apps</option></optgroup><option value="entra">All groups in Entra ID</option>
+            <option value="">Used by the catalog</option><option value="missing">Used, not in Entra ID</option><option value="found">Used, in Entra ID</option><option value="empty">Used, empty (reach nobody)</option><option value="fav">Favourites</option><optgroup label="By kind (2.80.39)"><option value="kind:standard">Standard groups of apps</option><option value="kind:update">Update groups (older versions)</option><option value="kind:pilot">Pilot and ring groups</option><option value="kind:test">Test groups</option><option value="kind:removal">Groups of "Remove ..." apps</option></optgroup><option value="entra">All groups in Entra ID</option>
           </select>
           <span class="muted" id="groupStatusNote" aria-live="polite"></span>
           <span class="spacer"></span>
@@ -605,7 +605,7 @@
         </article>
         <article class="card">
           <h2>Favourite groups</h2>
-          <p class="sub" id="favGroupsHint">Offered first wherever a group is chosen.</p>
+          <p class="sub" id="favGroupsHint">Offered first wherever a group is chosen. Groups &gt; Favourites lists them too - right-click a group there to add or remove it.</p>
           <textarea autocomplete="off" id="favGroups" aria-labelledby="favGroupsHint" rows="4" class="full" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
           <div class="actions"><button class="btn primary" id="btnSaveFavs" title="Save the favourite groups">Save</button></div>
         </article>
@@ -1216,7 +1216,7 @@
           <label title="How the app is named in Intune's inventory of apps on devices (Apps > Monitor > Discovered apps), when that isn't the catalog's name - the Updates page counts older versions on devices by it">Name on devices <span class="muted">(empty: the catalog's name)</span><input id="arDetected" maxlength="100" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. 7-Zip"></label>
         </fieldset>
         <label id="aWatchRow" title="Optional, for an app with a custom installer: a winget package with the same app (its Winget ID). It is only watched - the Apps list shows when it has a newer version, and More > Get new installer downloads it (checked against winget's SHA256). Devices still install this app's custom package.">Winget package to watch <span class="muted">(optional - only for new versions)</span><input id="aWatch" maxlength="128" placeholder="e.g. Vendor.App" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-        <h3 class="withtool" id="aAssignHead">Assignments <button type="button" class="help" data-help="assignments" aria-label="What do Required, Available, Uninstall and Excluded mean?">?</button> <button type="button" class="btn small" id="btnStdGroups" title="Make this app's own groups - install, uninstall, available - by the name in Settings, and add them here">Standard groups...</button> <select id="aProfile" class="small" aria-label="Apply an assignment profile"><option value="">Apply a profile...</option></select></h3>
+        <h3 class="withtool" id="aAssignHead">Assignments <button type="button" class="help" data-help="assignments" aria-label="What do Required, Available, Uninstall and Excluded mean?">?</button> <button type="button" class="btn small" id="btnStdGroups" title="Make this app's own groups - install, uninstall, available - by the name in Settings, and add them here">Standard groups...</button><button type="button" class="btn small" id="btnStdGroupsOff" hidden title="Take its standard groups off - its other groups stay (as the side panel's Standard groups: Remove...)">Remove standard groups...</button> <select id="aProfile" class="small" aria-label="Apply an assignment profile"><option value="">Apply a profile...</option></select></h3>
         <div class="groups4">
           <label title="Installed automatically on these groups' devices.">Required<textarea autocomplete="off" id="gRequired" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
           <label title="Offered in the Company Portal for these groups to install themselves.">Available<textarea autocomplete="off" id="gAvailable" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
@@ -1422,6 +1422,7 @@
     <button class="subtab" role="tab" id="atab-script" data-asrc="script" aria-controls="asec-script" aria-selected="false">PowerShell script</button>
     <button class="subtab" role="tab" id="atab-psadt" data-asrc="psadt" aria-controls="asec-psadt" aria-selected="false">PSADT</button>
     <button class="subtab" role="tab" id="atab-list" data-asrc="list" aria-controls="asec-list" aria-selected="false">From a list</button>
+    <button class="subtab" role="tab" id="atab-more" data-asrc="more" aria-controls="asec-more" aria-selected="false" title="Apps Intune has that the catalog doesn't, programs on your devices, suggestions">From Intune or devices</button>
   </nav>
   <button class="btn ghost small" id="btnAddBlank" title="The full editor with nothing filled in - for an app none of the tabs fits">Fill in by hand...</button>
   </div>
@@ -1536,6 +1537,10 @@
     </ul>
   </section>
 
+  <!-- 2.80.41: every other way an app comes into the catalog, in the Add dialog - each opens where it is done. -->
+  <section class="asec" id="asec-more" role="tabpanel" aria-labelledby="atab-more" hidden>
+    <ul class="replist" id="amList"></ul>
+  </section>
   <section class="asec" id="asec-list" role="tabpanel" aria-labelledby="atab-list" hidden>
     <p class="sub desktoponly">Add many Winget apps at once: from a <code>winget export</code> file (another PC's apps - <code>winget export -o apps.json</code> there), or from the apps on this PC.</p>
     <p class="sub serveronly">Add many Winget apps at once: from a <code>winget export</code> file - <b>Script for a PC's apps</b> makes one on a Windows PC.</p>

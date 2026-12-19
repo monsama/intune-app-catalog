@@ -360,7 +360,7 @@ function renderApps() {
         onclick: e => { e.stopPropagation(); pickRow(a.name, e.target.checked, e.shiftKey); }, ondblclick: e => e.stopPropagation() }), iconFor(a), el('span', { class: 'nm', text: a.name, title: a.name.length > 40 ? a.name : null })),
       el('td', { class: 'mono src', text: a.office && !a.wingetId ? 'Microsoft 365 Apps' : a.msHint && !a.wingetId ? 'Microsoft (Intune)' : !a.wingetId ? 'custom installer' : isStoreId(a.wingetId) ? `${a.wingetId} (Store)` : a.wingetId,
         title: a.office && !a.wingetId ? `Intune's own Microsoft 365 Apps - ${a.officeText}` : !a.wingetId ? 'Custom installer (Packages folder)' + (a.type ? ` - ${a.type} in Intune` : '') : isStoreId(a.wingetId) ? 'A Microsoft Store app - Intune\'s own Store type: no package, the Store installs and updates it' : `winget package ${a.wingetId}` }),
-      el('td', { class: 'num' }, el('span', { class: 'vcell' }, ...versionCell(a)), versionEditBtn(a)),
+      el('td', { class: 'num' }, el('span', { class: 'vcell' }, ...versionCell(a), olderHint(a)), versionEditBtn(a)),
       whoCell(a),
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
@@ -1040,6 +1040,7 @@ async function openEditor(name) {
   appVerPick.reset(); editorSrc = name ? 'own' : 'winget';   // a new app starts on Winget (most are)
   srcStash = {};
   editingName = name || ''; editingVersion = '';
+  $('btnStdGroupsOff').hidden = !((apps.find(x => x.name === name) || {}).stdAssigned || []).length;   // 2.80.41
   // 2.59.0: an app in Intune - what is changed here usually goes there too: Save and send is the main button (Save still
   // saves only, and Ctrl+S too); a new app or one not sent yet keeps Save.
   { const inIntune = !!(name && (apps.find(a => a.name === name) || {}).hasAppId);
@@ -2720,6 +2721,12 @@ function versionEditInline(td, a) {
     return;
   }
   td.replaceChildren(input); input.focus(); input.select();
+}
+// 2.80.41: Releases' "devices on older versions" in the Apps list too - once Releases has read it (no extra reading here).
+function olderHint(a) {
+  const u = typeof updRows !== 'undefined' && updRows.length ? updRows.find(x => x.name === a.name) : null;
+  if (!u || !u.older || !Number(u.older.devices)) return '';
+  return el('button', { type: 'button', class: 'linkbtn olderhint', text: `${u.older.devices} older`, title: `${nWord(Number(u.older.devices), 'device')} with an older version (Intune's inventory) - Bring up to date`, onclick: e => { e.stopPropagation(); openOlder(a.name); } });
 }
 function versionCell(a) {
   const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. More > Promote version in pilot gives it to everyone.` }) : '';
