@@ -1316,7 +1316,7 @@ async function loadUndo() {
   // No bar over the list: a dot on Recent changes says a bulk change can be undone (the panel has it).
   $('recentDot').hidden = !undoInfo;
   $('btnBell').classList.toggle('canundo', !!undoInfo);
-  $('btnRecent').title = undoInfo ? `Recent changes - "${undoInfo.label}" (${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}) can be undone` : 'Recent changes - every change to the catalog, with Undo';
+  if (false) $('btnRecent').title = undoInfo ? `Recent changes - "${undoInfo.label}" (${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}) can be undone` : 'Recent changes - every change to the catalog, with Undo';
 }
 // The Undo of a change's own message (2.54.0): it remembers which change that was - undone without a question then,
 // and asked first when another bulk change came after it (Undo takes back the last one).
@@ -1554,13 +1554,13 @@ function openRemoveWizard(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
   const d = $('dlgRemoveWiz');
   const item = (title, text, label, run, off, danger) => el('li', {}, el('div', { class: 'reptext' }, el('b', { text: title }), el('span', { class: 'muted', text }), off ? el('span', { class: 'muted small', text: off }) : ''),
-    el('button', { type: 'button', class: 'btn small' + (danger ? ' danger' : ''), text: label, disabled: off || null, onclick: () => { d.close(); selected.clear(); selected.add(name); run(); } }));
+    el('button', { type: 'button', class: 'btn small' + (danger ? ' danger' : ''), text: label, disabled: off || null, onclick: () => { d.close(); selected.clear(); selected.add(name); renderApps(); run(); } }));
   const notIn = !a.hasAppId ? 'It isn\'t in Intune.' : '';
   $('rwTitle').textContent = `Remove ${name}`;
   $('rwSub').textContent = 'What should happen? Each step says what it does before it starts.';
   $('rwList').replaceChildren(
     item('Uninstall on some devices', 'Choose the devices that have it: they go into its uninstall group, and Intune runs its uninstall command there. It stays in the catalog and on the other devices.', 'Choose devices...', () => uninstallOnSomeDevices(name), notIn || (a.msHint && !a.wingetId ? 'Microsoft\'s own app - remove it through its groups in Intune.' : '')),
-    item('Retire', 'Uninstall it from every device its groups reach, wait until they report it gone, then delete it from Intune and archive it.', 'Retire...', () => menuAction('retire'), notIn, true),
+    item('Retire', a.retiringSince ? 'Being retired - see how far it got, and finish it once its devices report it gone.' : 'Uninstall it from every device its groups reach, wait until they report it gone, then delete it from Intune and archive it.', a.retiringSince ? 'Continue...' : 'Retire...', () => menuAction('retire'), a.retiringSince ? '' : notIn, true),
     item('Delete from Intune', 'The app in Intune goes; devices keep what is installed. The catalog keeps it.', 'Delete...', () => menuAction('delete'), notIn, true),
     item('Delete from Intune and the catalog', 'Both go; devices keep what is installed.', 'Delete both...', () => menuAction('deleteall'), notIn, true),
     item('Remove from the catalog', 'Only the catalog forgets it - Intune and the devices keep it.', 'Remove...', () => menuAction('remove'), '', true));
@@ -2099,8 +2099,9 @@ $('btnGbGo').addEventListener('click', async () => {
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }
 // The menu's own icons (2.61.0): the ones the list's next steps use, by action.
-const menuAlways = ['retire', 'delete', 'deleteall'];
-const menuIconKeys = { details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
+// 2.80.40: one app - Remove... (it lists every way, with what each does); several - Retire and the Deletes, as before.
+let menuAlways = ['retire', 'delete', 'deleteall'];
+const menuIconKeys = { removewiz: 'trash', details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
   pushgroups: 'sendgroups', package: 'build', replacepkg: 'replace', managed: 'managed', takeversion: 'pin', watchfetch: 'installer', release: 'release', promote: 'promote',
   withdraw: 'withdraw', syncring: 'refresh', rollback: 'rollback', cleanup: 'trash', addgroups: 'assign', stdgroups: 'stdgroups', removestd: 'stdminus', removegroups: 'userminus',
   replacegroup: 'replace', pull: 'download', filldetails: 'edit', batchedit: 'edit', export: 'export', copyid: 'copy', clearid: 'clearid', retire: 'retire', delete: 'trash',
@@ -2114,7 +2115,8 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  const enable = { edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removestd: sel.some(a => (a.stdAssigned || []).length), details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
+  menuAlways = one ? ['removewiz'] : ['retire', 'delete', 'deleteall'];
+  const enable = { removewiz: !!one, edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removestd: sel.some(a => (a.stdAssigned || []).length), details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
@@ -2123,6 +2125,7 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
     managed: any, makeready: sel.some(needsPreparing),
     rollback: !!(one && (one.previousVersions || []).length && !one.pilotVersion), cleanup: !!(one && ((one.previousVersions || []).length > 1 || (one.rolledBackVersions || []).length)) };
   const why = {
+    removewiz: 'Choose one app - Remove asks what to do with it (several: Retire or Delete under More actions).',
     replacepkg: !one ? 'Select exactly one app.' : !one.hasAppId ? 'This app isn\'t in Intune yet - Send to Intune uploads its package.' : (one.wingetId || one.office) ? 'Only for an app with a custom package.' : 'Not for Microsoft\'s own apps in Intune.',
     edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - More > Whole catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Storage).', pull: 'Only for apps already in Intune (with an App ID).',

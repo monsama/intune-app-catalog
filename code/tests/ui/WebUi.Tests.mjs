@@ -1318,8 +1318,10 @@ try {
         // 2.80.40: Remove - every way to remove an app in one dialog; uninstall on chosen devices needs it in Intune.
         {
           const rw = await page.evaluate(n => { openRemoveWizard(n); const d = $('dlgRemoveWiz'), items = [...d.querySelectorAll('#rwList li')];
-            const r = { open: d.open, n: items.length, firstOff: items[0].querySelector('button').disabled, lastOn: !items[items.length - 1].querySelector('button').disabled, menu: !!document.querySelector('#appMenu [data-act="removewiz"]') }; d.close(); return r; }, testApp);
-          check(rw.open && rw.n === 5 && rw.firstOff && rw.lastOn && rw.menu, `${label}: Remove lists every way to remove an app; uninstalling on chosen devices waits until it is in Intune`, JSON.stringify(rw));
+            const r = { open: d.open, n: items.length, firstOff: items[0].querySelector('button').disabled, lastOn: !items[items.length - 1].querySelector('button').disabled, menu: !!document.querySelector('#appMenu [data-act="removewiz"]') };
+            // The menu offers it for one app, enabled and in view (sweep 2.80.40: it was greyed and tucked away).
+            selected.clear(); selected.add(n); openMenu(10, 10); const mb = document.querySelector('#appMenu [data-act="removewiz"]'); r.menuOn = !!mb && !mb.hidden && !mb.disabled; closeMenu(); d.close(); return r; }, testApp);
+          check(rw.open && rw.n === 5 && rw.firstOff && rw.lastOn && rw.menu && rw.menuOn, `${label}: Remove lists every way to remove an app; uninstalling on chosen devices waits until it is in Intune`, JSON.stringify(rw));
           await a11y('the Remove dialog').catch(() => {});
         }
         // 2.80.39: on an app's page the editor fills the page; closed, it is its usual size again (elsewhere too).

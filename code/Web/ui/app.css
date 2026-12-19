@@ -3240,3 +3240,9 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 .homegrid:not(:has(#homeSetup:not([hidden]))) { grid-template-columns: minmax(0, 1fr) !important; }
 .homegrid:not(:has(#homeSetup:not([hidden]))) > .homeside { display: none; }
 .hhead .homeact { margin-left: auto; font-size: 12px; }
+
+/* Sweep 2.80.40: two rows of cards in a Settings tab (Help & diagnostics) - space between them; the Apps toolbar's last
+   visible button rounded (the hidden clock button was the group's last child); Home's busy mark beside its link. */
+#viewSettings .cols + .cols { margin-top: 16px; }
+.btngroup > #btnAppsReload { border-top-right-radius: var(--r-m); border-bottom-right-radius: var(--r-m); }
+.hhead:has(.homeact) .homebusy { margin-left: 8px; }
