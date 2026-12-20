@@ -3258,3 +3258,6 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 /* 2.80.41: one width per button group (equalizeButtons) - the text centred in the wider ones. */
 .replist li > .btn, dialog .actions > .btn { text-align: center; justify-content: center; }
 .replist li > .btn { flex-shrink: 0; }
+/* Sweep 2.80.43: a tick box label that is also a whole-width label - still the tick box beside its words with a gap
+   (label.full made it a block, and the words touched the box). */
+label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }

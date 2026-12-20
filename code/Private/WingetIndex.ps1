@@ -250,6 +250,14 @@ function Global:ConvertFrom-WingetManifestYaml {
                     if ($v.EndsWith("'") -or $v.EndsWith('"')) { break }
                 }
             }
+            # A plain value may go on over more lines too (sweep 2.80.43: eDrawings' description stopped after its first line):
+            # the indented lines that follow belong to it - joined with a space, a blank line is a line break.
+            elseif (-not ($v.StartsWith("'") -or $v.StartsWith('"'))) {
+                while ($i -lt $lines.Count -and ($lines[$i] -match '^\s+\S' -and $lines[$i] -notmatch '^\s*-\s' -or ($lines[$i].Trim() -eq '' -and $i + 1 -lt $lines.Count -and $lines[$i + 1] -match '^\s+\S'))) {
+                    if ($lines[$i].Trim() -eq '') { $v = $v.TrimEnd() + "`n"; $i++; continue }
+                    $v += $(if ($v.EndsWith("`n")) { '' } else { ' ' }) + $lines[$i].Trim(); $i++
+                }
+            }
             $m[$key] = & $unquote $v
             continue
         }

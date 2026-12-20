@@ -4224,6 +4224,21 @@ Write-Host ""
     $script:idxRows = @([pscustomobject]@{ id = 'Vendor.One'; name = 'One'; version = '1.0' })
     $one = @(Find-WingetClientPackage -Query 'one')
     Assert-True ($one.Count -eq 1 -and $one[0].Id -eq 'Vendor.One') "winget index: one package found is one row"
+    # 2.80.43: a plain value over more lines (no quotes) is read whole - eDrawings' description stopped after its first line.
+    $ml = ConvertFrom-WingetManifestYaml @"
+PackageIdentifier: Vendor.Draw
+ShortDescription: The tool that enables anyone to communicate and collaborate using
+  3D and 2D design data.
+Publisher: Vendor
+Tags:
+- cad
+- viewer
+Installers:
+- Architecture: x64
+  InstallerUrl: https://example.invalid/setup.exe
+"@
+    Assert-Equal 'The tool that enables anyone to communicate and collaborate using 3D and 2D design data.' $ml.ShortDescription "winget manifest: a plain value over two lines is read whole"
+    Assert-True ($ml.Publisher -eq 'Vendor' -and (@($ml.Tags) -join ',') -eq 'cad,viewer' -and @($ml.Installers).Count -eq 1 -and $ml.Installers[0].InstallerUrl -eq 'https://example.invalid/setup.exe') "winget manifest: the keys after a value over two lines are read as before (the list and the installers)"
 }
 
 
