@@ -1526,9 +1526,12 @@ try {
             const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             const widths = sel => [...document.querySelectorAll(sel)].filter(b => b.offsetParent !== null).map(b => Math.round(b.getBoundingClientRect().width));
             const same = w => w.length > 1 && Math.max(...w) - Math.min(...w) <= 1;
-            openReports(); await frame(); const rep = widths('#reportsList li > .btn'); $('dlgReports').close();
-            openRemoveWizard(n); await frame(); const rem = widths('#rwList li > .btn'); $('dlgRemoveWiz').close();
-            openAdd(); await frame(); const foot = widths('#dlgAdd .actions > .btn'); showAddSrc('more'); await frame(); const more = widths('#amList li > .btn'); $('dlgAdd').close();
+            // Settled (CI): a font that comes in after the dialog opened grows a button, and the group is measured again -
+            // up to 1.5 s for that; a group that stays uneven still fails.
+            const settled = async sel => { let w = widths(sel); for (let i = 0; i < 30 && !same(w); i++) { await frame(); await new Promise(r => setTimeout(r, 30)); w = widths(sel); } return w; };
+            openReports(); await frame(); const rep = await settled('#reportsList li > .btn'); $('dlgReports').close();
+            openRemoveWizard(n); await frame(); const rem = await settled('#rwList li > .btn'); $('dlgRemoveWiz').close();
+            openAdd(); await frame(); const foot = await settled('#dlgAdd .actions > .btn'); showAddSrc('more'); await frame(); const more = await settled('#amList li > .btn'); $('dlgAdd').close();
             return { rep, rem, more, foot, ok: [rep, rem, more, foot].every(same) };
           }, testApp);
           check(eq.ok, `${label}: the buttons of one group in a dialog are one width (Reports, Remove, More sources, Add apps' foot)`, JSON.stringify(eq));
