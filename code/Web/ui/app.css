@@ -590,7 +590,6 @@ label.gdesc > input { display: block; width: 100%; margin-top: 4px; }
 label.inline { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 label.inline input[type="time"] { width: auto; }
 /* ---- updates page ---- */
-#viewUpdates .toolbar .sub { margin: 0; }
 #updGrid td .why { font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 420px; }
 #updGrid td.act { width: 1%; white-space: nowrap; }
 .ownrule { border: 1px solid var(--bd2); border-radius: var(--r-m); padding: 8px 12px 10px; margin: 4px 0 10px; }
@@ -1238,8 +1237,8 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 /* ---------------------------------------------------------------- Apps header (2.24.1)
    The view controls left, the actions right; buttons that belong together are joined into one
    control; the counters are one strip under it. */
-.view > .toolbar:not(#viewSettings > *), #relHead > .toolbar { gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); }
-.view > .toolbar > .sub, #relHead > .toolbar > .sub { margin: 0; flex: 1 1 auto; }
+.view > .toolbar:not(#viewSettings > *) { gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); }
+.view > .toolbar > .sub { margin: 0; flex: 1 1 auto; }
 #viewApps > .toolbar > input[type="search"] { padding-left: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a919b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 10px center; background-size: 16px 16px; }
 .btngroup { display: inline-flex; align-items: stretch; flex: none; height: 34px; }
 .btngroup > .btn { height: 34px; border-radius: 0; margin: 0; }
@@ -1945,7 +1944,7 @@ dialog.haswctl .edtabs { padding-right: 96px; }
 @media (max-width: 900px) { #dlgStatus table.plan tr > :nth-child(4), #dlgStatus table.plan tr > :nth-child(6) { display: none; } }
 /* Home and Updates while loading (2.38.15): the note above the buttons gets a line of its own on narrower windows, so a
    long sentence replacing "Looking..." doesn't push the buttons onto a second row. */
-@media (max-width: 1100px) { #homeNote, #updNote { flex-basis: 100%; } }
+@media (max-width: 1100px) { #homeNote { flex-basis: 100%; } }
 .stat.skel .n { color: var(--muted); }
 
 /* Sweep 2.38.16 (UI) */
@@ -2792,7 +2791,6 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 #dlgApp .edpagelink { display: inline-block; margin: -6px 0 10px; font-size: 13px; }
 .licmds pre { white-space: pre-wrap; word-break: break-all; max-height: 240px; overflow: auto; margin: 4px 0; padding: 6px 8px; background: var(--field); border-radius: var(--r-s); }
 /* 2.52.0: Updates' table is part of the page, not a short box of its own under the tiles (4 of 12 rows showed). */
-#viewUpdates .tablewrap { flex: none; }
 /* 2.53.0: with the side panel open the list keeps its next steps in view - App ID and Assignments go (the panel has
    both), as Source and Sent to Intune already do. */
 body:has(#appPanel:not([hidden])) #grid tr > :nth-child(6) { display: none; }
@@ -2818,8 +2816,8 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .errsum .errfix { margin-left: 8px; vertical-align: middle; }
 /* 2.54.1: a narrow window - the Updates buttons wrap onto a second line instead of running past the card's edge. */
 @media (max-width: 1180px) {
-  #viewUpdates > .toolbar > .btngroup, #relHead > .toolbar > .btngroup { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
-  #viewUpdates > .toolbar > .btngroup > .btn, #relHead > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
+  #relSteps { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
+  #relSteps > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
 }
 /* 2.54.5: an install state not renewed for long - a small marker after its time or state. */
 .stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
@@ -2889,7 +2887,7 @@ h1, h2, h3, h4 { font-weight: 600; }
 .where .wchip.static:hover { background: var(--surface); }
 .where .wchip.zero b { color: var(--muted); }
 .where .wchip.ok b { color: var(--ok); }
-#updNote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#updNote { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; font-size: 12px; color: var(--muted); max-width: 28em; }
 #updNote.live { display: inline-flex; align-items: center; gap: 6px; }
 #updNote.live::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
 /* 2.57.0: Checks before its first run - one Run checks (the toolbar's), and no empty log box until something runs. */
@@ -3267,7 +3265,12 @@ label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
 /* Stage too (review): Next step and Rollout say it there - the table fits 1440 px. */
 #grid.relmode tr > :nth-child(2), #grid.relmode tr > :nth-child(4), #grid.relmode tr > :nth-child(5), #grid.relmode tr > :nth-child(6), #grid.relmode tr > :nth-child(7) { display: none; }
 #grid.relmode .vcell .olderhint { display: none; }
-#viewApps:not(.relmode) #relHead, #viewApps:not(.relmode) #updTrend { display: none !important; }
+/* 2.80.45: Releases' steps, its status line and its tiles show in Releases mode only; Add apps and the list's read time give way to them. */
+#viewApps:not(.relmode) .relonly { display: none !important; }
+#viewApps.relmode #btnAddApp, #viewApps.relmode #whereNote:not(:empty) { display: none; }
+#viewApps.relmode > .toolbar { flex-wrap: wrap; }
+#viewHome > #updTrend { margin: 16px 0 0; }
+#updNote:empty { display: none; }
 #viewApps.relmode .appsbar:not(.updsbar) { display: none; }
 .relhead { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .rollcell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }

@@ -44,7 +44,7 @@
   </div>
 </header>
 <!-- Above every page: its name, and (top right, as in our other apps) the theme and the coffee button. -->
-<div class="pagebar"><span class="pagetitle" id="pageTitle" aria-hidden="true"></span><nav class="appsegnav" aria-label="Apps views"><div class="appseg" id="appSeg" role="tablist" aria-label="Apps, releases, software and checks" hidden><button class="segbtn" role="tab" id="segApps" data-seg="apps" aria-controls="viewApps" aria-selected="true" title="Every app in the catalog">Apps</button><button class="segbtn" role="tab" id="segUpdates" data-seg="updates" aria-controls="viewUpdates" aria-selected="false" title="Managed updates: what version everyone has, what is in pilot, and what's new">Releases</button><button class="segbtn" role="tab" id="segSoftware" data-seg="software" aria-controls="viewSoftware" aria-selected="false" title="Every program Intune's inventory lists on your Windows devices - versions, devices, known vulnerabilities">Software</button><button class="segbtn" role="tab" id="segChecks" data-seg="checks" aria-controls="viewChecks" aria-selected="false" title="The catalog against Intune - what differs, and fixes">Checks</button></div><div class="appseg" id="devSeg" role="tablist" aria-label="Devices or platform scripts" hidden><button class="segbtn" role="tab" id="segDevices" data-seg="devices" aria-controls="viewDevices" aria-selected="true">Devices</button><button class="segbtn" role="tab" id="segScripts" data-seg="scripts" aria-controls="viewScripts" aria-selected="false" title="PowerShell scripts Intune runs on devices">Platform scripts</button></div></nav><div class="pagebtns" id="pageBtns">
+<div class="pagebar"><span class="pagetitle" id="pageTitle" aria-hidden="true"></span><nav class="appsegnav" aria-label="Apps views"><div class="appseg" id="appSeg" role="tablist" aria-label="Apps, releases and software" hidden><button class="segbtn" role="tab" id="segApps" data-seg="apps" aria-controls="viewApps" aria-selected="true" title="Every app in the catalog">Apps</button><button class="segbtn" role="tab" id="segUpdates" data-seg="updates" aria-controls="viewUpdates" aria-selected="false" title="Managed updates: what version everyone has, what is in pilot, and what's new">Releases</button><button class="segbtn" role="tab" id="segSoftware" data-seg="software" aria-controls="viewSoftware" aria-selected="false" title="Every program Intune's inventory lists on your Windows devices - versions, devices, known vulnerabilities">Software</button></div><div class="appseg" id="devSeg" role="tablist" aria-label="Devices or platform scripts" hidden><button class="segbtn" role="tab" id="segDevices" data-seg="devices" aria-controls="viewDevices" aria-selected="true">Devices</button><button class="segbtn" role="tab" id="segScripts" data-seg="scripts" aria-controls="viewScripts" aria-selected="false" title="PowerShell scripts Intune runs on devices">Platform scripts</button></div></nav><div class="pagebtns" id="pageBtns">
     <button class="btn ghost iconbtn bell" id="btnBell" aria-label="Notifications" aria-haspopup="dialog" aria-expanded="false" aria-controls="bellMenu" title="Notifications - releases, promotions and what failed"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><span class="bellcount" id="bellCount" hidden></span></button>
     <button class="btn ghost iconbtn" id="btnCoffee" aria-label="Buy me a coffee" title="Buy me a coffee, if Intune App Catalog saved you some time"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5z"/><path d="M17 11h1.5a2.5 2.5 0 0 1 0 5H17"/><path d="M8 3v3M12 3v3"/></svg></button>
     <button class="btn ghost iconbtn" id="btnTheme" aria-label="Theme" title="Theme">Theme</button>
@@ -71,17 +71,23 @@
           <option value="nogroups">Assigned to no group</option>
           <option value="unsent">Changes to send</option>
           <option value="failedinst">Failed installs</option>
+          <option value="findings">Checks found something</option>
           <option value="pkgmissing">Package missing</option>
           <option value="pkgstale">Rebuild package</option>
           <option value="pkgsend">New package to send</option>
           <option value="winget">Winget apps</option>
           <option value="custom">Custom package</option>
         </optgroup>
-        <optgroup label="Updates">
+        <optgroup label="Releases">
           <option value="updtodo">Updates to do</option>
           <option value="newer">Newer version available</option>
+          <option value="rel:available">Newer version to release</option>
           <option value="pilot">In pilot</option>
+          <option value="rel:hold">Release on hold</option>
+          <option value="rel:ready">Release ready</option>
           <option value="managed">Managed updates</option>
+          <option value="rel:failed">Not on every device yet</option>
+          <option value="rel:older">Devices on older versions</option>
         </optgroup>
         <optgroup label="Saved views" id="savedViews"></optgroup>
       </select>
@@ -111,6 +117,7 @@
       </div>
       <span class="count" id="count"></span>
       <span class="wnote" id="whereNote" role="status"></span>
+      <span class="wnote relonly" id="updNote" role="status">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</span>
       <span class="spacer"></span>
       <div class="btngroup" role="group" aria-label="The selected apps">
         <button class="btn" id="btnEditApp" disabled hidden title="Edit the selected app in the catalog (double-click a row does the same)">Edit</button>
@@ -118,17 +125,36 @@
         <button class="btn" id="btnPush" disabled hidden title="Send only the selected apps' groups to Intune">Send assignments</button>
         <button class="btn" id="btnMore" aria-haspopup="menu" title="Actions for the selected apps - and for the whole catalog: CSV, replace a group, undo, reload">More &#9662;</button>
       </div>
+      <div class="btngroup relonly" id="relSteps" role="group" aria-label="Releases">
+        <button class="btn primary" id="btnUpdReleaseAll" hidden title="Release every newer version at once - winget versions and own packages (built first) - to the pilot groups, or raised in place where nobody gets the app">Release all...</button>
+        <button class="btn" id="btnUpdPromoteAll" hidden title="Promote every release the rule says is ready">Promote ready...</button>
+        <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
+        <button class="btn" id="btnUpdNames" title="Winget apps that devices list under another name (winget's manifest says which) - found on no device under the catalog's name, so their older versions aren't counted. One click takes the names.">Names on devices...</button>
+        <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">Bring a device up to date...</button>
+        <button class="btn" id="btnUpdWatched" title="Custom packages that watch a winget package: ask winget, then get each newer installer into its folder (checked against winget's SHA256) - and release them from the list">Get new installers...</button>
+        <button class="btn" id="btnUpdDownloads" title="Whether the version each app is pinned to can still be downloaded - a vendor that keeps only its latest version online breaks it, first on new devices. The nightly run checks this too.">Check downloads</button>
+        <button class="btn" id="btnUpdReports" title="Every report and export in one list - monthly, weekly, compliance, the catalog as CSV">Reports...</button>
+        <button class="btn" id="btnUpdExport" title="A compliance report as a CSV file: per app the pinned version, how many devices have it, whether it meets the bar (90 % on the pinned version, download still there), the release and its ring - with a totals row. For an audit or a report.">Compliance report</button>
+        <button class="btn" id="btnUpdReload" title="Read the counts from Intune again">Reload</button>
+      </div>
       <button class="btn primary" id="btnAddApp" title="Add apps to the catalog - nothing changes in Intune until you send them">Add apps...</button>
       <button class="btn primary" id="btnNext" hidden title="The next step for the selected app">Next step</button>
     </div>
     <div class="appsbar">
       <div class="where" id="whereBar" role="group" aria-label="The catalog and Intune" hidden></div>
       <div class="viewchips where" id="viewChips" role="group" aria-label="Views - click one to show only those apps"></div>
+      <div class="updbar" id="findHint" role="status" hidden><span id="findHintText"></span><button class="btn small" id="btnFindOpen" type="button" title="Every finding, also those about apps the catalog doesn't have - with the fixes">Open Checks...</button><button class="btn small" id="btnFindRun" type="button" title="Compare the catalog with Intune again">Run checks</button></div>
       <div id="sendAllBox"></div>
     <div class="banner warn slim" id="tenantBanner" role="region" aria-label="App IDs not in this tenant" hidden>
       <span id="tenantBannerText"></span>
       <button class="btn small" id="btnTenantShow" title="Show only the apps whose App ID this tenant doesn't know">Show them</button>
       <button class="btn small primary" id="btnTenantSetup" title="Clear the old App IDs, create the groups, send the apps and their assignments - step by step">Set up this tenant...</button>
+    </div>
+    </div>
+    <div class="relhead relonly" id="relHead">
+    <div class="appsbar updsbar">
+      <div class="where" id="updTiles" role="group" aria-label="Updates in numbers - click one to show only those apps"></div>
+      <div class="viewchips where" id="updChips" role="group" aria-label="Views - click one to show only those apps"></div>
     </div>
     </div>
     <div class="appsplit">
@@ -179,45 +205,16 @@
         <section class="hcard" id="homeRecent" aria-labelledby="homeRecentTitle" hidden><div class="hhead"><h2 id="homeRecentTitle">Recent activity</h2></div><ul id="homeRecentList" class="recentact"></ul></section>
       </div>
     </div>
-  </section>
-
-  <!-- ============ Updates ============ -->
-  <section class="view" id="viewUpdates" hidden>
-    <div class="toolbar">
-      <p class="sub" id="updNote" role="status">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</p>
-      <span class="spacer"></span>
-      <div class="btngroup" role="group" aria-label="Updates actions">
-        <button class="btn primary" id="btnUpdReleaseAll" hidden title="Release every newer version at once - winget versions and own packages (built first) - to the pilot groups, or raised in place where nobody gets the app">Release all...</button>
-        <button class="btn" id="btnUpdPromoteAll" hidden title="Promote every release the rule says is ready">Promote ready...</button>
-        <button class="btn" id="btnUpdWinget" title="Ask winget for the newest version of every Winget app">Check winget for new versions</button>
-        <button class="btn" id="btnUpdNames" title="Winget apps that devices list under another name (winget's manifest says which) - found on no device under the catalog's name, so their older versions aren't counted. One click takes the names.">Names on devices...</button>
-        <button class="btn" id="btnUpdDevice" title="One device: its catalog apps with an older version - put it in their groups">Bring a device up to date...</button>
-        <button class="btn" id="btnUpdWatched" title="Custom packages that watch a winget package: ask winget, then get each newer installer into its folder (checked against winget's SHA256) - and release them from the list">Get new installers...</button>
-        <button class="btn" id="btnUpdDownloads" title="Whether the version each app is pinned to can still be downloaded - a vendor that keeps only its latest version online breaks it, first on new devices. The nightly run checks this too.">Check downloads</button>
-        <button class="btn" id="btnUpdReports" title="Every report and export in one list - monthly, weekly, compliance, the catalog as CSV">Reports...</button>
-        <button class="btn" id="btnUpdExport" title="A compliance report as a CSV file: per app the pinned version, how many devices have it, whether it meets the bar (90 % on the pinned version, download still there), the release and its ring - with a totals row. For an audit or a report.">Compliance report</button>
-        <button class="btn" id="btnUpdReload" title="Read the counts from Intune again">Reload</button>
-      </div>
-    </div>
-    <div class="appsbar updsbar">
-      <div class="where" id="updTiles" role="group" aria-label="Updates in numbers - click one to show only those apps"></div>
-      <div class="viewchips where" id="updChips" role="group" aria-label="Views - click one to show only those apps"></div>
-    </div>
-    <div class="updbar" id="updFilterBar" hidden role="status"><span id="updFilterText"></span><button class="btn small" id="btnUpdFilterAll" type="button">Show all</button></div>
-    <div class="tablewrap" tabindex="0" aria-label="Apps with managed updates">
-      <table class="grid" id="updGrid">
-        <thead><tr><th data-usort="name" title="The app's name in the catalog. Sorted by name - click a header to sort by it, again for the other way round.">App</th><th data-usort="type" title="Where it installs from">Source</th><th data-usort="managed" title="Managed updates: a pinned version, new ones released through the pilot">Managed updates</th><th data-usort="current" title="The version everyone gets">Current</th><th data-usort="devices" title="Devices with the current release installed, of those it is assigned to">Devices on it</th><th data-usort="failed" title="Devices where the install failed - click for why">Failed</th><th data-usort="release" title="The new version being released: its ring (or fast track), and what the release rule says">In release</th><th data-usort="available" title="A newer version: winget's, or the installer in a custom package's folder">Available</th><th data-usort="older" title="Devices Intune's inventory finds with an older version of the app - installed by Intune or by hand">Devices on older versions</th><th data-usort="superseded" title="Earlier releases kept in Intune for rollback">Superseded</th><th title="What to know about it: its detection, its own release rule, its download">Notes</th><th><span class="sr">Actions</span></th></tr></thead>
-        <tbody id="updBody"></tbody>
-      </table>
-      <div class="empty" id="updEmpty" hidden><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/><path d="M5 21h14"/></svg><h2>No app has managed updates yet</h2><p id="updEmptyText">Select apps on the Apps page and choose More &gt; Turn on managed updates. The pilot groups and the release rule are in Settings &gt; Releases.</p><button class="btn primary" id="btnUpdOpenApps" title="Go to the Apps page">Open Apps</button></div>
-    </div>
-    <section class="trend" id="updTrend" aria-labelledby="updTrendTitle" hidden>
+    <section class="trend hcard" id="updTrend" aria-labelledby="updTrendTitle" hidden>
       <h2 id="updTrendTitle">Devices on the current version, last 30 days</h2>
       <p class="trendflat" id="updTrendFlat" hidden><span id="updTrendFlatText"></span> <button class="linkbtn" type="button" id="btnTrendShow">Show the chart</button></p>
       <div class="trendplot" id="updTrendPlot"></div>
       <details><summary>Show as a table</summary><table class="grid compact" id="updTrendTable"><thead><tr><th>Day</th><th>On the current version</th><th>Devices</th></tr></thead><tbody></tbody></table></details>
     </section>
   </section>
+
+  <!-- ============ Releases: the Apps list in its Releases mode (2.80.44); its steps are in the Apps toolbar (2.80.45) ============ -->
+  <section class="view" id="viewUpdates" hidden aria-hidden="true"></section>
 
   <!-- ============ Checks ============ -->
   <section class="view" id="viewChecks" hidden>

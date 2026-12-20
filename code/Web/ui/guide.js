@@ -411,7 +411,8 @@ async function fillPanel(a, into) {
 }
 
 let panelTab = (() => { try { return localStorage.getItem('panelTab') || 'overview'; } catch (e) { return 'overview'; } })();
-const panelTabList = [['overview', 'Overview'], ['rollout', 'Rollout'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity']];
+// 2.80.45: Rollout and Versions are one tab - where its release stands, then every version in Intune.
+const panelTabList = [['overview', 'Overview'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity']];
 function panelTabs(p, a) {
   const head = p.querySelector(':scope > .phead');
   const ov = el('div', { class: 'ptabov', role: 'tabpanel', 'aria-label': 'Overview' }, ...[...p.children].filter(c => c !== head));
@@ -423,6 +424,7 @@ function panelTabs(p, a) {
   const body = kept || el('div', { class: 'ptabbody', role: 'tabpanel' });
   const nav = el('div', { class: 'ptabs', role: 'tablist', 'aria-label': `${a.name}: parts` });
   const show = k => {
+    if (k === 'rollout') k = 'versions';   // a tab saved before 2.80.45
     if (!panelTabList.some(t => t[0] === k)) k = 'overview';
     panelTab = k; try { localStorage.setItem('panelTab', k); } catch (e) { }
     for (const b of nav.children) { const on = b.dataset.ptab === k; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
@@ -433,7 +435,7 @@ function panelTabs(p, a) {
     body.setAttribute('aria-label', panelTabList.find(t => t[0] === k)[1]);
     body.replaceChildren(el('p', { class: 'muted', text: 'Reading...' }));
     const done = readingFrom(body);
-    const run = k === 'rollout' ? panelRollout(a, body) : apRenderPart(a, apSeq, body, k);
+    const run = apRenderPart(a, apSeq, body, k);
     Promise.resolve(run).catch(e => { if (body.isConnected) body.replaceChildren(el('p', { class: 'formerror', text: `It couldn't be shown: ${(e && e.message) || e}` })); }).finally(done);
   };
   nav.append(...panelTabList.filter(([k]) => k !== 'devices' || a.hasAppId).map(([k, t]) => el('button', { type: 'button', role: 'tab', class: 'ptab', 'data-ptab': k, text: t, onclick: () => show(k) })));
@@ -445,7 +447,8 @@ function panelTabs(p, a) {
   });
   let reuse = !!kept;
   p.replaceChildren(...(head ? [head] : []), nav, ov, body);
-  show(nav.querySelector(`[data-ptab="${panelTab}"]`) ? panelTab : 'overview');
+  const want = panelTab === 'rollout' ? 'versions' : panelTab;
+  show(nav.querySelector(`[data-ptab="${want}"]`) ? want : 'overview');
 }
 // 2.80.37: the panel's Rollout - where its release stands (pilot, rings, everyone), the counts of the version in release,
 // what is newer, what went wrong before, and its steps: release, next ring, promote, withdraw, roll back.
@@ -1542,7 +1545,7 @@ function openAppPage(name, tab) {
   const from = history.state && history.state.view !== 'app' ? history.state : (history.state && history.state.view === 'app' && history.state.app === name && history.state.from) || null;
   // The Apps list underneath isn't a step of its own (sweep 2.47.0): Back from the app's page goes where it was opened from.
   if ($('viewApps').hidden) { const was = navFromHistory; navFromHistory = true; try { showView('apps'); } finally { navFromHistory = was; } }
-  apName = name; apTab = tab || 'overview';
+  apName = name; apTab = tab === 'rollout' ? 'versions' : tab || 'overview';
   apFrom = from && navCurrent && navCurrent.n !== undefined ? from : null;
   const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Releases', software: 'Software', groups: 'Groups', checks: 'Checks', settings: 'Settings', devices: 'Devices', scripts: 'Platform scripts' }[apFrom.view] || 'Back') : 'Apps';
   $('btnApBack').textContent = '← ' + fromName; $('btnApBack').title = !apFrom ? 'Back to the list of apps' : fromName === 'Back' ? 'Back to the previous page' : `Back to ${fromName}`;
@@ -1631,7 +1634,8 @@ function apHead(a) {
 // One page (2.49.1): the overview, the devices, the versions and the test one under the other - the bar above jumps
 // to a part instead of hiding the others.
 // 2.80.38: Rollout too - the same parts as the side panel's tabs, with Settings and Test besides.
-const apParts = [['overview', ''], ['rollout', 'Rollout'], ['settings', 'Settings'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
+// 2.80.45: Rollout is the top of Versions (one part, as in the side panel).
+const apParts = [['overview', ''], ['settings', 'Settings'], ['devices', 'Devices'], ['versions', 'Versions'], ['activity', 'Activity'], ['test', 'Test']];
 async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
@@ -1675,7 +1679,13 @@ function apRefreshPart(k) {
 }
 async function apRenderPart(a, seq, body, tab) {
   if (tab === 'overview') { const box = el('div', { class: 'apppanel apoverview' }); body.replaceChildren(box); await fillPanel(a, box); return; }
-  if (tab === 'rollout') { await panelRollout(a, body); return; }
+  // Versions (2.80.45): where its release stands (the former Rollout) on top, then its versions in Intune.
+  if (tab === 'rollout') tab = 'versions';
+  if (tab === 'versions' && !body._vlist) {
+    const ro = el('div', { class: 'vrollout' }), vl = el('div', { class: 'vlist' }); vl._vlist = true;
+    body.replaceChildren(ro, vl);
+    await Promise.all([panelRollout(a, ro), apRenderPart(a, seq, vl, 'versions')]); return;
+  }
   if (tab === 'devices') {
     if (!a.hasAppId) { body.replaceChildren(el('div', { class: 'empty' }, el('h2', { text: 'Not in Intune yet' }), el('p', { text: 'Once it is sent, every device that gets it shows here - installed, failed (with the error explained), pending.' }), el('button', { class: 'btn primary', text: 'Prepare deployment...', onclick: () => makeReady([a.name]) }))); return; }
     const r = await api('/api/install-status', { name: a.name, fresh: apFresh });

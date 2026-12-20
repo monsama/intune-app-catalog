@@ -262,6 +262,8 @@ async function runHomeAction(go, fn) {
 // they arrive. Until then, the last Intune part shown stays.
 let homeLocal = null, homeIntune = null, homeIntuneSeq = 0;
 async function loadHome(fresh) {
+  // The trend of devices on the current version (2.80.45: on Home - it was under Releases' list).
+  if (typeof loadTrend === 'function' && state && state.configured) loadTrend(typeof trendNow !== 'undefined' ? trendNow : null);
   const seq = ++homeSeq, iseq = ++homeIntuneSeq;
   // Only the first load shows that it's looking; a refresh swaps the content in place, without flicker.
   if (!$('homeList').children.length) { $('homeNote').textContent = 'Looking...'; skeleton($('homeList'), 1, 3); tileSkeleton($('homeStats'), state && state.configured ? 4 : 3); }

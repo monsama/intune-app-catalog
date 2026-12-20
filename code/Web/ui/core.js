@@ -517,6 +517,7 @@ function updSegCount() {
   $('segUpdates').title = `Managed updates: what version everyone has, what is in pilot, and what's new${n ? ` - ${n} app${n === 1 ? '' : 's'} with a newer version or in pilot` : ''}`;
 }
 // 2.80.38: the views under one menu entry - Apps | Releases | Software | Checks, and Devices | Platform scripts.
+// Checks stays a page of Apps (2.80.45: reached from the list's filter "Checks found something", Home and Run checks - no segment of its own).
 const segGroups = { apps: ['apps', 'updates', 'software', 'checks'], devices: ['devices', 'scripts'] };
 const segParent = v => Object.keys(segGroups).find(k => segGroups[k].includes(v)) || v;
 for (const b of document.querySelectorAll('.appseg .segbtn')) b.addEventListener('click', () => showView(b.dataset.seg));
@@ -569,7 +570,7 @@ addEventListener('mouseup', e => {
 function showView(v) {
   // Only the pages there are (a view saved by another version, or a typo, would leave a blank page - and be saved).
   if (![...document.querySelectorAll('.tab[data-view]')].some(b => b.dataset.view === v)) v = 'home';
-  if (v === 'checks') { delete $('tabChecks').dataset.count; delete $('segChecks').dataset.count; delete $('tabApps').dataset.checks; $('tabApps').title = 'Apps'; }
+  if (v === 'checks') { delete $('tabChecks').dataset.count; delete $('tabApps').dataset.checks; $('tabApps').title = 'Apps'; }
   // Checks opened any other way than for one app (2.38.32): every app's findings - the one-app filter stayed and hid the rest.
   if (v === 'checks' && !window.keepCheckApp && typeof checkApp !== 'undefined' && checkApp) { checkApp = ''; if (typeof renderChecks === 'function') renderChecks(); }
   document.body.dataset.view = v;   // Home says "not connected" in Getting started - the banner is for the other pages

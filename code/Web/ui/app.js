@@ -32,7 +32,7 @@
     $('chkDetails').checked = true;
     const shownN = shownFindings().length;
     // Checks is a view of Apps (2.80.38): its count on the Apps entry too, so it shows on every page.
-    if (shownN) { $('tabChecks').dataset.count = shownN; $('segChecks').dataset.count = shownN; $('tabApps').dataset.checks = shownN; $('tabApps').title = `Apps - Checks found ${shownN} thing${shownN === 1 ? '' : 's'} to look at`; }
+    if (shownN) { $('tabChecks').dataset.count = shownN; $('tabApps').dataset.checks = shownN; $('tabApps').title = `Apps - Checks found ${shownN} thing${shownN === 1 ? '' : 's'} to look at`; }
     if (shownN) activity(`${stamp()} Checks at start: ${nWord(shownN, 'finding')} - see Checks.`);
   }
 })();
