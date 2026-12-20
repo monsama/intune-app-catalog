@@ -3,6 +3,7 @@
 ## 2.80.43
 
 - Descriptions from winget are read whole. A manifest value without quotes that goes on over several lines (eDrawings' description) was cut after its first line. A test covers it. Apps added before keep their cut description: in the editor (Details), empty the field and press "Fill from winget".
+- A tick box that spans the whole width keeps its gap before its words (Settings > Releases: "Put devices with an older version in an update group..."). A test checks every tick box in Settings.
 
 ## 2.80.42
 

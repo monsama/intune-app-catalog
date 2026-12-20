@@ -1112,6 +1112,24 @@ try {
         check(await page.isVisible(`#sec-${sec}`) && !(await page.isVisible('#sec-connection')), `${label}: Settings > ${sec} shows only its own cards`);
         await noOverflow(`Settings ${sec}`); await unnamed(`Settings ${sec}`); await a11y(`Settings ${sec}`);
       }
+      // 2.80.43: every tick box shown in Settings has a gap before its words (a whole-width label once made them touch).
+      {
+        const gaps = await page.evaluate(async () => {
+          const bad = [];
+          for (const sec of [...document.querySelectorAll('.setsec')].map(x => x.dataset.sec)) {
+            showSettings(sec); await new Promise(r => setTimeout(r, 50));
+            for (const box of document.querySelectorAll(`#sec-${sec} label.chk > input[type=checkbox], #sec-${sec} label.chk > input[type=radio]`)) {
+              if (!box.offsetParent) continue;
+              const t = [...box.parentElement.childNodes].find(n => n.nodeType === 3 && n.textContent.trim() || n.nodeType === 1 && n !== box && n.textContent.trim());
+              if (!t) continue;
+              const r = document.createRange(); r.selectNodeContents(t); const tr = r.getBoundingClientRect(), br = box.getBoundingClientRect();
+              if (tr.width && Math.abs(tr.top - br.top) < 20 && tr.left - br.right < 4) bad.push(`${sec}: ${(box.id || t.textContent.trim().slice(0, 30))} (${Math.round(tr.left - br.right)} px)`);
+            }
+          }
+          return bad;
+        });
+        check(!gaps.length, `${label}: every tick box in Settings has a gap before its words`, gaps.join(' | '));
+      }
       await page.click('#stab-diagnostics');
       await page.click('#btnDiag');
       await page.waitForSelector('#diagLog .h');
