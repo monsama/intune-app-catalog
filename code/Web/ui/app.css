@@ -3272,7 +3272,7 @@ label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
 .relhead { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
 .rollcell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rollcell .rl1 { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.rollcell .rl2 { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; max-width: 15em; line-height: 16px; }
+.rollcell .rl2 { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; max-width: 12em; line-height: 16px; }
 .rollcell .relnote { font-size: 11px; color: var(--muted); }
 .rollcell .relnote.warntext { color: var(--warn); }
 .rollcell .relnote.why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -3282,3 +3282,4 @@ label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
 #grid.relmode #gridBody tr[data-name] > td { height: 57px; }
 #grid.relmode td.name > .nm { max-width: min(40ch, 12vw); }
 #grid.relmode th.relcol[data-sort="older"] { white-space: normal; min-width: 7em; line-height: 1.25; }
+.rollcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
