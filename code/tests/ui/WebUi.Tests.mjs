@@ -346,20 +346,52 @@ try {
       check(await page.getAttribute('#tabApps', 'aria-selected') === 'true' && await page.getAttribute('#segUpdates', 'aria-selected') === 'true', `${label}: Updates keeps the Apps tab selected`);
       check(await page.isHidden('#btnUpdReleaseAll') && await page.isHidden('#updFilterBar'), `${label}: Updates offers Release all only when there is something to release`);
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('updNote').textContent));
-      check(await page.isVisible('#updEmpty') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Updates explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
+      // 2.80.44: Releases is the Apps list in its Releases mode - its empty text in the list.
+      check(/No app is in Intune yet/.test(await page.textContent('#gridBody')) && await page.isVisible('#relHead') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Releases explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');
-      // 2.38.127: an action in a row's "⋯" menu runs - the menu taken away closed itself a second time, which threw, and
-      // the action (Withdraw..., and every other one in such a menu) never ran.
-      await page.evaluate(() => { window.__wdRan = ''; updRows = [{ name: 'ZZ Menu', current: '1.0', deployed: true, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'promote', reason: 'x' }, previous: [], available: '', older: null, download: null }];
-        window.__wdOrig = withdrawRelease; withdrawRelease = n => { window.__wdRan = n; }; renderUpdates(); });
-      // 2.49.1: every action is its own icon in the row (named for screen readers and on pointing) - no ⋯ menu any more.
-      await page.click('#updBody button[aria-label="Withdraw"]');
-      const wdRan = await page.evaluate(() => { const r = window.__wdRan; withdrawRelease = window.__wdOrig; updRows = []; renderUpdates(); return r; });
-      check(wdRan === 'ZZ Menu', `${label}: a row's action icon runs its action (2.38.127, icons 2.49.1)`, wdRan);
+      // 2.80.44: the Rollout column - a version in release with its ring and verdict; Everyone once it is out; Releases' tiles
+      // narrow the list (the old Releases table and its row icons are gone - its steps are the list's next step and the panel's Rollout).
+      const roll = await page.evaluate(() => {
+        const keepApps = apps, keepRows = updRows;
+        apps = [...apps, { name: 'ZZ Menu', hasAppId: true, managed: true, version: '1.0', groups: [] }, { name: 'ZZ Out', hasAppId: true, managed: true, version: '3.0', groups: [] }];
+        updRows = [{ name: 'ZZ Menu', current: '1.0', deployed: true, managed: true, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'promote', reason: 'x' }, previous: [], available: '', older: null },
+          { name: 'ZZ Out', current: '3.0', deployed: true, managed: true, pilot: null, previous: [], available: '', older: { devices: 4, versions: [] } }];
+        renderApps();
+        const cell = n => { const tr = document.querySelector(`#gridBody tr[data-name="${n}"]`); return tr ? [...tr.querySelectorAll('td.relcol')].map(td => td.textContent.trim()).join(' / ') : ''; };
+        const r = { menu: cell('ZZ Menu'), out: cell('ZZ Out') };
+        updFilter = 'pilot'; renderApps(); r.filtered = [...document.querySelectorAll('#gridBody tr[data-name]')].map(t => t.dataset.name).join('|');
+        updFilter = ''; apps = keepApps; updRows = keepRows; renderApps(); return r;
+      });
+      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /Everyone/.test(roll.out) && /4 devices/.test(roll.out) && roll.filtered === 'ZZ Menu', `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
+      // Review of 2.80.44: Releases' head and trend sit outside the list-and-panel grid (open panel: they took its column);
+      // the Rollout cell keeps what the old table showed (failed with Why, the test tenant's gate, superseded, notes, the
+      // reason on hold); an empty list always has a way back (search too); "Only in Intune" doesn't empty it.
+      const rv = await page.evaluate(async () => {
+        const keepApps = apps, keepRows = updRows, keepOnly = showIntuneOnly;
+        apps = [...apps, { name: 'ZZ Hold', hasAppId: true, managed: true, version: '1.0', groups: [] }, { name: 'ZZ Gate', hasAppId: true, managed: true, version: '3.0', groups: [] }];
+        updRows = [{ name: 'ZZ Hold', current: '1.0', deployed: true, managed: true, failed: 3, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'hold', reason: 'Too many failed installs in the pilot' }, previous: [], available: '', older: null },
+          { name: 'ZZ Gate', current: '3.0', deployed: true, managed: true, pilot: null, previous: ['2.0', '2.5'], available: '3.1', gate: 'not installed in the test tenant yet', ownRule: true, older: null }];
+        const r = {};
+        r.headOut = !!$('relHead') && !$('relHead').closest('.appsplit') && !$('updTrend').closest('.appsplit') && !!document.querySelector('#viewApps .appsplit');
+        renderApps();
+        const tr = n => document.querySelector(`#gridBody tr[data-name="${n}"]`);
+        r.hold = tr('ZZ Hold').querySelector('td.relcol').textContent;
+        // Failed devices are the Installed column's - not said again in Rollout.
+        r.noFailNote = !/failed\b/.test(tr('ZZ Hold').querySelector('td.relcol').textContent.replace('Too many failed installs', ''));
+        r.gate = [...tr('ZZ Gate').querySelectorAll('td.relcol, td.relcol [title]')].map(x => x.matches('td') ? x.textContent : x.title).join(' | ');
+        $('search').value = 'zz-nothing-matches'; renderApps();
+        const reset = [...document.querySelectorAll('#gridBody tr.nomatch button')].find(b => /Show all/.test(b.textContent));
+        r.resetShown = !!reset; if (reset) reset.click(); await new Promise(res => setTimeout(res, 100));
+        r.searchCleared = $('search').value === '' && !!tr('ZZ Hold');
+        showIntuneOnly = true; renderApps(); r.onlyIgnored = !!tr('ZZ Hold') && !document.querySelector('#gridBody tr.ghost');
+        showIntuneOnly = keepOnly; apps = keepApps; updRows = keepRows; renderApps(); return r;
+      });
+      check(rv.headOut && /on hold/.test(rv.hold) && /Too many failed installs/.test(rv.hold) && rv.noFailNote && /test tenant: not installed/.test(rv.gate) && /replaces 2\.5 \+1/.test(rv.gate) && /own release rule/.test(rv.gate)
+        && rv.resetShown && rv.searchCleared && rv.onlyIgnored, `${label}: Releases mode - head outside the panel grid, Rollout keeps gate/superseded/notes/hold reason (+N more), an empty list resets the search, Only in Intune ignored`, JSON.stringify(rv));
       // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
       // Drawn while the page is hidden, it waits and draws once the plot has a width.
-      await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewUpdates').hidden = true;
-        trendPoints = [{ day: '2026-11-30', percent: 90, devices: 10 }, { day: '2026-12-01', percent: 100, devices: 12 }]; drawTrend(); $('viewUpdates').hidden = false; });
+      await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewApps').hidden = true;
+        trendPoints = [{ day: '2026-11-30', percent: 90, devices: 10 }, { day: '2026-12-01', percent: 100, devices: 12 }]; drawTrend(); $('viewApps').hidden = false; });
       await page.waitForFunction(() => !!document.querySelector('#updTrendPlot svg'), null, { timeout: 5000 }).catch(() => {});
       const tr = await page.evaluate(() => { const s = document.querySelector('#updTrendPlot svg'), p = $('updTrendPlot'); return s ? { w: +s.getAttribute('width'), pw: p.clientWidth, h: s.getBoundingClientRect().height } : null; });
       check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118)`, JSON.stringify(tr));
@@ -1351,7 +1383,50 @@ try {
             findings = keep; return r; }, testApp);
           check(am.items === 3 && am.shown && am.addOff && am.panel, `${label}: Add apps lists the other ways in (Intune, devices, suggestions); an app's panel shows its own Checks findings`, JSON.stringify(am));
         }
-        // 2.80.42: one word for one thing - the names the pages and steps have now, not older ones (in the page and the
+        // 2.80.44: Home's Needs attention - the rows' main buttons one width (the test before only looked at dialogs).
+      {
+        const hw = await page.evaluate(async () => { showView('home');
+          // Until its rows are there (CI's slower run had none after 1.5 s), at most 10 s.
+          for (let i = 0; i < 50 && [...document.querySelectorAll('#homeList li.att')].filter(li => li.offsetParent && li.querySelector(':scope > .btn, :scope > .attacts > .btn')).length < 2; i++) await new Promise(r => setTimeout(r, 200));
+          await new Promise(r => setTimeout(r, 300)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+          const rows = [...document.querySelectorAll('#homeList li.att')].filter(li => li.offsetParent);
+          const btns = rows.flatMap(li => [...li.querySelectorAll(':scope > .btn, :scope > .attacts > .btn')].filter(b => !b.matches('.ackbtn, .iconbtn') && b.offsetParent));
+          return { rows: rows.filter(li => li.querySelector(':scope > .btn, :scope > .attacts > .btn')).length, w: btns.map(b => Math.round(b.getBoundingClientRect().width)) }; });
+        // Not passed by finding none (review): rows with buttons there, so at least two buttons to compare.
+        check(hw.rows >= 2 && hw.w.length >= 2 && Math.max(...hw.w) - Math.min(...hw.w) <= 1, `${label}: Home's Needs attention buttons are one width`, JSON.stringify(hw));
+        await page.evaluate(() => showView('apps'));
+      }
+      // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
+      // doesn't take a group off, saves one after the other, a failed save puts the box back.
+      {
+        const pg = await page.evaluate(async n => {
+          showView('apps'); selected.clear(); selected.add(n); renderApps(); updatePanel();
+          await new Promise(r => setTimeout(r, 1500));
+          const boxes = [...document.querySelectorAll('#appPanel .gedit')];
+          const ids = [...document.querySelectorAll('[id]')].map(e => e.id), dup = [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))];
+          const r = { boxes: boxes.length, dup };
+          const box = boxes[0]; if (!box) return r;
+          const inp = box.querySelector('input.chipinput'), ta = box.querySelector('textarea'), before = ta.value;
+          const realApi = api, realLoad = loadApps, calls = [];
+          api = async (u, b) => { if (u === '/api/app-quick') { calls.push((b.add ? '+' : '-') + (b.add || b.remove)); await new Promise(res => setTimeout(res, 120)); return b.add === 'ZZ Fail' ? { ok: false, error: 'test failure' } : { ok: true }; } return realApi(u, b); };
+          loadApps = async () => {};
+          try {
+            inp.value = ''; inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true }));
+            r.bsKept = ta.value === before;
+            inp._addChip('ZZ One'); inp._addChip('ZZ Two');
+            await new Promise(res => setTimeout(res, 600));
+            [...box.querySelectorAll('.chip')].find(c => c.textContent.includes('ZZ One')).querySelector('button.x').click();
+            await new Promise(res => setTimeout(res, 400));
+            inp._addChip('ZZ Fail');
+            await new Promise(res => setTimeout(res, 500));
+            r.calls = calls.join(',');
+            r.reverted = !ta.value.includes('ZZ Fail') && ta.value.includes('ZZ Two') && !ta.value.includes('ZZ One');
+          } finally { api = realApi; loadApps = realLoad; }
+          await loadApps(); return r;
+        }, testApp);
+        check(pg.boxes >= 1 && !pg.dup.length && pg.bsKept && pg.calls === '+ZZ One,+ZZ Two,-ZZ One,+ZZ Fail' && pg.reverted, `${label}: the panel's group boxes - unique ids, no Backspace removal, saves in order, a failed save puts the box back`, JSON.stringify(pg));
+      }
+      // 2.80.42: one word for one thing - the names the pages and steps have now, not older ones (in the page and the
         // scripts' texts; comments left out).
         {
           const words = await page.evaluate(async () => {
@@ -1657,6 +1732,14 @@ try {
         await page.waitForSelector('#dlgAsk[open]');
         await page.click('#askOk');
         await page.waitForSelector('#recentDot', { state: 'hidden' });
+        // 2.80.44: the bell's Undo lasts 15 minutes after the change - then only Activity > Catalog changes has it.
+        const undoAge = await page.evaluate(async () => {
+          const keep = undoInfo, at = m => new Date(Date.now() - m * 60000).toISOString();
+          undoInfo = { label: 'Add groups', count: 1, time: '', at: at(2) }; undoMark(); const fresh = !$('recentDot').hidden;
+          undoInfo = { label: 'Add groups', count: 1, time: '', at: at(16) }; undoMark(); const old = !$('recentDot').hidden;
+          undoInfo = keep; undoMark(); return { fresh, old };
+        });
+        check(undoAge.fresh && !undoAge.old, `${label}: the bell offers the last bulk change's Undo for 15 minutes, then no more`, JSON.stringify(undoAge));
         await page.keyboard.press('Escape');
         await page.waitForFunction(() => !document.getElementById('dlgRecent').open);
         await page.evaluate(n => openEditor(n), testApp);

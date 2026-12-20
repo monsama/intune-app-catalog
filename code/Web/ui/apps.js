@@ -324,6 +324,10 @@ function sentIcon(kind) {
 }
 function sortValue(a, k) {
   if (k === 'sent') { const l = sentLatest(a); return l ? l[1] : ''; }
+  // 2.80.44: Releases' columns - what needs a step first (on hold, ready, in release, a newer version), then devices behind.
+  if (k === 'rollout' || k === 'older') { const u = typeof updRows !== 'undefined' ? updRows.find(x => x.name === a.name) : null; if (!u) return -1;
+    if (k === 'older') return u.older ? Number(u.older.devices) || 0 : 0;
+    return u.pilot ? (u.pilot.action === 'hold' ? 5 : ['promote', 'advance'].includes(u.pilot.action) ? 4 : 3) : u.available ? 2 : u.managed ? 1 : 0; }
   if (k === 'groups') return a.required * 10000 + a.available * 100 + a.uninstall;
   // Installed (2.39.0): failed first when sorted down, then by how many have it.
   if (k === 'installed') { const c = instCounts && instCounts[a.name]; return c ? c.failed * 100000 + c.installed : -1; }
@@ -343,7 +347,11 @@ function renderApps() {
   const { text: q, groups: gq } = parseSearch($('search').value);
   const f = currentFilter();
   // "only in Intune": just those apps - not the catalog's with them added below.
-  const list = (typeof showIntuneOnly !== 'undefined' && showIntuneOnly) ? [] : apps.filter(a => f(a) && (!q || (a.name + ' ' + a.wingetId).toLowerCase().includes(q))
+  // 2.80.44: Releases is this list too - the apps in Intune, narrowed by its tiles (what to release, what is on hold ...).
+  const rel = $('grid').classList.contains('relmode'), relOk = a => !rel || (!!a.hasAppId && (typeof updMatch !== 'function' || updMatch(a.name)));
+  // "Only in Intune" doesn't apply in Releases mode (review): its list was empty there, with no way back.
+  const onlyIntune = !rel && typeof showIntuneOnly !== 'undefined' && showIntuneOnly;
+  const list = onlyIntune ? [] : apps.filter(a => relOk(a) && f(a) && (!q || (a.name + ' ' + a.wingetId).toLowerCase().includes(q))
     && gq.every(g => (a.groups || []).some(x => x.toLowerCase().includes(g))));
   list.sort((x, y) => {
     const a = sortValue(x, sortKey), b = sortValue(y, sortKey);
@@ -364,25 +372,33 @@ function renderApps() {
       whoCell(a),
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
-      sentCell(a), installCell(a), el('td', { class: 'nextcol' }, nextStepCell(a)));
+      sentCell(a), installCell(a), el('td', { class: 'relcol' }, rolloutCell(a)), el('td', { class: 'relcol num' }, olderHint(a, true)), el('td', { class: 'nextcol' }, nextStepCell(a)));
     tr.addEventListener('click', e => selectRow(a.name, e));
     // Double-click opens the editor (back in 2.51.2 - 2.50.0 opened the app's page, which is the name's link).
     tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
-  }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : []),
+  }), ...(typeof intuneOnlyRows === 'function' && !rel ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
-    ...(!list.length && apps.length && !showIntuneOnly ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '9', class: 'muted' }, 'No app matches the search and filter. ',
+    // Releases mode (2.80.44): nothing in Intune yet, or nothing its tile chose - said as Releases said it.
+    ...(rel && !list.length ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, !apps.some(x => x.hasAppId) ? 'No app is in Intune yet - send one first; its releases show here then. Managed updates (the editor, Updates) release new versions to the pilot groups first.'
+      : updFilter ? 'No app in Intune matches this tile. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
+        // Every way back at once (review): the tile, the search and the filter.
+        if (updFilter && $('btnUpdFilterAll')) $('btnUpdFilterAll').click(); updFilter = '';
+        $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } }) : ''))]
+    : !list.length && apps.length && !onlyIntune ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, 'No app matches the search and filter. ',
       el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
-  $('count').textContent = showIntuneOnly ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
+  // The tile's line counts the rows shown here (review: it counted Releases' own rows, apps outside the catalog too).
+  if (rel && typeof updFilter !== 'undefined' && updFilter && $('updFilterText')) $('updFilterText').textContent = $('updFilterText').textContent.replace(/^\d+ apps?\b/, nWord(list.length, 'app'));
+  $('count').textContent = onlyIntune ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
   for (const th of document.querySelectorAll('#grid th[data-sort]')) {
     th.classList.toggle('sorted', th.dataset.sort === sortKey);
     th.classList.toggle('desc', th.dataset.sort === sortKey && sortDesc);
   }
   syncSel(); updateActions();
   // "only in Intune" shows its rows also with an empty catalog (adding them is how a new catalog starts).
-  $('emptyState').hidden = apps.length > 0 || showIntuneOnly;
-  $('grid').hidden = apps.length === 0 && !showIntuneOnly;  updateTenantBanner();
+  $('emptyState').hidden = apps.length > 0 || onlyIntune;
+  $('grid').hidden = apps.length === 0 && !onlyIntune;  updateTenantBanner();
   relaxSoon($('grid'));
 }
 function selectRow(name, e) {
@@ -1314,9 +1330,18 @@ let undoInfo = null;
 async function loadUndo() {
   const r = await api('/api/undo-info');
   undoInfo = r.ok ? r.undo : null;
-  // No bar over the list: a dot on Recent changes says a bulk change can be undone (the panel has it).
-  $('recentDot').hidden = !undoInfo;
-  $('btnBell').classList.toggle('canundo', !!undoInfo);
+  undoMark();
+}
+// 2.80.44: the bell offers the last bulk change's Undo for 15 minutes after it (its own message offered it at once);
+// later it is in Activity > Catalog changes, without a time limit.
+const UNDO_BELL_MS = 15 * 60000;
+let undoMarkTimer = 0;
+function undoFresh() { if (!undoInfo) return false; const t = Date.parse(undoInfo.at || ''); return isNaN(t) || Date.now() - t < UNDO_BELL_MS; }
+function undoMark() {
+  const on = undoFresh();
+  $('recentDot').hidden = !on; $('btnBell').classList.toggle('canundo', on);
+  clearTimeout(undoMarkTimer);
+  if (on && undoInfo && undoInfo.at) undoMarkTimer = setTimeout(undoMark, Math.max(1000, UNDO_BELL_MS - (Date.now() - Date.parse(undoInfo.at)) + 500));
 }
 // The Undo of a change's own message (2.54.0): it remembers which change that was - undone without a question then,
 // and asked first when another bulk change came after it (Undo takes back the last one).
@@ -2722,12 +2747,45 @@ function versionEditInline(td, a) {
   td.replaceChildren(input); input.focus(); input.select();
 }
 // 2.80.41: Releases' "devices on older versions" in the Apps list too - once Releases has read it (no extra reading here).
-function olderHint(a) {
+function olderHint(a, full) {
   const u = typeof updRows !== 'undefined' && updRows.length ? updRows.find(x => x.name === a.name) : null;
+  if (full && !u) return el('span', { class: 'muted', text: '-' });
   if (!u || !u.older || !Number(u.older.devices)) return '';
   // Only where Releases offers it (sweep 2.80.41): a package whose detection doesn't compare versions can't be updated this way.
   if (!u.deployed || !(u.managed || (u.refKind === 'package' && !u.detectionProblem))) return '';
-  return el('button', { type: 'button', class: 'linkbtn olderhint', text: `${u.older.devices} older`, title: `${nWord(Number(u.older.devices), 'device')} with an older version (Intune's inventory) - Bring up to date`, onclick: e => { e.stopPropagation(); openOlder(a.name); } });
+  return el('button', { type: 'button', class: 'linkbtn olderhint', text: full ? nWord(Number(u.older.devices), 'device') : `${u.older.devices} older`, title: `${nWord(Number(u.older.devices), 'device')} with an older version (Intune's inventory) - Bring up to date`, onclick: e => { e.stopPropagation(); openOlder(a.name); } });
+}
+// 2.80.44: Releases in the Apps list - where an app's release stands: the version in release with its ring and verdict,
+// "Everyone" once it is out, or why there is nothing to roll out (from Releases' data: read when Releases is opened).
+function rolloutCell(a) {
+  const u = typeof updRows !== 'undefined' && updRows.length ? updRows.find(x => x.name === a.name) : null;
+  if (!a.hasAppId) return el('span', { class: 'muted', text: 'not in Intune' });
+  if (!u) return el('span', { class: 'muted', text: typeof updLoading !== 'undefined' && updLoading ? '…' : '-' });
+  const p = u.pilot;
+  // The notes, most important first. What the old Releases table showed besides (review): the reason a release is on
+  // hold or waiting, failed devices (why), the test tenant's gate, the versions it replaced, and its notes (detects no
+  // version, download gone, own release rule, released automatically) - failed devices are the Installed column's.
+  // One line of them under the release (every row two lines, as Releases' table had); one shows, the rest are one "+N".
+  const notes = [];
+  if (p && p.reason && ['hold', 'wait'].includes(p.action)) notes.push(el('span', { class: 'relnote why', text: p.reason, title: p.reason }));
+  if (u.gate) notes.push(el('span', { class: 'relnote warntext', text: 'test tenant: ' + u.gate, title: `Held back by the test tenant: ${u.gate}` }));
+  if (!p && u.managed && typeof selfUpdHint === 'function' && selfUpdHint(u)) notes.push(el('span', { class: 'relnote warntext', text: 'updates itself?', title: `${u.newerDevices} devices have a newer version than ${u.current} (Intune's inventory) - the app probably updates itself.` }));
+  // Releases' notes (2.58.0) - sent as a package.
+  if (!p && u.managed && u.delivery === 'package') notes.push(el('span', { class: 'relnote', text: 'as a package', title: 'Its installer is in its Intune package (downloaded here and checked against winget\'s SHA256) - the devices don\'t run winget for it.' }));
+  if (typeof updNotes === 'function') for (const x of updNotes(u)) if (x.classList.contains('pill') && !/^\+\d+ more$/.test(x.textContent)) notes.push(el('span', { class: 'relnote', text: x.textContent, title: x.title }));
+  if ((u.previous || []).length) notes.push(el('span', { class: 'relnote', text: 'replaces ' + u.previous[u.previous.length - 1] + (u.previous.length > 1 ? ` +${u.previous.length - 1}` : ''), title: 'Superseded versions (roll back goes to the last): ' + u.previous.join(', ') }));
+  const line = el('span', { class: 'rl2' }, ...(notes.length > 2 ? [notes[0], el('span', { class: 'relnote more', text: `+${notes.length - 1} more`, title: notes.slice(1).map(x => x.textContent + ': ' + x.title).join('\n\n') })] : notes.length ? notes : [el('span', { class: 'relnote', text: '\u00a0' })]));
+  const cell = (...first) => el('span', { class: 'rollcell' }, el('span', { class: 'rl1' }, ...first), line);
+  if (p) {
+    const verdict = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] }[p.action];
+    // Every stage in the ring line's tooltip - a narrow window shows only the one it is in.
+    const tl = releaseTimeline(p.ring, p.fastTrack, typeof updRings !== 'undefined' ? updRings : null);
+    if (tl && tl.children) for (const li of tl.children) li.title = [...tl.children].map(x => x.title).join('\n');
+    return cell(el('span', { class: 'mono', text: p.version }), ' ', tl,
+      verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason || '' }) : el('span', { class: 'muted', text: '(no counts yet)' }));
+  }
+  if (!u.managed) return cell(el('span', { class: 'muted', text: { winget: 'winget\'s newest', office: 'channel', store: 'Store', noversion: 'no version' }[u.refKind] || 'not managed', title: 'Updates aren\'t managed - turn them on to release versions to the pilot first' }));
+  return cell(el('span', { class: 'pill ok', text: 'Everyone' }), u.available ? el('span', { class: 'pill info newer', text: '→ ' + u.available, title: `${u.available} is ready to release` }) : '');
 }
 function versionCell(a) {
   const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. More > Promote version in pilot gives it to everyone.` }) : '';

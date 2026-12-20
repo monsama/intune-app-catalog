@@ -1011,7 +1011,6 @@ tr.swdetail > td { background: var(--row-alt); padding: 0; }
 .chip.static.editable .x { border: 0; background: none; color: var(--muted); font-size: 14px; line-height: 1; width: 18px; height: 18px; border-radius: 50%; cursor: pointer; padding: 0; }
 .chip.static.editable .x:hover, .chip.static.editable .x:focus-visible { background: var(--bd2); color: var(--err); }
 .chip.addchip { border-style: dashed; color: var(--accent); background: none; padding: 2px 9px; }
-input.qedit { padding: 3px 8px; font-size: 12px; width: 180px; }
 /* The Apps list: columns shown or hidden, comfortable or compact rows. */
 #grid.hide-2 tr > :nth-child(2), #grid.hide-3 tr > :nth-child(3), #grid.hide-4 tr > :nth-child(4), #grid.hide-5 tr > :nth-child(5) { display: none; }
 #grid.dense td { padding-top: 4px; padding-bottom: 4px; }
@@ -1239,8 +1238,8 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 /* ---------------------------------------------------------------- Apps header (2.24.1)
    The view controls left, the actions right; buttons that belong together are joined into one
    control; the counters are one strip under it. */
-.view > .toolbar:not(#viewSettings > *) { gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); }
-.view > .toolbar > .sub { margin: 0; flex: 1 1 auto; }
+.view > .toolbar:not(#viewSettings > *), #relHead > .toolbar { gap: 10px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--bd); border-radius: var(--r-l); }
+.view > .toolbar > .sub, #relHead > .toolbar > .sub { margin: 0; flex: 1 1 auto; }
 #viewApps > .toolbar > input[type="search"] { padding-left: 34px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a919b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: 10px center; background-size: 16px 16px; }
 .btngroup { display: inline-flex; align-items: stretch; flex: none; height: 34px; }
 .btngroup > .btn { height: 34px; border-radius: 0; margin: 0; }
@@ -2819,8 +2818,8 @@ body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 .errsum .errfix { margin-left: 8px; vertical-align: middle; }
 /* 2.54.1: a narrow window - the Updates buttons wrap onto a second line instead of running past the card's edge. */
 @media (max-width: 1180px) {
-  #viewUpdates > .toolbar > .btngroup { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
-  #viewUpdates > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
+  #viewUpdates > .toolbar > .btngroup, #relHead > .toolbar > .btngroup { flex-wrap: wrap; height: auto; flex: 1 1 100%; gap: 6px; }
+  #viewUpdates > .toolbar > .btngroup > .btn, #relHead > .toolbar > .btngroup > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
 }
 /* 2.54.5: an install state not renewed for long - a small marker after its time or state. */
 .stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
@@ -3261,3 +3260,26 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 /* Sweep 2.80.43: a tick box label that is also a whole-width label - still the tick box beside its words with a gap
    (label.full made it a block, and the words touched the box). */
 label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
+
+/* 2.80.44: Releases in the Apps list - its two columns only in Releases mode; there the list leaves out what Releases
+   doesn't need (source, assignments, App ID, sent); Releases' head and trend only there. */
+#grid:not(.relmode) .relcol { display: none; }
+/* Stage too (review): Next step and Rollout say it there - the table fits 1440 px. */
+#grid.relmode tr > :nth-child(2), #grid.relmode tr > :nth-child(4), #grid.relmode tr > :nth-child(5), #grid.relmode tr > :nth-child(6), #grid.relmode tr > :nth-child(7) { display: none; }
+#grid.relmode .vcell .olderhint { display: none; }
+#viewApps:not(.relmode) #relHead, #viewApps:not(.relmode) #updTrend { display: none !important; }
+#viewApps.relmode .appsbar:not(.updsbar) { display: none; }
+.relhead { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.rollcell { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rollcell .rl1 { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.rollcell .rl2 { display: flex; gap: 8px; white-space: nowrap; overflow: hidden; max-width: 12em; line-height: 16px; }
+.rollcell .relnote { font-size: 11px; color: var(--muted); }
+.rollcell .relnote.warntext { color: var(--warn); }
+.rollcell .relnote.why { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The ring line on one line, as Releases' table had it: below 2200 px only the ring it is in (the others in its tooltip). */
+.rollcell .timeline { flex-wrap: nowrap; margin: 0; }
+@media (max-width: 2200px) { .rollcell .timeline li:not(.now) { display: none; } .rollcell .timeline li.now::before { display: none; } }
+#grid.relmode #gridBody tr[data-name] > td { height: 57px; }
+#grid.relmode td.name > .nm { max-width: min(40ch, 12vw); }
+#grid.relmode th.relcol[data-sort="older"] { white-space: normal; min-width: 7em; line-height: 1.25; }
+.rollcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

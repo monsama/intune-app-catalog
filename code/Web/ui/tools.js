@@ -499,7 +499,7 @@ $('btnRelGo').addEventListener('click', async () => {
   if (!fine) { $('relErr').textContent = `${name} ${version} is in Intune, but ${noPilot ? "giving it the app's groups" : 'assigning it to pilot'} failed: ${a.nextError || made.error || 'see the log in the corner card'} - use Promote to try again, or Withdraw.`; $('relErr').hidden = false; }
   if (noPilot) toast(fine ? `${name} ${version} is released to everyone.${a.retireFailed ? ' The old version still has its assignments - remove them in Intune.' : ''}` : `${name} ${version} is in Intune, but giving it the app's groups failed - use Promote to try again, or Withdraw. ${a.nextError || made.error || ''}`, !fine || !!a.retireFailed);
   else toast(fine ? `${name} ${version} is released to the pilot groups.` : `${name} ${version} is in Intune, but assigning it to pilot failed - Release again isn't needed: the nightly run assigns it, or use Promote or Withdraw. ${a.nextError || made.error || ''}`, !fine);
-  loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
+  loadApps(); if (updLoadedAt) loadUpdates(true);   // 2.80.44: Releases' data feeds the Apps list too - read again once it was read
 });
 async function promoteRelease(name) {
   const a = apps.find(x => x.name === name);
@@ -516,7 +516,7 @@ async function promoteRelease(name) {
   const r = p.after || {};
   if (!r.flowDone) { toast(`Promoting failed - nothing else was changed. ${p.error || ''}`, true); loadApps(); return; }
   toast(r.ok !== false ? `${name} ${r.version} is the current release for everyone.${r.retireFailed ? ' The old release still has its assignments - remove them in Intune.' : ''}${(r.notes || []).length ? ' ' + r.notes.join(' ') : ''}` : r.error, r.ok === false || !!r.retireFailed);
-  loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
+  loadApps(); if (updLoadedAt) loadUpdates(true);   // 2.80.44: Releases' data feeds the Apps list too - read again once it was read
 }
 async function withdrawRelease(name) {
   const a = apps.find(x => x.name === name);
@@ -528,7 +528,7 @@ async function withdrawRelease(name) {
   const r = w.after || {};
   if (!r.flowDone) { toast(`Withdrawing failed. ${w.error || ''}`, true); loadApps(); return; }
   toast(r.ok ? (r.deleted ? `${name} ${a.pilotVersion} withdrawn and deleted from Intune.` : `${name} ${a.pilotVersion} withdrawn, but not deleted from Intune: ${r.error}`) : r.error, !r.ok || !r.deleted);
-  loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
+  loadApps(); if (updLoadedAt) loadUpdates(true);   // 2.80.44: Releases' data feeds the Apps list too - read again once it was read
 }
 
 async function rollbackRelease(name) {
@@ -540,7 +540,7 @@ async function rollbackRelease(name) {
   const r = rb.after || {};
   if (!r.flowDone) { toast(`Rolling back failed - nothing else was changed. ${rb.error || ''}`, true); loadApps(); return; }
   toast(r.ok !== false ? `${name} is back on ${r.version}.${r.retireFailed ? ' The newer release still has its assignments - remove them in Intune.' : ''}${(r.notes || []).length ? ' ' + r.notes.join(' ') : ''}` : r.error, r.ok === false || !!r.retireFailed);
-  loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
+  loadApps(); if (updLoadedAt) loadUpdates(true);   // 2.80.44: Releases' data feeds the Apps list too - read again once it was read
 }
 
 // ---------------------------------------------------------------- apps worth adding (Intune's inventory)
