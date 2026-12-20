@@ -206,7 +206,7 @@ function Global:Invoke-ManagedUpdateRun {
                     # Its pilot version can no longer be downloaded (2.38.89): new pilot devices can't install it, so the pilot
                     # would wait for ever. Withdrawn, and winget's newest version released to pilot in its place - by itself
                     # even with automatic release off or outside the release window, as for a gone version everyone has.
-                    $byHand = ' Withdraw it, or release another version by hand (More > Release new version).'
+                    $byHand = ' Withdraw it, or release another version by hand (its Versions: Release).'
                     # No pilot groups (2.38.96): the replacement would go straight to everyone, untested - a person decides that.
                     if ($noPilot) { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced by itself: there are no pilot groups, so a new version would go straight to everyone.$byHand"; continue }
                     # winget asked the way the rest of the run asks it (2.38.96): not reachable is a failure, not "nothing newer".

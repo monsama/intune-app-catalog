@@ -246,12 +246,17 @@ function hlTextarea(ta) {
   const sync = () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; };
   const look = () => { const cs = getComputedStyle(ta);
     for (const p of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'fontFamily', 'fontSize', 'lineHeight', 'letterSpacing', 'tabSize', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderRadius']) pre.style[p] = cs[p]; };
-  const paint = () => { look(); pre.innerHTML = highlightPs(ta.value); sync(); };
+  // The textarea's scrollbars aren't in the colours' layer (review 2.80.47): as much room added there, so the colours
+  // stay under their letters scrolled to the far right or bottom.
+  const room = () => { const cs = getComputedStyle(ta), bw = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0), bh = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+    pre.style.paddingRight = `calc(${cs.paddingRight} + ${Math.max(0, ta.offsetWidth - ta.clientWidth - bw)}px)`; pre.style.paddingBottom = `calc(${cs.paddingBottom} + ${Math.max(0, ta.offsetHeight - ta.clientHeight - bh)}px)`; };
+  let looked = false;
+  const paint = () => { if (!looked) { look(); looked = true; } pre.innerHTML = highlightPs(ta.value); room(); sync(); };
   ta.addEventListener('input', paint); ta.addEventListener('scroll', sync);
   // Set from code (an app opened in the editor): painted too.
   const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
   Object.defineProperty(ta, 'value', { configurable: true, get() { return proto.get.call(ta); }, set(v) { proto.set.call(ta, v); paint(); } });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { look(); sync(); }).observe(ta);
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { look(); room(); sync(); }).observe(ta);
   paint();
 }
 // The editor's detection script in colour (2.80.47).

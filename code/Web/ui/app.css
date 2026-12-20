@@ -2043,7 +2043,7 @@ dialog.addapps .asec ul.notes { font-size: 12px; }
 /* Narrow Apps list: names get the room before Version does. */
 @media (max-width: 900px) { #gridBody td:nth-child(2) { min-width: 180px; } }
 /* Nightly run settings: the usual gap after a checkbox row; History's section heading below the title in size. */
-#sec-automation label.chk + label:not(.chk) { margin-top: 14px; }
+#sec-updates label.chk + label:not(.chk) { margin-top: 14px; }
 #dlgHistory h3 { font-size: var(--h-sec); }
 /* Add apps > From a list: search (2.38.33). */
 .alsearch { display: block; margin: 0 0 8px; }
@@ -3286,3 +3286,7 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 :root[data-theme="dark"] .hlbox .hl .c { color: #7fb06a; } :root[data-theme="dark"] .hlbox .hl .s { color: #e0a36b; } :root[data-theme="dark"] .hlbox .hl .v { color: #8cc4ff; }
 :root[data-theme="dark"] .hlbox .hl .k { color: #d19bf0; } :root[data-theme="dark"] .hlbox .hl .f { color: #5fd3d3; } :root[data-theme="dark"] .hlbox .hl .p { color: #a0a6ae; } :root[data-theme="dark"] .hlbox .hl .n { color: #b5cea8; }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hlbox .hl .c { color: #7fb06a; } :root:not([data-theme="light"]) .hlbox .hl .s { color: #e0a36b; } :root:not([data-theme="light"]) .hlbox .hl .v { color: #8cc4ff; } :root:not([data-theme="light"]) .hlbox .hl .k { color: #d19bf0; } :root:not([data-theme="light"]) .hlbox .hl .f { color: #5fd3d3; } :root:not([data-theme="light"]) .hlbox .hl .p { color: #a0a6ae; } :root:not([data-theme="light"]) .hlbox .hl .n { color: #b5cea8; } }
+/* Review 2.80.47: the label's gap kept; read-only (blocks) greyed as before; keywords not bold (bold letters could be wider). */
+.hlbox { margin-top: 4px; }
+.hlbox:has(> textarea.preview) > pre.hl { background: var(--bd2); opacity: .75; }
+.hlbox .hl .k { font-weight: inherit !important; }

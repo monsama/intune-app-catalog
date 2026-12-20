@@ -450,13 +450,25 @@ function Global:Invoke-WebSetupReapply {
     $now = [Math]::Max((Get-RolloutRound $instText), (Get-RolloutRound $det))
     if (-not (Get-RolloutRound $instText) -or -not (Get-RolloutRound $det)) { return @{ ok = $false; error = "$name's scripts have no rollout round yet - Update scripts first (its page), then try again." } }
     $next = $now + 1
+    $uni = Join-Path $folder 'Uninstall.ps1'
+    $uniText = if ((Test-Path -LiteralPath $uni -PathType Leaf) -and -not (Test-WebPathThroughLink $uni)) { [System.IO.File]::ReadAllText($uni) } else { $null }
     $bk = Join-Path (Join-Path (Get-AppFolder -Kind Backups -Create) ('reapply_' + (Get-Date -Format 'yyyy-MM-dd_HHmmss'))) (Split-Path $folder -Leaf)
     [void](New-Item -ItemType Directory -Path $bk -Force)
     Copy-Item -LiteralPath $inst -Destination $bk -Force
+    if ($null -ne $uniText) { Copy-Item -LiteralPath $uni -Destination $bk -Force }
     ($app.metadata.detectionRule | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath (Join-Path $bk 'detection-rule.json') -Encoding UTF8
-    [System.IO.File]::WriteAllText($inst, (Set-RolloutRound $instText $next), (New-Object System.Text.UTF8Encoding($true)))
-    $rule = [pscustomobject][ordered]@{ Type = 'Script'; Script_Content = (Set-RolloutRound $det $next) }
-    try { [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule }.GetNewClosure()) }
+    $utf8 = New-Object System.Text.UTF8Encoding($true)
+    $newInst = Set-RolloutRound $instText $next; $newDet = Set-RolloutRound $det $next
+    [System.IO.File]::WriteAllText($inst, $newInst, $utf8)
+    # The three are one text (review 2.80.47): the uninstall script gets the round too.
+    $newUni = if ($null -ne $uniText) { Set-RolloutRound $uniText $next } else { $null }
+    if ($null -ne $newUni) { [System.IO.File]::WriteAllText($uni, $newUni, $utf8) }
+    $rule = [pscustomobject][ordered]@{ Type = 'Script'; Script_Content = $newDet }
+    # Not "changed here" afterwards (review 2.80.47): the starter scripts' hash follows - only when it matched before, so
+    # scripts really edited here stay said as such.
+    $oldHash = Get-WebScriptTextHash @($instText, [string]$uniText, $det)
+    $newHash = if ([string]$app.metadata.starterScriptHash -eq $oldHash) { Get-WebScriptTextHash @($newInst, [string]$newUni, $newDet) } else { $null }
+    try { [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule; if ($newHash) { $a.metadata | Add-Member -NotePropertyName starterScriptHash -NotePropertyValue $newHash -Force } }.GetNewClosure()) }
     catch { return @{ ok = $false; error = "Install.ps1 has round $next now, but saving the detection rule failed: $($_.Exception.Message) - the old ones are in $bk." } }
     Write-Log "[OK] ${name}: rollout round $next - it runs once more on every PC once it is built and sent. The old scripts are in $bk."
     return @{ ok = $true; name = $app.appName; round = $next; backup = $bk }

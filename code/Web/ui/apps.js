@@ -711,7 +711,7 @@ function showPkgInfo() {
   } else {
     const iv = i.version || '(no version in the file)';
     text = `Installer: ${i.file}, version ${iv} - Package builds its folder into the .intunewin that Send to Intune uploads. App version: ${v || '(none)'}.` +
-      (i.version && v && i.version !== v ? ` They differ - a release of the new installer sets the App version (More > Release new version), or correct it on Details.` : '');
+      (i.version && v && i.version !== v ? ` They differ - a release of the new installer sets the App version (its Versions: Release), or correct it on Details.` : '');
   }
   box.replaceChildren(el('span', { text }), acts, pkgFilesView());
 }
@@ -1316,7 +1316,7 @@ const activeView = () => { const v = $('filter').value; return v.startsWith('vie
 function currentFilter() {
   const sv = activeView(), k = { 'rel:available': 'newer' }[sv ? sv.filter : $('filter').value] || (sv ? sv.filter : $('filter').value);   // a view saved with the filter merged in 2.80.47
   // Releases' filters need Intune's counts (review 2.80.45): read once when one is chosen before Releases was opened.
-  if (/^rel:/.test(k) && typeof updLoadedAt !== 'undefined' && !updLoadedAt && !updLoading && typeof loadUpdates === 'function') loadUpdates(false);
+  if (/^rel:|^newer$/.test(k) && typeof updLoadedAt !== 'undefined' && !updLoadedAt && !updLoading && typeof loadUpdates === 'function') loadUpdates(false);
   return filters[k] || filters.all;
 }
 function updateViewButtons() {
@@ -2164,7 +2164,6 @@ async function cleanupOldVersions(one) {
   if (!(await ask(`Delete ${nWord(del.length, 'old version')} of ${one.name} from Intune?\n\n${del.join(', ')}\n\nThey have no assignments; devices keep what they have installed.${keep ? ` ${keep} is kept so you can roll back.` : ''}`))) return;
   const r = await api('/api/release-cleanup', { name: one.name });
   toast(r.ok ? `Deleted ${r.removed.join(', ') || 'nothing'} from Intune${r.kept.length ? `; kept ${r.kept.join(', ')}` : ''}.${(r.failed || []).length ? ` Not deleted: ${r.failed.join(', ')}.` : ''}` : r.error, !r.ok || !!(r.failed || []).length); loadApps();
-  await loadApps();
 }
 // The panel's Versions tab for one app (2.80.47: More > Versions and release...).
 function openVersionsTab(name) {
@@ -2472,7 +2471,7 @@ async function menuAction(act) {
       const kept = pool.filter(a => a.hasAppId && a.pilotVersion);
       const old = pool.filter(a => a.hasAppId && !a.pilotVersion && ((a.previousVersions || []).length || (a.rolledBackVersions || []).length));
       const go = pool.filter(a => !kept.includes(a)), inIntune = go.filter(a => a.hasAppId).map(a => a.name), onlyHere = go.filter(a => !a.hasAppId).map(a => a.name);
-      if (!go.length) { toast(`${kept.map(a => `${a.name} has ${a.pilotVersion} in pilot`).join(', ')} - withdraw or promote it first (More > Withdraw version in pilot), then delete.`, true); return; }
+      if (!go.length) { toast(`${kept.map(a => `${a.name} has ${a.pilotVersion} in pilot`).join(', ')} - withdraw or promote it first (its Versions: Withdraw), then delete.`, true); return; }
       const list = go.map(a => a.name);
       // 2.80.8: their standard groups can go too - only those in Entra ID that no other app and no release ring names.
       const sg = await api('/api/standard-groups-to-delete', { apps: list });
@@ -2832,7 +2831,7 @@ function rolloutCell(a) {
   return cell(el('span', { class: 'pill ok', text: 'Everyone' }), u.available ? el('span', { class: 'pill info newer', text: '→ ' + u.available, title: `${u.available} is ready to release` }) : '');
 }
 function versionCell(a) {
-  const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. More > Promote version in pilot gives it to everyone.` }) : '';
+  const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. Its Versions (side panel) - Promote gives it to everyone.` }) : '';
   if (a.msHint && !a.wingetId) return [el('span', { class: 'muted', text: '-', title: a.msHint })];
   if (a.office && !a.wingetId) return [el('span', { class: 'muted', text: 'Microsoft 365', title: 'Microsoft updates it on its update channel - no version to set.' })];
   if (a.wingetId && isStoreId(a.wingetId)) return [el('span', { class: 'muted', text: 'Store', title: 'The Microsoft Store installs and updates it - no version to set.' })];

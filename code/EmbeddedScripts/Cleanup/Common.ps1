@@ -59,19 +59,32 @@ function Get-CleanupPrograms($Entries) {
     return $found.ToArray()
 }
 
-# A Store app counts as installed only when some user has it installed (2.80.47): -AllUsers also lists a package only
-# staged for a profile, or still registered to a profile that is gone - nothing can remove those, and the detection never
-# found the PC clean (Intune tried again and again). Without the per-user list (an older Windows): installed.
-function Test-CleanupPackageInstalled($Package) {
+# A Store app counts as installed only when a user still on this PC has it (2.80.47): -AllUsers also lists a package only
+# staged for a profile, or registered to a profile that is gone (its SID no longer in Windows' list of profiles) - nothing
+# removes those, and the detection never found the PC clean (Intune tried again and again). Installed or Paused (in the
+# middle of an update) counts. Without the per-user list (an older Windows): installed. -Profiles: the SIDs on the PC.
+function Test-CleanupPackageInstalled($Package, [string[]]$Profiles) {
     $info = @($Package.PackageUserInformation | Where-Object { $_ })
     if (-not $info.Count) { return $true }
-    return [bool](@($info | Where-Object { [string]$_.InstallState -eq 'Installed' }).Count)
+    foreach ($u in $info) {
+        if ([string]$u.InstallState -in 'Staged', 'NotInstalled') { continue }
+        $sid = [string]$(if ($u.UserSecurityId) { $u.UserSecurityId.Sid })
+        if ($sid -and @($Profiles).Count -and -not (@($Profiles) -contains $sid)) { continue }
+        return $true
+    }
+    return $false
 }
-function Get-CleanupPackages {
+function Get-CleanupProfileSids {
+    @(Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList' -ErrorAction SilentlyContinue | ForEach-Object { [string]$_.PSChildName })
+}
+function Get-CleanupPackages([switch]$All) {
+    # -All (2.80.47): every match, also one only staged or left to a profile that is gone - the removal tries them all;
+    # the detection and what is left count the ones a user on the PC has.
     $found = New-Object System.Collections.Generic.List[object]
     try {
+        $profiles = if ($All) { @() } else { Get-CleanupProfileSids }
         foreach ($a in @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue)) {
-            if ((Test-CleanupLike $a.Name $Targets.Packages) -and -not (Test-CleanupLike $a.Name $Targets.KeepPackages) -and (Test-CleanupPackageInstalled $a)) { $found.Add([pscustomobject]@{ Kind = 'installed'; Name = [string]$a.Name; Full = [string]$a.PackageFullName }) }
+            if ((Test-CleanupLike $a.Name $Targets.Packages) -and -not (Test-CleanupLike $a.Name $Targets.KeepPackages) -and ($All -or (Test-CleanupPackageInstalled $a $profiles))) { $found.Add([pscustomobject]@{ Kind = 'installed'; Name = [string]$a.Name; Full = [string]$a.PackageFullName }) }
         }
         foreach ($a in @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)) {
             if ((Test-CleanupLike $a.DisplayName $Targets.Packages) -and -not (Test-CleanupLike $a.DisplayName $Targets.KeepPackages)) { $found.Add([pscustomobject]@{ Kind = 'provisioned'; Name = [string]$a.DisplayName; Full = [string]$a.PackageName }) }
@@ -609,7 +622,7 @@ if ($Targets.McAfeeTool -and -not $mcafeeBusiness.Count -and @(Get-CleanupProgra
     else { Write-CleanupLog 'McAfee''s suite needs McAfee''s removal tool and it couldn''t be fetched: put MCPR''s files (mccleanup.exe and the rest) in this app''s packages folder, then Build package and send it again.' }
 }
 # Store apps first (2.38.78): a program's uninstaller may wait on its Store part (Lenovo AI Now's AINowContextWin11).
-foreach ($p in @(Get-CleanupPackages)) { Remove-CleanupPackage $p }
+foreach ($p in @(Get-CleanupPackages -All)) { Remove-CleanupPackage $p }
 foreach ($e in @(Get-CleanupPrograms)) {
     # An uninstaller that can only ask (no quiet mode) is never started: it would wait for an answer nobody gives.
     if (Test-CleanupLike $e.Uninstall $Targets.NoUninstaller) { Write-CleanupLog "Not starting $($e.Name)'s own uninstaller - it only asks, it can't run unattended."; continue }

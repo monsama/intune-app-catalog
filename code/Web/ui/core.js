@@ -624,8 +624,9 @@ function showSettings(sec) {
   if (sec) settingsSec = sec;
   // About is part of Help & diagnostics (2.80.40) - a link or a saved place that names it lands there.
   if (settingsSec === 'about') settingsSec = 'diagnostics';
-  // The nightly run is part of Releases (2.80.47) - a link or a saved place that names it lands there.
-  if (settingsSec === 'automation') settingsSec = 'updates';
+  // The nightly run is part of Releases (2.80.47) - a link or a saved place that names it lands there, at its card.
+  const toNightly = settingsSec === 'automation';
+  if (toNightly) { settingsSec = 'updates'; requestAnimationFrame(() => { const c = $('runSchedule') && $('runSchedule').closest('.card'); if (c) c.scrollIntoView({ block: 'start' }); }); }
   if (!$('sec-' + settingsSec)) settingsSec = 'connection';
   if (!$('viewSettings').hidden || sec) showViewOnly('settings');
   for (const b of document.querySelectorAll('.subtab[data-sec]')) { const on = b.dataset.sec === settingsSec; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
@@ -866,7 +867,10 @@ function fitPlaceholder(i) {
 }
 function fitPlaceholders(root) { for (const i of (root || document).querySelectorAll('input[placeholder], textarea[placeholder]')) fitPlaceholder(i); }
 let phSoon = 0;
-new MutationObserver(() => { if (phSoon) return; phSoon = requestAnimationFrame(() => { phSoon = 0; fitPlaceholders(); }); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder'] });
+new MutationObserver(list => { if (phSoon) return;
+  // Not for the colours under a script field (each key redraws them - review 2.80.47).
+  if (list.every(m => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return t && t.closest && t.closest('pre.hl'); })) return;
+  phSoon = requestAnimationFrame(() => { phSoon = 0; fitPlaceholders(); }); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder'] });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const i of document.querySelectorAll('input[placeholder], textarea[placeholder]')) i._phFit = ''; fitPlaceholders(); });
 function equalizeGroup(bs, cap = 240) {
   const all = bs;

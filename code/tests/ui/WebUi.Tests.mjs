@@ -1499,6 +1499,21 @@ try {
         check(dc.box && /k/.test(dc.colours) && /s/.test(dc.colours) && /v/.test(dc.colours) && dc.clear && dc.round && dc.ask && dc.calls === '/api/setup-reapply:ZZ Setup|build:ZZ Setup',
           `${label}: the detection script in colour; a set-up app's rollout round, and Apply again on all PCs raises it and builds and sends`, JSON.stringify(dc));
       }
+      // Review of 2.80.47: an app whose updates aren't managed (any more) keeps Roll back and Delete old versions in its
+      // Versions - they were More menu entries whatever its managed updates.
+      {
+        const rv2 = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const keepApps = apps, realApi = api;
+          apps = [...apps, { name: 'ZZ Old', hasAppId: true, managed: false, wingetId: 'ZZ.Old', previousVersions: ['1.0', '1.5'], groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+          api = async (u, b) => u === '/api/release-info' ? { ok: true, managed: false } : u === '/api/app-get' ? { ok: true, app: {} } : realApi(u, b);
+          try {
+            openVersionsTab('ZZ Old'); await sleep(900);
+            return [...document.querySelectorAll('#appPanel .ptabbody .vrollout button')].map(b => b.textContent).join('|');
+          } finally { api = realApi; apps = keepApps; selected.clear(); panelTab = 'overview'; renderApps(); updatePanel(); }
+        });
+        check(/Roll back/.test(rv2) && /Delete old versions/.test(rv2) && /Turn on managed updates/.test(rv2), `${label}: an app without managed updates keeps Roll back and Delete old versions in its Versions`, rv2);
+      }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
       // doesn't take a group off, saves one after the other, a failed save puts the box back.
       {

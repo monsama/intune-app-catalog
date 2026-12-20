@@ -462,19 +462,25 @@ async function panelRollout(a, box) {
   if (!r.ok) { box.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
   const btn = (text, title, run, primary) => el('button', { type: 'button', class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
   const kv = (k, ...v) => el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), el('span', {}, ...v));
+  // 2.80.47 (review): what the More menu offered whatever its managed updates - its earlier versions rolled back or
+  // deleted, its ring's devices synced - offered here in every case (before, only once a version was pinned).
+  const extra = () => [
+    a.pilotVersion && typeof syncRingNow === 'function' ? btn('Sync its ring', 'Ask the devices of its release ring to check in with Intune now - you see how it goes in minutes, not hours', () => syncRingNow(a.name)) : '',
+    a.hasAppId && !a.pilotVersion && (a.previousVersions || []).length ? btn('Roll back...', `Back to ${a.previousVersions[a.previousVersions.length - 1]}`, () => rollbackRelease(a.name)) : '',
+    ((a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length) && typeof cleanupOldVersions === 'function' ? btn('Delete old versions...', 'Delete superseded versions from Intune, keeping the newest one for rollback', () => cleanupOldVersions(a)) : ''].filter(Boolean);
   if (!r.managed) {
     const can = !!a.hasAppId && ((a.wingetId && !isStoreId(a.wingetId)) || (!a.wingetId && !a.office && !a.msHint));
     box.replaceChildren(el('p', { class: 'muted', text: !a.hasAppId ? 'Not in Intune yet - send it first; then its versions can be released to the pilot groups and rings first.'
         : a.office || (a.wingetId && isStoreId(a.wingetId)) || a.msHint ? 'Microsoft or the Store updates it - there are no versions to release from here.'
         : `Its updates aren't managed: ${updatesText(a, false)}. With managed updates devices install exactly one version, and a new one goes to the pilot groups first, then the rings, then everyone.` }),
-      can ? el('div', { class: 'pacts' }, btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true)) : '');
+      can || extra().length ? el('div', { class: 'pacts' }, can ? btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true) : '', ...extra()) : '');
     return;
   }
   // Managed, but not in Intune yet (or no version pinned): nothing is rolled out - what comes first is said.
   if (!a.hasAppId || !r.current) {
     box.replaceChildren(el('p', { class: 'muted', text: !r.current ? 'Managed updates, but no version is pinned yet - pin one first (Overview); new versions then go to the pilot groups first, then the rings, then everyone.'
         : `Not in Intune yet - send it first. ${r.current} then goes to its groups; later versions are released to the pilot groups first, then the rings, then everyone.` }),
-      a.hasAppId ? '' : el('div', { class: 'pacts' }, btn('Send to Intune...', 'Create it in Intune with its settings and groups', () => openDeploy([a.name]), !!r.current)));
+      el('div', { class: 'pacts' }, a.hasAppId ? '' : btn('Send to Intune...', 'Create it in Intune with its settings and groups', () => openDeploy([a.name]), !!r.current), ...extra()));
     return;
   }
   const p = r.pilot, st = r.pilotStatus && r.pilotStatus.ok ? r.pilotStatus : null;
@@ -488,10 +494,12 @@ async function panelRollout(a, box) {
     acts.push(btn(rs.forward.label, rs.forward.title, rs.forward.run, rs.main !== rs.why), btn('Withdraw...', withdrawText(p.version, r.current), () => withdrawRelease(a.name)));
   }
   else if (newer && a.hasAppId) acts.push(btn(`Release ${newer}...`, releaseWhereText({ available: newer }), () => openRelease(a.name), true));
+  // A custom package whose new installer's version isn't known here (review 2.80.47): Release asks for it, as the menu did.
+  else if (!p && a.hasAppId && !a.wingetId && !a.office && !a.msHint) acts.push(btn('Release new version...', releaseWhereText({ available: 'a new version' }), () => openRelease(a.name)));
   if (!p && (r.previous || []).length) acts.push(btn('Roll back...', `Back to ${r.previous[r.previous.length - 1].version}`, () => rollbackRelease(a.name)));
-  // 2.80.47: the steps that were only in the More menu - its ring's devices asked to check in, the old versions deleted.
-  if ((p || a.pilotVersion) && typeof syncRingNow === 'function') acts.push(btn('Sync its ring', 'Ask the devices of its release ring to check in with Intune now - you see how it goes in minutes, not hours', () => syncRingNow(a.name)));
-  if (((a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length) && typeof cleanupOldVersions === 'function') acts.push(btn('Delete old versions...', 'Delete superseded versions from Intune, keeping the newest one for rollback', () => cleanupOldVersions(a)));
+  // 2.80.47: the steps that were only in the More menu - its ring's devices asked to check in, the old versions deleted
+  // (Roll back is above, from Intune's own list).
+  for (const b of extra()) if (!/^Roll back/.test(b.textContent)) acts.push(b);
   box.replaceChildren(
     releaseTimeline(p ? p.ring : (a.hasAppId ? 99 : -1), !!(p && p.fastTrack), null, p ? p.version : r.current),
     el('div', { class: 'pfacts' },
