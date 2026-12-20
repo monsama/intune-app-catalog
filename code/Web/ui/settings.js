@@ -658,7 +658,7 @@ async function loadUpdateRuns() {
   $('btnSchedule').textContent = sch.exists ? 'Change' : 'Schedule';
   const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', devices: 'warn', 'devices known': 'muted', cve: 'err', 'cve known': 'muted', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', raised: 'ok', older: 'info', cleaned: 'ok', groups: 'ok', throttled: 'warn', skipped: 'warn', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
   $('runList').replaceChildren(...(r.running ? [el('p', { class: 'muted', text: 'A run is going now - Reload shows it when it ends.' })] : []),
-    ...(r.runs.length ? r.runs.map(run => {
+    ...((r.runs || []).length ? r.runs.map(run => {
       // What to look at (2.46.2): not what was done or is only said - the backup, a report, a clean-up that is possible, older installs.
       const shown = run.items.filter(i => !['current', 'none', 'wait', 'groups', 'backup', 'report', 'cleanup', 'cleaned', 'older', 'unmanaged', 'raised', 'released', 'promoted', 'advanced'].includes(i.outcome));
       // Quieter (2.79.6): a row - when, then what it says in plain words with a small mark; only a failure in colour, and
@@ -732,7 +732,7 @@ $('btnWeekly').addEventListener('click', async () => {
 async function loadUnattended() {
   const r = await api('/api/unattended-status');
   if (!r.ok) return;
-  $('unattSteps').replaceChildren(...r.steps.map(s => healthItem(s.done ? 'ok' : 'todo', s.text)));
+  $('unattSteps').replaceChildren(...(r.steps || []).map(s => healthItem(s.done ? 'ok' : 'todo', s.text)));
   setEnabled($('btnUnattScript'), r.supported && !r.ready, r.ready ? 'Everything is set already.' : 'Scheduled tasks need Windows.');
 }
 $('btnUnattReload').addEventListener('click', loadUnattended);

@@ -1466,10 +1466,45 @@ async function updateStarterScripts(a, quiet) {
   toast(`${a.name}: the newer scripts are in${a.hasAppId ? ' - Send to Intune builds and sends them.' : '.'}`, false, a.hasAppId ? [{ label: 'Send to Intune', run: () => openDeploy([a.name]) }] : []);
   return true;
 }
-// Several from Home (2.54.3): each one's changes shown and put in, one after another - then one Send to Intune for them.
+// Several at once (2.80.46): one dialog - ‹ › (or the arrow keys) go from one app's changes to the next, each with a tick
+// "Update this one"; Update all puts in every ticked one. The changes are read when an app is first shown.
+function askStarterUpdateMany(list) {
+  return new Promise(resolve => {
+    const dlg = $('dlgStarterDiff'), keep = new Set(list.map(a => a.name)), diffs = new Map();
+    let i = 0, answer = null;
+    const prev = el('button', { type: 'button', class: 'btn small', text: '‹', 'aria-label': 'Previous app', title: 'Previous app (←)' });
+    const next = el('button', { type: 'button', class: 'btn small', text: '›', 'aria-label': 'Next app', title: 'Next app (→)' });
+    const where = el('span', { class: 'sdwhere', role: 'status' });
+    const tick = el('input', { type: 'checkbox', id: 'sdKeep' });
+    const nav = el('div', { class: 'sdnav', id: 'sdNav' }, prev, where, next, el('label', { class: 'chk inline', for: 'sdKeep' }, tick, 'Update this one'));
+    const label = () => { $('sdGo').textContent = keep.size === list.length ? `Update all (${keep.size})` : `Update ${keep.size} of ${list.length}`; setEnabled($('sdGo'), keep.size > 0, 'No app ticked - tick "Update this one" on those to update'); };
+    const show = async k => {
+      i = (k + list.length) % list.length; const a = list[i];
+      $('sdTitle').textContent = `Update scripts - ${list.length} apps`;
+      where.textContent = `${i + 1} of ${list.length}: ${a.name}`; tick.checked = keep.has(a.name);
+      const edited = a.starterEdited === true ? ' Its scripts were changed here since it was added - those changes are replaced.' : a.starterEdited === null ? ' If you changed its scripts here, those changes are replaced.' : '';
+      $('sdText').textContent = `What changes for ${a.name} against the scripts this version of the app ships. Install.ps1, Uninstall.ps1 and the detection rule are replaced - the old ones go to the Backups folder.${edited}`;
+      if (!diffs.has(a.name)) { $('sdFiles').replaceChildren(el('p', { class: 'muted', text: 'Reading...' })); diffs.set(a.name, await api('/api/starter-diff', { name: a.name })); if (list[i] !== a) return; }
+      const r = diffs.get(a.name);
+      $('sdFiles').replaceChildren(...(r.ok ? r.files.map(starterDiffFile) : [el('p', { class: 'formerror', text: r.error })]));
+    };
+    prev.onclick = () => show(i - 1); next.onclick = () => show(i + 1);
+    tick.onchange = () => { if (tick.checked) keep.add(list[i].name); else keep.delete(list[i].name); label(); };
+    const keys = e => { if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('.sddiff, input[type="text"], textarea')) { e.preventDefault(); show(i + (e.key === 'ArrowRight' ? 1 : -1)); } };
+    dlg.addEventListener('keydown', keys);
+    $('sdText').after(nav);
+    $('sdGo').onclick = () => { answer = list.filter(a => keep.has(a.name)); dlg.close(); };
+    dlg.addEventListener('close', () => { dlg.removeEventListener('keydown', keys); nav.remove(); $('sdGo').textContent = 'Update scripts'; setEnabled($('sdGo'), true); resolve(answer || []); }, { once: true });
+    label(); dlg.showModal(); show(0).then(() => $('sdGo').focus());
+  });
+}
+// Several from Home (2.54.3): their changes in one dialog (2.80.46), put in together - then one Send to Intune for them.
 async function updateStarterScriptsAll(names) {
-  const done = [];
-  for (const n of names) { const a = apps.find(x => x.name === n); if (a && a.starterUpdate && await updateStarterScripts(a, true)) done.push(n); }
+  const list = names.map(n => apps.find(x => x.name === n)).filter(a => a && a.starterUpdate);
+  if (!list.length) return;
+  if (list.length === 1) { await updateStarterScripts(list[0]); return; }
+  const chosen = await askStarterUpdateMany(list), done = [];
+  for (const a of chosen) { const r = await api('/api/starter-update', { name: a.name }); if (r.ok) done.push(a.name); else toast(`${a.name}: ${r.error}`, true); }
   await loadApps(); if (typeof loadHome === 'function') loadHome();
   if (!done.length) return;
   const sendable = done.filter(n => (apps.find(x => x.name === n) || {}).hasAppId);

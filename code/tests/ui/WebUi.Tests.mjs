@@ -1445,6 +1445,31 @@ try {
         check(hw.rows >= 2 && hw.w.length >= 2 && Math.max(...hw.w) - Math.min(...hw.w) <= 1, `${label}: Home's Needs attention buttons are one width`, JSON.stringify(hw));
         await page.evaluate(() => showView('apps'));
       }
+      // 2.80.46: Update scripts for several apps - one dialog, ‹ › and the arrow keys from one to the next, a tick each,
+      // Update all puts in the ticked ones (and only those).
+      {
+        const sd = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const keepApps = apps, realApi = api, realLoad = loadApps, put = [], read = [];
+          apps = [...apps, ...['ZZ S1', 'ZZ S2', 'ZZ S3'].map(n => ({ name: n, starterUpdate: true, starterEdited: false, hasAppId: false, groups: [] }))];
+          api = async (u, b) => u === '/api/starter-diff' ? (read.push(b.name), { ok: true, files: [{ file: 'Install.ps1', same: false, added: 1, removed: 0, rows: [{ op: '+', new: 1, text: `# ${b.name}` }] }] })
+            : u === '/api/starter-update' ? (put.push(b.name), { ok: true }) : realApi(u, b);
+          loadApps = async () => {};
+          const r = {};
+          try {
+            const run = updateStarterScriptsAll(['ZZ S1', 'ZZ S2', 'ZZ S3']); await sleep(300);
+            r.first = document.querySelector('.sdwhere').textContent; r.go = $('sdGo').textContent;
+            $('dlgStarterDiff').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(200);
+            r.second = document.querySelector('.sdwhere').textContent; r.diff = $('sdFiles').textContent.includes('# ZZ S2');
+            $('sdKeep').click(); await sleep(50); r.goAfter = $('sdGo').textContent;
+            document.querySelector('#sdNav button[aria-label="Previous app"]').click(); await sleep(150); r.back = document.querySelector('.sdwhere').textContent;
+            $('sdGo').click(); await run; r.put = put.join('|'); r.read = read.join('|'); r.navGone = !$('sdNav') && $('sdGo').textContent === 'Update scripts';
+          } finally { api = realApi; loadApps = realLoad; apps = keepApps; renderApps(); }
+          return r;
+        });
+        check(/^1 of 3: ZZ S1/.test(sd.first) && sd.go === 'Update all (3)' && /^2 of 3: ZZ S2/.test(sd.second) && sd.diff && sd.goAfter === 'Update 2 of 3' && /^1 of 3/.test(sd.back) && sd.put === 'ZZ S1|ZZ S3' && sd.read === 'ZZ S1|ZZ S2' && sd.navGone,
+          `${label}: Update scripts for several apps - one dialog, the arrows go from one to the next, the ticked ones are put in together`, JSON.stringify(sd));
+      }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
       // doesn't take a group off, saves one after the other, a failed save puts the box back.
       {

@@ -1051,7 +1051,7 @@ tr.swdetail > td { background: var(--row-alt); padding: 0; }
 /* Toolbars: every control the same height. */
 .toolbar > input:not([type=checkbox]), .toolbar > select, .toolbar > .btn, .toolbar input[type=time] { height: 34px; }
 .toolbar > .btn.small { padding-top: 0; padding-bottom: 0; font-size: 13px; }
-.coderow { grid-template-columns: 76px minmax(0, 1fr) 30px; }
+.coderow { grid-template-columns: 92px minmax(0, 1fr) 30px; }
 .btn.rowx { padding: 2px 0; width: 28px; font-size: 16px; line-height: 1; color: var(--muted); }
 .btn.rowx:hover { color: var(--err); background: var(--err-bg); }
 /* The bar above every page: its name on the left, the theme and coffee buttons top right. */
@@ -1730,7 +1730,11 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #grid .whocell { cursor: default; }
 #grid .whocell:hover { color: var(--accent); }
 #grid .whocell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
-.hovercard.gcard { width: min(460px, calc(100vw - 32px)); }
+.hovercard.gcard { width: max-content; min-width: min(460px, calc(100vw - 32px)); max-width: min(680px, calc(100vw - 32px)); }
+/* 2.80.46: a group's name on one line (whole chips wrap, not the names); the note and Edit groups on one line. */
+.hovercard.gcard .gchip { white-space: nowrap; overflow-wrap: normal; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hovercard.gcard > footer { flex-wrap: nowrap; }
+.hovercard.gcard > footer .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .gcard .groles { display: grid; grid-template-columns: 7.5em 1fr; gap: 8px 12px; padding: 4px 14px 12px; font-size: 13px; }
 .gcard .grole { color: var(--muted); display: flex; align-items: center; gap: 6px; align-self: start; padding-top: 3px; }
 .gcard .grole::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
@@ -3246,3 +3250,18 @@ label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
 #grid.relmode td.name > .nm { max-width: min(40ch, 12vw); }
 #grid.relmode th.relcol[data-sort="older"] { white-space: normal; min-width: 7em; line-height: 1.25; }
 .rollcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 2.80.46: Update scripts for several apps - one dialog, ‹ › between them. */
+.sdnav { display: flex; align-items: center; gap: 8px; margin: 4px 0 8px; }
+.sdnav .sdwhere { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sdnav label.chk { margin-left: auto; }
+
+/* 2.80.46: nothing cut, nothing on two lines where the room is there.
+   The Home tiles: their words on one line (a tile is wide enough for them, fewer per row on a small window). */
+#homeStats { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+#homeStats .stat .l { white-space: nowrap; min-height: 0; }
+#homeList li.homemore .linkbtn { white-space: nowrap; }
+/* Short column heads on one line (a few pixels, not a second line). */
+table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
+/* Two fields side by side give way to one per line on a smaller window - their hints read in full. */
+@media (max-width: 1100px) { #viewSettings .policy.two { grid-template-columns: minmax(0, 1fr); } }

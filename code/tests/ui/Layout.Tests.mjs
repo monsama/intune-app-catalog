@@ -652,6 +652,50 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.46: nothing cut, nothing on two lines where the room is there - a field's hint read in full on every page and
+  // Settings section; Settings' button rows one width each; Home's tiles and its "more" line on one line; the
+  // assignments card with each group's name and its foot on one line.
+  for (const w of [1440, 1000]) {
+    const label = `room ${w}px`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: w, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(800);
+      const r = await page.evaluate(async () => {
+        const sleep = ms => new Promise(res => setTimeout(res, ms));
+        const c = document.createElement('canvas').getContext('2d');
+        const vis = e => e.offsetParent && e.getClientRects().length;
+        const cut = where => [...document.querySelectorAll('input[placeholder], textarea[placeholder]')].filter(vis).map(i => {
+          const cs = getComputedStyle(i); c.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+          const need = c.measureText(i.placeholder).width, have = i.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+          return need > have + 1 ? `${where} ${i.id || i.getAttribute('aria-label')}: "${i.placeholder}" ${Math.round(need)}>${Math.round(have)}` : ''; }).filter(Boolean);
+        const hints = [], rows = [];
+        for (const v of ['home', 'apps', 'updates', 'software', 'checks', 'groups', 'devices', 'scripts']) { showView(v); if (v === 'devices') { devSearch(); openDevicePage('d1'); } await sleep(v === 'software' ? 1500 : 700); hints.push(...cut(v)); }
+        for (const sec of ['connection', 'defaults', 'updates', 'automation', 'reports', 'security', 'packaging', 'diagnostics']) {
+          showSettings(sec); await sleep(400); hints.push(...cut('settings:' + sec));
+          for (const g of $('sec-' + sec).querySelectorAll('.actions, .toolbar.tight')) {
+            const ws = [...g.children].filter(b => b.matches('.btn:not(.iconbtn)') && vis(b)).map(b => Math.round(b.getBoundingClientRect().width));
+            if (ws.length > 1 && Math.max(...ws) <= 240 && Math.max(...ws) - Math.min(...ws) > 1) rows.push(`${sec}: ${ws.join(',')}`);
+          }
+        }
+        showView('home'); await sleep(1200);
+        const oneLine = e => { const rg = document.createRange(); rg.selectNodeContents(e); return new Set([...rg.getClientRects()].filter(x => x.width > 1).map(x => Math.round(x.top))).size <= 1; };
+        const home = [...document.querySelectorAll('#homeStats .stat .l, #homeList li.homemore .linkbtn')].filter(vis).filter(e => !oneLine(e)).map(e => e.textContent.trim());
+        showView('apps'); await sleep(300);
+        return { hints, rows, home };
+      });
+      check(!r.hints.length, `${label}: every field's hint reads in full (pages and Settings)`, r.hints.join(' | '));
+      check(!r.rows.length, `${label}: Settings' button rows are one width each`, r.rows.join(' | '));
+      check(!r.home.length, `${label}: Home's tiles and its "more" line on one line`, r.home.join(' | '));
+      // The assignments card: the app with the longest group name, its update group dashed (the longer note).
+      const name = await page.evaluate(() => { const a = apps.filter(x => (x.groups || []).length).sort((p, q) => Math.max(...q.groups.map(g => g.length)) - Math.max(...p.groups.map(g => g.length)))[0]; a.updGroup = a.groups[0]; renderApps(); return a.name; });
+      const cell = page.locator(`#gridBody tr[data-name="${name}"] .whocell`); await cell.scrollIntoViewIfNeeded(); await cell.hover(); await page.waitForSelector('.hovercard.gcard:not([hidden])'); await page.waitForTimeout(300);
+      const card = await page.evaluate(() => { const c = document.querySelector('.hovercard.gcard'), one = e => e.getBoundingClientRect().height < 30;
+        const note = c.querySelector('footer .note'), btn = [...c.querySelectorAll('footer button')].find(b => b.textContent === 'Edit groups');
+        return { chips: [...c.querySelectorAll('.gchip')].filter(x => !one(x) || x.scrollWidth > x.clientWidth + 1).map(x => x.textContent), foot: Math.abs(note.getBoundingClientRect().top - btn.getBoundingClientRect().top) < 12, noteCut: note.scrollWidth > note.clientWidth + 1, dashed: /Dashed/.test(note.textContent) }; });
+      check(!card.chips.length && card.foot && !card.noteCut && card.dashed, `${label}: the assignments card - each group's name on one line, its note and Edit groups on one line`, JSON.stringify(card));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);
