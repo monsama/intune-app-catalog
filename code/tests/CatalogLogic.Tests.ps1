@@ -4068,6 +4068,18 @@ $cleanTest = {
     return @(Get-CleanupPrograms -Entries $Entries | ForEach-Object { $_.Name })
 }
 $fake = { param($n, $p, $k) [pscustomobject]@{ Name = $n; Publisher = $p; Key = $k; Uninstall = 'x.exe'; Quiet = ''; Msi = $false } }
+# 2.80.47: a Store app counts only when some user has it installed - staged for a profile, or left to a profile that is
+# gone, it can't be removed, and the detection never found the PC clean.
+$pkgInst = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $u = { param($state) [pscustomobject]@{ InstallState = $state } }
+    @((Test-CleanupPackageInstalled ([pscustomobject]@{ PackageUserInformation = @((& $u 'Staged')) })),
+        (Test-CleanupPackageInstalled ([pscustomobject]@{ PackageUserInformation = @((& $u 'Staged'), (& $u 'Installed')) })),
+        (Test-CleanupPackageInstalled ([pscustomobject]@{ PackageUserInformation = @() })),
+        (Test-CleanupPackageInstalled ([pscustomobject]@{ PackageUserInformation = @((& $u 'Paused')) })))
+}
+Assert-True ((-not $pkgInst[0]) -and $pkgInst[1] -and $pkgInst[2] -and (-not $pkgInst[3])) 'Clean-up detection: a Store app counts only when a user has it installed - staged or orphaned it does not keep the PC "not clean"'
 $hpGot = & $cleanTest 'HP' @((& $fake 'HP Support Assistant' 'HP Inc.' 'a'), (& $fake 'HP Sure Click' 'HP Inc.' 'b'), (& $fake 'HP Wolf Security' 'HP Inc.' 'c'), (& $fake 'HP Hotkey Support' 'HP Inc.' 'd'), (& $fake 'HP Wolf Security - Console' 'HP Inc.' 'e'), (& $fake 'HP Connection Optimizer' 'HP Inc.' 'f'), (& $fake '7-Zip' 'Igor Pavlov' 'g'))
 Assert-True (($hpGot -join '|') -eq 'HP Wolf Security|HP Wolf Security - Console|HP Sure Click|HP Connection Optimizer') "Clean-up HP: Wolf Security first, in its order, and the add-ons - Support Assistant, hotkeys and other apps stay" ($hpGot -join '|')
 $lnGot = & $cleanTest 'Lenovo' @((& $fake 'McAfee WebAdvisor' 'McAfee, LLC' 'a'), (& $fake 'Lenovo Vantage Service' 'Lenovo Group Ltd.' 'b'), (& $fake 'Smart Connect' 'Motorola Mobility LLC' 'c'), (& $fake 'Intel(R) Smart Connect Technology' 'Intel Corporation' 'd'), (& $fake 'Lenovo AI Now' 'Lenovo' 'e'), (& $fake 'Lenovo Now' 'Lenovo' 'f'), (& $fake 'Lenovo Smart Meeting Components' 'Lenovo' 'g'))

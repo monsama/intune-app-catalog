@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.47
+
+- Remove preinstalled vendor apps (Lenovo, HP, Office, Windows): a Store app counts as still there only when some user has it installed. A package only staged for a profile, or still registered to a profile that is gone, can't be removed - the detection never found the PC clean, and Intune tried again and again. Apps already in Intune get it with Update scripts, then Build and send.
+- Stuck? in an app's device list is a small button like Retry now..., its words in the warning colour (it was a boxed label).
+
 ## 2.80.46
 
 - Update scripts for several apps is one dialog: ‹ › (or the arrow keys) go from one app's changes to the next, each with a tick "Update this one"; Update all puts in every ticked app at once, then one Build and send for them. A single app works as before.

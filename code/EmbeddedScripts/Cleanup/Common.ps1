@@ -59,11 +59,19 @@ function Get-CleanupPrograms($Entries) {
     return $found.ToArray()
 }
 
+# A Store app counts as installed only when some user has it installed (2.80.47): -AllUsers also lists a package only
+# staged for a profile, or still registered to a profile that is gone - nothing can remove those, and the detection never
+# found the PC clean (Intune tried again and again). Without the per-user list (an older Windows): installed.
+function Test-CleanupPackageInstalled($Package) {
+    $info = @($Package.PackageUserInformation | Where-Object { $_ })
+    if (-not $info.Count) { return $true }
+    return [bool](@($info | Where-Object { [string]$_.InstallState -eq 'Installed' }).Count)
+}
 function Get-CleanupPackages {
     $found = New-Object System.Collections.Generic.List[object]
     try {
         foreach ($a in @(Get-AppxPackage -AllUsers -ErrorAction SilentlyContinue)) {
-            if ((Test-CleanupLike $a.Name $Targets.Packages) -and -not (Test-CleanupLike $a.Name $Targets.KeepPackages)) { $found.Add([pscustomobject]@{ Kind = 'installed'; Name = [string]$a.Name; Full = [string]$a.PackageFullName }) }
+            if ((Test-CleanupLike $a.Name $Targets.Packages) -and -not (Test-CleanupLike $a.Name $Targets.KeepPackages) -and (Test-CleanupPackageInstalled $a)) { $found.Add([pscustomobject]@{ Kind = 'installed'; Name = [string]$a.Name; Full = [string]$a.PackageFullName }) }
         }
         foreach ($a in @(Get-AppxProvisionedPackage -Online -ErrorAction SilentlyContinue)) {
             if ((Test-CleanupLike $a.DisplayName $Targets.Packages) -and -not (Test-CleanupLike $a.DisplayName $Targets.KeepPackages)) { $found.Add([pscustomobject]@{ Kind = 'provisioned'; Name = [string]$a.DisplayName; Full = [string]$a.PackageName }) }

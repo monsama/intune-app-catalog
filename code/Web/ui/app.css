@@ -3265,3 +3265,7 @@ label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
 table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* Two fields side by side give way to one per line on a smaller window - their hints read in full. */
 @media (max-width: 1100px) { #viewSettings .policy.two { grid-template-columns: minmax(0, 1fr); } }
+
+/* 2.80.47: Stuck? as the app's other row steps (Retry now...): a small button, its words in the warning colour. */
+.btn.small.stuckbtn { color: var(--warn); margin-left: 6px; }
+.btn.small.stuckbtn:hover { border-color: var(--warn); }
