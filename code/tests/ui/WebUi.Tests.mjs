@@ -376,7 +376,8 @@ try {
         renderApps();
         const tr = n => document.querySelector(`#gridBody tr[data-name="${n}"]`);
         r.hold = tr('ZZ Hold').querySelector('td.relcol').textContent;
-        r.failBtn = !!tr('ZZ Hold').querySelector('td.relcol button.linkbtn');
+        // Failed devices are the Installed column's - not said again in Rollout.
+        r.noFailNote = !/failed\b/.test(tr('ZZ Hold').querySelector('td.relcol').textContent.replace('Too many failed installs', ''));
         r.gate = [...tr('ZZ Gate').querySelectorAll('td.relcol, td.relcol [title]')].map(x => x.matches('td') ? x.textContent : x.title).join(' | ');
         $('search').value = 'zz-nothing-matches'; renderApps();
         const reset = [...document.querySelectorAll('#gridBody tr.nomatch button')].find(b => /Show all/.test(b.textContent));
@@ -385,8 +386,8 @@ try {
         showIntuneOnly = true; renderApps(); r.onlyIgnored = !!tr('ZZ Hold') && !document.querySelector('#gridBody tr.ghost');
         showIntuneOnly = keepOnly; apps = keepApps; updRows = keepRows; renderApps(); return r;
       });
-      check(rv.headOut && /on hold/.test(rv.hold) && /Too many failed installs/.test(rv.hold) && /3 failed/.test(rv.hold) && rv.failBtn && /test tenant: not installed/.test(rv.gate) && /replaces 2\.5 \+1/.test(rv.gate) && /own release rule/.test(rv.gate)
-        && rv.resetShown && rv.searchCleared && rv.onlyIgnored, `${label}: Releases mode - head outside the panel grid, Rollout keeps failed/gate/superseded/notes/hold reason, an empty list resets the search, Only in Intune ignored`, JSON.stringify(rv));
+      check(rv.headOut && /on hold/.test(rv.hold) && /Too many failed installs/.test(rv.hold) && rv.noFailNote && /test tenant: not installed/.test(rv.gate) && /replaces 2\.5 \+1/.test(rv.gate) && /own release rule/.test(rv.gate)
+        && rv.resetShown && rv.searchCleared && rv.onlyIgnored, `${label}: Releases mode - head outside the panel grid, Rollout keeps gate/superseded/notes/hold reason (+N more), an empty list resets the search, Only in Intune ignored`, JSON.stringify(rv));
       // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
       // Drawn while the page is hidden, it waits and draws once the plot has a width.
       await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewApps').hidden = true;
