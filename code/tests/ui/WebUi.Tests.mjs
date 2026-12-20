@@ -1385,7 +1385,10 @@ try {
         }
         // 2.80.44: Home's Needs attention - the rows' main buttons one width (the test before only looked at dialogs).
       {
-        const hw = await page.evaluate(async () => { showView('home'); await new Promise(r => setTimeout(r, 1500)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const hw = await page.evaluate(async () => { showView('home');
+          // Until its rows are there (CI's slower run had none after 1.5 s), at most 10 s.
+          for (let i = 0; i < 50 && [...document.querySelectorAll('#homeList li.att')].filter(li => li.offsetParent && li.querySelector(':scope > .btn, :scope > .attacts > .btn')).length < 2; i++) await new Promise(r => setTimeout(r, 200));
+          await new Promise(r => setTimeout(r, 300)); await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
           const rows = [...document.querySelectorAll('#homeList li.att')].filter(li => li.offsetParent);
           const btns = rows.flatMap(li => [...li.querySelectorAll(':scope > .btn, :scope > .attacts > .btn')].filter(b => !b.matches('.ackbtn, .iconbtn') && b.offsetParent));
           return { rows: rows.filter(li => li.querySelector(':scope > .btn, :scope > .attacts > .btn')).length, w: btns.map(b => Math.round(b.getBoundingClientRect().width)) }; });
