@@ -14,6 +14,7 @@ Consolidation: fewer controls that say the same thing twice.
 - A Releases filter goes back to All apps when you leave Releases. A Releases filter picked from the Show list in the plain list reads Intune's counts first. F5 in Releases reads the counts too.
 - The app page's Versions part starts with where the release stands and reads it again after a change (its Rollout jump button is gone). On the Checks page the Apps segments are still reached by Tab.
 - About 45 style rules of the old Releases table are removed.
+- Test mode: Graph's call log is written with a short retry when another writer holds it (the server and a run it starts, on Windows). It used to fail the nightly run's test on Windows PowerShell 5.1.
 
 ## 2.80.44
 
