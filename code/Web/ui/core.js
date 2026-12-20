@@ -422,7 +422,7 @@ function bellText(x, close) {
           el('span', { class: 'dot ' + x.kind, 'aria-hidden': 'true' }), bellText(x, close), el('span', { class: 'muted small', text: x.time })))
         : [el('p', { class: 'muted', text: (bellCleared.size ? 'Nothing new' : 'Nothing yet') + ' - what fails, and releases, promotions and withdrawals, show here.' })]),
       // 2.80.40: the last bulk change, undoable from here (the Apps page's clock button did that before).
-      typeof undoInfo !== 'undefined' && undoInfo ? el('div', { class: 'bellundo' }, el('span', { text: `Last bulk change: ${undoInfo.label} - ${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}` }),
+      typeof undoFresh === 'function' && undoFresh() ? el('div', { class: 'bellundo' }, el('span', { text: `Last bulk change: ${undoInfo.label} - ${undoInfo.count} app${undoInfo.count === 1 ? '' : 's'}, ${undoInfo.time}` }),
         el('button', { type: 'button', class: 'btn small', text: 'Undo...', title: 'Put back each app file as it was before this change - files changed since are left alone', onclick: () => { close(); undoLast(); } })) : '',
       // 2.80.38: everything in one place - the notifications, the catalog's changes with Undo, the log.
       el('div', { class: 'bellfoot' }, el('button', { type: 'button', class: 'linkbtn', text: 'All activity...', title: 'Notifications, the catalog\'s changes (with Undo) and the log, in one window', onclick: () => { close(); bellMarkRead(); openActivity('notif'); } })));
@@ -585,9 +585,14 @@ function showView(v) {
   $('viewApp').hidden = true;   // an app's page (2.40.0) - left for any page
   $('viewHome').hidden = v !== 'home';
   if (v === 'home') loadHome();
-  $('viewApps').hidden = v !== 'apps';
+  // 2.80.44: Releases is the Apps list in its Releases mode - the same table, its columns for releases, Releases' tiles
+  // and steps above it (its own table is gone from view).
+  const relWas = $('grid').classList.contains('relmode');
+  $('viewApps').hidden = v !== 'apps' && v !== 'updates';
+  $('viewApps').classList.toggle('relmode', v === 'updates'); $('grid').classList.toggle('relmode', v === 'updates');
+  if (relWas !== (v === 'updates') && typeof renderApps === 'function' && typeof apps !== 'undefined') renderApps();
   $('viewChecks').hidden = v !== 'checks';
-  $('viewUpdates').hidden = v !== 'updates';
+  $('viewUpdates').hidden = true;
   if (v === 'updates') loadUpdates(false);
   $('viewScripts').hidden = v !== 'scripts';
   $('viewGroups').hidden = v !== 'groups';
@@ -827,6 +832,14 @@ function relaxSoon(table) {
 // 2.80.41: buttons of one group in a dialog are one width - a list's row buttons (Reports, Remove, More sources) and the
 // row of buttons at a dialog's foot. Measured when the dialog opens (and when a list is drawn again); never wider than
 // 240 px, and only where every button of the group is shown - one that wraps or is hidden leaves the group as it is.
+// A set of buttons one width (2.80.44: Home's Needs attention - their main buttons line up, one under the other).
+function equalizeGroup(bs, cap = 240) {
+  bs = bs.filter(b => b.offsetParent !== null);
+  for (const b of bs) b.style.minWidth = '';
+  if (bs.length < 2) return;
+  const w = Math.max(...bs.map(b => Math.ceil(b.getBoundingClientRect().width)));
+  if (w <= cap) for (const b of bs) b.style.minWidth = w + 'px';
+}
 function equalizeButtons(root) {
   if (!root) return;
   const groups = [...root.querySelectorAll('.replist, .actions')];

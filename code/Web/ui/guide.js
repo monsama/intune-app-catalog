@@ -280,9 +280,23 @@ async function fillPanel(a, into) {
     inp.addEventListener('blur', () => setTimeout(() => { if (inp.isConnected && !inp.value.trim()) inp.replaceWith(btn); }, 150));
     btn.replaceWith(inp); inp.focus(); inp.select();
   };
-  const groups = (k, field, list, always) => (list || []).length || always ? el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), el('span', { class: 'gedit' },
-    ...(list || []).map(g => el('span', { class: 'chip static editable' }, g, el('button', { type: 'button', class: 'x', text: '×', 'aria-label': `Take ${g} off ${k}`, title: `Take ${g} off ${k}`, onclick: () => quick({ field, remove: g }, `Add a group to ${k}`) }))),
-    (() => { const b = el('button', { type: 'button', class: 'chip addchip', text: '+ Add', 'aria-label': `Add a group to ${k}`, title: `Add a group to ${k}`, onclick: () => inline(b, `Group for ${k}`, '', v => v ? quick({ field, add: v }, `Add a group to ${k}`) : false) }); return b; })())) : '';
+  // 2.80.44: one way to edit an app's groups everywhere - the editor's and Add apps' group boxes (chipify: chips with x,
+  // "Add...", the same group suggestions), here saved at once: what was added and taken off since the box was drawn.
+  const groups = (k, field, list, always) => {
+    if (!(list || []).length && !always) return '';
+    const ta = el('textarea', { rows: '1', 'aria-label': `${k} groups` }); ta.value = (list || []).join('\n');
+    const wrap = el('span', { class: 'gedit assignbox' }, ta);
+    chipify(ta);
+    let had = [...(list || [])];
+    ta.addEventListener('change', async () => {
+      const now = ta.value.split('\n').map(x => x.trim()).filter(Boolean), same = (p, q) => p.toLowerCase() === q.toLowerCase();
+      const add = now.filter(x => !had.some(h => same(h, x))), off = had.filter(h => !now.some(x => same(h, x)));
+      had = now;
+      for (const g of off) if (!(await quick({ field, remove: g }, `${k} groups: add a group`))) return;
+      for (const g of add) if (!(await quick({ field, add: g }, `${k} groups: add a group`))) return;
+    });
+    return el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), wrap);
+  };
   const known = [...new Set(apps.flatMap(x => x.groups || []))].sort();
   const btn = (text, title, run, primary) => el('button', { class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
   const iconAct = (icon, label, run) => { const b = el('button', { type: 'button', class: 'btn small ghost iconbtn', 'aria-label': label, title: label, onclick: run }); b.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[icon]}</svg>`; return b; };
@@ -946,7 +960,7 @@ function intuneOnlyRows(q) {
   return intuneOnly().win.filter(x => !q || x.name.toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name)).map(x => el('tr', { class: 'ghost', title: `In Intune only (App ID ${x.id}) - not managed by the catalog` },
     el('td', { class: 'name', text: x.name }), el('td', { class: 'mono src', text: typeName(x.type) }), el('td', {}), el('td', { class: 'muted', text: '-' }),
     // Every column of the grid (sweep 2.48.5) - the label in Stage, its button in the next-step column, as for catalog apps.
-    el('td', { class: 'stagecol' }, el('span', { class: 'pill muted', text: 'Only in Intune' })), el('td', { class: 'mono appidcol', text: x.id ? String(x.id).slice(0, 8) + '…' : '', title: x.id || '' }), el('td'), el('td', { class: 'instcol' }),
+    el('td', { class: 'stagecol' }, el('span', { class: 'pill muted', text: 'Only in Intune' })), el('td', { class: 'mono appidcol', text: x.id ? String(x.id).slice(0, 8) + '…' : '', title: x.id || '' }), el('td'), el('td', { class: 'instcol' }), el('td', { class: 'relcol' }), el('td', { class: 'relcol' }),
     el('td', { class: 'nextcol' }, el('span', { class: 'stage' }, stepButton({ label: 'Add to catalog', title: 'Read its settings and groups from Intune into the catalog', run: () => addFromIntune([{ appId: x.id, app: x.name }]) })))));
 }
 function renderWhere() {

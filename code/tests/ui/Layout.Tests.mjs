@@ -24,7 +24,8 @@ const check = (ok, label, detail) => { if (ok) passed++; else { failed++; consol
 // box on a small window - never the page).
 const pages = [
   { name: 'apps', view: 'apps', fit: { grid: [2000, 1440, 1000] } },
-  { name: 'updates', view: 'updates', fit: { updGrid: [2000, 1440] } },
+  // 2.80.44: Releases is the Apps list in its Releases mode.
+  { name: 'updates', view: 'updates', fit: { grid: [2000, 1440] } },
   { name: 'home', view: 'home' },
   { name: 'groups', view: 'groups', fit: { '*': [2000, 1440] }, run: p => p.evaluate(() => openGroup('intune-appgroup-win-device-standard')) },
   { name: 'devices', view: 'devices', fit: { '*': [2000, 1440] }, run: p => p.evaluate(() => { devSearch(); openDevicePage('d1'); }) },
@@ -96,21 +97,21 @@ try {
           check(!m.cut.length, `${label}: no text cut with "..." while its box has room for it (2.80.31)`, m.cut.join(', '));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
           if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
-            const sz = await page.evaluate(() => [...document.querySelectorAll('#updBody td.act .btn.iconbtn.next, #gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+            const sz = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
             check(sz.length && new Set(sz).size === 1, `${label}: every next-step button one icon of one size`, [...new Set(sz)].join(', '));
           }
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
             // Room to spare (2.50.0): CI's fonts run up to ~40px wider - the table's narrowest still leaves 6 % of its box.
-            const room = await page.evaluate(() => { const t = $('updGrid'), box = t.closest('.tablewrap').clientWidth;
+            const room = await page.evaluate(() => { const t = $('grid'), box = t.closest('.tablewrap').clientWidth;
               // Without the room given to cut text (2.80.31: relaxCuts) - that adapts to the fonts it finds; the caps are what must leave room.
               for (const e of t.querySelectorAll('[data-relaxed]')) { e.style.maxWidth = ''; delete e.dataset.relaxed; }
               t.style.width = 'min-content'; const n = t.getBoundingClientRect().width; t.style.width = ''; return { box, n: Math.round(n) }; });
             check(room.n <= room.box * 0.94, `${label}: the Updates table has room to spare for wider fonts`, JSON.stringify(room));
-            const hs = await page.evaluate(() => [...document.querySelectorAll('#updBody tr')].map(r => r.getBoundingClientRect().height));
+            const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
             // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.
-            const tip = await page.evaluate(async () => { const b = document.querySelector('#updBody td.act button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
+            const tip = await page.evaluate(async () => { const b = document.querySelector('#gridBody td.nextcol button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
               document.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); itipShow(b); const t = $('itip'); const r = t.getBoundingClientRect();
               return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itipmore' }; });
             check(tip && tip.shown && tip.text > 3 && tip.inside && tip.described, `${label}: an icon's tooltip shows its name, inside the window`, JSON.stringify(tip));
@@ -540,12 +541,12 @@ try {
         return { chips: document.querySelectorAll('#updTiles .wchip').length, tiles: document.querySelectorAll('#updTiles .stat').length, oneRow: Math.abs((t.top + t.height / 2) - (c.top + c.height / 2)) <= 4,
           zeroIsButton: [...document.querySelectorAll('#updTiles .wchip.zero')].some(x => x.tagName === 'BUTTON'), note: $('updNote').textContent, noteTip: $('updNote').title.length }; });
       check(u.chips === 5 && !u.tiles && u.oneRow && !u.zeroIsButton && /^Read /.test(u.note) && u.noteTip > 40, `${label}: Updates - the numbers are one row of chips beside the views, the note is short with the whole sentence as its tooltip`, JSON.stringify(u));
-      const all = await page.evaluate(() => document.querySelectorAll('#updBody tr').length);
+      const all = await page.evaluate(() => document.querySelectorAll('#gridBody tr[data-name]').length);
       await page.click('#updTiles button.wchip:has-text("in release")'); await page.waitForTimeout(200);
-      const f = await page.evaluate(() => ({ rows: document.querySelectorAll('#updBody tr').length, pressed: document.querySelector('#updTiles button.wchip[aria-pressed="true"]') && document.querySelector('#updTiles button.wchip[aria-pressed="true"]').textContent }));
+      const f = await page.evaluate(() => ({ rows: document.querySelectorAll('#gridBody tr[data-name]').length, pressed: document.querySelector('#updTiles button.wchip[aria-pressed="true"]') && document.querySelector('#updTiles button.wchip[aria-pressed="true"]').textContent }));
       check(f.rows > 0 && f.rows < all && /in release/.test(f.pressed || ''), `${label}: Updates - a number chip filters the table to its apps`, JSON.stringify({ all, ...f }));
       await page.click('#updTiles button.wchip[aria-pressed="true"]'); await page.waitForTimeout(200);
-      check(await page.evaluate(() => document.querySelectorAll('#updBody tr').length) === all, `${label}: Updates - pressed again, every app is back`);
+      check(await page.evaluate(() => document.querySelectorAll('#gridBody tr[data-name]').length) === all, `${label}: Updates - pressed again, every app is back`);
       // The app's page: where it installs from and how it updates once - in its Settings part, not again in the overview.
       await page.evaluate(() => openAppPage('Mozilla Firefox', 'overview')); await page.waitForTimeout(1200);
       const ov = await page.evaluate(() => [...document.querySelectorAll('#apsec-overview .kv .k')].map(k => k.textContent));
@@ -612,7 +613,7 @@ try {
       check(syncShown && syncHidden && syncs.length === 1 && syncs[0].name === 'Mozilla Firefox', `${label}: Sync its ring's devices - in the More menu of an app with a version in pilot, and only there`, JSON.stringify({ syncShown, syncHidden, syncs }));
       // Updates: many devices past the pinned version - "updates itself?"; one sent as a package says so.
       await page.evaluate(() => showView('updates')); await page.waitForTimeout(1200);
-      const notes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#updBody tr')].map(tr => [tr.querySelector('td').textContent.trim(), [...tr.querySelectorAll('.why span')].map(p => p.textContent + '|' + p.title).join(' ; ')])));
+      const notes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gridBody tr[data-name]')].map(tr => [tr.dataset.name, [...tr.querySelectorAll('.relnote')].map(p => p.textContent + '|' + p.title).join(' ; ')])));
       const ch = Object.entries(notes).find(([k]) => k.startsWith('Google Chrome')), zip = Object.entries(notes).find(([k]) => k.startsWith('7-Zip')), ff = Object.entries(notes).find(([k]) => k.startsWith('Mozilla Firefox'));
       check(ch && /updates itself\?/.test(ch[1]) && /25 devices/.test(ch[1]) && zip && /as a package/.test(zip[1]) && ff && !/updates itself/.test(ff[1]), `${label}: Updates says when many devices are past the pinned version, and which apps go as a package`, JSON.stringify({ ch, zip, ff }));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));

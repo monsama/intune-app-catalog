@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.80.44
+
+- Releases is the Apps list. Apps > Releases shows the same table, the same search, selection and side panel, in its Releases mode:
+  - The columns Rollout and On older versions are added. Rollout shows the version in release with its ring and its verdict, "Everyone" once a version is out, a newer version ready to release, "as a package" and "updates itself?". On older versions shows the devices, and a click opens Bring up to date.
+  - Source, Assignments, App ID and Sent are left out.
+  - Releases' steps (Release all, Promote ready, Check winget, More), its number chips and the trend are above the list. A chip narrows the list, as it narrowed Releases' own table.
+  - A release's steps are each app's Next step and the side panel's Rollout.
+  - The list shows the apps in Intune. With none yet, it says how to start.
+  Releases' own table is gone; its data refreshes after a release, promote or withdraw.
+- One component for an app's groups: the side panel's Required, Available, Uninstall and Excluded use the same group boxes as the editor and Add apps - chips with x, "Add...", the same group suggestions - and save at once.
+- The bell offers the last bulk change's Undo for 15 minutes after the change. Its own message offers it at once, and Activity > Catalog changes keeps it without a time limit.
+- Home's Needs attention buttons are one width again, so they line up. A test checks it.
+
 ## 2.80.43
 
 - Descriptions from winget are read whole. A manifest value without quotes that goes on over several lines (eDrawings' description) was cut after its first line. A test covers it. Apps added before keep their cut description: in the editor (Details), empty the field and press "Fill from winget".

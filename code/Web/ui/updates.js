@@ -32,7 +32,7 @@ async function loadUpdates(force) {
     const chip = (n, label, cls, title, key) => {
       const zero = String(n) === '0' || n === '-', on = key && !zero, pressed = on && updFilter === key;
       return el(on ? 'button' : 'span', { class: 'wchip ' + (zero ? 'zero' : cls || '') + (on ? '' : ' static'), title: (title ? title + '\n' : '') + (on ? (pressed ? 'Click: show every app again' : 'Click: show only these apps') : ''),
-        ...(on ? { type: 'button', 'aria-pressed': String(pressed), onclick: () => { updFilter = pressed ? '' : key; renderUpdTiles(); renderUpdates(); } } : {}) },
+        ...(on ? { type: 'button', 'aria-pressed': String(pressed), onclick: () => { updFilter = pressed ? '' : key; renderUpdTiles(); renderUpdates(); if (typeof renderApps === 'function') renderApps(); } } : {}) },
         el('b', { text: String(n) }), el('span', { text: label }));
     };
     renderUpdTiles = () => $('updTiles').replaceChildren(
@@ -55,11 +55,16 @@ async function loadUpdates(force) {
     if (updAgain) { updAgain = false; loadUpdates(true); }
   }
 }
+// The tiles' and chips' filter (2.80.44: also the Apps list's in Releases mode - updMatch by an app's name).
+function updMatchFn() {
+  return { hold: x => !!x.pilot && x.pilot.action === 'hold', ready: x => !!x.pilot && ['promote', 'advance'].includes(x.pilot.action), managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+}
+function updMatch(name) { if (!updFilter) return true; const x = updRows.find(r => r.name === name); return !!x && updMatchFn()(x); }
 function renderUpdates() {
   const pillFor = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] };
   // 2.43.0: what there is to do first - on hold, ready, in release, a newer version, failures - then the rest by name.
   const rank = x => x.pilot ? (x.pilot.action === 'hold' ? 0 : ['promote', 'advance'].includes(x.pilot.action) ? 1 : 2) : x.available ? 3 : x.failed ? 4 : 5;
-  const match = { hold: x => !!x.pilot && x.pilot.action === 'hold', ready: x => !!x.pilot && ['promote', 'advance'].includes(x.pilot.action), managedonly: x => !!x.managed, pilot: x => !!x.pilot, available: x => !!x.available && !x.pilot, older: x => !!x.older, failed: x => !!x.managed && x.onCurrentPercent !== null && x.onCurrentPercent < 100 }[updFilter] || (() => true);
+  const match = updMatchFn();
   // Sorted by a header (2.48.2) - by name unless another is chosen; what to do first is on the tiles and Home.
   const typeOf = x => x.refKind === 'office' ? 'Microsoft 365 Apps' : x.refKind === 'store' ? 'Store' : x.kind === 'winget' ? 'Winget' : 'Custom installer';
   const sv = x => ({ name: x.name, type: typeOf(x), managed: x.managed ? 0 : 1, current: x.current || '', devices: x.installed === null ? -1 : x.installed, failed: x.failed || 0,
@@ -71,7 +76,7 @@ function renderUpdates() {
   const vc = [['hold', 'Release on hold', x => !!x.pilot && x.pilot.action === 'hold'], ['ready', 'Release ready', x => !!x.pilot && ['promote', 'advance'].includes(x.pilot.action)]]
     .map(([k, t, f]) => [k, t, updRows.filter(f).length]).filter(([k, , n]) => n || updFilter === k);
   // 2.57.1: as the numbers beside them - the number first, coloured, then the words.
-  $('updChips').replaceChildren(...vc.map(([k, t, n]) => el('button', { type: 'button', class: 'wchip ' + (k === 'hold' ? 'warn' : 'ok'), 'aria-pressed': String(updFilter === k), title: `${t}: ${n} - click to show only these apps`, onclick: () => { updFilter = updFilter === k ? '' : k; renderUpdTiles(); renderUpdates(); } },
+  $('updChips').replaceChildren(...vc.map(([k, t, n]) => el('button', { type: 'button', class: 'wchip ' + (k === 'hold' ? 'warn' : 'ok'), 'aria-pressed': String(updFilter === k), title: `${t}: ${n} - click to show only these apps`, onclick: () => { updFilter = updFilter === k ? '' : k; renderUpdTiles(); renderUpdates(); if (typeof renderApps === 'function') renderApps(); } },
     el('b', { text: String(n) }), el('span', { text: t.charAt(0).toLowerCase() + t.slice(1) }))));
   $('updFilterBar').hidden = !updFilter;
   if (updFilter) $('updFilterText').textContent = `${nWord(rows.length, 'app')} ${label}.`;
@@ -177,7 +182,7 @@ async function advanceRelease(name, p) {
   const r = a.after || {};
   if (!r.flowDone) { toast(`Giving it to the next ring failed - nothing else changed. ${a.error || ''}`, true); loadApps(); return; }
   toast(r.ok ? `${name} ${r.version} is in ${r.ringName} now.` : r.error, !r.ok);
-  loadApps(); if (!$('viewUpdates').hidden) loadUpdates(true);
+  loadApps(); if (updLoadedAt) loadUpdates(true);   // 2.80.44: Releases' data feeds the Apps list too - read again once it was read
 }
 
 // When winget was last asked (2.38.119) - by Check winget or the nightly run: today as a time, else with its day.
@@ -334,7 +339,7 @@ function exportUpdatesCsv(updRows) {
   toast(`Compliance report for ${nWord(updRows.length, 'app')} saved to your Downloads folder.`);
 }
 // After a release action's dialogs close, the page shows the new state.
-for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => { if (!$('viewUpdates').hidden) setTimeout(() => loadUpdates(true), 300); });
+for (const d of ['dlgRun', 'dlgRelease']) $(d).addEventListener('close', () => { if (updLoadedAt) setTimeout(() => loadUpdates(true), 300); });
 
 // 2.32.0: the two occasional actions in one menu; Reload as an icon.
 // 2.80.37: Names on devices and By device too - the toolbar keeps the main steps.
@@ -711,7 +716,7 @@ async function updReleaseAll(only) {
     const failedNames = list.filter((x, i) => ran[i] && ran[i].state === 'failed').map(x => x.name);
     const stuck = failedNames.filter(n => (apps.find(a => a.name === n) || {}).pilotVersion);
     if (stuck.length) toast(`${stuck.join(', ')} ${stuck.length === 1 ? 'is' : 'are'} in Intune but not given out - Promote or Withdraw ${stuck.length === 1 ? 'it' : 'them'}.`, true,
-      stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); } }]);
+      stuck.length === 1 ? [{ label: `Promote ${stuck[0]}`, run: () => promoteRelease(stuck[0]) }] : [{ label: 'Show them', run: () => { updFilter = 'pilot'; showView('updates'); renderUpdTiles(); renderUpdates(); if (typeof renderApps === 'function') renderApps(); } }]);
   };
   await runFlow(`Release ${nWord(list.length, 'new version')}`, steps, { done: after });
 }
@@ -754,7 +759,7 @@ async function updPromoteAll(only) {
 $('btnUpdReleaseAll').addEventListener('click', updReleaseAll);
 
 $('btnUpdPromoteAll').addEventListener('click', updPromoteAll);
-$('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); });
+$('btnUpdFilterAll').addEventListener('click', () => { updFilter = ''; renderUpdTiles(); renderUpdates(); if (typeof renderApps === 'function') renderApps(); });
 
 
 // 2.47.0: managed updates on for one app from the Releases list - asked first, as from the Apps page.
@@ -779,3 +784,13 @@ document.querySelector('#updGrid thead').addEventListener('click', e => {
   renderUpdates();
 });
 for (const th of document.querySelectorAll('#updGrid th[data-usort]')) { th.tabIndex = 0; th.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); th.click(); } }); }
+
+// 2.80.44: Releases' head (its steps, its tiles and chips, the filter line, the trend) moves above the Apps list - shown
+// there in Releases mode; its own table stays hidden (its data and steps are the Apps list's now).
+{
+  const head = el('div', { id: 'relHead', class: 'relhead' });
+  const where = document.querySelector('#viewApps .tablewrap');
+  for (const n of [document.querySelector('#viewUpdates > .toolbar'), document.querySelector('#viewUpdates > .updsbar'), $('updFilterBar')]) if (n) head.append(n);
+  if (where) where.before(head);
+  const trend = $('updTrend'); if (trend && where) where.after(trend);
+}

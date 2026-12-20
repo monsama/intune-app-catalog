@@ -3261,3 +3261,15 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 /* Sweep 2.80.43: a tick box label that is also a whole-width label - still the tick box beside its words with a gap
    (label.full made it a block, and the words touched the box). */
 label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
+
+/* 2.80.44: Releases in the Apps list - its two columns only in Releases mode; there the list leaves out what Releases
+   doesn't need (source, assignments, App ID, sent); Releases' head and trend only there. */
+#grid:not(.relmode) .relcol { display: none; }
+#grid.relmode tr > :nth-child(2), #grid.relmode tr > :nth-child(4), #grid.relmode tr > :nth-child(6), #grid.relmode tr > :nth-child(7) { display: none; }
+#grid.relmode .vcell .olderhint { display: none; }
+#viewApps:not(.relmode) #relHead, #viewApps:not(.relmode) #updTrend { display: none !important; }
+#viewApps.relmode .appsbar:not(.updsbar) { display: none; }
+.relhead { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
+.rollcell { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rollcell .relnote { font-size: 11px; color: var(--muted); }
+.rollcell .relnote.warntext { color: var(--warn); }
