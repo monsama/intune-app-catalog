@@ -25,6 +25,8 @@ $OverwriteUsers = $false
 # One more round runs it once more on every PC (the PC and new users; the users already there with $OverwriteUsers):
 # raised by "Apply again on all PCs..." on its page (here and in the detection script alike).
 $RolloutRound = 1
+# Only a whole number from 1 up counts - anything else typed here is round 1.
+if ($RolloutRound -isnot [int] -or $RolloutRound -lt 1) { $RolloutRound = 1 }
 # Only $true overwrites - anything else typed here counts as off.
 if ($OverwriteUsers -isnot [bool]) { $OverwriteUsers = $false }
 # Common.ps1 below reads these four - all of them must be set.
