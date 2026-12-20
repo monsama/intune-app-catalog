@@ -1474,6 +1474,31 @@ try {
         check(/^1 of 3: ZZ S1/.test(sd.first) && sd.go === 'Update all (3)' && /^2 of 3: ZZ S2/.test(sd.second) && sd.diff && sd.goAfter === 'Update 2 of 3' && /^1 of 3/.test(sd.back) && sd.put === 'ZZ S1|ZZ S3' && sd.read === 'ZZ S1|ZZ S2' && sd.navGone,
           `${label}: Update scripts for several apps - one dialog, the arrows go from one to the next, the ticked ones are put in together`, JSON.stringify(sd));
       }
+      // 2.80.47: the editor's detection script in the code editor's colours (still typed in); a set-up app's Overview
+      // says its rollout round, and Apply again on all PCs asks, raises the round (the server) and builds and sends it.
+      {
+        const dc = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const ta = $('xScript'), box = ta.closest('.hlbox'), pre = box && box.querySelector('pre.hl');
+          ta.value = "$exe = 'C:\\x.exe'\nif (Test-Path -LiteralPath $exe) { exit 0 }";
+          const r = { box: !!box, colours: pre ? [...pre.querySelectorAll('span')].map(x => x.className).filter((c, i, a) => a.indexOf(c) === i).sort().join('') : '', clear: getComputedStyle(ta).color === 'rgba(0, 0, 0, 0)' };
+          const keepApps = apps, realApi = api, realBs = buildSendNamed, calls = [];
+          apps = [...apps, { name: 'ZZ Setup', hasAppId: true, rolloutRound: 2, groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+          api = async (u, b) => { if (u === '/api/setup-reapply') { calls.push(u + ':' + b.name); return { ok: true, round: 3 }; } if (u === '/api/app-get') return { ok: true, app: {} }; return realApi(u, b); };
+          buildSendNamed = n => calls.push('build:' + n);
+          try {
+            selected.clear(); selected.add('ZZ Setup'); renderApps(); panelTab = 'overview'; updatePanel(); await sleep(800);
+            const row = [...document.querySelectorAll('#appPanel .kv')].find(k => /Rollout/.test(k.querySelector('.k')?.textContent || ''));
+            r.round = row ? /Round 2/.test(row.textContent) : false;
+            const btn = row && [...row.querySelectorAll('button')].find(b => /Apply again on all PCs/.test(b.textContent));
+            if (btn) { btn.click(); await sleep(200); r.ask = /round 3/.test($('dlgAsk').textContent); $('askOk').click(); await sleep(300); }
+            r.calls = calls.join('|');
+          } finally { api = realApi; buildSendNamed = realBs; apps = keepApps; selected.clear(); renderApps(); }
+          return r;
+        });
+        check(dc.box && /k/.test(dc.colours) && /s/.test(dc.colours) && /v/.test(dc.colours) && dc.clear && dc.round && dc.ask && dc.calls === '/api/setup-reapply:ZZ Setup|build:ZZ Setup',
+          `${label}: the detection script in colour; a set-up app's rollout round, and Apply again on all PCs raises it and builds and sends`, JSON.stringify(dc));
+      }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
       // doesn't take a group off, saves one after the other, a failed save puts the box back.
       {

@@ -3275,3 +3275,14 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 .hovercard.gcard .gchip.gmissing, .hovercard.gcard .gchip.gempty { background: none; border-color: var(--warn); }
 .hovercard.gcard .gchip.all { background: none; border-color: var(--bd); }
 .hovercard.gcard button.gchip:hover { border-color: var(--accent); }
+
+/* 2.80.47: a script field with the code editor's colours (hlTextarea) - the colours under the text. */
+.hlbox { position: relative; }
+.hlbox > pre.hl { position: absolute; inset: 0; margin: 0; box-sizing: border-box; pointer-events: none; overflow: hidden; white-space: pre; border-style: solid; border-color: transparent; color: var(--fg); background: var(--field, var(--surface)); }
+.hlbox > textarea { position: relative; z-index: 1; display: block; width: 100%; margin: 0 !important; box-sizing: border-box; background: transparent !important; color: transparent !important; caret-color: var(--fg); white-space: pre; overflow: auto; }
+.hlbox > textarea::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
+.hlbox .hl .c { color: #6a9955; } .hlbox .hl .s { color: #b5651d; } .hlbox .hl .v { color: #2b6cb0; } .hlbox .hl .k { color: #8b3fbf; font-weight: 600; }
+.hlbox .hl .f { color: #00808a; } .hlbox .hl .p { color: #777; } .hlbox .hl .n { color: #098658; }
+:root[data-theme="dark"] .hlbox .hl .c { color: #7fb06a; } :root[data-theme="dark"] .hlbox .hl .s { color: #e0a36b; } :root[data-theme="dark"] .hlbox .hl .v { color: #8cc4ff; }
+:root[data-theme="dark"] .hlbox .hl .k { color: #d19bf0; } :root[data-theme="dark"] .hlbox .hl .f { color: #5fd3d3; } :root[data-theme="dark"] .hlbox .hl .p { color: #a0a6ae; } :root[data-theme="dark"] .hlbox .hl .n { color: #b5cea8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hlbox .hl .c { color: #7fb06a; } :root:not([data-theme="light"]) .hlbox .hl .s { color: #e0a36b; } :root:not([data-theme="light"]) .hlbox .hl .v { color: #8cc4ff; } :root:not([data-theme="light"]) .hlbox .hl .k { color: #d19bf0; } :root:not([data-theme="light"]) .hlbox .hl .f { color: #5fd3d3; } :root:not([data-theme="light"]) .hlbox .hl .p { color: #a0a6ae; } :root:not([data-theme="light"]) .hlbox .hl .n { color: #b5cea8; } }

@@ -10,6 +10,7 @@
 - Settings: the nightly run is part of Releases (it was a section of its own). A link or a saved place that names it opens Releases; texts say Settings > Releases > Nightly run.
 - The assignments card's groups look like the group boxes' chips (panel, editor, Add apps).
 - Hiding a column (View options) gives its room to the names it cut right away - before, only on the next redraw.
+- The editor's detection script is shown in the code editor's colours (comments, strings, variables, commands), and is still typed in as before.
 
 
 ## 2.80.46
