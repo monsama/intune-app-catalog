@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.43
+
+- Descriptions from winget are read whole. A manifest value without quotes that goes on over several lines (eDrawings' description) was cut after its first line. A test covers it. Apps added before keep their cut description: in the editor (Details), empty the field and press "Fill from winget".
+
 ## 2.80.42
 
 - Every dialog is the same way round: Cancel or Close first, the main step (blue) last, and steps that delete, retire or withdraw in red. A test checks this for every dialog. The one dialog that had it the other way (Names on devices) is fixed, and deleting a platform script is red now. A question whose button deletes, retires or withdraws shows that button in red, however the question begins.
