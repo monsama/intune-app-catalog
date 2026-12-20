@@ -836,13 +836,23 @@ function relaxSoon(table) {
 // row of buttons at a dialog's foot. Measured when the dialog opens (and when a list is drawn again); never wider than
 // 240 px, and only where every button of the group is shown - one that wraps or is hidden leaves the group as it is.
 // A set of buttons one width (2.80.44: Home's Needs attention - their main buttons line up, one under the other).
+// A button that grows after it was measured (its font came in later, its label changed) has the group measured again -
+// CI's slower font load left one 2 px wider than the rest (2.80.44).
+const eqWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(es => {
+  const redo = new Set();
+  for (const e of es) { const b = e.target, m = parseFloat(b.style.minWidth) || 0; if (b._eqRedo && m && Math.ceil(b.getBoundingClientRect().width) > m + 0.5) redo.add(b._eqRedo); }
+  if (redo.size) requestAnimationFrame(() => { for (const f of redo) f(); });
+}) : null;
+const eqWatchAll = (bs, redo) => { for (const b of bs) { b._eqRedo = redo; if (eqWatch) eqWatch.observe(b); } };
 function equalizeGroup(bs, cap = 240) {
+  const all = bs;
   bs = bs.filter(b => b.offsetParent !== null);
   for (const b of bs) b.style.minWidth = '';
   if (bs.length < 2) return;
   const w = Math.max(...bs.map(b => Math.ceil(b.getBoundingClientRect().width)));
-  if (w <= cap) for (const b of bs) b.style.minWidth = w + 'px';
+  if (w <= cap) { for (const b of bs) b.style.minWidth = w + 'px'; eqWatchAll(bs, () => equalizeGroup(all, cap)); }
 }
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const d of document.querySelectorAll('dialog[open]')) equalizeButtons(d); });
 function equalizeButtons(root) {
   if (!root) return;
   const groups = [...root.querySelectorAll('.replist, .actions')];
@@ -854,6 +864,7 @@ function equalizeButtons(root) {
     const w = Math.max(...shown.map(b => Math.ceil(b.getBoundingClientRect().width)));
     if (w > 240) continue;
     for (const b of shown) b.style.minWidth = w + 'px';
+    eqWatchAll(shown, () => equalizeButtons(root));
   }
 }
 new MutationObserver(list => { for (const m of list) if (m.target.tagName === 'DIALOG' && m.target.open) requestAnimationFrame(() => equalizeButtons(m.target)); })

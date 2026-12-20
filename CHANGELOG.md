@@ -17,6 +17,7 @@
 - One component for an app's groups: the side panel's Required, Available, Uninstall and Excluded use the same group boxes as the editor and Add apps - chips with x, "Add...", the same group suggestions - and save at once. Changes save one after the other; a failed save puts the box back. Backspace doesn't take a group off there (one key would remove an assignment).
 - The bell offers the last bulk change's Undo for 15 minutes after the change. Its own message offers it at once, and Activity > Catalog changes keeps it without a time limit.
 - Home's Needs attention buttons are one width again, so they line up. A test checks it.
+- Buttons of one group are measured again when one of them grows after the first measurement (for example when a font loads late), so they stay one width.
 
 ## 2.80.43
 
