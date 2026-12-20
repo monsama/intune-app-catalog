@@ -257,7 +257,7 @@ group with another device.
       supersedence to the deleted one is gone.
 - [ ] Release once more, then **More > Withdraw pilot release...** - the
       pilot app is deleted from the portal.
-- [ ] Settings > Nightly run > **Plan only** - a report under Logs\reports
+- [ ] Settings > Releases > Nightly run > **Plan only** - a report under Logs\reports
       (Open reports folder) lists the app with what the run would do;
       nothing changes in the portal.
 - [ ] **Schedule** at a time two minutes from now - the task "Intune App

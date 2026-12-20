@@ -127,7 +127,8 @@ const filters = {
   custom: a => !a.wingetId && !a.office && !a.msHint,
   // Only where a newer version is something to do (2.45.2): an app with managed updates, or an own package watching
   // winget - without managed updates a Winget app installs winget's newest version anyway.
-  newer: a => !!a.newerOnWinget && (!!a.managed || !a.wingetId),
+  // 2.80.47: also what Releases' counts call newer (one filter, not "Newer version to release" beside it).
+  newer: a => (!!a.newerOnWinget && (!!a.managed || !a.wingetId)) || relRowIs(a, 'available'),
   // 2.42.0: what Updates has to do - a newer version to release, or a pilot to promote.
   // Only apps with managed updates (2.42.1) - the ones Updates lists; a newer winget version of another app is not its work.
   updtodo: a => !!a.managed && (!!a.newerOnWinget || !!a.pilotVersion),
@@ -140,13 +141,13 @@ const filters = {
   // 2.80.45: Checks is a filter of the list - the apps Checks found something on (the Checks page keeps the run and the fixes).
   findings: a => typeof shownFindings === 'function' && shownFindings().some(f => (f.catalogName || f.app) === a.name),
   // 2.80.45: Releases' tiles are filters of the list (one filter, not a second set of tiles' own) - by the counts Intune gave.
-  'rel:available': a => relRowIs(a, 'available'), 'rel:older': a => relRowIs(a, 'older'), 'rel:failed': a => relRowIs(a, 'failed'),
+  'rel:older': a => relRowIs(a, 'older'), 'rel:failed': a => relRowIs(a, 'failed'),
   'rel:hold': a => relRowIs(a, 'hold'), 'rel:ready': a => relRowIs(a, 'ready'),
 };
 function relRowIs(a, k) { const x = typeof updRows !== 'undefined' ? updRows.find(r => r.name === a.name) : null; return !!x && typeof updMatchFn === 'function' && updMatchFn(k)(x); }
 // A tile pressed is the filter that shows its apps; the filter chosen shows its tile pressed. Tiles with the same meaning as
 // a filter there was already use it (managed updates, in release).
-const relFilterOf = { managedonly: 'managed', pilot: 'pilot', available: 'rel:available', older: 'rel:older', failed: 'rel:failed', hold: 'rel:hold', ready: 'rel:ready' };
+const relFilterOf = { managedonly: 'managed', pilot: 'pilot', available: 'newer', older: 'rel:older', failed: 'rel:failed', hold: 'rel:hold', ready: 'rel:ready' };
 Object.defineProperty(window, 'updFilter', { configurable: true,
   get() { const v = $('filter').value; return Object.keys(relFilterOf).find(k => relFilterOf[k] === v) || ''; },
   set(k) { if (/^view:/.test($('filter').value)) $('search').value = '';   // a saved view's search goes with it
@@ -1313,7 +1314,7 @@ function renderViewOptions() {
 }
 const activeView = () => { const v = $('filter').value; return v.startsWith('view:') ? savedViews().find(x => 'view:' + x.name === v) || null : null; };
 function currentFilter() {
-  const sv = activeView(), k = sv ? sv.filter : $('filter').value;
+  const sv = activeView(), k = { 'rel:available': 'newer' }[sv ? sv.filter : $('filter').value] || (sv ? sv.filter : $('filter').value);   // a view saved with the filter merged in 2.80.47
   // Releases' filters need Intune's counts (review 2.80.45): read once when one is chosen before Releases was opened.
   if (/^rel:/.test(k) && typeof updLoadedAt !== 'undefined' && !updLoadedAt && !updLoading && typeof loadUpdates === 'function') loadUpdates(false);
   return filters[k] || filters.all;
@@ -2148,6 +2149,29 @@ $('btnGbGo').addEventListener('click', async () => {
   if ($('gbPush').checked && r.deployed.length) openPushGroups(r.deployed);
 });
 
+// An app's release steps, also in the panel's Versions (2.80.47): its ring's devices asked to check in now; the old
+// superseded versions deleted from Intune (the newest kept for a rollback).
+async function syncRingNow(name) {
+  if (syncBusy.has(name)) return;
+  syncBusy.add(name);
+  toast(`Asking the devices of ${name}'s release ring to check in with Intune...`);
+  const r = await api('/api/sync-devices', { name }).finally(() => syncBusy.delete(name));
+  toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - their state shows in a few minutes.` : r.error, !r.ok);
+}
+async function cleanupOldVersions(one) {
+  // Rolled-back releases go too (2.38.42) - the server deletes them, so the question names them.
+  const prev = one.previousVersions || [], keep = prev.slice(-1)[0], del = [...prev.slice(0, -1), ...(one.rolledBackVersions || []).map(v => `${v} (rolled back)`)];
+  if (!(await ask(`Delete ${nWord(del.length, 'old version')} of ${one.name} from Intune?\n\n${del.join(', ')}\n\nThey have no assignments; devices keep what they have installed.${keep ? ` ${keep} is kept so you can roll back.` : ''}`))) return;
+  const r = await api('/api/release-cleanup', { name: one.name });
+  toast(r.ok ? `Deleted ${r.removed.join(', ') || 'nothing'} from Intune${r.kept.length ? `; kept ${r.kept.join(', ')}` : ''}.${(r.failed || []).length ? ` Not deleted: ${r.failed.join(', ')}.` : ''}` : r.error, !r.ok || !!(r.failed || []).length); loadApps();
+  await loadApps();
+}
+// The panel's Versions tab for one app (2.80.47: More > Versions and release...).
+function openVersionsTab(name) {
+  if (!$('viewApp').hidden && typeof openAppPage === 'function') { openAppPage(name, 'versions'); return; }
+  panelTab = 'versions'; try { localStorage.setItem('panelTab', 'versions'); } catch (e) { }
+  selected.clear(); selected.add(name); renderApps(); if (typeof updatePanel === 'function') updatePanel();
+}
 // ---------------------------------------------------------------- more menu (also on right-click)
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }
@@ -2156,7 +2180,7 @@ function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === 
 let menuAlways = ['retire', 'delete', 'deleteall'];
 const menuIconKeys = { removewiz: 'trash', details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
   pushgroups: 'sendgroups', package: 'build', replacepkg: 'replace', managed: 'managed', takeversion: 'pin', watchfetch: 'installer', release: 'release', promote: 'promote',
-  withdraw: 'withdraw', syncring: 'refresh', rollback: 'rollback', cleanup: 'trash', addgroups: 'assign', stdgroups: 'stdgroups', removestd: 'stdminus', removegroups: 'userminus',
+  withdraw: 'withdraw', syncring: 'refresh', rollback: 'rollback', cleanup: 'trash', versions: 'release', addgroups: 'assign', stdgroups: 'stdgroups', removestd: 'stdminus', removegroups: 'userminus',
   replacegroup: 'replace', pull: 'download', filldetails: 'edit', batchedit: 'edit', export: 'export', copyid: 'copy', clearid: 'clearid', retire: 'retire', delete: 'trash',
   deleteall: 'trash', remove: 'trash', moreacts: 'more', catalog: 'go' };
 // A shorter menu (2.61.0): what is used less often, and what doesn't apply right now, behind More actions.
@@ -2174,6 +2198,8 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
     filldetails: sel.some(a => a.wingetId && !isStoreId(a.wingetId)),
+    // 2.80.47: one entry for an app's release steps - the panel's Versions has them all (they were six entries here).
+    versions: !!(one && one.hasAppId),
     release: !!(one && one.managed && one.hasAppId && !one.pilotVersion && (!one.wingetId || one.newerOnWinget)), promote: !!(one && one.pilotVersion), withdraw: !!(one && one.pilotVersion), syncring: !!(one && one.pilotVersion),
     managed: any, makeready: sel.some(needsPreparing),
     rollback: !!(one && (one.previousVersions || []).length && !one.pilotVersion), cleanup: !!(one && ((one.previousVersions || []).length > 1 || (one.rolledBackVersions || []).length)) };
@@ -2192,6 +2218,7 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
     release: one && one.managed && one.hasAppId && !one.pilotVersion ? 'winget offers nothing newer - Check winget for new versions first.' : !one ? 'Select exactly one app.' : !one.managed ? 'Turn managed updates on first (More > Turn on managed updates).' : !one.hasAppId ? 'Send it to Intune first - that is its first release.' : 'A version is in pilot already - promote or withdraw it first.',
     promote: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', withdraw: one ? 'No version of this app is in pilot.' : 'Select exactly one app.', syncring: one ? 'No version of this app is in pilot.' : 'Select exactly one app.',
     managed: 'Select one or more apps first.',
+    versions: !one ? 'Select exactly one app.' : 'It isn\'t in Intune yet - Send to Intune first; its releases follow.',
     rollback: !one ? 'Select exactly one app.' : one.pilotVersion ? 'A version is in pilot - promote or withdraw it first.' : 'No earlier release of this app is kept in Intune.',
     cleanup: !one ? 'Select exactly one app.' : 'Only one superseded version (or none) and nothing rolled back - it is kept for rollback.',
   };
@@ -2212,6 +2239,7 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
       // 2.48.2: a shorter menu - what only works for apps in Intune isn't listed when none of them is, nor what the
       // selection has nothing for (no managed updates to release, no winget package watched, nothing left to prepare).
       pull: !anyId, pushgroups: !anyId, status: !anyId, copyid: !anyId, clearid: !anyId, delete: !anyId, retire: !sel.some(a => a.hasAppId || a.retiringSince),
+      versions: !versioned || !anyId,
       release: !versioned || !sel.some(a => a.managed && a.hasAppId), watchfetch: !own || !sel.some(a => a.watchWinget),
       takeversion: !winget || !sel.some(a => a.wingetId && !(a.managed && a.hasAppId)), makeready: !sel.some(needsPreparing),
       // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
@@ -2366,14 +2394,7 @@ async function menuAction(act) {
       return;
     }
     // 2.58.0: the devices of its release ring asked to check in with Intune now.
-    case 'syncring': {
-      if (!one || syncBusy.has(one.name)) return;
-      syncBusy.add(one.name);
-      toast(`Asking the devices of ${one.name}'s release ring to check in with Intune...`);
-      const r = await api('/api/sync-devices', { name: one.name }).finally(() => syncBusy.delete(one.name));
-      toast(r.ok ? `${nWord(r.synced, 'device')} asked to check in now${r.failed ? ` (${r.failed} couldn't be asked)` : ''} - their state shows in a few minutes.` : r.error, !r.ok);
-      return;
-    }
+    case 'syncring': if (one) await syncRingNow(one.name); return;
     case 'package':
       queueBuild(names);
       break;
@@ -2398,18 +2419,13 @@ async function menuAction(act) {
     case 'watchfetch': fetchWatched(one.name); break;
     case 'pushgroups': openPushGroups(names); break;
     case 'replacegroup': openReplace({ names }); break;
+    // The panel's Versions tab: where its release stands and every step (2.80.47).
+    case 'versions': openVersionsTab(one.name); break;
     case 'release': openRelease(one.name); break;
     case 'promote': promoteRelease(one.name); break;
     case 'withdraw': withdrawRelease(one.name); break;
     case 'rollback': rollbackRelease(one.name); break;
-    case 'cleanup': {
-      // Rolled-back releases go too (2.38.42) - the server deletes them, so the question names them.
-      const prev = one.previousVersions || [], keep = prev.slice(-1)[0], del = [...prev.slice(0, -1), ...(one.rolledBackVersions || []).map(v => `${v} (rolled back)`)];
-      if (!(await ask(`Delete ${nWord(del.length, 'old version')} of ${one.name} from Intune?\n\n${del.join(', ')}\n\nThey have no assignments; devices keep what they have installed.${keep ? ` ${keep} is kept so you can roll back.` : ''}`))) return;
-      const r = await api('/api/release-cleanup', { name: one.name });
-      toast(r.ok ? `Deleted ${r.removed.join(', ') || 'nothing'} from Intune${r.kept.length ? `; kept ${r.kept.join(', ')}` : ''}.${(r.failed || []).length ? ` Not deleted: ${r.failed.join(', ')}.` : ''}` : r.error, !r.ok || !!(r.failed || []).length); loadApps();
-      break;
-    }
+    case 'cleanup': if (one) await cleanupOldVersions(one); break;
     case 'managed': {
       const on = menu.querySelector('[data-act=managed]').dataset.on === '1', ws = sel().map(a => a.name);
       const pilotsText = on ? await pilotGroupsText() : '';

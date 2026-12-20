@@ -1166,7 +1166,7 @@ try {
       await page.click('#stab-connection');
       await page.click('#guideReg summary');
       await noOverflow('Settings'); await unnamed('Settings'); await a11y('Settings'); await shot('settings');
-      for (const sec of ['defaults', 'updates', 'automation', 'reports', 'security', 'packaging']) {
+      for (const sec of ['defaults', 'updates', 'reports', 'security', 'packaging']) {
         await page.click(`#stab-${sec}`);
         if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows') && await page.isVisible('#sec-defaults #rpStdName') && await page.isVisible('#sec-defaults #rpOlderName'), `${label}: Settings > Apps & defaults has the default values, the profiles and every group name (2.80.39)`);
         if (sec === 'updates') {
@@ -1174,11 +1174,15 @@ try {
           await page.click('#rpAdvanced > summary');
           check(await page.isVisible('#rpFastHours') && await page.isVisible('#releaseRingsRows'), `${label}: Advanced opens the fast track and the release rings`);
           await page.click('#rpAdvanced > summary');
+          // 2.80.47: the nightly run is part of Releases - no section of its own; a link to it lands here.
+          check(!(await page.$('#stab-automation')), `${label}: Settings has no Nightly run section of its own - it is part of Releases`);
+          await page.evaluate(() => showSettings('automation'));
+          check(await page.getAttribute('#stab-updates', 'aria-selected') === 'true', `${label}: a link to the nightly run opens Releases`);
         }
-        if (sec === 'automation') {
+        if (sec === 'updates') {
           // The nightly run's list (no run yet on a fresh test machine), and alerts.
           await page.waitForFunction(() => /No run yet|run is going|plan only/i.test(document.getElementById('runList').textContent));
-          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#rpDrift') && !(await page.isVisible('#alLevel')), `${label}: Settings > Nightly run has the nightly run and its jobs, the alerts are on their own tab`);
+          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#rpDrift') && !(await page.isVisible('#alLevel')), `${label}: Settings > Releases has the nightly run and its jobs, the alerts are on their own tab`);
         }
         // 2.80.36: Reports & alerts, Security - each with its own Save; an option that needs another greyed out while it is off.
         if (sec === 'reports') check(await page.isVisible('#btnMonthly') && await page.isVisible('#rpMonthly') && await page.isVisible('#alLevel'), `${label}: Settings > Reports & alerts has the reports and the alerts`);
@@ -1661,8 +1665,9 @@ try {
         check(/Ready to send|Ready - no groups|Ready - no assignments|Draft/.test(await page.textContent(`#gridBody tr[data-name="${testApp}"]`)) && (await page.isVisible('#btnNext') || await page.isEnabled('#btnDeploy')), `${label}: a new app shows its stage and the next step (in the row and on the toolbar)`, await page.textContent(`#gridBody tr[data-name="${testApp}"]`));
         await noOverflow('Apps with the side panel'); await unnamed('Apps with the side panel'); await a11y('Apps with the side panel');
         await page.click('#btnMore');
-        const relTip = await page.getAttribute('[data-act="release"]', 'title');
-        check(await page.isDisabled('[data-act="release"]') && /managed updates on/i.test(relTip || ''), `${label}: Release new version is off for an app without managed updates, and says why`, relTip);
+        // 2.80.47: the release steps are one entry, Versions and release... - off for an app not in Intune yet, saying why.
+        const relTip = await page.getAttribute('[data-act="versions"]', 'title');
+        check(await page.isDisabled('[data-act="versions"]') && /isn't in Intune yet/i.test(relTip || '') && !(await page.$('#appMenu [data-act="release"], #appMenu [data-act="promote"], #appMenu [data-act="syncring"]')), `${label}: Versions and release is off for an app not in Intune yet, and says why; the six release entries are gone from the menu`, relTip);
         // 2.61.0: a short menu - the less used and what can't be done now behind More actions, which then lists them all.
         const short = await page.evaluate(() => ({ tucked: [...document.querySelectorAll('#appMenu button[data-more], #appMenu button[data-act]:disabled')].filter(b => b.dataset.act !== 'catalog' && !menuAlways.includes(b.dataset.act)).every(b => b.hidden), always: menuAlways.every(k => { const b = document.querySelector(`#appMenu button[data-act="${k}"]`); return b && !b.hidden; }),
           more: !document.querySelector('#appMenu [data-act="moreacts"]').hidden, icons: document.querySelectorAll('#appMenu button:not([hidden]) svg.mico').length }));
@@ -1670,8 +1675,9 @@ try {
         const full = await page.evaluate(() => ({ open: !document.getElementById('appMenu').hidden, shown: [...document.querySelectorAll('#appMenu button[data-more]')].filter(b => !b.hidden).length, focus: !!(document.activeElement && document.activeElement.hasAttribute('data-more')) }));
         check(short.tucked && short.always && short.more && short.icons > 3 && full.open && full.shown > 3 && full.focus, `${label}: the menu is short, with icons; Retire and both deletes always there; More actions lists the rest`, JSON.stringify({ short, full }));
         // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is. 2.48.2: Release only for apps with managed updates.
-        check(await page.evaluate(() => { const v = a => !document.querySelector(`#appMenu [data-act="${a}"]`).hidden;
-          return !v('watchfetch') && !v('package') && !v('promote') && v('takeversion') && !v('release') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
+        // 2.80.47: the release steps are one entry (Versions and release...) - the six entries are gone.
+        check(await page.evaluate(() => { const v = a => { const b = document.querySelector(`#appMenu [data-act="${a}"]`); return !!b && !b.hidden; };
+          return !v('watchfetch') && !v('package') && !document.querySelector('#appMenu [data-act="promote"], #appMenu [data-act="release"]') && v('takeversion') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
           `${label}: the menu leaves out what can't apply to a Winget app; Fill in details from winget works`);
         await page.keyboard.press('Escape');
         // 2.38.0: Escape gives focus back to what opened the menu; the arrow keys skip what it hides.

@@ -10,7 +10,8 @@
 # The wallpaper and the lock screen picture are their own app since 2.60.0: Windows desktop wallpaper.
 # Defaults, not rules: they go into the default profile (everyone who signs in for the first time) and into the
 # profiles already on the PC (after they sign in again) - each user can change them afterwards. Only Edge's desktop
-# shortcut is held back by a policy. A new $SettingsVersion applies them again on PCs that had the last one.
+# shortcut is held back by a policy. A new $SettingsVersion applies them on new PCs - on PCs set up before only with
+# one more $RolloutRound (2.80.47: "Apply again on all PCs..." on its page).
 # Log: C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsDesktopDefaults.log
 
 $SettingsVersion = '1'
@@ -20,6 +21,10 @@ $LogName = 'WindowsDesktopDefaults'
 # 2.80.31: a higher $SettingsVersion sets the PC and the default profile (new users) again - the profiles already on the
 # PC only the first time, so what their users changed since stays. $true: those profiles get it again too.
 $OverwriteUsers = $false
+# 2.80.47: it runs once per PC - a newer version of this script (Update scripts) doesn't run it again where it ran.
+# One more round runs it once more on every PC (the PC and new users; the users already there with $OverwriteUsers):
+# raised by "Apply again on all PCs..." on its page (here and in the detection script alike).
+$RolloutRound = 1
 # Only $true overwrites - anything else typed here counts as off.
 if ($OverwriteUsers -isnot [bool]) { $OverwriteUsers = $false }
 # Common.ps1 below reads these four - all of them must be set.

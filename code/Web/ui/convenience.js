@@ -311,7 +311,7 @@ function renderHomeHealth(h) {
   const item = (lvl, label, text, title, go) => { const kids = [el('span', { class: 'hdot', 'aria-hidden': 'true' }), el('b', { text: label + ': ' }), text, title ? el('span', { class: 'sr', text: ` - ${title}` }) : ''];
     return el('li', { class: 'hl ' + lvl, title: title || '' }, ...(go ? [el('button', { type: 'button', class: 'linkbtn hlgo', onclick: go }, ...kids)] : kids)); };
   const out = [];
-  if (!h.scheduled) out.push(item('muted', 'Nightly run', 'not scheduled', 'Managed updates only move when someone clicks - Settings > Nightly run schedules it.'));
+  if (!h.scheduled) out.push(item('muted', 'Nightly run', 'not scheduled', 'Managed updates only move when someone clicks - Settings > Releases > Nightly run schedules it.'));
   else if (!h.nightlyAt) out.push(item('warn', 'Nightly run', 'not run yet'));
   else { const age = (Date.now() - Date.parse(h.nightlyAt)) / 36e5; out.push(item(h.nightlyFailed ? 'err' : age > 36 ? 'warn' : 'ok', 'Nightly run', `${fmtWhen(h.nightlyAt)}${h.nightlyFailed ? ` - ${nWord(h.nightlyFailed, 'problem')}` : age > 36 ? ' - not since' : ' - fine'}`)); }
   // By its state (sweep 2.72.0): expired, expiring or missing said so - not "valid until" a past date, or nothing.
@@ -460,7 +460,7 @@ function palCommands() {
     { label: 'Activity - notifications, catalog changes (Undo), log', hint: 'Window', run: () => openActivity('notif') },
     { label: 'Reports - monthly, weekly, compliance, catalog CSV', hint: 'Window', run: () => openReports() },
     { label: 'Settings: Connection', hint: 'Page', run: () => showSettings('connection') }, { label: 'Settings: Apps & defaults, profiles, favourites', hint: 'Page', run: () => showSettings('defaults') },
-    { label: 'Settings: Releases - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Nightly run', hint: 'Page', run: () => showSettings('automation') },
+    { label: 'Settings: Releases - pilot groups, rings, release rule', hint: 'Page', run: () => showSettings('updates') }, { label: 'Settings: Releases > Nightly run', hint: 'Page', run: () => showSettings('automation') },
     { label: 'Settings: Reports & alerts - monthly, weekly, Teams, email', hint: 'Page', run: () => showSettings('reports') }, { label: 'Settings: Security - known vulnerabilities, NVD API key', hint: 'Page', run: () => showSettings('security') },
     { label: 'Settings: Storage - packaging, folders, backup', hint: 'Page', run: () => showSettings('packaging') }, { label: 'Settings: Help & diagnostics - version, updates, diagnostics, log', hint: 'Page', run: () => showSettings('diagnostics') },
     { label: 'Add apps', hint: 'Action', run: () => openAdd() }, { label: 'Add an installer or package (MSI, EXE, folder with Install.ps1)', hint: 'Action', run: () => openAdd('installer') },

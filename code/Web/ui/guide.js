@@ -381,6 +381,10 @@ async function fillPanel(a, into) {
       fact('Notifications', a.notif && a.notifOwn ? notifWord(a.notif) : ''),
       // When its package, settings and groups were last sent from here (2.38.106).
       fact('Sent to Intune', a.hasAppId && typeof sentParts === 'function' ? (sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') || 'not recorded yet') : ''),
+      // 2.80.47: a set-up app runs once per PC and round - Apply again on all PCs is the next round (built and sent).
+      a.rolloutRound > 0 ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Rollout' }), el('span', {},
+        `Round ${a.rolloutRound} - once per PC; newer scripts don't run it again. `,
+        btn('Apply again on all PCs...', 'Run it once more on every PC: the next rollout round, built and sent', () => applySetupAgain(a)))) : '',
       // The App ID in full, with Copy and Open in Intune - the app's page in the Intune admin center.
       a.hasAppId && a.appId ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { class: 'pappid' },
         el('span', { text: a.type || 'yes' }), el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' }),
@@ -485,6 +489,9 @@ async function panelRollout(a, box) {
   }
   else if (newer && a.hasAppId) acts.push(btn(`Release ${newer}...`, releaseWhereText({ available: newer }), () => openRelease(a.name), true));
   if (!p && (r.previous || []).length) acts.push(btn('Roll back...', `Back to ${r.previous[r.previous.length - 1].version}`, () => rollbackRelease(a.name)));
+  // 2.80.47: the steps that were only in the More menu - its ring's devices asked to check in, the old versions deleted.
+  if ((p || a.pilotVersion) && typeof syncRingNow === 'function') acts.push(btn('Sync its ring', 'Ask the devices of its release ring to check in with Intune now - you see how it goes in minutes, not hours', () => syncRingNow(a.name)));
+  if (((a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length) && typeof cleanupOldVersions === 'function') acts.push(btn('Delete old versions...', 'Delete superseded versions from Intune, keeping the newest one for rollback', () => cleanupOldVersions(a)));
   box.replaceChildren(
     releaseTimeline(p ? p.ring : (a.hasAppId ? 99 : -1), !!(p && p.fastTrack), null, p ? p.version : r.current),
     el('div', { class: 'pfacts' },
@@ -1400,6 +1407,16 @@ function sendSelectedPlan(names) {
   return p.names.length === list.length ? p : null;
 }
 function sendSelected(names) { if (sendSelectedPlan(names)) sendAllPending(names); else openDeploy(names); }
+// 2.80.47: a set-up app's next rollout round - it runs once more on every PC (the PC and new users; the users already
+// there only with $OverwriteUsers in its script). Built and sent at once when it is in Intune.
+async function applySetupAgain(a) {
+  if (!(await ask(`Apply ${a.name} again on all PCs?\n\nIt runs once per PC - newer scripts don't run it again. This is round ${a.rolloutRound + 1}: every PC runs it once more when it gets it - the PC's part and new users; the users already on a PC keep what they changed, unless its script says $OverwriteUsers = $true.${a.hasAppId ? '\n\nIts package is built and sent to Intune now.' : ''}`, { ok: 'Apply again' }))) return;
+  const r = await api('/api/setup-reapply', { name: a.name });
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps();
+  if (a.hasAppId) { buildSendNamed(a.name); toast(`${a.name}: round ${r.round} - built and sent now; every PC runs it once more when it gets it.`); }
+  else toast(`${a.name}: round ${r.round} - Send to Intune sends it.`);
+}
 function buildSendNamed(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
   if (a.managed) { a.packageStale = true; sendWithPackage(name); } else buildAndSendFlow(name);

@@ -3269,3 +3269,9 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* 2.80.47: Stuck? as the app's other row steps (Retry now...): a small button, its words in the warning colour. */
 .btn.small.stuckbtn { color: var(--warn); margin-left: 6px; }
 .btn.small.stuckbtn:hover { border-color: var(--warn); }
+/* 2.80.47: the assignments card's groups look like the group boxes' chips (panel, editor, Add apps) - one look for a group. */
+.hovercard.gcard .gchip { background: var(--accent-soft); border-color: transparent; font-family: var(--ui); font-weight: 500; padding: 2px 9px; border-radius: var(--r-s); }
+.hovercard.gcard .gchip.upd { border-color: var(--accent); border-style: dashed; }
+.hovercard.gcard .gchip.gmissing, .hovercard.gcard .gchip.gempty { background: none; border-color: var(--warn); }
+.hovercard.gcard .gchip.all { background: none; border-color: var(--bd); }
+.hovercard.gcard button.gchip:hover { border-color: var(--accent); }

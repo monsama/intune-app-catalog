@@ -434,6 +434,34 @@ function Global:Update-WebStarterScripts {
     return @{ ok = $true; name = $app.appName; backup = $bk }
 }
 
+function Global:Invoke-WebSetupReapply {
+    # "Apply again on all PCs..." (2.80.47): a set-up app's next rollout round - in Install.ps1 and its detection script
+    # alike - so it runs once more on every PC (it runs once per PC and round). The old ones go to Backups; the package is
+    # built and sent after (the page does that).
+    param($Data)
+    $name = [string]$Data.name
+    $app = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $name }) | Select-Object -First 1
+    if (-not $app) { return @{ ok = $false; error = "No app called '$name' in the catalog." } }
+    $folder = Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $app.appName)
+    $inst = Join-Path $folder 'Install.ps1'
+    if (-not (Test-Path -LiteralPath $inst -PathType Leaf) -or (Test-WebPathThroughLink $inst)) { return @{ ok = $false; error = "$name has no Install.ps1 in its packages folder." } }
+    $det = [string]$(if ($app.metadata -and $app.metadata.detectionRule -and [string]$app.metadata.detectionRule.Type -eq 'Script') { $app.metadata.detectionRule.Script_Content })
+    $instText = [System.IO.File]::ReadAllText($inst)
+    $now = [Math]::Max((Get-RolloutRound $instText), (Get-RolloutRound $det))
+    if (-not (Get-RolloutRound $instText) -or -not (Get-RolloutRound $det)) { return @{ ok = $false; error = "$name's scripts have no rollout round yet - Update scripts first (its page), then try again." } }
+    $next = $now + 1
+    $bk = Join-Path (Join-Path (Get-AppFolder -Kind Backups -Create) ('reapply_' + (Get-Date -Format 'yyyy-MM-dd_HHmmss'))) (Split-Path $folder -Leaf)
+    [void](New-Item -ItemType Directory -Path $bk -Force)
+    Copy-Item -LiteralPath $inst -Destination $bk -Force
+    ($app.metadata.detectionRule | ConvertTo-Json -Depth 5) | Set-Content -LiteralPath (Join-Path $bk 'detection-rule.json') -Encoding UTF8
+    [System.IO.File]::WriteAllText($inst, (Set-RolloutRound $instText $next), (New-Object System.Text.UTF8Encoding($true)))
+    $rule = [pscustomobject][ordered]@{ Type = 'Script'; Script_Content = (Set-RolloutRound $det $next) }
+    try { [void](Update-WebCatalogApp -Name $app.appName -Change { param($a) $a.metadata.detectionRule = $rule }.GetNewClosure()) }
+    catch { return @{ ok = $false; error = "Install.ps1 has round $next now, but saving the detection rule failed: $($_.Exception.Message) - the old ones are in $bk." } }
+    Write-Log "[OK] ${name}: rollout round $next - it runs once more on every PC once it is built and sent. The old scripts are in $bk."
+    return @{ ok = $true; name = $app.appName; round = $next; backup = $bk }
+}
+
 function Global:Add-WebOfficeApp {
     # Microsoft 365 Apps into the catalog (2.38.21): Intune's own Office app with Get-OfficeDefaultSettings - changed in the editor.
     param($Groups, [object[]]$Apps, [string]$Name, $Settings)

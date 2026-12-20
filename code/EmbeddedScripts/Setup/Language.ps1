@@ -23,6 +23,9 @@ $SettingsVersion = '2'
 # 2.80.31: a higher $SettingsVersion sets the PC and new users again; the users already on the PC get their settings
 # again only when the choice itself changes (another language, region or keyboard). $true: with a higher version too.
 $OverwriteUsers = $false
+# 2.80.47: a newer version of this script alone doesn't set it again on a PC that has this choice already - another
+# language, region or keyboard always does; so does one more round ("Apply again on all PCs..." on its page).
+$RolloutRound = 1
 $MarkerKey = 'HKLM:\SOFTWARE\IntuneAppCatalog\Setup\WindowsLanguage'
 $LogFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { [System.IO.Path]::GetTempPath() }) 'Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsLanguage.log'
 $Wanted = "$SettingsVersion|$DisplayLanguage|$UserLanguage|$Locale|$GeoId|$Keyboard"
@@ -70,7 +73,11 @@ function Test-LanguageSet {
     # language that was set.
     try {
         $m = (Get-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -ErrorAction Stop).Applied
-        if ([string]$m -ne $Wanted) { return $false }
+        # The choice (all but the version in front) and the round - not the script's version (2.80.47).
+        $choiceOf = { param($w) ([string]$w -split '\|', 2)[-1] }
+        if (-not $m -or (& $choiceOf $m) -ne (& $choiceOf $Wanted)) { return $false }
+        $round = [string](Get-ItemProperty -LiteralPath $MarkerKey -Name 'Round' -ErrorAction SilentlyContinue).Round
+        if ($(if ($round) { $round } else { '1' }) -ne [string]$RolloutRound) { return $false }
     }
     catch { return $false }
     try {
@@ -197,6 +204,7 @@ catch { Write-LanguageLog "  the users' sign-in step couldn't be set: $($_.Excep
 # Which app set it, and when (2.80.17) - the last 6; read before the key is made anew (New-Item -Force empties it).
 $entries = @(@(Get-LanguageHistory | ForEach-Object { '{0}|{1}|{2}' -f $_.Time.ToString('yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture), $_.Key, $_.Choice }) + ('{0}|{1}|{2}' -f (Get-Date).ToString('yyyy-MM-ddTHH:mm', [Globalization.CultureInfo]::InvariantCulture), $Key, $Wanted))
 if (-not (Test-Path -LiteralPath $MarkerKey)) { [void](New-Item -Path $MarkerKey -Force) }
+[void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Round' -Value ([string]$RolloutRound) -PropertyType String -Force)
 [void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -Value $Wanted -PropertyType String -Force)
 try { [void](New-ItemProperty -LiteralPath $MarkerKey -Name 'History' -Value (@($entries | Select-Object -Last 6) -join ';') -PropertyType String -Force) }
 catch { Write-LanguageLog "  which app set it couldn't be noted: $($_.Exception.Message)" }

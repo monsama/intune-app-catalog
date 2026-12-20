@@ -601,16 +601,20 @@ try {
       const noText = await page.textContent('#dlgAsk');
       await page.click('#askOk'); await page.waitForTimeout(200);
       check(/stays with winget/.test(noText) && /VCRedist/.test(noText) && sets.length === 1, `${label}: one that can't go into a package says why, and nothing changes`, noText.slice(0, 160));
-      // The More menu: its ring's devices synced - for an app with a version in pilot only.
-      await rowOf('Mozilla Firefox');
-      await page.click('#btnMore'); await page.waitForTimeout(150);
-      const syncShown = await page.isVisible('#appMenu [data-act="syncring"]');
-      await page.click('#appMenu [data-act="syncring"]'); await page.waitForTimeout(300);
-      await rowOf('Google Chrome');
-      await page.click('#btnMore'); await page.waitForTimeout(150);
-      const syncHidden = !(await page.isVisible('#appMenu [data-act="syncring"]'));
-      await page.keyboard.press('Escape');
-      check(syncShown && syncHidden && syncs.length === 1 && syncs[0].name === 'Mozilla Firefox', `${label}: Sync its ring's devices - in the More menu of an app with a version in pilot, and only there`, JSON.stringify({ syncShown, syncHidden, syncs }));
+      // 2.80.47: More > Versions and release... opens the panel's Versions; Sync its ring is there for an app with a
+      // version in pilot only (it was a More menu entry of its own).
+      const syncIn = async n => { await rowOf(n); await page.click('#btnMore'); await page.waitForTimeout(150); await page.click('#appMenu [data-act="versions"]');
+        await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody .vrollout'); return b && !/Reading/.test(b.textContent) && b.textContent.trim().length > 20; }, null, { timeout: 15000 }).catch(() => {});
+        return page.evaluate(() => ({ tab: (document.querySelector('#appPanel .ptab[aria-selected="true"]') || {}).textContent, sync: !![...document.querySelectorAll('#appPanel .vrollout button')].find(b => b.textContent === 'Sync its ring') })); };
+      // Its release as Intune says it (the layout data has no release info): managed, Firefox with a version in pilot.
+      await page.evaluate(() => { window.__relApi = api; api = (u, b) => u === '/api/release-info' ? Promise.resolve(b.name === 'Mozilla Firefox'
+        ? { ok: true, managed: true, current: '133.0', pilot: { version: '133.0.3', ring: 0, at: '2026-12-18' }, pilotStatus: { ok: true, action: 'wait', ringCount: 1, reason: 'x', counts: { installed: 3 } }, previous: [] }
+        : { ok: true, managed: true, current: '131.0', previous: [] }) : window.__relApi(u, b); });
+      const ffV = await syncIn('Mozilla Firefox');
+      if (ffV.sync) { await page.click('#appPanel .vrollout button:has-text("Sync its ring")'); await page.waitForTimeout(300); }
+      const chV = await syncIn('Google Chrome');
+      await page.evaluate(() => { api = window.__relApi; panelTab = 'overview'; try { localStorage.setItem('panelTab', 'overview'); } catch (e) { } });
+      check(ffV.tab === 'Versions' && ffV.sync && !chV.sync && syncs.length === 1 && syncs[0].name === 'Mozilla Firefox', `${label}: More > Versions and release opens the panel's Versions; Sync its ring there for an app with a version in pilot, and only there`, JSON.stringify({ ffV, chV, syncs }));
       // Updates: many devices past the pinned version - "updates itself?"; one sent as a package says so.
       await page.evaluate(() => showView('updates')); await page.waitForTimeout(1200);
       const notes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gridBody tr[data-name]')].map(tr => [tr.dataset.name, [...tr.querySelectorAll('.relnote')].map(p => p.textContent + '|' + p.title).join(' ; ')])));
@@ -670,7 +674,7 @@ try {
           return need > have + 1 ? `${where} ${i.id || i.getAttribute('aria-label')}: "${i.placeholder}" ${Math.round(need)}>${Math.round(have)}` : ''; }).filter(Boolean);
         const hints = [], rows = [];
         for (const v of ['home', 'apps', 'updates', 'software', 'checks', 'groups', 'devices', 'scripts']) { showView(v); if (v === 'devices') { devSearch(); openDevicePage('d1'); } await sleep(v === 'software' ? 1500 : 700); hints.push(...cut(v)); }
-        for (const sec of ['connection', 'defaults', 'updates', 'automation', 'reports', 'security', 'packaging', 'diagnostics']) {
+        for (const sec of ['connection', 'defaults', 'updates', 'reports', 'security', 'packaging', 'diagnostics']) {
           showSettings(sec); await sleep(400); hints.push(...cut('settings:' + sec));
           for (const g of $('sec-' + sec).querySelectorAll('.actions, .toolbar.tight')) {
             const ws = [...g.children].filter(b => b.matches('.btn:not(.iconbtn)') && vis(b)).map(b => Math.round(b.getBoundingClientRect().width));
@@ -686,6 +690,14 @@ try {
       check(!r.hints.length, `${label}: every field's hint reads in full (pages and Settings)`, r.hints.join(' | '));
       check(!r.rows.length, `${label}: Settings' button rows are one width each`, r.rows.join(' | '));
       check(!r.home.length, `${label}: Home's tiles and its "more" line on one line`, r.home.join(' | '));
+      // 2.80.47: a column hidden (View options) gives its room to the names it cut - at once, not on the next redraw.
+      const freed = await page.evaluate(async () => {
+        const cut = () => [...document.querySelectorAll('#gridBody td.name .nm')].filter(e => e.offsetParent && e.scrollWidth > e.clientWidth + 1).length;
+        const b = document.querySelector('#listLook input[data-col="8"]'), th = document.querySelector('#grid thead th:nth-child(8)'); if (!b || !b.checked || !th || !th.offsetParent) return null;
+        const before = cut(); b.click(); await new Promise(res => setTimeout(res, 900)); const after = cut(); b.click(); await new Promise(res => setTimeout(res, 300));
+        return { before, after };
+      });
+      check(!freed || freed.before === 0 || freed.after < freed.before, `${label}: hiding a column gives its room to the names it cut`, JSON.stringify(freed));
       // The assignments card: the app with the longest group name, its update group dashed (the longer note).
       const name = await page.evaluate(() => { const a = apps.filter(x => (x.groups || []).length).sort((p, q) => Math.max(...q.groups.map(g => g.length)) - Math.max(...p.groups.map(g => g.length)))[0]; a.updGroup = a.groups[0]; renderApps(); return a.name; });
       const cell = page.locator(`#gridBody tr[data-name="${name}"] .whocell`); await cell.scrollIntoViewIfNeeded(); await cell.hover(); await page.waitForSelector('.hovercard.gcard:not([hidden])'); await page.waitForTimeout(300);

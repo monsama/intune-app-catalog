@@ -12,6 +12,9 @@
 # Log: C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-ImageGlassDefault.log
 
 $SettingsVersion = '1'
+# 2.80.47: set once per PC - a newer version of this script doesn't set it again; one more round does ("Apply again on
+# all PCs..." on its page).
+$RolloutRound = 1
 $Extensions = @('.heic', '.heif')
 $MarkerKey = 'HKLM:\SOFTWARE\IntuneAppCatalog\Setup\ImageGlassDefault'
 $PolicyKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
@@ -33,7 +36,8 @@ function Get-PolicyFile {
 if ($Action -eq 'Detect') {
     $v = try { [string](Get-ItemProperty -LiteralPath $MarkerKey -Name Version -ErrorAction Stop).Version } catch { '' }
     $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-    if ($v -eq $SettingsVersion -and (Get-PolicyFile) -eq $XmlFile -and (Test-Path -LiteralPath $XmlFile) -and $task) {
+    $round = try { [string](Get-ItemProperty -LiteralPath $MarkerKey -Name Round -ErrorAction Stop).Round } catch { '' }
+    if ($v -and $(if ($round) { $round } else { '1' }) -eq [string]$RolloutRound -and (Get-PolicyFile) -eq $XmlFile -and (Test-Path -LiteralPath $XmlFile) -and $task) {
         Write-Output "ImageGlass is the default for $($Extensions -join ', ')."; exit 0
     }
     exit 1
@@ -88,6 +92,7 @@ catch {
 }
 if (-not (Test-Path -LiteralPath $MarkerKey)) { [void](New-Item -Path $MarkerKey -Force) }
 [void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Version' -Value $SettingsVersion -PropertyType String -Force)
+[void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Round' -Value ([string]$RolloutRound) -PropertyType String -Force)
 [void](New-ItemProperty -LiteralPath $MarkerKey -Name 'Applied' -Value (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') -PropertyType String -Force)
 Write-DefaultLog 'Done - ImageGlass becomes the default from the next sign-in (the one after, for a user who signs in for the first time).'
 exit 0

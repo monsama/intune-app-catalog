@@ -320,6 +320,8 @@ $testableFunctionNames = @(
     "Get-MetadataCompareText",
     "Set-MarkerScriptVersion",
     "Get-StarterScriptsTarget",
+    "Get-RolloutRound",
+    "Set-RolloutRound",
     # 2.58.0: a Winget app delivered as a package
     "ConvertFrom-SimpleYaml",
     "Get-WingetManifestUrlPath",
@@ -2076,6 +2078,12 @@ $stSame = Get-StarterScriptsTarget -Now $stShip -Shipped $stShip
 $stOdd = Get-StarterScriptsTarget -Now @{ Install = (& $stS '1b' 'a'); Uninstall = (& $stS '1b' 'u'); Detect = (& $stS '1b' 'd') } -Shipped $stShip
 Assert-True ($stOdd.Version -eq '1b' -and $stOdd.Install -like "*SettingsVersion = '1b'*" -and $stOdd.Current) "Get-StarterScriptsTarget (2.55.0): a version that isn't a whole number is kept as it is, not turned into -1" "$($stOdd.Version)"
 Assert-True ($stRaised.Current -and $stRaised.Version -eq '2' -and $stRaised.Install -like "*SettingsVersion = '2'*" -and -not $stFixed.Current -and $stFixed.Version -eq '3' -and $stFixed.Detect -like "*SettingsVersion = '3'*" -and $stFixed.Install -like '*a-fixed*' -and -not $stNewer.Current -and $stNewer.Version -eq '3' -and $stSame.Current -and $stSame.Version -eq '1') "Get-StarterScriptsTarget (2.54.5): a version raised by hand isn't newer scripts and is kept; changed scripts go one higher; a higher shipped version is taken" "$($stRaised.Version)/$($stFixed.Version)/$($stNewer.Version)"
+# 2.80.47: the rollout round is kept on Update scripts - the higher of the two, never raised - and isn't "newer scripts".
+$stR = { param($v, $r, $body) "# x`n`$SettingsVersion = '$v'`n`$RolloutRound = $r`n$body" }
+$stRk = Get-StarterScriptsTarget -Now @{ Install = (& $stR '1' 3 'a'); Uninstall = (& $stR '1' 3 'u'); Detect = (& $stR '1' 3 'd') } -Shipped @{ Install = (& $stR '1' 1 'a'); Uninstall = (& $stR '1' 1 'u'); Detect = (& $stR '1' 1 'd') }
+$stRn = Get-StarterScriptsTarget -Now @{ Install = (& $stR '1' 2 'a'); Uninstall = (& $stR '1' 2 'u'); Detect = (& $stR '1' 2 'd') } -Shipped @{ Install = (& $stR '2' 1 'a2'); Uninstall = (& $stR '2' 1 'u'); Detect = (& $stR '2' 1 'd') }
+Assert-True ($stRk.Current -and $stRk.Install -like '*RolloutRound = 3*' -and $stRk.Detect -like '*RolloutRound = 3*' -and -not $stRn.Current -and $stRn.Install -like '*RolloutRound = 2*' -and $stRn.Install -like '*a2*') 'Get-StarterScriptsTarget (2.80.47): Update scripts keeps the rollout round (the higher one, never raised); a round alone is not newer scripts'
+Assert-True ((Get-RolloutRound "a`n`$RolloutRound = 4`nb") -eq 4 -and (Get-RolloutRound 'no round') -eq 0 -and (Set-RolloutRound "a`n  `$RolloutRound = 4`nb" 5) -eq "a`n  `$RolloutRound = 5`nb" -and (Set-RolloutRound 'no round' 5) -eq 'no round') 'Get-/Set-RolloutRound (2.80.47): read and set a set-up script''s rollout round; a script without one stays as it is'
 # 2.54.5: install and detection scripts at different versions are found (each device would fail); the same, or none, is fine.
 $vmBad = Get-ScriptVersionMismatch -Install "x`n`$SettingsVersion = '1'`n" -Detect "y`n  `$SettingsVersion = '2'`n"
 Assert-True ($vmBad -like "*'1'*'2'*0x87D1041C*" -and -not (Get-ScriptVersionMismatch -Install "`$SettingsVersion = '2'" -Detect "`$SettingsVersion = '2'") -and -not (Get-ScriptVersionMismatch -Install 'no version' -Detect "`$SettingsVersion = '2'")) "Get-ScriptVersionMismatch (2.54.5): an install script and a detection script at different versions are said, with what to fix" $vmBad
@@ -3951,6 +3959,13 @@ $avRes = & { . ([scriptblock]::Create($avFn.Extent.Text))
         (Get-LanguageActiveSetupVersion '2,1,0,0' '2|de-CH|de-CH|de-CH|223|0807:00000807' '2|fr-CH|fr-CH|fr-CH|223|100C:0000100C' '2' $false)) }
 $dtTxt = (Get-Content -LiteralPath (Join-Path $setDir 'DesktopDefaults.ps1') -Raw) + (Get-Content -LiteralPath (Join-Path $setDir 'Wallpaper.ps1') -Raw)
 Assert-True ($spFn -and ($spRes -join ',') -eq 'True,False,False,True' -and $avFn -and ($avRes -join ' ') -eq '2,1,0,0 2,1,0,0 2,1,0,0 2,2,0,0 2,2,0,0' -and ([regex]::Matches($dtTxt, '(?m)^\$OverwriteUsers = \$false\r?$')).Count -eq 2 -and $lpTxt -match '(?m)^\$OverwriteUsers = \$false\r?$' -and (Get-Content -LiteralPath (Join-Path $setDir 'Common.ps1') -Raw) -match 'if \(\$profilesDue\)') "Set-up apps (2.80.31): a higher settings version leaves existing profiles and users' language settings as they are - only the first time, a new choice, or `$OverwriteUsers" "$($spRes -join ',') / $($avRes -join ' ')"
+# 2.80.47: done once it ran in this round - a newer script (a higher settings version) doesn't run it again on a PC it
+# set up before; one more round does; set up before rounds existed: round 1; never run: not done.
+$sdFn = $ssAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Test-SetupDone' }, $true)
+$sdRes = & { . ([scriptblock]::Create($sdFn.Extent.Text)); @((Test-SetupDone '' '' 1), (Test-SetupDone '4' '' 1), (Test-SetupDone '4' '1' 1), (Test-SetupDone '4' '1' 2), (Test-SetupDone '5' '2' 2)) }
+$reTxt = @('DesktopDefaults', 'Wallpaper', 'Language', 'ImageGlassDefault' | ForEach-Object { Get-Content -LiteralPath (Join-Path $setDir "$_.ps1") -Raw })
+$lgTxt2 = Get-Content -LiteralPath (Join-Path $setDir 'Language.ps1') -Raw
+Assert-True ($sdFn -and ($sdRes -join ',') -eq 'False,True,True,False,True' -and @($reTxt | Where-Object { $_ -match '(?m)^\$RolloutRound = 1\r?$' }).Count -eq 4 -and $lgTxt2.Contains('$choiceOf')) 'Set-up scripts (2.80.47): done once they ran in this round - a newer script does not run them again, one more round does; the language compares its choice, not the version'
 # 2.80.17: several language apps - the key after the choice's lines (none for the first); a PC in two apps' groups: the
 # second time one would overwrite the other it stops; a PC moved to another group once, or the same app again, goes on.
 $lhK = Get-LanguageScriptHead 'fr-CH' -Key 'fr-CH'

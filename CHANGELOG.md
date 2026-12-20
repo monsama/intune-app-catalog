@@ -4,6 +4,13 @@
 
 - Remove preinstalled vendor apps (Lenovo, HP, Office, Windows): a Store app counts as still there only when some user has it installed. A package only staged for a profile, or still registered to a profile that is gone, can't be removed - the detection never found the PC clean, and Intune tried again and again. Apps already in Intune get it with Update scripts, then Build and send.
 - Stuck? in an app's device list is a small button like Retry now..., its words in the warning colour (it was a boxed label).
+ Set-up scripts (Windows desktop defaults, desktop wallpaper, language, ImageGlass as default) run once per PC: a newer version of the script (Update scripts, a higher settings version) doesn't run them again on a PC they set up before - only new PCs get the new version. $ReapplyOnNewVersion = $true in the script applies a higher version on every PC again (a new wallpaper picture). Another language, region or keyboard in the language app always applies.
+- One filter for a newer version: "Newer version available" also holds what Releases' counts call newer (the separate "Newer version to release" is gone; a view saved with it opens with the merged one). "Not on every device yet" is called "Not on the current version everywhere" - it is not the same as Failed installs.
+- An app's release steps in one place: the More menu has one entry, Versions and release..., which opens the side panel's Versions (it had six: release, promote, withdraw, sync the ring, roll back, delete old versions). Versions has every step now, also Sync its ring and Delete old versions.
+- Settings: the nightly run is part of Releases (it was a section of its own). A link or a saved place that names it opens Releases; texts say Settings > Releases > Nightly run.
+- The assignments card's groups look like the group boxes' chips (panel, editor, Add apps).
+- Hiding a column (View options) gives its room to the names it cut right away - before, only on the next redraw.
+
 
 ## 2.80.46
 
