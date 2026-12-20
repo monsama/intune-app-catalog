@@ -1955,6 +1955,7 @@ async function editAt(name, at) {
   if (t.offsetParent && /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName)) t.focus({ preventScroll: true });
 }
 function apJump(tab) {
+  if (tab === 'rollout') tab = 'versions';   // a link from before 2.80.45
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
   apMark(tab); apQuietUntil = Date.now() + 900;
   const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
@@ -1966,6 +1967,8 @@ function appPageRefresh() {
     // read from Intune again only on a reload asked for (F5) - not after every save.
     const full = appReloadAsked; appReloadAsked = false; apFresh = full;
     for (const [k] of apParts) if (full || !['devices', 'versions'].includes(k)) apRefreshPart(k);
+    // Where its release stands (top of Versions, 2.80.45) after every change - as the Rollout part was; the versions below on F5.
+    if (!full) { const ro = document.querySelector('#apsec-versions .vrollout'); if (ro && ro.isConnected) panelRollout(a, ro); }
     setTimeout(() => { apFresh = false; }, 3000); } }
 for (const b of document.querySelectorAll('.aptab')) b.addEventListener('click', () => { apJump(b.dataset.tab); });
 function appPageBack() {

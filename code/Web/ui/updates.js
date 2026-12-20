@@ -112,16 +112,19 @@ function wingetAtText(iso) {
 }
 // ---- the trend: one line, the share of devices on the current version per day (the nightly runs' reports)
 // The trend is on Home (2.80.45); its live point comes from the last counts read (Releases, or Home asking for them).
-let trendPoints = [], trendNow = null;
-async function loadTrend(now) {
-  const r = await api('/api/updates-trend');
-  trendPoints = r.ok ? r.points : [];
+let trendPoints = [], trendNow = null, trendRaw = null, trendAt = 0, trendKey = '';
+// -maxAge: the nightly points read before are used when younger (Home refreshes every minute - review 2.80.45); the chart
+// is drawn again only when its points changed (a redraw closed its tooltip).
+async function loadTrend(now, maxAge) {
+  if (!(maxAge && trendRaw && Date.now() - trendAt < maxAge)) { const r = await api('/api/updates-trend'); trendRaw = r.ok ? r.points : []; trendAt = Date.now(); }
+  trendPoints = trendRaw.slice();
   // Today as it is now (2.51.2): the nightly runs' points end last night - the tile above is live, and the chart ended
   // somewhere else. The live value is the last point, marked "now".
   if (now && trendPoints.length) { const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     trendPoints = trendPoints.filter(p => p.day !== today).concat([{ day: `${today} (now)`, percent: now.percent, devices: now.devices }]); }
   $('updTrend').hidden = trendPoints.length < 2;
-  if (trendPoints.length < 2) return;
+  if (trendPoints.length < 2) { trendKey = ''; return; }
+  const key = JSON.stringify(trendPoints); if (maxAge && key === trendKey && $('updTrendPlot').firstChild) return; trendKey = key;
   // Nothing moved (2.43.0): one line instead of a flat chart - the chart is a click away.
   const ps = trendPoints.map(p => p.percent), flat = Math.max(...ps) === Math.min(...ps);
   $('updTrend').classList.toggle('flat', flat && !trendShown);

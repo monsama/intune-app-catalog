@@ -590,8 +590,6 @@ label.gdesc > input { display: block; width: 100%; margin-top: 4px; }
 label.inline { display: flex; align-items: center; gap: 14px; font-size: 13px; }
 label.inline input[type="time"] { width: auto; }
 /* ---- updates page ---- */
-#updGrid td .why { font-size: 12px; color: var(--muted); margin-top: 3px; max-width: 420px; }
-#updGrid td.act { width: 1%; white-space: nowrap; }
 .ownrule { border: 1px solid var(--bd2); border-radius: var(--r-m); padding: 8px 12px 10px; margin: 4px 0 10px; }
 .ownrule legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
 .ownrule > label { font-size: 12px; color: var(--muted); display: block; }
@@ -1952,7 +1950,6 @@ dialog .wctl { z-index: 6; }
 
 #whereBar { min-height: 30px; }
 #whereBar[hidden] { display: flex; visibility: hidden; }
-#updGrid td.act .fixes { flex-wrap: nowrap; }
 #statusRows td:nth-child(7) { white-space: nowrap; }
 .toast .tclose { min-width: 24px; min-height: 24px; display: inline-grid; place-items: center; }
 @media (max-width: 1000px) {
@@ -2082,7 +2079,6 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
 #checkEmpty.partial .emptyicon .tick { display: none; }
 #checkEmpty.partial .emptyicon .bang { display: inline; }
 #btnCheckConnect { margin-top: 10px; }
-#btnUpdOpenApps { margin-top: 10px; }
 /* Editor > Release rule, folded (2.38.34): the summary right under its heading, and "Change" the size of the buttons around it. */
 #aRuleBox.folded > legend { margin-bottom: 2px; }
 #aRuleBox .foldsum { padding-top: 0; }
@@ -2525,8 +2521,6 @@ details.advanced[open] > summary { border-bottom: 1px solid var(--bd2); margin-b
 /* 2.43.0: Updates as a work list - tiles that filter, quiet zeros, rows that open the app, a flat trend as one line. */
 .updbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 12px; border: 1px solid var(--bd2); border-radius: var(--r-m); background: var(--surface); font-size: 13px; }
 .updbar.note { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 25%, var(--bd2)); }
-#updGrid tr.rowlink { cursor: pointer; }
-#updGrid tr.rowlink:hover td { background: var(--hover); }
 .linkbtn.strong { font-weight: 600; color: var(--fg); }
 #updTrend.flat .trendplot, #updTrend.flat > details { display: none; }
 .trendflat { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
@@ -2594,17 +2588,9 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 .grid th[data-usort]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .errtext { color: var(--bar-fail); font-weight: 600; }
 .pill.quiet.errq { color: var(--bar-fail); border-color: color-mix(in srgb, var(--bar-fail) 45%, var(--bd)); }
-#updGrid td.notes { white-space: nowrap; }
-#updGrid td.notes .pill.quiet { margin: 1px 4px 1px 0; }
-#updGrid td.act { text-align: right; }
-#updGrid td.act .fixes { justify-content: flex-end; }
 #gridBody td.nextcol { width: 1%; text-align: right; }
 .gtable td.act .btn { height: var(--btn-xs); padding-block: 0; min-width: 10.5em; justify-content: center; text-align: center; }
 
-@media (max-width: 1000px) {
-  #updGrid tr > :nth-child(6), #updGrid tr > :nth-child(7) { display: revert; }
-  #updGrid tr > :nth-child(2), #updGrid tr > :nth-child(10) { display: none; }
-}
 /* 2.48.2: put aside on Home - a quiet ✕ at the end of each item, and one line to see them again. */
 #homeList .ackbtn { flex: none; color: var(--muted); }
 #homeList .ackbtn.iconbtn { height: var(--btn-xs); padding: 0; display: inline-grid; place-items: center; }
@@ -2614,13 +2600,6 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 @media (min-width: 801px) { #homeList li.att { grid-template-columns: 76px minmax(0, 1fr); grid-auto-columns: auto; grid-auto-flow: column; } }
 #homeList li.att.aside { display: block; box-shadow: none; }
 /* 2.48.2: one line per row - and the actions stay in view at the right, however wide the table is. */
-#updGrid td, #updGrid th { white-space: nowrap; }
-#updGrid td.name .linkbtn { overflow: hidden; text-overflow: ellipsis; vertical-align: middle; display: inline-block; }
-#updGrid td.act, #updGrid th:last-child { position: sticky; right: 0; z-index: 2; background: var(--surface); }
-#updGrid tr.rowlink:hover td.act { background: var(--hover); }
-#updGrid td .why { white-space: normal; }
-@media (max-width: 1800px) { #updGrid tr > :nth-child(10) { display: none; } }
-@media (max-width: 1500px) { #updGrid tr > :nth-child(2) { display: none; } }
 /* 2.48.3: What Intune gets - a link in the row, the details in a card. */
 .sendsumbtn { font-size: 13px; margin-top: 2px; }
 .hovercard.sendsumcard .sendsum { margin: 0; }
@@ -2634,7 +2613,6 @@ body[data-view="checks"]:has(#btnCheckConnect:not([hidden])) #setupBanner, body[
 /* Home, 801-900px: the per-app buttons in their own column, not over the status pill. */
 @media (min-width: 801px) { #homeList li.att > .attacts { grid-column: auto; } }
 /* Updates: the release timeline on one line - it spilled into Available. */
-#updGrid td .timeline { flex-wrap: nowrap; }
 /* The bell's list above trays, send cards and minimized chips (its page bar is a stacking context of its own). */
 .pagebar:has(#bellMenu:not([hidden])) { z-index: 61; }
 /* Minimized chips clear of the run tray's Close, and of a maximized dialog's footer. */
@@ -2646,7 +2624,6 @@ dialog.maxed > #dlgTray { bottom: 76px; }
 /* Device names and sign-in names break between words, not at any letter (the column was starved). */
 td.wrapany { overflow-wrap: break-word; }
 /* The sticky actions cell keeps the row's stripe. */
-#updGrid tbody tr:nth-child(even) td.act { background: var(--row-alt); }
 /* ---------------------------------------------------------------- 2.48.7 GUI review */
 /* Apps list: fits its width - shorter name cap, the Sent items as wide as their text, next steps stacked, versions wrap. */
 #grid td.name > .nm { max-width: min(40ch, 15vw); }
@@ -2656,11 +2633,7 @@ td.wrapany { overflow-wrap: break-word; }
 #gridBody td.nextcol .stage { display: flex; flex-direction: row; align-items: center; justify-content: flex-end; gap: 6px; }
 #grid .vcell { flex-wrap: wrap; row-gap: 2px; }
 /* Updates: headings may wrap, names get more room, narrower windows drop the Updates column and show the release's current stage only. */
-#updGrid th { white-space: normal; }
-#updGrid td.name .linkbtn { max-width: min(40ch, 14vw); }
-@media (max-width: 1600px) { #updGrid tr > :nth-child(3) { display: none; } #updGrid td .timeline li:not(.now) { display: none; } }
 /* The sticky actions: one clean line, not a shadow broken at every row; a lone button lines up with the others. */
-#updGrid td.act, #updGrid th:last-child { box-shadow: none; border-left: 1px solid var(--bd2); }
 /* An empty log takes a line, not 200px of black. */
 pre.log.reserve:empty, pre.log.reserve[hidden] { height: auto; min-height: 2.6em; }
 pre.log.reserve:empty::before { content: 'The log appears here when it runs.'; color: var(--log-muted); }
@@ -2717,13 +2690,9 @@ input[list] { background-image: linear-gradient(45deg, transparent 50%, var(--mu
 #devApps td:first-child { min-width: 14ch; }
 /* 2.49.0: Updates keeps room to spare on every window (and every font): the release's current stage only and no
    Superseded column below 2200px, names and action buttons capped - their full text in the tooltip. */
-@media (max-width: 2200px) { #updGrid tr > :nth-child(10) { display: none; } #updGrid td .timeline li:not(.now) { display: none; } }
-#updGrid td.name .linkbtn { max-width: min(32ch, 13vw); }
-@media (max-width: 1600px) { #updGrid td.name .linkbtn { max-width: 12vw; } }
 /* 2.49.1: next steps as icon buttons - one line per row, the same size everywhere. */
-#gridBody td.nextcol .btn.iconbtn.next, #updGrid td.act .btn.iconbtn.next { width: var(--btn-s); min-width: 0; max-width: none; height: var(--btn-s); padding: 0; display: inline-grid; place-items: center; }
+#gridBody td.nextcol .btn.iconbtn.next { width: var(--btn-s); min-width: 0; max-width: none; height: var(--btn-s); padding: 0; display: inline-grid; place-items: center; }
 .btn.iconbtn.next svg { display: block; }
-#updGrid td.act .fixes { gap: 6px; }
 /* 2.49.1: an app's page is one page - its parts one under the other, the bar above jumps to them. */
 .apsec { scroll-margin-top: 4px; }
 .apsec + .apsec { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--bd2); }
@@ -2752,17 +2721,13 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 #grid .vcell .pill.newer { max-width: 11ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 /* 2.50.0: every Updates row two lines high - a value on top, what it means below; longer text shortened (whole on
    pointing), a third note behind "+N". */
-#updGrid tbody td { height: 52px; padding-top: 4px; padding-bottom: 4px; vertical-align: middle; }
-#updGrid td .why { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 30ch; margin-top: 2px; line-height: 1.35; }
-#updGrid td.notes .pill.quiet { display: block; width: fit-content; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; margin: 1px 0; }
-#updGrid td.notes .pill.quiet + .pill.quiet { margin-top: 3px; }
 /* 2.50.0: the main next step filled, the others quiet beside it. */
-#gridBody td.nextcol .btn.iconbtn.next.primary, #updGrid td.act .btn.iconbtn.next.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
-#gridBody td.nextcol .btn.iconbtn.next.primary:hover, #updGrid td.act .btn.iconbtn.next.primary:hover { filter: brightness(1.08); }
+#gridBody td.nextcol .btn.iconbtn.next.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
+#gridBody td.nextcol .btn.iconbtn.next.primary:hover { filter: brightness(1.08); }
 .btn.iconbtn.next .iblabel { display: none; }
 /* On a narrow screen (2.50.0): no pointing, so the step's name beside its icon. */
 @media (max-width: 700px) {
-  #gridBody td.nextcol .btn.iconbtn.next, #updGrid td.act .btn.iconbtn.next { width: auto; padding: 0 9px; display: inline-flex; gap: 6px; align-items: center; }
+  #gridBody td.nextcol .btn.iconbtn.next { width: auto; padding: 0 9px; display: inline-flex; gap: 6px; align-items: center; }
   .btn.iconbtn.next .iblabel { display: inline; font-size: 12px; }
 }
 /* 2.50.0: the icon buttons' tooltip - the step's name, and what it does below. */
@@ -2776,9 +2741,6 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 #gridBody td.nextcol .btn.iconbtn.next.primary:hover { background: var(--accent); color: var(--accent-fg); filter: none; }
 #updTrend { margin-top: 16px; }
 /* The line under an app's name no wider than its name may be - the columns keep room on every font. */
-#updGrid td.name .why { max-width: min(32ch, 13vw); }
-@media (max-width: 1600px) { #updGrid td.name .why, #updGrid td.name .linkbtn { max-width: 10vw; } }
-@media (max-width: 1600px) { #updGrid td:not(.name) .why { max-width: 22ch; } }
 .aloptrow { display: flex; align-items: center; gap: 8px; margin-top: 4px; flex-wrap: wrap; }
 .aloptrow select { max-width: 100%; }
 /* 2.51.2: an app's settings on its page - label, value, the pencil that opens the editor there. */
@@ -2906,7 +2868,6 @@ h1, h2, h3, h4 { font-weight: 600; }
 .viewchips.where { gap: 0; flex-wrap: wrap; }
 .where .wchip.err b { color: var(--err); }
 /* 2.58.0: the Updates row's second line - sent as a package, and the hint that it updates itself. */
-#updGrid .why .selfupd { color: var(--warn); }
 /* 2.59.0: a Winget app's install, detection and requirements on one tab - laid out as Detection and Requirements are. */
 #appForm[data-pg="4"][data-merged="1"] .edbody > .formgrid + details#deploySec { margin-top: 12px; }
 #appForm[data-pg="4"][data-merged="1"] #deploySec > .formgrid { grid-template-columns: 1fr; }
@@ -3153,7 +3114,6 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 .pcheck .ckcve { margin-top: 8px; }
 /* 2.80.31: a note pill in Updates wraps inside itself when its column is narrow (a smaller window, wider fonts) - not cut
    with "...", and the table's narrowest leaves room (it held the Notes column to the whole pill). */
-#updGrid td.notes .pill.quiet { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 /* 2.80.32: Devices > Software sorts by its headers - each a button, the arrow on the one it sorts by */
 .swtable th .thsort { all: unset; cursor: pointer; font: inherit; color: inherit; }
 .swtable th .thsort:focus-visible { outline: 2px solid var(--accent, #175cd3); outline-offset: 2px; border-radius: 3px; }

@@ -418,12 +418,20 @@ try {
         findings = keepFind; showView('apps'); $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change'));
         r.findHidden = $('findHint').hidden;
         r.trendHome = !!$('updTrend').closest('#viewHome');
+        // Review of 2.80.45: a Releases tile's filter stays in Releases; Checks keeps a segment reachable by Tab; the hint
+        // follows the filter however it is set; the app page has no dead Rollout jump; the trend's points read once a while.
+        showView('updates'); updFilter = 'hold'; showView('apps'); r.relReset = $('filter').value === 'all';
+        showView('checks'); r.segTab = [...document.querySelectorAll('#appSeg .segbtn')].some(b => b.tabIndex === 0); showView('apps');
+        $('filter').value = 'findings'; renderApps(); const hintOn = !$('findHint').hidden; $('filter').value = 'all'; renderApps(); r.hintFollows = hintOn && $('findHint').hidden;
+        r.noRolloutJump = !$('aptab-rollout') && !document.querySelector('.aptab[data-tab="rollout"]');
+        let calls = 0; const realApi = api; api = async (u, b) => { if (u === '/api/updates-trend') calls++; return realApi(u, b); };
+        trendRaw = null; await loadTrend(null, 300000); await loadTrend(null, 300000); api = realApi; r.trendCached = calls === 1;
         // Last: Reload reads the catalog again (the test's apps go).
         showView('updates'); let n = 0; const realLoad = loadUpdates; loadUpdates = async () => { n++; };
         $('btnAppsReload').click(); await sleep(400); loadUpdates = realLoad; r.reload = n >= 1;
         apps = keepApps; updRows = keepRows; showView('updates'); renderApps(); renderUpdates(); return r;
       });
-      check(cons.filterHold && cons.rows === 'ZZ H2' && cons.pressed && cons.unpressed && cons.selectPresses && cons.oneBar && cons.oneNote && cons.reload && cons.findRows === 'ZZ H2' && cons.hint && cons.noSeg && cons.opens && cons.findHidden && cons.trendHome,
+      check(cons.relReset && cons.segTab && cons.hintFollows && cons.noRolloutJump && cons.trendCached && cons.filterHold && cons.rows === 'ZZ H2' && cons.pressed && cons.unpressed && cons.selectPresses && cons.oneBar && cons.oneNote && cons.reload && cons.findRows === 'ZZ H2' && cons.hint && cons.noSeg && cons.opens && cons.findHidden && cons.trendHome,
         `${label}: one toolbar and status line, one Reload, Releases' tiles are the list's filter, Checks a filter with the way to its page, the trend on Home`, JSON.stringify(cons));
       // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
       // Drawn while the page is hidden, it waits and draws once the plot has a width.
@@ -549,9 +557,13 @@ try {
         for (let i = 0; i < 40 && !document.querySelector('.apinvtable'); i++) await new Promise(r => setTimeout(r, 50));
         const t = document.querySelector('.apinv') ? document.querySelector('.apinv').textContent : '';
         const pills = [...document.querySelectorAll('.apinvtable .pill')].map(p => p.textContent).join(',');
+        // 2.80.45: where its release stands is the top of Versions, and is read again after a change (it was the Rollout part).
+        const top = !!document.querySelector('#apsec-versions .apsecbody > .vrollout + .vlist');
+        let ro = 0; const realRo = panelRollout; panelRollout = async () => { ro++; }; appPageRefresh(); panelRollout = realRo;
         $('btnApBack').click(); apps = was; api = wasApi; renderApps();
-        return { t, pills };
+        return { t, pills, top, refreshed: ro >= 1 };
       });
+      check(invUi.top && invUi.refreshed, `${label}: the app page's Versions starts with where its release stands, read again after a change (2.80.45)`, JSON.stringify(invUi));
       check(/3 on an older version than 2\.0/.test(invUi.t) && invUi.pills === 'current,older' && /ZZ Inv Helper \(2\)/.test(invUi.t), `${label}: an app's Versions shows the versions on devices, compared - another product apart (2.46.0)`, JSON.stringify(invUi));
       // 2.38.132: a dependency not in Intune yet is said where it is ticked.
       const depNote = await page.evaluate(() => {
@@ -1402,7 +1414,7 @@ try {
           const tabs = await page.evaluate(() => [...document.querySelectorAll('#appPanel .ptab')].map(b => b.textContent).join('|'));
           // 2.80.45: Rollout is the top of Versions - one tab.
           await page.click('#appPanel .ptab[data-ptab="versions"]');
-          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && b.querySelector('.vrollout') && !/Reading/.test(b.querySelector('.vrollout').textContent) && /In Intune|Earlier versions/.test(b.textContent); }, null, { timeout: 15000 });
+          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && b.querySelector('.vrollout') && !/Reading/.test(b.querySelector('.vrollout').textContent) && b.querySelector('.vrollout').textContent.trim().length > 20 && /In Intune|Earlier versions/.test(b.textContent); }, null, { timeout: 15000 });
           const roll = await page.evaluate(() => ({ text: document.querySelector('#appPanel .ptabbody .vrollout').textContent, ovHidden: document.querySelector('#appPanel .ptabov').hidden, order: !!document.querySelector('#appPanel .ptabbody > .vrollout + .vlist') }));
           await a11y('the side panel, Versions');
           await page.click('#appPanel .ptab[data-ptab="overview"]');

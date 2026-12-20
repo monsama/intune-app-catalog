@@ -149,7 +149,8 @@ function relRowIs(a, k) { const x = typeof updRows !== 'undefined' ? updRows.fin
 const relFilterOf = { managedonly: 'managed', pilot: 'pilot', available: 'rel:available', older: 'rel:older', failed: 'rel:failed', hold: 'rel:hold', ready: 'rel:ready' };
 Object.defineProperty(window, 'updFilter', { configurable: true,
   get() { const v = $('filter').value; return Object.keys(relFilterOf).find(k => relFilterOf[k] === v) || ''; },
-  set(k) { $('filter').value = k && relFilterOf[k] ? relFilterOf[k] : 'all'; if (typeof showIntuneOnly !== 'undefined') showIntuneOnly = false; if (typeof updateViewButtons === 'function') updateViewButtons(); } });
+  set(k) { if (/^view:/.test($('filter').value)) $('search').value = '';   // a saved view's search goes with it
+    $('filter').value = k && relFilterOf[k] ? relFilterOf[k] : 'all'; if (typeof showIntuneOnly !== 'undefined') showIntuneOnly = false; if (typeof updateViewButtons === 'function') updateViewButtons(); } });
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
 // All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
 // In pilot and Managed updates stay in the Show list and on Releases (2.80.37: one more chip left no room in the row).
@@ -394,12 +395,13 @@ function renderApps() {
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
     // Releases mode (2.80.44): nothing in Intune yet, or nothing its tile chose - said as Releases said it.
     ...(rel && !list.length ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, !apps.some(x => x.hasAppId) ? 'No app is in Intune yet - send one first; its releases show here then. Managed updates (the editor, Updates) release new versions to the pilot groups first.'
-      : updFilter ? 'No app in Intune matches this tile. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
+      : updFilter ? 'No app in Intune matches this view. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
         // Every way back at once (review): the tile, the search and the filter.
         $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } }) : ''))]
     : !list.length && apps.length && !onlyIntune ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, 'No app matches the search and filter. ',
       el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
+  renderFindHint();
   $('count').textContent = onlyIntune ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
   for (const th of document.querySelectorAll('#grid th[data-sort]')) {
     th.classList.toggle('sorted', th.dataset.sort === sortKey);
@@ -1310,7 +1312,12 @@ function renderViewOptions() {
   $('savedViews').hidden = !v.length;
 }
 const activeView = () => { const v = $('filter').value; return v.startsWith('view:') ? savedViews().find(x => 'view:' + x.name === v) || null : null; };
-function currentFilter() { const sv = activeView(); return filters[sv ? sv.filter : $('filter').value] || filters.all; }
+function currentFilter() {
+  const sv = activeView(), k = sv ? sv.filter : $('filter').value;
+  // Releases' filters need Intune's counts (review 2.80.45): read once when one is chosen before Releases was opened.
+  if (/^rel:/.test(k) && typeof updLoadedAt !== 'undefined' && !updLoadedAt && !updLoading && typeof loadUpdates === 'function') loadUpdates(false);
+  return filters[k] || filters.all;
+}
 function updateViewButtons() {
   const sv = activeView();
   $('btnDeleteView').hidden = !sv;
@@ -1659,13 +1666,12 @@ $('filter').addEventListener('change', () => {
   renderApps(); updateViewButtons();
   // Releases' tiles show the filter chosen here pressed.
   if (typeof renderUpdTiles === 'function' && typeof updRows !== 'undefined' && updRows.length) { renderUpdTiles(); renderUpdates(); }
-  if (typeof renderFindHint === 'function') renderFindHint();
 });
 $('search').addEventListener('input', updateViewButtons);
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('viewApps').hidden && !document.querySelector('dialog[open]:not(#dlgRun):not(.minimized)')) { e.preventDefault(); $('search').focus(); }
   // Reload starts from nothing selected (2.38.62), like the button.
-  if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; appReloadAsked = true; loadApps(); loadState(); }
+  if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; appReloadAsked = true; loadApps(); loadState(); if ($('grid').classList.contains('relmode') && typeof loadUpdates === 'function') loadUpdates(true); }
   // Ctrl+S in the app editor saves it (the form's own submit, with its checks).
   // Only when the editor is the dialog on top - not under a question, the history or the code editor.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('dlgApp').open && wcStack.filter(d => d.open && !d.classList.contains('minimized')).pop() === $('dlgApp')) { e.preventDefault(); if (e.shiftKey) $('btnSaveSendApp').click(); else $('appForm').requestSubmit(); return; }

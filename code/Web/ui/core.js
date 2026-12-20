@@ -151,7 +151,6 @@ async function refreshPilotGroups() {
   return pilotGroupsKnown || [];
 }
 // Promote and Withdraw in one wording on every page (sweep 2.48.1).
-function promoteText(v, cur) { return `Give ${v || 'the version in pilot'} to all its assigned groups now - ${cur || 'the current version'} loses its assignments and stays in Intune for a rollback`; }
 function withdrawText(v, cur) { return `Delete ${v || 'the version in pilot'} from Intune - pilot devices keep it, everyone else stays on ${cur || 'the current version'}`; }
 function releaseRoute() {
   const g = pilotGroupsKnown;
@@ -579,6 +578,8 @@ function showView(v) {
   for (const b of document.querySelectorAll('.tab')) b.setAttribute('aria-selected', String(b.dataset.view === tabView));
   $('appSeg').hidden = tabView !== 'apps'; $('devSeg').hidden = tabView !== 'devices';
   for (const b of document.querySelectorAll('.appseg .segbtn')) { const on = b.dataset.seg === v; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
+  // A page of the group without a segment (Checks, 2.80.45): its first segment is still reached by Tab.
+  for (const seg of document.querySelectorAll('.appseg')) if (!seg.querySelector('.segbtn[tabindex="0"]')) { const f = seg.querySelector('.segbtn'); if (f) f.tabIndex = 0; }
   const tabLabel = document.querySelector(`.tab[data-view="${tabView}"] .tl`);
   if (tabLabel) $('pageTitle').textContent = tabLabel.textContent;
   // Coffee and theme sit at the end of the page's own toolbar, on one line with its buttons (the page bar when it has none).
@@ -595,6 +596,10 @@ function showView(v) {
   if (v === 'updates') loadUpdates(false);
   // Sorted by a Releases column, the list goes back to by name outside it (those columns are hidden there).
   if (relWas && v !== 'updates' && typeof sortKey !== 'undefined' && ['rollout', 'older'].includes(sortKey)) { sortKey = 'name'; sortDesc = false; }
+  // A Releases tile's filter stays in Releases (review 2.80.45): the plain list shows no tile pressed.
+  if (relWas && v !== 'updates' && /^rel:/.test($('filter').value)) { $('filter').value = 'all'; if (typeof updateViewButtons === 'function') updateViewButtons(); }
+  // Its tiles pressed as the filter is now (set by code meanwhile, the counts not read again).
+  if (v === 'updates' && typeof updRows !== 'undefined' && updRows.length && typeof renderUpdTiles === 'function') { renderUpdTiles(); renderUpdates(); }
   if (relWas !== (v === 'updates') && typeof renderApps === 'function' && typeof apps !== 'undefined') renderApps();
   $('viewChecks').hidden = v !== 'checks';
   $('viewUpdates').hidden = true;

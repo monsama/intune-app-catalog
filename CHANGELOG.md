@@ -10,7 +10,10 @@ Consolidation: fewer controls that say the same thing twice.
 - Releases' old table is removed from the code (hidden since 2.80.44): its rows, sorting and empty page. Its tiles, steps and counts stay.
 - Checks has no segment of its own. The Show list has "Checks found something", also as a chip above the list. Chosen, it says how many findings there are and offers Open Checks... (every finding, the fixes, the run) and Run checks. Home, Run checks and the Apps tab's count still lead there.
 - The side panel's Rollout and Versions are one tab, Versions: where the release stands on top, then its versions in Intune. The app page has the same part. A link or a saved tab that names Rollout opens Versions.
-- The trend of devices on the current version is on Home, under Needs attention (it was under Releases' list).
+- The trend of devices on the current version is on Home, under Needs attention (it was under Releases' list). Its last point is Home's live value; the nightly points are read at most every 5 minutes, and the chart is drawn again only when they change.
+- A Releases filter goes back to All apps when you leave Releases. A Releases filter picked from the Show list in the plain list reads Intune's counts first. F5 in Releases reads the counts too.
+- The app page's Versions part starts with where the release stands and reads it again after a change (its Rollout jump button is gone). On the Checks page the Apps segments are still reached by Tab.
+- About 45 style rules of the old Releases table are removed.
 
 ## 2.80.44
 
