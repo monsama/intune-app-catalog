@@ -850,6 +850,19 @@ const eqWatch = typeof ResizeObserver === 'function' ? new ResizeObserver(es => 
   if (redo.size) requestAnimationFrame(() => { for (const f of redo) f(); });
 }) : null;
 const eqWatchAll = (bs, redo) => { for (const b of bs) { b._eqRedo = redo; if (eqWatch) eqWatch.observe(b); } };
+// A field's placeholder is read in full (2.80.46): a field narrower than its hint gets the hint's width - never more than
+// the room it is in. Fields added later (dialogs, lists drawn again) too.
+const phCanvas = document.createElement('canvas').getContext('2d');
+function fitPlaceholder(i) {
+  if (!i.placeholder || i._phFit === i.placeholder) return; i._phFit = i.placeholder;
+  const cs = getComputedStyle(i); phCanvas.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+  const need = Math.ceil(phCanvas.measureText(i.placeholder).width + (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0) + (i.type === 'search' ? 22 : 4));
+  i.style.minWidth = `min(${need}px, 100%)`;
+}
+function fitPlaceholders(root) { for (const i of (root || document).querySelectorAll('input[placeholder], textarea[placeholder]')) fitPlaceholder(i); }
+let phSoon = 0;
+new MutationObserver(() => { if (phSoon) return; phSoon = requestAnimationFrame(() => { phSoon = 0; fitPlaceholders(); }); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder'] });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const i of document.querySelectorAll('input[placeholder], textarea[placeholder]')) i._phFit = ''; fitPlaceholders(); });
 function equalizeGroup(bs, cap = 240) {
   const all = bs;
   bs = bs.filter(b => b.offsetParent !== null);
@@ -861,7 +874,7 @@ function equalizeGroup(bs, cap = 240) {
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const d of document.querySelectorAll('dialog[open]')) equalizeButtons(d); });
 function equalizeButtons(root) {
   if (!root) return;
-  const groups = [...root.querySelectorAll('.replist, .actions')];
+  const groups = [...root.querySelectorAll('.replist, .actions, .toolbar.tight')];
   for (const g of groups) {
     const bs = g.classList.contains('replist') ? [...g.querySelectorAll(':scope > li > .btn')] : [...g.querySelectorAll(':scope > .btn')];
     const shown = bs.filter(b => b.offsetParent !== null && !b.classList.contains('iconbtn'));
@@ -873,5 +886,9 @@ function equalizeButtons(root) {
     eqWatchAll(shown, () => equalizeButtons(root));
   }
 }
+// Settings too (2.80.46): its section's button rows one width each - again when a button shows or goes (Grant consent...).
+let eqSetSoon = 0;
+new MutationObserver(() => { if (eqSetSoon || $('viewSettings').hidden) return; eqSetSoon = requestAnimationFrame(() => { eqSetSoon = 0; const sec = document.querySelector('#viewSettings .setsec:not([hidden])'); if (sec) equalizeButtons(sec); }); })
+  .observe($('viewSettings'), { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'class'] });
 new MutationObserver(list => { for (const m of list) if (m.target.tagName === 'DIALOG' && m.target.open) requestAnimationFrame(() => equalizeButtons(m.target)); })
   .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });

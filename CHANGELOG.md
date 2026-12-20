@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.80.46
+
+- Update scripts for several apps is one dialog: ‹ › (or the arrow keys) go from one app's changes to the next, each with a tick "Update this one"; Update all puts in every ticked app at once, then one Build and send for them. A single app works as before.
+- Nothing cut, nothing on two lines where there is room:
+  - A field's hint (placeholder) is always shown in full: a field narrower than its hint gets the hint's width, never more than the room it is in. Fixed: the Devices search, the exit-code fields in Settings, the mail sender field on a small window.
+  - The assignments card is as wide as its groups need (up to 680 px): each group's name on one line, the note (with "Dashed: its update group") and Edit groups on one line. A group's full name is in its tooltip.
+  - Home's tiles keep their words on one line (fewer per row on a small window); its "N more - less urgent" line too. Short column heads in the device tables stay on one line.
+- Settings' button rows are one width each, as in dialogs - again when a button shows or goes.
+- Settings no longer fails on an answer without its list (Nightly run's runs and steps).
+
 ## 2.80.45
 
 Consolidation: fewer controls that say the same thing twice.
