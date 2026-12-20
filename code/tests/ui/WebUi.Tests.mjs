@@ -903,12 +903,16 @@ try {
           const kinds = [{ name: 'zz-tool-update', uses: [] }, { name: 'SG-ZZ-Test', uses: [] }, { name: 'zz-remove-it', uses: [{ app: 'Remove ZZ Tool', role: 'Required' }] }, { name: 'plain', uses: [] }].map(g => [...groupKinds(g)].join('+')).join('|');
           // 2.80.41: Groups > Favourites lists every favourite, also one no app uses yet.
           const keepFavs = favs, keepShow = $('groupShow').value, keepQ = $('groupSearch').value; favs = ['ZZ-Fav-Unused']; $('groupShow').value = 'fav'; $('groupSearch').value = '';
-          const favRows = visibleGroups().map(g => g.name).join('|'); favs = keepFavs; $('groupShow').value = keepShow; $('groupSearch').value = keepQ;
-          return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers, winRows: winRows.join('|'), kinds, favRows };
+          const favRows = visibleGroups().map(g => g.name).join('|');
+          // Sweep 2.80.43: a pilot group no catalog app has is listed under Pilot and ring groups too.
+          const keepPilot = pilotGroupsKnown; pilotGroupsKnown = ['ZZ-Pilot-Only']; $('groupShow').value = 'kind:pilot';
+          const pilotRows = visibleGroups().map(g => g.name).filter(n => n === 'ZZ-Pilot-Only').join('|'); pilotGroupsKnown = keepPilot;
+          favs = keepFavs; $('groupShow').value = keepShow; $('groupSearch').value = keepQ;
+          return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers, winRows: winRows.join('|'), kinds, favRows, pilotRows };
         } finally { swAll = keepAll; swOpen = ''; swOnly = ''; }
       });
       check(riskUi.before.includes('ZZ Hole=CVSS 9.8') && riskUi.before.includes('ZZ Safe=none known') && /(^|,)ZZ Unknown=(,|$)/.test(riskUi.before) && riskUi.chipText === 'Vulnerable 1' && riskUi.vuln === 'ZZ Hole' && riskUi.byRisk.startsWith('ZZ Hole,') &&
-        riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-' && riskUi.winRows === "1|Windows' own packages 1|2" && riskUi.kinds === 'update|test|removal|' && riskUi.favRows === 'ZZ-Fav-Unused', `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
+        riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-' && riskUi.winRows === "1|Windows' own packages 1|2" && riskUi.kinds === 'update|test|removal|' && riskUi.favRows === 'ZZ-Fav-Unused' && riskUi.pilotRows === 'ZZ-Pilot-Only', `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
       // 2.80.34: devices chosen for an app (taken off or a program removed on these only) - each ticked to start, one
       // unticked is left out, Cancel gives nothing; the flow asks first and says a device that gets it through another group.
       const chooseUi = await page.evaluate(async () => {

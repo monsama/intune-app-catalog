@@ -94,6 +94,14 @@ function visibleGroups() {
   if (show === 'empty') return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && typeof groupReach !== 'undefined' && groupReach && groupReach.empty.has(lc(g.name)));
   // 2.80.41: the favourites - every one, also those no app uses yet (so they can be taken off here too).
   if (show === 'fav') return favs.filter(f => !q || (re ? re.test(lc(f)) : lc(f).includes(q))).map(f => groups.find(g => lc(g.name) === lc(f)) || { name: f, uses: [], apps: [] }).sort((p, q2) => p.name.localeCompare(q2.name));
+  // Pilot and ring groups (sweep 2.80.43): every one set in Settings > Releases, also when no catalog app has it (a pilot
+  // group is given to a release, not to the app - it wasn't listed at all).
+  if (show === 'kind:pilot') {
+    const pf = typeof prefs !== 'undefined' && prefs ? prefs : null;
+    const names = [...new Set([...(pilotGroupsKnown || []), ...((pf && pf.pilotGroups) || []), ...((pf && pf.releaseRings) || []).flatMap(r => r.groups || []), ...((typeof updRingGroups !== 'undefined' && updRingGroups) || []).flat()].filter(Boolean).map(n => String(n)))];
+    const rows = names.map(n => groups.find(g => lc(g.name) === lc(n)) || { name: n, uses: [], apps: [] });
+    return rows.filter(g => !q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))).sort((p, q2) => p.name.localeCompare(q2.name));
+  }
   if (show.startsWith('kind:')) return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && groupKinds(g).has(show.slice(5)));
   return groups.filter(g => (!q || (re ? re.test(lc(g.name)) : lc(g.name).includes(q))) && (!show || !entra || (show === 'missing') === !entra.has(lc(g.name))));
 }
