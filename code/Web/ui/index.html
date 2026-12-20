@@ -81,12 +81,11 @@
         <optgroup label="Releases">
           <option value="updtodo">Updates to do</option>
           <option value="newer">Newer version available</option>
-          <option value="rel:available">Newer version to release</option>
           <option value="pilot">In pilot</option>
           <option value="rel:hold">Release on hold</option>
           <option value="rel:ready">Release ready</option>
           <option value="managed">Managed updates</option>
-          <option value="rel:failed">Not on every device yet</option>
+          <option value="rel:failed">Not on the current version everywhere</option>
           <option value="rel:older">Devices on older versions</option>
         </optgroup>
         <optgroup label="Saved views" id="savedViews"></optgroup>
@@ -441,7 +440,6 @@
       <button class="subtab" role="tab" id="stab-connection" data-sec="connection" aria-controls="sec-connection" aria-selected="false">Connection</button>
       <button class="subtab" role="tab" id="stab-defaults" data-sec="defaults" aria-controls="sec-defaults" aria-selected="false">Apps &amp; defaults</button>
       <button class="subtab" role="tab" id="stab-updates" data-sec="updates" aria-controls="sec-updates" aria-selected="false">Releases</button>
-      <button class="subtab" role="tab" id="stab-automation" data-sec="automation" aria-controls="sec-automation" aria-selected="false">Nightly run</button>
       <button class="subtab" role="tab" id="stab-reports" data-sec="reports" aria-controls="sec-reports" aria-selected="false">Reports &amp; alerts</button>
       <button class="subtab" role="tab" id="stab-security" data-sec="security" aria-controls="sec-security" aria-selected="false">Security</button>
       <button class="subtab" role="tab" id="stab-packaging" data-sec="packaging" aria-controls="sec-packaging" aria-selected="false" >Storage</button>
@@ -667,8 +665,7 @@
         </article>
       </div>
     </div>
-    </div>
-    <div class="setsec" id="sec-automation" data-sec="automation" role="tabpanel" aria-labelledby="stab-automation" hidden>
+        <!-- 2.80.47: the nightly run is part of Releases (it was a section of its own) -->
     <div class="cols">
       <div class="col">
         <article class="card">
@@ -900,12 +897,7 @@
   <button role="menuitem" data-act="managed" title="Turn managed updates on or off for the selected Winget apps">Turn on managed updates...</button>
   <button role="menuitem" data-act="takeversion" title="Pin the version winget offers as the App version (from the last Check winget for new versions) - Pin newest in the side panel asks winget itself">Pin winget's newest version</button>
   <button role="menuitem" data-act="watchfetch" title="winget's newest installer of the package this app watches - downloaded, checked against winget's SHA256, put in its folder">Get new installer...</button>
-  <button role="menuitem" data-act="release" title="Release a new version to the pilot groups first (with none set: to all its assigned groups at once) - a new app in Intune that supersedes the current one">Release new version...</button>
-  <button role="menuitem" data-act="promote" title="Give the version in pilot to all its assigned groups now - the current one loses its assignments and stays in Intune for a rollback">Promote version in pilot...</button>
-  <button role="menuitem" data-act="withdraw" title="Delete the version in pilot from Intune - pilot devices keep it, everyone else stays on the current version">Withdraw version in pilot...</button>
-  <button role="menuitem" data-act="syncring" title="Ask the devices of its release ring (the pilot groups, or the ring it is in) to check in with Intune now - you see how it goes in minutes, not hours. Needs DeviceManagementManagedDevices.PrivilegedOperations.All">Sync its ring's devices now</button>
-  <button role="menuitem" data-act="rollback" title="Give the catalog's groups back to the previous version - devices that have the newer one keep it">Roll back to previous version...</button>
-  <button role="menuitem" data-act="cleanup" data-more title="Delete superseded versions from Intune, keeping the newest one for rollback">Delete old versions from Intune...</button>
+  <button role="menuitem" data-act="versions" title="Where its release stands and every step for it - release, next ring, promote, withdraw, roll back, sync its ring, delete old versions (the side panel's Versions)">Versions and release...</button>
   <hr>
   <div class="mhead" role="presentation">Assignments</div>
   <button role="menuitem" data-act="addgroups" title="Add groups to all selected apps in the catalog">Add groups...</button>

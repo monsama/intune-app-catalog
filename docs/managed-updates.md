@@ -149,7 +149,7 @@ minute when you switch tabs; **Reload** reads them again.
 
 ## The nightly run
 
-**Settings > Nightly run > Schedule** creates a Windows
+**Settings > Releases > Nightly run > Schedule** creates a Windows
 scheduled task, "Intune App Catalog - managed updates". It runs
 `IntuneDeployment.ps1 -RunUpdates` every day as you, on this PC, while
 you're signed in. For an always-on server, open the task in Task Scheduler
@@ -203,7 +203,7 @@ backup and the monthly report.
 ### Running while nobody is signed in
 
 A task that runs without a signed-in user can't use your own private
-keys. **Settings > Nightly run > Run while nobody is signed in** shows
+keys. **Settings > Releases > Nightly run > Run while nobody is signed in** shows
 what's missing; **Create the setup script** writes
 `Logs\\unattended-setup.ps1`. Run it once in PowerShell started with *Run
 as administrator*: it copies the certificate into the computer's store,
@@ -213,7 +213,7 @@ next run's report.
 
 ### Alerts
 
-**Settings > Nightly run > Alerts** sends a message after a
+**Settings > Releases > Nightly run > Alerts** sends a message after a
 run: always, or only when something needs a look (failed, on hold, ready,
 released, promoted, advanced).
 

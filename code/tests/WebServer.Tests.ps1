@@ -1406,6 +1406,19 @@ try {
     $wpInstall = if ($wpFiles -and $wpFiles.folder) { Get-Content -LiteralPath (Join-Path $wpFiles.folder 'Install.ps1') -Raw } else { '' }
     $ddInstall = if ($ddFiles -and $ddFiles.folder) { Get-Content -LiteralPath (Join-Path $ddFiles.folder 'Install.ps1') -Raw } else { '' }
     Check ($ddName -eq 'Windows desktop defaults' -and $wpName -eq 'Windows desktop wallpaper' -and (Test-Path -LiteralPath (Join-Path $wpFiles.folder 'wallpaper.jpg')) -and $wpInstall -match 'LockScreenImagePath' -and $wpInstall -match 'Invoke-SetupOnHive' -and $ddInstall -notmatch 'LockScreenImagePath' -and $ddInstall -match 'TaskbarAl') 'Windows desktop wallpaper (2.60.0): its own app with the shared part; the wallpaper in desktop defaults'' folder is copied to it' (@($ddName, $wpName, $wpAdd.error) -join ' | ')
+    # 2.80.47: a set-up app runs once per PC and round - the list says its round; Apply again on all PCs is the next one,
+    # in Install.ps1 and its detection script alike (the old ones to Backups); Update scripts keeps it; a clean-up app has none.
+    $rr = { param($n) @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $n }) | Select-Object -First 1 }
+    $rrBefore = if ($wpName) { (& $rr $wpName).rolloutRound } else { $null }
+    $rrGo = if ($wpName) { Invoke-Api '/api/setup-reapply' @{ name = $wpName } }
+    $rrInst = if ($wpFiles -and $wpFiles.folder) { Get-Content -LiteralPath (Join-Path $wpFiles.folder 'Install.ps1') -Raw } else { '' }
+    $rrDet = if ($wpName) { [string](Invoke-Api '/api/app-get' @{ name = $wpName }).app.deploy.detection.script } else { '' }
+    $rrRow = if ($wpName) { & $rr $wpName }; $rrAfter = if ($rrRow) { $rrRow.rolloutRound } else { $null }
+    $rrUni = if ($wpFiles -and $wpFiles.folder -and (Test-Path -LiteralPath (Join-Path $wpFiles.folder 'Uninstall.ps1'))) { Get-Content -LiteralPath (Join-Path $wpFiles.folder 'Uninstall.ps1') -Raw } else { '' }
+    $rrUpd = if ($wpName) { Invoke-Api '/api/starter-update' @{ name = $wpName } }
+    $rrKept = if ($wpName) { (& $rr $wpName).rolloutRound } else { $null }
+    $rrClean = if ($clName) { Invoke-Api '/api/setup-reapply' @{ name = $clName } }
+    Check ($rrBefore -eq 1 -and $rrGo.ok -and $rrGo.round -eq 2 -and (Test-Path -LiteralPath (Join-Path $rrGo.backup 'Install.ps1')) -and $rrInst -match '(?m)^\$RolloutRound = 2\r?$' -and $rrAfter -eq 2 -and -not $rrRow.starterUpdate -and (-not $rrUni -or $rrUni -notmatch '(?m)^\$RolloutRound = 1\r?$') -and $rrUpd.ok -and $rrKept -eq 2 -and $rrClean -and -not $rrClean.ok) 'set-up apps (2.80.47): Apply again on all PCs raises the rollout round in both scripts (backed up); Update scripts keeps it; a clean-up app has none' (@{ before = $rrBefore; go = $rrGo; after = $rrAfter; kept = $rrKept; clean = $rrClean; det = $rrDet.Length } | ConvertTo-Json -Compress -Depth 3)
     foreach ($n in @($ddName, $wpName)) { if ($n) { [void](Invoke-Api '/api/app-remove' @{ name = $n }) } }
     # 2.51.1: Update them (Home) reaches its own route - it said "No Winget ID" (the editor's winget-commands answered).
     $wcu = Invoke-Api '/api/winget-commands-update' @{ preview = $true }

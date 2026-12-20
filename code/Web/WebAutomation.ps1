@@ -206,7 +206,7 @@ function Global:Invoke-ManagedUpdateRun {
                     # Its pilot version can no longer be downloaded (2.38.89): new pilot devices can't install it, so the pilot
                     # would wait for ever. Withdrawn, and winget's newest version released to pilot in its place - by itself
                     # even with automatic release off or outside the release window, as for a gone version everyone has.
-                    $byHand = ' Withdraw it, or release another version by hand (More > Release new version).'
+                    $byHand = ' Withdraw it, or release another version by hand (its Versions: Release).'
                     # No pilot groups (2.38.96): the replacement would go straight to everyone, untested - a person decides that.
                     if ($noPilot) { & $say $a.appName 'hold' "$($pilot.version) in pilot can no longer be downloaded - not replaced by itself: there are no pilot groups, so a new version would go straight to everyone.$byHand"; continue }
                     # winget asked the way the rest of the run asks it (2.38.96): not reachable is a failure, not "nothing newer".
@@ -396,7 +396,7 @@ function Global:Invoke-ManagedUpdateRun {
                         $wv = if ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
                         if ($ss -and -not $ss.current -and $wv) {
                             if ($ss.edited -ne $false) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts $(if ($ss.edited) { 'were changed here' } else { 'may have been changed here (added before that was kept)' }), so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." }
-                            elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Nightly run > Keep download apps' minimum version current)." }
+                            elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Releases > Nightly run > Keep download apps' minimum version current)." }
                             elseif (-not $window.Open) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts are updated and sent in the release window: $($window.Reason)." }
                             else {
                                 $su = Update-WebStarterScripts @{ name = [string]$a.appName }
@@ -1383,7 +1383,7 @@ else { Write-Warning "The private key file wasn't found - in certlm.msc, right-c
 foreach (`$t in `$tasks) {
     if (Get-ScheduledTask -TaskName `$t -ErrorAction SilentlyContinue) { Set-ScheduledTask -TaskName `$t -Principal `$principal | Out-Null; Write-Host "Task '`$t': runs whether `$user is signed in or not." }
 }
-Write-Host 'Done. Check it once: sign out, wait for the next run (or start the task from Task Scheduler), then look at Settings > Nightly run.'
+Write-Host 'Done. Check it once: sign out, wait for the next run (or start the task from Task Scheduler), then look at Settings > Releases > Nightly run.'
 "@
     # In this user's own profile - not the Logs folder, which can be a share: an administrator runs this file.
     $dir = Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [System.IO.Path]::GetTempPath() }) 'IntuneAppCatalog'

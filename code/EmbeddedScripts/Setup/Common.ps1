@@ -31,6 +31,14 @@ function Set-SetupValue([string]$Path, [string]$Name, $Value, [string]$Type = 'D
     }
 }
 
+function Test-SetupDone([string]$Was, [string]$WasRound, $Round) {
+    # 2.80.47: done once it ran here in this round - whatever settings version it applied. A newer script (Update
+    # scripts) doesn't run it again on a PC it set up before; only new PCs get the new version. One more $RolloutRound
+    # ("Apply again on all PCs...") runs it once more everywhere. Set up before rounds existed: round 1.
+    if (-not $Was) { return $false }
+    return $(if ($WasRound) { $WasRound } else { '1' }) -eq $(if ($null -ne $Round -and [string]$Round) { [string]$Round } else { '1' })
+}
+
 function Test-SetupProfilesDue([string]$Was, $Overwrite) {
     # 2.80.31: the profiles already on the PC - the first time (no version applied yet), or with $OverwriteUsers on.
     # A higher $SettingsVersion alone leaves them as their users have them.
@@ -55,10 +63,11 @@ function Invoke-SetupOnHive([string]$File, [string]$Label, $Context) {
     }
 }
 
-# ---------------------------------------------------------------- detection: found = this version applied
+# ---------------------------------------------------------------- detection: found = it ran here in this round (2.80.47)
 if ($Action -eq 'Detect') {
     $v = [string](Get-ItemProperty -LiteralPath $MarkerKey -Name Version -ErrorAction SilentlyContinue).Version
-    if ($v -eq $SettingsVersion) { Write-Output "$SetupName $v applied."; exit 0 }
+    $wasRound = [string](Get-ItemProperty -LiteralPath $MarkerKey -Name Round -ErrorAction SilentlyContinue).Round
+    if (Test-SetupDone $v $wasRound $(Get-Variable -Name RolloutRound -ValueOnly -ErrorAction SilentlyContinue)) { Write-Output "$SetupName $v applied."; exit 0 }
     exit 1
 }
 
@@ -93,6 +102,7 @@ foreach ($p in @($(if ($profilesDue) { Get-ChildItem -LiteralPath 'HKLM:\SOFTWAR
 }
 
 [void](Set-SetupValue $MarkerKey 'Version' $SettingsVersion 'String')
+[void](Set-SetupValue $MarkerKey 'Round' $(if ($null -ne (Get-Variable -Name RolloutRound -ValueOnly -ErrorAction SilentlyContinue)) { [string]$RolloutRound } else { '1' }) 'String')
 [void](Set-SetupValue $MarkerKey 'Applied' (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') 'String')
 Write-SetupLog 'Done.'
 exit 0

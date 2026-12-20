@@ -617,18 +617,21 @@ function showView(v) {
   try { localStorage.setItem('view', v); } catch (e) { }
   navPush({ view: v });
 }
-// Settings' sections (2.80.36): Connection, Apps & defaults, Releases, Nightly run, Reports & alerts, Security, Storage,
+// Settings' sections (2.80.36): Connection, Apps & defaults, Releases (with the nightly run, 2.80.47), Reports & alerts, Security, Storage,
 // Diagnostics, About. -sec: one of them, or the last one shown.
 let settingsSec = (() => { try { return localStorage.getItem('settingsSec') || 'connection'; } catch (e) { return 'connection'; } })();
 function showSettings(sec) {
   if (sec) settingsSec = sec;
   // About is part of Help & diagnostics (2.80.40) - a link or a saved place that names it lands there.
   if (settingsSec === 'about') settingsSec = 'diagnostics';
+  // The nightly run is part of Releases (2.80.47) - a link or a saved place that names it lands there, at its card.
+  const toNightly = settingsSec === 'automation';
+  if (toNightly) { settingsSec = 'updates'; requestAnimationFrame(() => { const c = $('runSchedule') && $('runSchedule').closest('.card'); if (c) c.scrollIntoView({ block: 'start' }); }); }
   if (!$('sec-' + settingsSec)) settingsSec = 'connection';
   if (!$('viewSettings').hidden || sec) showViewOnly('settings');
   for (const b of document.querySelectorAll('.subtab[data-sec]')) { const on = b.dataset.sec === settingsSec; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   for (const p of document.querySelectorAll('.setsec')) p.hidden = p.dataset.sec !== settingsSec;
-  if (settingsSec === 'automation' && typeof loadUpdateRuns === 'function') loadUpdateRuns();
+  if (settingsSec === 'updates' && typeof loadUpdateRuns === 'function') loadUpdateRuns();
   if (settingsSec === 'connection' && typeof loadSignIn === 'function') loadSignIn();
   if (settingsSec === 'diagnostics' && typeof loadAbout === 'function') loadAbout();
   if (settingsSec === 'security' && typeof loadSecurity === 'function') loadSecurity();
@@ -835,6 +838,9 @@ function relaxSoon(table) {
     const again = () => { if (Date.now() - (table._relaxAt || 0) < 300) return; clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), 120); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(again).observe(box);
     if (typeof MutationObserver === 'function') new MutationObserver(again).observe(table, { childList: true, subtree: true, characterData: true });
+    // A column shown or hidden (View options, 2.80.47): the room it frees goes to the cut texts - its class changes, not its size.
+    // Not held back by a drawing just before (the watcher's 300 ms): the class changes once, its relax always follows.
+    if (typeof MutationObserver === 'function') new MutationObserver(() => { clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), 120); }).observe(table, { attributes: true, attributeFilter: ['class'] });
   }
 }
 
@@ -861,7 +867,10 @@ function fitPlaceholder(i) {
 }
 function fitPlaceholders(root) { for (const i of (root || document).querySelectorAll('input[placeholder], textarea[placeholder]')) fitPlaceholder(i); }
 let phSoon = 0;
-new MutationObserver(() => { if (phSoon) return; phSoon = requestAnimationFrame(() => { phSoon = 0; fitPlaceholders(); }); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder'] });
+new MutationObserver(list => { if (phSoon) return;
+  // Not for the colours under a script field (each key redraws them - review 2.80.47).
+  if (list.every(m => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return t && t.closest && t.closest('pre.hl'); })) return;
+  phSoon = requestAnimationFrame(() => { phSoon = 0; fitPlaceholders(); }); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder'] });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const i of document.querySelectorAll('input[placeholder], textarea[placeholder]')) i._phFit = ''; fitPlaceholders(); });
 function equalizeGroup(bs, cap = 240) {
   const all = bs;

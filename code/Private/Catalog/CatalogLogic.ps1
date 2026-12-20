@@ -3858,13 +3858,19 @@ function Global:Get-StarterScriptsTarget {
     param($Now, $Shipped)
     $re = "(?m)^(\s*\`$SettingsVersion\s*=\s*)'([^']*)'"
     $verOf = { param($t) $m = [regex]::Match([string]$t, $re); if ($m.Success) { $m.Groups[2].Value } else { '' } }
-    $strip = { param($t) ([regex]::Replace(([string]$t -replace "`r`n", "`n").TrimStart([char]0xFEFF).TrimEnd(), $re, '$1<v>')) }
+    # 2.80.47: the rollout round ($RolloutRound = <n>, raised by "Apply again on all PCs...") is kept - the higher of the
+    # two, never raised here - and isn't a difference of the scripts.
+    $reRound = "(?m)^(\s*\`$RolloutRound\s*=\s*)(\d+)"
+    $strip = { param($t) ([regex]::Replace([regex]::Replace(([string]$t -replace "`r`n", "`n").TrimStart([char]0xFEFF).TrimEnd(), $re, '$1<v>'), $reRound, '$1<r>')) }
     $num = { param($v) $n = 0; if ([int]::TryParse([string]$v, [ref]$n)) { $n } else { -1 } }
     $keys = 'Install', 'Uninstall', 'Detect'
     $nowVer = @($keys | ForEach-Object { & $verOf $Now.$_ } | Where-Object { $_ } | Sort-Object { & $num $_ } -Descending)[0]
     $shipVer = @($keys | ForEach-Object { & $verOf $Shipped.$_ } | Where-Object { $_ })[0]
     $sameText = -not @($keys | Where-Object { (& $strip $Now.$_) -cne (& $strip $Shipped.$_) }).Count
     $out = [ordered]@{ Install = [string]$Shipped.Install; Uninstall = [string]$Shipped.Uninstall; Detect = [string]$Shipped.Detect; Version = [string]$shipVer; Current = $false }
+    $roundOf = { param($t) $m = [regex]::Match([string]$t, $reRound); if ($m.Success) { [int]$m.Groups[2].Value } else { 0 } }
+    $round = @(@($keys | ForEach-Object { & $roundOf $Now.$_ }) + @($keys | ForEach-Object { & $roundOf $Shipped.$_ }) | Sort-Object -Descending)[0]
+    if ($round -gt 0) { foreach ($k in $keys) { $out[$k] = [regex]::Replace([string]$out[$k], $reRound, ('${1}' + "$round")) } }
     if (-not $shipVer) { $out.Current = $sameText; return $out }
     $n = & $num $nowVer; $s = & $num $shipVer
     # Not a whole number on either side (2.55.0): left as it is - the current one, else the shipped one - never bumped.
@@ -3880,6 +3886,19 @@ function Global:Get-StarterScriptsTarget {
     $out.Version = [string]$v
     foreach ($k in $keys) { $out[$k] = [regex]::Replace([string]$out[$k], $re, ('${1}' + "'$v'")) }
     return $out
+}
+
+function Global:Get-RolloutRound {
+    # Pure (2.80.47): a set-up script's rollout round ($RolloutRound = <n>), or 0 when it has none (scripts before rounds).
+    param([string]$Text)
+    $m = [regex]::Match($Text, "(?m)^\s*\`$RolloutRound\s*=\s*(\d+)")
+    if ($m.Success) { return [int]$m.Groups[1].Value } else { return 0 }
+}
+function Global:Set-RolloutRound {
+    # Pure (2.80.47): the script with its rollout round set to -Round (every $RolloutRound = <n> line; the text as it is
+    # when it has none).
+    param([string]$Text, [int]$Round)
+    return [regex]::Replace($Text, "(?m)^(\s*\`$RolloutRound\s*=\s*)\d+", ('${1}' + $Round))
 }
 
 function Global:Set-MarkerScriptVersion {

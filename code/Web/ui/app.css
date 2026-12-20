@@ -2043,7 +2043,7 @@ dialog.addapps .asec ul.notes { font-size: 12px; }
 /* Narrow Apps list: names get the room before Version does. */
 @media (max-width: 900px) { #gridBody td:nth-child(2) { min-width: 180px; } }
 /* Nightly run settings: the usual gap after a checkbox row; History's section heading below the title in size. */
-#sec-automation label.chk + label:not(.chk) { margin-top: 14px; }
+#sec-updates label.chk + label:not(.chk) { margin-top: 14px; }
 #dlgHistory h3 { font-size: var(--h-sec); }
 /* Add apps > From a list: search (2.38.33). */
 .alsearch { display: block; margin: 0 0 8px; }
@@ -3265,3 +3265,28 @@ label.chk.full { display: flex; gap: 8px; font-size: 13px; color: var(--fg); }
 table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* Two fields side by side give way to one per line on a smaller window - their hints read in full. */
 @media (max-width: 1100px) { #viewSettings .policy.two { grid-template-columns: minmax(0, 1fr); } }
+
+/* 2.80.47: Stuck? as the app's other row steps (Retry now...): a small button, its words in the warning colour. */
+.btn.small.stuckbtn { color: var(--warn); margin-left: 6px; }
+.btn.small.stuckbtn:hover { border-color: var(--warn); }
+/* 2.80.47: the assignments card's groups look like the group boxes' chips (panel, editor, Add apps) - one look for a group. */
+.hovercard.gcard .gchip { background: var(--accent-soft); border-color: transparent; font-family: var(--ui); font-weight: 500; padding: 2px 9px; border-radius: var(--r-s); }
+.hovercard.gcard .gchip.upd { border-color: var(--accent); border-style: dashed; }
+.hovercard.gcard .gchip.gmissing, .hovercard.gcard .gchip.gempty { background: none; border-color: var(--warn); }
+.hovercard.gcard .gchip.all { background: none; border-color: var(--bd); }
+.hovercard.gcard button.gchip:hover { border-color: var(--accent); }
+
+/* 2.80.47: a script field with the code editor's colours (hlTextarea) - the colours under the text. */
+.hlbox { position: relative; }
+.hlbox > pre.hl { position: absolute; inset: 0; margin: 0; box-sizing: border-box; pointer-events: none; overflow: hidden; white-space: pre; border-style: solid; border-color: transparent; color: var(--fg); background: var(--field, var(--surface)); }
+.hlbox > textarea { position: relative; z-index: 1; display: block; width: 100%; margin: 0 !important; box-sizing: border-box; background: transparent !important; color: transparent !important; caret-color: var(--fg); white-space: pre; overflow: auto; }
+.hlbox > textarea::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); color: transparent; }
+.hlbox .hl .c { color: #6a9955; } .hlbox .hl .s { color: #b5651d; } .hlbox .hl .v { color: #2b6cb0; } .hlbox .hl .k { color: #8b3fbf; font-weight: 600; }
+.hlbox .hl .f { color: #00808a; } .hlbox .hl .p { color: #777; } .hlbox .hl .n { color: #098658; }
+:root[data-theme="dark"] .hlbox .hl .c { color: #7fb06a; } :root[data-theme="dark"] .hlbox .hl .s { color: #e0a36b; } :root[data-theme="dark"] .hlbox .hl .v { color: #8cc4ff; }
+:root[data-theme="dark"] .hlbox .hl .k { color: #d19bf0; } :root[data-theme="dark"] .hlbox .hl .f { color: #5fd3d3; } :root[data-theme="dark"] .hlbox .hl .p { color: #a0a6ae; } :root[data-theme="dark"] .hlbox .hl .n { color: #b5cea8; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .hlbox .hl .c { color: #7fb06a; } :root:not([data-theme="light"]) .hlbox .hl .s { color: #e0a36b; } :root:not([data-theme="light"]) .hlbox .hl .v { color: #8cc4ff; } :root:not([data-theme="light"]) .hlbox .hl .k { color: #d19bf0; } :root:not([data-theme="light"]) .hlbox .hl .f { color: #5fd3d3; } :root:not([data-theme="light"]) .hlbox .hl .p { color: #a0a6ae; } :root:not([data-theme="light"]) .hlbox .hl .n { color: #b5cea8; } }
+/* Review 2.80.47: the label's gap kept; read-only (blocks) greyed as before; keywords not bold (bold letters could be wider). */
+.hlbox { margin-top: 4px; }
+.hlbox:has(> textarea.preview) > pre.hl { background: var(--bd2); opacity: .75; }
+.hlbox .hl .k { font-weight: inherit !important; }

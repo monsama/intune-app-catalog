@@ -381,6 +381,10 @@ async function fillPanel(a, into) {
       fact('Notifications', a.notif && a.notifOwn ? notifWord(a.notif) : ''),
       // When its package, settings and groups were last sent from here (2.38.106).
       fact('Sent to Intune', a.hasAppId && typeof sentParts === 'function' ? (sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') || 'not recorded yet') : ''),
+      // 2.80.47: a set-up app runs once per PC and round - Apply again on all PCs is the next round (built and sent).
+      a.rolloutRound > 0 ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Rollout' }), el('span', {},
+        `Round ${a.rolloutRound} - once per PC; newer scripts don't run it again. `,
+        btn('Apply again on all PCs...', 'Run it once more on every PC: the next rollout round, built and sent', () => applySetupAgain(a)))) : '',
       // The App ID in full, with Copy and Open in Intune - the app's page in the Intune admin center.
       a.hasAppId && a.appId ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { class: 'pappid' },
         el('span', { text: a.type || 'yes' }), el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' }),
@@ -458,19 +462,25 @@ async function panelRollout(a, box) {
   if (!r.ok) { box.replaceChildren(el('p', { class: 'formerror', text: r.error })); return; }
   const btn = (text, title, run, primary) => el('button', { type: 'button', class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
   const kv = (k, ...v) => el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), el('span', {}, ...v));
+  // 2.80.47 (review): what the More menu offered whatever its managed updates - its earlier versions rolled back or
+  // deleted, its ring's devices synced - offered here in every case (before, only once a version was pinned).
+  const extra = () => [
+    a.pilotVersion && typeof syncRingNow === 'function' ? btn('Sync its ring', 'Ask the devices of its release ring to check in with Intune now - you see how it goes in minutes, not hours', () => syncRingNow(a.name)) : '',
+    a.hasAppId && !a.pilotVersion && (a.previousVersions || []).length ? btn('Roll back...', `Back to ${a.previousVersions[a.previousVersions.length - 1]}`, () => rollbackRelease(a.name)) : '',
+    ((a.previousVersions || []).length > 1 || (a.rolledBackVersions || []).length) && typeof cleanupOldVersions === 'function' ? btn('Delete old versions...', 'Delete superseded versions from Intune, keeping the newest one for rollback', () => cleanupOldVersions(a)) : ''].filter(Boolean);
   if (!r.managed) {
     const can = !!a.hasAppId && ((a.wingetId && !isStoreId(a.wingetId)) || (!a.wingetId && !a.office && !a.msHint));
     box.replaceChildren(el('p', { class: 'muted', text: !a.hasAppId ? 'Not in Intune yet - send it first; then its versions can be released to the pilot groups and rings first.'
         : a.office || (a.wingetId && isStoreId(a.wingetId)) || a.msHint ? 'Microsoft or the Store updates it - there are no versions to release from here.'
         : `Its updates aren't managed: ${updatesText(a, false)}. With managed updates devices install exactly one version, and a new one goes to the pilot groups first, then the rings, then everyone.` }),
-      can ? el('div', { class: 'pacts' }, btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true)) : '');
+      can || extra().length ? el('div', { class: 'pacts' }, can ? btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true) : '', ...extra()) : '');
     return;
   }
   // Managed, but not in Intune yet (or no version pinned): nothing is rolled out - what comes first is said.
   if (!a.hasAppId || !r.current) {
     box.replaceChildren(el('p', { class: 'muted', text: !r.current ? 'Managed updates, but no version is pinned yet - pin one first (Overview); new versions then go to the pilot groups first, then the rings, then everyone.'
         : `Not in Intune yet - send it first. ${r.current} then goes to its groups; later versions are released to the pilot groups first, then the rings, then everyone.` }),
-      a.hasAppId ? '' : el('div', { class: 'pacts' }, btn('Send to Intune...', 'Create it in Intune with its settings and groups', () => openDeploy([a.name]), !!r.current)));
+      el('div', { class: 'pacts' }, a.hasAppId ? '' : btn('Send to Intune...', 'Create it in Intune with its settings and groups', () => openDeploy([a.name]), !!r.current), ...extra()));
     return;
   }
   const p = r.pilot, st = r.pilotStatus && r.pilotStatus.ok ? r.pilotStatus : null;
@@ -484,7 +494,12 @@ async function panelRollout(a, box) {
     acts.push(btn(rs.forward.label, rs.forward.title, rs.forward.run, rs.main !== rs.why), btn('Withdraw...', withdrawText(p.version, r.current), () => withdrawRelease(a.name)));
   }
   else if (newer && a.hasAppId) acts.push(btn(`Release ${newer}...`, releaseWhereText({ available: newer }), () => openRelease(a.name), true));
+  // A custom package whose new installer's version isn't known here (review 2.80.47): Release asks for it, as the menu did.
+  else if (!p && a.hasAppId && !a.wingetId && !a.office && !a.msHint) acts.push(btn('Release new version...', releaseWhereText({ available: 'a new version' }), () => openRelease(a.name)));
   if (!p && (r.previous || []).length) acts.push(btn('Roll back...', `Back to ${r.previous[r.previous.length - 1].version}`, () => rollbackRelease(a.name)));
+  // 2.80.47: the steps that were only in the More menu - its ring's devices asked to check in, the old versions deleted
+  // (Roll back is above, from Intune's own list).
+  for (const b of extra()) if (!/^Roll back/.test(b.textContent)) acts.push(b);
   box.replaceChildren(
     releaseTimeline(p ? p.ring : (a.hasAppId ? 99 : -1), !!(p && p.fastTrack), null, p ? p.version : r.current),
     el('div', { class: 'pfacts' },
@@ -1400,6 +1415,16 @@ function sendSelectedPlan(names) {
   return p.names.length === list.length ? p : null;
 }
 function sendSelected(names) { if (sendSelectedPlan(names)) sendAllPending(names); else openDeploy(names); }
+// 2.80.47: a set-up app's next rollout round - it runs once more on every PC (the PC and new users; the users already
+// there only with $OverwriteUsers in its script). Built and sent at once when it is in Intune.
+async function applySetupAgain(a) {
+  if (!(await ask(`Apply ${a.name} again on all PCs?\n\nIt runs once per PC - newer scripts don't run it again. This is round ${a.rolloutRound + 1}: every PC runs it once more when it gets it - the PC's part and new users; the users already on a PC keep what they changed, unless its script says $OverwriteUsers = $true.${a.hasAppId ? '\n\nIts package is built and sent to Intune now.' : ''}`, { ok: 'Apply again' }))) return;
+  const r = await api('/api/setup-reapply', { name: a.name });
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps();
+  if (a.hasAppId) { buildSendNamed(a.name); toast(`${a.name}: round ${r.round} - built and sent now; every PC runs it once more when it gets it.`); }
+  else toast(`${a.name}: round ${r.round} - Send to Intune sends it.`);
+}
 function buildSendNamed(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
   if (a.managed) { a.packageStale = true; sendWithPackage(name); } else buildAndSendFlow(name);
@@ -1761,7 +1786,7 @@ async function apRenderPart(a, seq, body, tab) {
           onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId, name: x.device || '' }); if (s.ok) apSynced.add(x.deviceId);
             toast(s.ok ? `${x.device || 'The device'} asked to check in now - it reports its state within minutes. A failed install is tried again once Intune's 24-hour wait since the failure is over (Try again on all devices skips it).` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
         const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
-        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync, isStuck(x, a) ? el('button', { type: 'button', class: 'pill warn stuckpill', text: 'Stuck?', title: `${x.device || 'This device'} checked in after its last state here and it didn't change - Intune's agent there may keep a broken state (a sync doesn't change it). Restart the PC; if it stays, run the reset script there - click to copy it.`, onclick: () => copyResetScript(a) })
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync, isStuck(x, a) ? el('button', { type: 'button', class: 'btn small stuckbtn', text: 'Stuck?...', title: `${x.device || 'This device'} checked in after its last state here and it didn't change - Intune's agent there may keep a broken state (a sync doesn't change it). Restart the PC; if it stays, run the reset script there - click to copy it.`, onclick: () => copyResetScript(a) })
           // 2.80.36: a failed one - tried again on that PC now, not in 24 hours (the same reset, copied).
           : /fail|error/i.test(String(x.state || '')) && a.appId ? el('button', { type: 'button', class: 'btn small retryhere', text: 'Retry now...', title: `Intune tries a failed install again only after 24 hours. Copies a script for ${x.device || 'the PC'}: run it there as administrator, and the agent tries again within minutes. Fix the cause first (the error says what it is).`, onclick: () => copyResetScript(a) }) : ''), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),

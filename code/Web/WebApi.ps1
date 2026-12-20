@@ -137,6 +137,8 @@ function Global:Get-WebCatalog {
                 # A starter set script app whose scripts aren't the ones this version ships (2.38.79): Update scripts.
                 starterUpdate = [bool]$(if (-not $apps[$i].wingetId) { $ss = Get-WebStarterScriptState $apps[$i]; $ss -and -not $ss.current })
                 starterEdited = $(if (-not $apps[$i].wingetId -and $ss -and -not $ss.current) { $ss.edited } else { $null })
+                # 2.80.47: a set-up app's rollout round (0: none) - its page offers Apply again on all PCs.
+                rolloutRound = [int]$(if (-not $apps[$i].wingetId -and $apps[$i].metadata -and $apps[$i].metadata.detectionRule -and [string]$apps[$i].metadata.detectionRule.Type -eq 'Script') { Get-RolloutRound ([string]$apps[$i].metadata.detectionRule.Script_Content) } else { 0 })
                 # Windows language and region (2.51.0): its choice - the app's page changes it.
                 languagePreset = [string]$(if (-not $apps[$i].wingetId) { Get-WebAppLanguagePreset $apps[$i] })
                 languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })
@@ -1056,6 +1058,7 @@ function Global:Invoke-WebApi {
         '/api/upload-setup'     { return (Set-WebUploadSetup $Data) }
         '/api/package-files'    { return (Get-WebPackageFiles $Data) }
         '/api/starter-update'   { return (Update-WebStarterScripts $Data) }
+        '/api/setup-reapply'    { return (Invoke-WebSetupReapply $Data) }
         '/api/starter-diff'     { return (Get-WebStarterDiff $Data) }
         '/api/starter-language' { return (Invoke-WithCatalogLock { Set-WebLanguagePreset $Data }) }
         '/api/language-add' { return (Invoke-WithCatalogLock { Add-WebLanguageApp $Data }) }

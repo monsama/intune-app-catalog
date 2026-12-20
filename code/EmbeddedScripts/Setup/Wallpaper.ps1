@@ -6,8 +6,8 @@
 #   Lock screen- the same picture (Windows Enterprise and Education - on Pro it is Windows' own picture).
 # A default, not a rule: it goes into the default profile (everyone who signs in for the first time) and into the
 # profiles already on the PC (after they sign in again) - each user can change it afterwards. Another picture: put it
-# in the packages folder, raise $SettingsVersion (Install.ps1 and the detection script) and send it again - new users get
-# it then; for the profiles already on the PC too (overwriting a picture their users chose), set $OverwriteUsers = $true.
+# in the packages folder, then "Apply again on all PCs..." on its page (one more $RolloutRound, built and sent) - new
+# users get it then; for the profiles already on the PC too (overwriting a picture their users chose), set $OverwriteUsers = $true.
 # Log: C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-WindowsWallpaper.log
 
 $SettingsVersion = '1'
@@ -17,6 +17,12 @@ $LogName = 'WindowsWallpaper'
 # 2.80.31: a higher $SettingsVersion sets the PC and the default profile (new users) again - the profiles already on the
 # PC only the first time, so what their users changed since stays. $true: those profiles get it again too.
 $OverwriteUsers = $false
+# 2.80.47: it runs once per PC - a newer version of this script (Update scripts) doesn't run it again where it ran.
+# One more round runs it once more on every PC (the PC and new users; the users already there with $OverwriteUsers):
+# raised by "Apply again on all PCs..." on its page (here and in the detection script alike).
+$RolloutRound = 1
+# Only a whole number from 1 up counts - anything else typed here is round 1.
+if ($RolloutRound -isnot [int] -or $RolloutRound -lt 1) { $RolloutRound = 1 }
 # Only $true overwrites - anything else typed here counts as off.
 if ($OverwriteUsers -isnot [bool]) { $OverwriteUsers = $false }
 # Common.ps1 below reads these four - all of them must be set.

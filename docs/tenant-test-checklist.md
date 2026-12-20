@@ -236,28 +236,28 @@ group with another device.
       installed (the detection script works under SYSTEM).
 - [ ] Releases > Release tools > **Check winget for new versions** (or More > Whole catalog) - the app shows
       "-> newest".
-- [ ] **More > Release new version...** with the newest version - a second
+- [ ] **More > Versions and release... > Release ...** with the newest version - a second
       app "*name version (pilot)*" appears in the portal. It supersedes the
       first (Properties > Supersedence) and is assigned Required to
       `ZZ-Test-A` only. The list shows "pilot x.y".
 - [ ] On the pilot device the new version installs (an update, not a
       second install). The `ZZ-Test-B` device stays on the old one.
-- [ ] **More > Promote pilot release...** shows the pilot counts and "the
+- [ ] **Versions > Promote...** (side panel) shows the pilot counts and "the
       release rule says it is ready". Promote: the pilot app is renamed to
       the app's name and assigned to `ZZ-Test-B`. The old one is renamed
       "*(superseded)*", without assignments. The catalog's App ID is the new
       app's.
 - [ ] The `ZZ-Test-B` device updates to the new version.
-- [ ] **More > Roll back to previous version...** - the old app gets
+- [ ] **Versions > Roll back...** - the old app gets
       `ZZ-Test-B` again and its name back, and the new one is "*(rolled
       back)*". Devices keep the newer version (nothing is uninstalled).
 - [ ] Release and promote once more, so there are two superseded versions.
-      **More > Delete old versions from Intune...** - the older one is gone
+      **Versions > Delete old versions...** - the older one is gone
       from the portal; the newest superseded one is still there, and its
       supersedence to the deleted one is gone.
-- [ ] Release once more, then **More > Withdraw pilot release...** - the
+- [ ] Release once more, then **Versions > Withdraw...** - the
       pilot app is deleted from the portal.
-- [ ] Settings > Nightly run > **Plan only** - a report under Logs\reports
+- [ ] Settings > Releases > Nightly run > **Plan only** - a report under Logs\reports
       (Open reports folder) lists the app with what the run would do;
       nothing changes in the portal.
 - [ ] **Schedule** at a time two minutes from now - the task "Intune App

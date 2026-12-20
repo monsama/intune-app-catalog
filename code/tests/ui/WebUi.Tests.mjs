@@ -1166,7 +1166,7 @@ try {
       await page.click('#stab-connection');
       await page.click('#guideReg summary');
       await noOverflow('Settings'); await unnamed('Settings'); await a11y('Settings'); await shot('settings');
-      for (const sec of ['defaults', 'updates', 'automation', 'reports', 'security', 'packaging']) {
+      for (const sec of ['defaults', 'updates', 'reports', 'security', 'packaging']) {
         await page.click(`#stab-${sec}`);
         if (sec === 'defaults') check(await page.isVisible('#dWinget') && await page.isVisible('#profRows') && await page.isVisible('#sec-defaults #rpStdName') && await page.isVisible('#sec-defaults #rpOlderName'), `${label}: Settings > Apps & defaults has the default values, the profiles and every group name (2.80.39)`);
         if (sec === 'updates') {
@@ -1174,11 +1174,15 @@ try {
           await page.click('#rpAdvanced > summary');
           check(await page.isVisible('#rpFastHours') && await page.isVisible('#releaseRingsRows'), `${label}: Advanced opens the fast track and the release rings`);
           await page.click('#rpAdvanced > summary');
+          // 2.80.47: the nightly run is part of Releases - no section of its own; a link to it lands here.
+          check(!(await page.$('#stab-automation')), `${label}: Settings has no Nightly run section of its own - it is part of Releases`);
+          await page.evaluate(() => showSettings('automation'));
+          check(await page.getAttribute('#stab-updates', 'aria-selected') === 'true', `${label}: a link to the nightly run opens Releases`);
         }
-        if (sec === 'automation') {
+        if (sec === 'updates') {
           // The nightly run's list (no run yet on a fresh test machine), and alerts.
           await page.waitForFunction(() => /No run yet|run is going|plan only/i.test(document.getElementById('runList').textContent));
-          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#rpDrift') && !(await page.isVisible('#alLevel')), `${label}: Settings > Nightly run has the nightly run and its jobs, the alerts are on their own tab`);
+          check(await page.isVisible('#btnRunPlan') && await page.isVisible('#rpDrift') && !(await page.isVisible('#alLevel')), `${label}: Settings > Releases has the nightly run and its jobs, the alerts are on their own tab`);
         }
         // 2.80.36: Reports & alerts, Security - each with its own Save; an option that needs another greyed out while it is off.
         if (sec === 'reports') check(await page.isVisible('#btnMonthly') && await page.isVisible('#rpMonthly') && await page.isVisible('#alLevel'), `${label}: Settings > Reports & alerts has the reports and the alerts`);
@@ -1470,6 +1474,46 @@ try {
         check(/^1 of 3: ZZ S1/.test(sd.first) && sd.go === 'Update all (3)' && /^2 of 3: ZZ S2/.test(sd.second) && sd.diff && sd.goAfter === 'Update 2 of 3' && /^1 of 3/.test(sd.back) && sd.put === 'ZZ S1|ZZ S3' && sd.read === 'ZZ S1|ZZ S2' && sd.navGone,
           `${label}: Update scripts for several apps - one dialog, the arrows go from one to the next, the ticked ones are put in together`, JSON.stringify(sd));
       }
+      // 2.80.47: the editor's detection script in the code editor's colours (still typed in); a set-up app's Overview
+      // says its rollout round, and Apply again on all PCs asks, raises the round (the server) and builds and sends it.
+      {
+        const dc = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const ta = $('xScript'), box = ta.closest('.hlbox'), pre = box && box.querySelector('pre.hl');
+          ta.value = "$exe = 'C:\\x.exe'\nif (Test-Path -LiteralPath $exe) { exit 0 }";
+          const r = { box: !!box, colours: pre ? [...pre.querySelectorAll('span')].map(x => x.className).filter((c, i, a) => a.indexOf(c) === i).sort().join('') : '', clear: getComputedStyle(ta).color === 'rgba(0, 0, 0, 0)' };
+          const keepApps = apps, realApi = api, realBs = buildSendNamed, calls = [];
+          apps = [...apps, { name: 'ZZ Setup', hasAppId: true, rolloutRound: 2, groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+          api = async (u, b) => { if (u === '/api/setup-reapply') { calls.push(u + ':' + b.name); return { ok: true, round: 3 }; } if (u === '/api/app-get') return { ok: true, app: {} }; return realApi(u, b); };
+          buildSendNamed = n => calls.push('build:' + n);
+          try {
+            selected.clear(); selected.add('ZZ Setup'); renderApps(); panelTab = 'overview'; updatePanel(); await sleep(800);
+            const row = [...document.querySelectorAll('#appPanel .kv')].find(k => /Rollout/.test(k.querySelector('.k')?.textContent || ''));
+            r.round = row ? /Round 2/.test(row.textContent) : false;
+            const btn = row && [...row.querySelectorAll('button')].find(b => /Apply again on all PCs/.test(b.textContent));
+            if (btn) { btn.click(); await sleep(200); r.ask = /round 3/.test($('dlgAsk').textContent); $('askOk').click(); await sleep(300); }
+            r.calls = calls.join('|');
+          } finally { api = realApi; buildSendNamed = realBs; apps = keepApps; selected.clear(); renderApps(); }
+          return r;
+        });
+        check(dc.box && /k/.test(dc.colours) && /s/.test(dc.colours) && /v/.test(dc.colours) && dc.clear && dc.round && dc.ask && dc.calls === '/api/setup-reapply:ZZ Setup|build:ZZ Setup',
+          `${label}: the detection script in colour; a set-up app's rollout round, and Apply again on all PCs raises it and builds and sends`, JSON.stringify(dc));
+      }
+      // Review of 2.80.47: an app whose updates aren't managed (any more) keeps Roll back and Delete old versions in its
+      // Versions - they were More menu entries whatever its managed updates.
+      {
+        const rv2 = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const keepApps = apps, realApi = api;
+          apps = [...apps, { name: 'ZZ Old', hasAppId: true, managed: false, wingetId: 'ZZ.Old', previousVersions: ['1.0', '1.5'], groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
+          api = async (u, b) => u === '/api/release-info' ? { ok: true, managed: false } : u === '/api/app-get' ? { ok: true, app: {} } : realApi(u, b);
+          try {
+            openVersionsTab('ZZ Old'); await sleep(900);
+            return [...document.querySelectorAll('#appPanel .ptabbody .vrollout button')].map(b => b.textContent).join('|');
+          } finally { api = realApi; apps = keepApps; selected.clear(); panelTab = 'overview'; renderApps(); updatePanel(); }
+        });
+        check(/Roll back/.test(rv2) && /Delete old versions/.test(rv2) && /Turn on managed updates/.test(rv2), `${label}: an app without managed updates keeps Roll back and Delete old versions in its Versions`, rv2);
+      }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
       // doesn't take a group off, saves one after the other, a failed save puts the box back.
       {
@@ -1661,8 +1705,9 @@ try {
         check(/Ready to send|Ready - no groups|Ready - no assignments|Draft/.test(await page.textContent(`#gridBody tr[data-name="${testApp}"]`)) && (await page.isVisible('#btnNext') || await page.isEnabled('#btnDeploy')), `${label}: a new app shows its stage and the next step (in the row and on the toolbar)`, await page.textContent(`#gridBody tr[data-name="${testApp}"]`));
         await noOverflow('Apps with the side panel'); await unnamed('Apps with the side panel'); await a11y('Apps with the side panel');
         await page.click('#btnMore');
-        const relTip = await page.getAttribute('[data-act="release"]', 'title');
-        check(await page.isDisabled('[data-act="release"]') && /managed updates on/i.test(relTip || ''), `${label}: Release new version is off for an app without managed updates, and says why`, relTip);
+        // 2.80.47: the release steps are one entry, Versions and release... - off for an app not in Intune yet, saying why.
+        const relTip = await page.getAttribute('[data-act="versions"]', 'title');
+        check(await page.isDisabled('[data-act="versions"]') && /isn't in Intune yet/i.test(relTip || '') && !(await page.$('#appMenu [data-act="release"], #appMenu [data-act="promote"], #appMenu [data-act="syncring"]')), `${label}: Versions and release is off for an app not in Intune yet, and says why; the six release entries are gone from the menu`, relTip);
         // 2.61.0: a short menu - the less used and what can't be done now behind More actions, which then lists them all.
         const short = await page.evaluate(() => ({ tucked: [...document.querySelectorAll('#appMenu button[data-more], #appMenu button[data-act]:disabled')].filter(b => b.dataset.act !== 'catalog' && !menuAlways.includes(b.dataset.act)).every(b => b.hidden), always: menuAlways.every(k => { const b = document.querySelector(`#appMenu button[data-act="${k}"]`); return b && !b.hidden; }),
           more: !document.querySelector('#appMenu [data-act="moreacts"]').hidden, icons: document.querySelectorAll('#appMenu button:not([hidden]) svg.mico').length }));
@@ -1670,8 +1715,9 @@ try {
         const full = await page.evaluate(() => ({ open: !document.getElementById('appMenu').hidden, shown: [...document.querySelectorAll('#appMenu button[data-more]')].filter(b => !b.hidden).length, focus: !!(document.activeElement && document.activeElement.hasAttribute('data-more')) }));
         check(short.tucked && short.always && short.more && short.icons > 3 && full.open && full.shown > 3 && full.focus, `${label}: the menu is short, with icons; Retire and both deletes always there; More actions lists the rest`, JSON.stringify({ short, full }));
         // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is. 2.48.2: Release only for apps with managed updates.
-        check(await page.evaluate(() => { const v = a => !document.querySelector(`#appMenu [data-act="${a}"]`).hidden;
-          return !v('watchfetch') && !v('package') && !v('promote') && v('takeversion') && !v('release') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
+        // 2.80.47: the release steps are one entry (Versions and release...) - the six entries are gone.
+        check(await page.evaluate(() => { const v = a => { const b = document.querySelector(`#appMenu [data-act="${a}"]`); return !!b && !b.hidden; };
+          return !v('watchfetch') && !v('package') && !document.querySelector('#appMenu [data-act="promote"], #appMenu [data-act="release"]') && v('takeversion') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
           `${label}: the menu leaves out what can't apply to a Winget app; Fill in details from winget works`);
         await page.keyboard.press('Escape');
         // 2.38.0: Escape gives focus back to what opened the menu; the arrow keys skip what it hides.
