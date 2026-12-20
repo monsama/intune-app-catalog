@@ -607,6 +607,16 @@ try {
         $patch = @(& $calls | Where-Object { $_.method -eq 'PATCH' -and $_.uri -like "*/groups/$groupId" }) | Select-Object -Last 1
         Check ($ren.ok -and $renDone.Poll.result.success -and $patch -and ($patch.body | ConvertFrom-Json).displayName -eq 'SG-ZZ-Renamed') 'step: Rename sends the new name to Entra ID' "$($ren | ConvertTo-Json -Compress) $($renDone.Poll | ConvertTo-Json -Compress -Depth 4) $($renDone.Log)"
         Check (@((Invoke-Api '/api/app-get' @{ name = $linkedName }).app.requiredFor) -contains 'SG-ZZ-Renamed') 'step: ... and the catalog apps that used the group follow'
+        # 2.80.45: the test Graph's call log held by another writer for an instant (the server and a run it starts write it
+        # at once - Windows refuses the second): the call still goes through and is recorded, not failed.
+        if (-not ('IcaTestLock' -as [type])) { Add-Type -TypeDefinition 'public static class IcaTestLock { public static void ReleaseAfter(System.IDisposable d, int ms) { new System.Threading.Thread(() => { System.Threading.Thread.Sleep(ms); d.Dispose(); }).Start(); } }' }
+        $lock = [System.IO.File]::Open($callsFile, 'OpenOrCreate', 'ReadWrite', 'None')
+        [IcaTestLock]::ReleaseAfter($lock, 400)
+        $ren2 = Invoke-Api '/api/group-job' @{ mode = 'Rename'; name = 'SG-ZZ-Renamed'; groupId = $groupId; newName = 'SG-ZZ-Renamed2' }
+        $ren2Done = if ($ren2.ok) { Wait-TestJob $ren2.job }
+        Start-Sleep -Milliseconds 500
+        $patch2 = @(& $calls | Where-Object { $_.method -eq 'PATCH' -and $_.uri -like "*/groups/$groupId" -and $_.body -like '*SG-ZZ-Renamed2*' })
+        Check ($ren2.ok -and $ren2Done.Poll.result.success -and $patch2.Count -eq 1) 'test Graph: a call log held by another writer for an instant - the call goes through and is recorded (2.80.45)' ($ren2Done.Poll.result | ConvertTo-Json -Compress -Depth 4)
         Remove-Item -LiteralPath $callsFile -Force -ErrorAction SilentlyContinue
     }
     else { Write-Host '(Steps that change Intune: skipped - they run in Windows PowerShell.)' -ForegroundColor DarkGray }

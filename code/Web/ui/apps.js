@@ -132,15 +132,29 @@ const filters = {
   // Only apps with managed updates (2.42.1) - the ones Updates lists; a newer winget version of another app is not its work.
   updtodo: a => !!a.managed && (!!a.newerOnWinget || !!a.pilotVersion),
   managed: a => !!a.managed,
-  pilot: a => !!a.pilotVersion,
+  // With Releases' counts too (2.80.45: its tile "in release" is this filter).
+  pilot: a => !!a.pilotVersion || relRowIs(a, 'pilot'),
   // 2.49.1: the views most work starts with.
   unsent: a => !!a.hasAppId && (!!a.unsent || (typeof deliveryToSend === 'function' && deliveryToSend(a))),
   failedinst: a => !!(instCounts && instCounts[a.name] && instCounts[a.name].failed),
+  // 2.80.45: Checks is a filter of the list - the apps Checks found something on (the Checks page keeps the run and the fixes).
+  findings: a => typeof shownFindings === 'function' && shownFindings().some(f => (f.catalogName || f.app) === a.name),
+  // 2.80.45: Releases' tiles are filters of the list (one filter, not a second set of tiles' own) - by the counts Intune gave.
+  'rel:available': a => relRowIs(a, 'available'), 'rel:older': a => relRowIs(a, 'older'), 'rel:failed': a => relRowIs(a, 'failed'),
+  'rel:hold': a => relRowIs(a, 'hold'), 'rel:ready': a => relRowIs(a, 'ready'),
 };
+function relRowIs(a, k) { const x = typeof updRows !== 'undefined' ? updRows.find(r => r.name === a.name) : null; return !!x && typeof updMatchFn === 'function' && updMatchFn(k)(x); }
+// A tile pressed is the filter that shows its apps; the filter chosen shows its tile pressed. Tiles with the same meaning as
+// a filter there was already use it (managed updates, in release).
+const relFilterOf = { managedonly: 'managed', pilot: 'pilot', available: 'rel:available', older: 'rel:older', failed: 'rel:failed', hold: 'rel:hold', ready: 'rel:ready' };
+Object.defineProperty(window, 'updFilter', { configurable: true,
+  get() { const v = $('filter').value; return Object.keys(relFilterOf).find(k => relFilterOf[k] === v) || ''; },
+  set(k) { if (/^view:/.test($('filter').value)) $('search').value = '';   // a saved view's search goes with it
+    $('filter').value = k && relFilterOf[k] ? relFilterOf[k] : 'all'; if (typeof showIntuneOnly !== 'undefined') showIntuneOnly = false; if (typeof updateViewButtons === 'function') updateViewButtons(); } });
 // Views as chips above the list (2.49.1): one click instead of the Show list - each with how many apps it has now.
 // All / in Intune / not in Intune yet are the where-bar's; the names are the Show list's.
 // In pilot and Managed updates stay in the Show list and on Releases (2.80.37: one more chip left no room in the row).
-const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo'];
+const listViews = ['attention', 'unsent', 'nogroups', 'failedinst', 'updtodo', 'findings'];
 function renderViewChips() {
   const box = $('viewChips'); if (!box) return;
   const cur = showIntuneOnly ? '' : $('filter').value;
@@ -150,7 +164,7 @@ function renderViewChips() {
     if (k !== cur && !n) return '';
     // Pressed again: back to all apps. 2.57.1: as the counts beside them - the number first, in the colour of what it
     // means (work to do, a problem), then the words.
-    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info' }[k] || '') : 'zero';
+    const tone = n ? ({ attention: 'warn', unsent: 'info', nogroups: 'warn', failedinst: 'err', updtodo: 'info', findings: 'warn' }[k] || '') : 'zero';
     const t = opt.textContent;
     return el('button', { type: 'button', class: 'wchip ' + tone, 'aria-pressed': String(k === cur), title: `${t}: ${n} - click to show only these apps${k === cur ? ' (again: all apps)' : ''}`, onclick: () => { $('filter').value = k === cur ? 'all' : k; showIntuneOnly = false; $('filter').dispatchEvent(new Event('change')); } },
       el('b', { text: String(n) }), el('span', { text: t.charAt(0).toLowerCase() + t.slice(1) }));
@@ -348,7 +362,7 @@ function renderApps() {
   const f = currentFilter();
   // "only in Intune": just those apps - not the catalog's with them added below.
   // 2.80.44: Releases is this list too - the apps in Intune, narrowed by its tiles (what to release, what is on hold ...).
-  const rel = $('grid').classList.contains('relmode'), relOk = a => !rel || (!!a.hasAppId && (typeof updMatch !== 'function' || updMatch(a.name)));
+  const rel = $('grid').classList.contains('relmode'), relOk = a => !rel || !!a.hasAppId;
   // "Only in Intune" doesn't apply in Releases mode (review): its list was empty there, with no way back.
   const onlyIntune = !rel && typeof showIntuneOnly !== 'undefined' && showIntuneOnly;
   const list = onlyIntune ? [] : apps.filter(a => relOk(a) && f(a) && (!q || (a.name + ' ' + a.wingetId).toLowerCase().includes(q))
@@ -381,15 +395,13 @@ function renderApps() {
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
     // Releases mode (2.80.44): nothing in Intune yet, or nothing its tile chose - said as Releases said it.
     ...(rel && !list.length ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, !apps.some(x => x.hasAppId) ? 'No app is in Intune yet - send one first; its releases show here then. Managed updates (the editor, Updates) release new versions to the pilot groups first.'
-      : updFilter ? 'No app in Intune matches this tile. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
+      : updFilter ? 'No app in Intune matches this view. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
         // Every way back at once (review): the tile, the search and the filter.
-        if (updFilter && $('btnUpdFilterAll')) $('btnUpdFilterAll').click(); updFilter = '';
         $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } }) : ''))]
     : !list.length && apps.length && !onlyIntune ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, 'No app matches the search and filter. ',
       el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
-  // The tile's line counts the rows shown here (review: it counted Releases' own rows, apps outside the catalog too).
-  if (rel && typeof updFilter !== 'undefined' && updFilter && $('updFilterText')) $('updFilterText').textContent = $('updFilterText').textContent.replace(/^\d+ apps?\b/, nWord(list.length, 'app'));
+  renderFindHint();
   $('count').textContent = onlyIntune ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
   for (const th of document.querySelectorAll('#grid th[data-sort]')) {
     th.classList.toggle('sorted', th.dataset.sort === sortKey);
@@ -1300,7 +1312,12 @@ function renderViewOptions() {
   $('savedViews').hidden = !v.length;
 }
 const activeView = () => { const v = $('filter').value; return v.startsWith('view:') ? savedViews().find(x => 'view:' + x.name === v) || null : null; };
-function currentFilter() { const sv = activeView(); return filters[sv ? sv.filter : $('filter').value] || filters.all; }
+function currentFilter() {
+  const sv = activeView(), k = sv ? sv.filter : $('filter').value;
+  // Releases' filters need Intune's counts (review 2.80.45): read once when one is chosen before Releases was opened.
+  if (/^rel:/.test(k) && typeof updLoadedAt !== 'undefined' && !updLoadedAt && !updLoading && typeof loadUpdates === 'function') loadUpdates(false);
+  return filters[k] || filters.all;
+}
 function updateViewButtons() {
   const sv = activeView();
   $('btnDeleteView').hidden = !sv;
@@ -1633,17 +1650,28 @@ for (const th of document.querySelectorAll('#grid th[data-sort]')) th.addEventLi
 });
 let searchTimer = null;
 $('search').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(renderApps, 120); });
+// The filter "Checks found something" (2.80.45): how many, and the way to the Checks page (all findings, the fixes, the run).
+function renderFindHint() {
+  const on = $('filter').value === 'findings' && !$('grid').classList.contains('relmode'), box = $('findHint'); if (!box) return;
+  box.hidden = !on; if (!on) return;
+  const n = typeof shownFindings === 'function' ? shownFindings().length : 0;
+  $('findHintText').textContent = n ? `Checks found ${nWord(n, 'thing')} to look at - the apps they are about are listed; each app's panel shows its own.` : 'Checks found nothing to look at (or hasn\'t run yet).';
+}
+$('btnFindOpen').addEventListener('click', () => showView('checks'));
+$('btnFindRun').addEventListener('click', () => { showView('checks'); $('btnRunChecks').click(); });
 $('filter').addEventListener('change', () => {
   showIntuneOnly = false;
   const sv = activeView();
   if (sv) $('search').value = sv.search || '';
   renderApps(); updateViewButtons();
+  // Releases' tiles show the filter chosen here pressed.
+  if (typeof renderUpdTiles === 'function' && typeof updRows !== 'undefined' && updRows.length) { renderUpdTiles(); renderUpdates(); }
 });
 $('search').addEventListener('input', updateViewButtons);
 document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && !$('viewApps').hidden && !document.querySelector('dialog[open]:not(#dlgRun):not(.minimized)')) { e.preventDefault(); $('search').focus(); }
   // Reload starts from nothing selected (2.38.62), like the button.
-  if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; appReloadAsked = true; loadApps(); loadState(); }
+  if (e.key === 'F5') { e.preventDefault(); selected.clear(); lastClicked = null; appReloadAsked = true; loadApps(); loadState(); if ($('grid').classList.contains('relmode') && typeof loadUpdates === 'function') loadUpdates(true); }
   // Ctrl+S in the app editor saves it (the form's own submit, with its checks).
   // Only when the editor is the dialog on top - not under a question, the history or the code editor.
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && $('dlgApp').open && wcStack.filter(d => d.open && !d.classList.contains('minimized')).pop() === $('dlgApp')) { e.preventDefault(); if (e.shiftKey) $('btnSaveSendApp').click(); else $('appForm').requestSubmit(); return; }
@@ -2877,7 +2905,8 @@ $('btnAppsReload').addEventListener('click', async () => {
   const b = $('btnAppsReload'); b.disabled = true; b.classList.add('spin');
   // A fresh start (2.38.62): the ticks go - an action afterwards mustn't hit apps ticked before the reload.
   selected.clear(); lastClicked = null; renderApps(); updateActions();
-  try { await Promise.all([loadApps(), loadIntuneIds(true), loadState()]); toast('Read again.'); } finally { b.disabled = false; b.classList.remove('spin'); }
+  // In Releases mode it reads Intune's counts too (2.80.45: one Reload in the toolbar).
+  try { await Promise.all([loadApps(), loadIntuneIds(true), loadState(), ...($('grid').classList.contains('relmode') && typeof loadUpdates === 'function' ? [loadUpdates(true)] : [])]); toast('Read again.'); } finally { b.disabled = false; b.classList.remove('spin'); }
 });
 
 // Fill in details: the Intune fields still empty, from winget (and the owner from Settings) - the catalog only;

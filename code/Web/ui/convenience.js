@@ -285,6 +285,13 @@ async function loadHome(fresh) {
   homeIntuneWaiting = false;
   if (q.ok) homeIntune = q;
   renderHome();
+  // The trend of devices on the current version (2.80.45: on Home - it was under Releases' list), its last point the
+  // tile's live value (as 2.51.2 made it), the nightly points read at most every 5 minutes.
+  if (typeof loadTrend === 'function' && state && state.configured) {
+    const s = q.ok && q.summary;
+    if (s && s.onCurrentPercent !== null && s.onCurrentPercent !== undefined) trendNow = { percent: s.onCurrentPercent, devices: s.devices };
+    loadTrend(trendNow, 300000);
+  }
 }
 let homeIntuneWaiting = false;
 // Put aside on Home (2.48.2): an item someone has seen stays away until what it says changes (kept in this browser).
@@ -384,7 +391,7 @@ function renderHome() {
     }],
     // 2.64.0: a pinned version winget no longer has - winget's newest released on the fast track (pilot for hours, then everyone).
     'do:releasegone': ['Release newest...', x => { const n = itemNames(x); if (n.length === 1) openRelease(n[0], { fast: true }); else { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); } }],
-    // 2.80.15: names on devices the nightly run found - the same list as Releases > More > Names on devices.
+    // 2.80.15: names on devices the nightly run found - the same list as Releases > Release tools > Names on devices.
     'do:invnames': ['Use these names...', () => openInventoryNames()],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:aspackage': ['Send as package...', x => { const n = itemNames(x)[0]; if (n) sendAsPackage(n); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
     'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
@@ -647,7 +654,7 @@ function homeAct(x) {
   else if (x.do === 'advance') { if (x.pilot) advanceRelease(x.app, x.pilot); else openAppPage(x.app, 'versions'); }
   else if (x.do === 'send') openDeploy([x.app]);
   else if (x.do === 'faildevices') openAppPage(x.app, 'devices');
-  // 2.80.15: the name devices list it under - taken as its name on devices (as Releases > More > Names on devices does), then sent.
+  // 2.80.15: the name devices list it under - taken as its name on devices (as Releases > Release tools > Names on devices does), then sent.
   else if (x.do === 'usename') {
     ask(`Use "${x.name}" as ${x.app}'s name on devices?\n\nIts detection and the inventory then look for that name. Send settings takes it to Intune.`).then(async yes => {
       if (!yes) return;

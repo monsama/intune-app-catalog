@@ -255,7 +255,15 @@ function global:Invoke-MgGraphRequest {
     $state = $global:TestGraphState
     $bodyText = if ($null -eq $Body) { '' } elseif ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 20 -Compress }
     $call = @{ method = $Method.ToUpperInvariant(); uri = $Uri; body = $bodyText } | ConvertTo-Json -Compress
-    Add-Content -LiteralPath $state.Calls -Value $call -Encoding UTF8
+    # The test server and a run it starts (the nightly run) write this file at once: Windows refuses the second writer for an
+    # instant (Windows PowerShell 5.1 in CI). A short retry - each call is still recorded, a collision never fails the call.
+    if ($state.Calls) {
+        for ($try = 0; $try -lt 20; $try++) {
+            try { Add-Content -LiteralPath $state.Calls -Value $call -Encoding UTF8 -ErrorAction Stop; break }
+            catch [System.IO.IOException] { Start-Sleep -Milliseconds 50 }
+            catch { break }
+        }
+    }
     $answer = Get-WebTestGraphMemoryAnswer -Answers $state.Answers -Path $env:INTUNE_CATALOG_TEST_GRAPH -Method $Method -Uri $Uri -BodyText $bodyText
     if (-not $answer) { $answer = Get-WebTestGraphAnswer -Answers $state.Answers -Method $Method.ToUpperInvariant() -Uri $Uri -Counters $state.Counters }
     if ($answer.Status -ge 300) { throw "Response status code does not indicate success: $($answer.Status) ($($answer.Reason)). $($answer.Text)" }

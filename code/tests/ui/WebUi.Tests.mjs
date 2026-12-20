@@ -344,10 +344,10 @@ try {
       check(await page.isVisible('#appSeg') && await page.getAttribute('#segApps', 'aria-selected') === 'true', `${label}: Apps shows All apps | Updates, All apps chosen`);
       await page.click('#segUpdates');
       check(await page.getAttribute('#tabApps', 'aria-selected') === 'true' && await page.getAttribute('#segUpdates', 'aria-selected') === 'true', `${label}: Updates keeps the Apps tab selected`);
-      check(await page.isHidden('#btnUpdReleaseAll') && await page.isHidden('#updFilterBar'), `${label}: Updates offers Release all only when there is something to release`);
+      check(await page.isHidden('#btnUpdReleaseAll') && await page.isHidden('#btnAddApp') && await page.isVisible('#btnUpdMore'), `${label}: Releases offers Release all only when there is something to release; its tools are in the Apps toolbar, Add apps gives way`);
       await page.waitForFunction(() => !/Reading/.test(document.getElementById('updNote').textContent));
       // 2.80.44: Releases is the Apps list in its Releases mode - its empty text in the list.
-      check(/No app is in Intune yet/.test(await page.textContent('#gridBody')) && await page.isVisible('#relHead') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Releases explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
+      check(/No app is in Intune yet/.test(await page.textContent('#gridBody')) && await page.isVisible('#relSteps') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Releases explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');
       // 2.80.44: the Rollout column - a version in release with its ring and verdict; Everyone once it is out; Releases' tiles
       // narrow the list (the old Releases table and its row icons are gone - its steps are the list's next step and the panel's Rollout).
@@ -362,7 +362,7 @@ try {
         updFilter = 'pilot'; renderApps(); r.filtered = [...document.querySelectorAll('#gridBody tr[data-name]')].map(t => t.dataset.name).join('|');
         updFilter = ''; apps = keepApps; updRows = keepRows; renderApps(); return r;
       });
-      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /Everyone/.test(roll.out) && /4 devices/.test(roll.out) && roll.filtered === 'ZZ Menu', `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
+      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /Everyone/.test(roll.out) && /4 devices/.test(roll.out) && roll.filtered.split('|').includes('ZZ Menu') && !roll.filtered.includes('ZZ Out'), `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
       // Review of 2.80.44: Releases' head and trend sit outside the list-and-panel grid (open panel: they took its column);
       // the Rollout cell keeps what the old table showed (failed with Why, the test tenant's gate, superseded, notes, the
       // reason on hold); an empty list always has a way back (search too); "Only in Intune" doesn't empty it.
@@ -388,13 +388,59 @@ try {
       });
       check(rv.headOut && /on hold/.test(rv.hold) && /Too many failed installs/.test(rv.hold) && rv.noFailNote && /test tenant: not installed/.test(rv.gate) && /replaces 2\.5 \+1/.test(rv.gate) && /own release rule/.test(rv.gate)
         && rv.resetShown && rv.searchCleared && rv.onlyIgnored, `${label}: Releases mode - head outside the panel grid, Rollout keeps gate/superseded/notes/hold reason (+N more), an empty list resets the search, Only in Intune ignored`, JSON.stringify(rv));
+      // 2.80.45: one toolbar (Releases' steps and its status line in the Apps toolbar, one Reload), Releases' tiles are the
+      // list's filter (a tile pressed = its filter chosen, and back), the old table gone, Checks a filter with the way to its
+      // page, the trend on Home.
+      const cons = await page.evaluate(async () => {
+        const sleep = ms => new Promise(res => setTimeout(res, ms));
+        const keepApps = apps, keepRows = updRows, keepFind = findings;
+        apps = [...apps, { name: 'ZZ H2', hasAppId: true, managed: true, version: '1.0', groups: [] }, { name: 'ZZ E2', hasAppId: true, managed: true, version: '2.0', groups: [] }];
+        updRows = [{ name: 'ZZ H2', current: '1.0', deployed: true, managed: true, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'hold', reason: 'x' }, previous: [], available: '', older: null },
+          { name: 'ZZ E2', current: '2.0', deployed: true, managed: true, pilot: null, previous: [], available: '', older: null }];
+        renderApps(); renderUpdates();
+        const r = {}, names = () => [...document.querySelectorAll('#gridBody tr[data-name]')].map(t => t.dataset.name);
+        const holdChip = () => [...$('updChips').querySelectorAll('button')].find(b => /on hold/.test(b.textContent));
+        holdChip().click(); await sleep(100);
+        r.filterHold = $('filter').value === 'rel:hold'; r.rows = names().join('|'); r.pressed = holdChip().getAttribute('aria-pressed') === 'true';
+        $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); await sleep(100);
+        r.unpressed = !$('updChips').querySelector('[aria-pressed="true"]');
+        $('filter').value = 'rel:hold'; $('filter').dispatchEvent(new Event('change')); await sleep(100);
+        r.selectPresses = holdChip().getAttribute('aria-pressed') === 'true';
+        $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change'));
+        const bar = document.querySelector('#viewApps > .toolbar');
+        r.oneBar = bar.contains($('relSteps')) && bar.contains($('updNote')) && !document.querySelector('#viewUpdates .toolbar') && !$('updGrid') && !$('updFilterBar') && $('btnUpdReload').hidden;
+        r.oneNote = getComputedStyle($('whereNote')).display === 'none';
+        showView('apps'); findings = [{ app: 'ZZ H2', area: 'Assignments', problem: 'Required for - catalog: A | Intune: B' }];
+        $('filter').value = 'findings'; $('filter').dispatchEvent(new Event('change')); await sleep(100);
+        r.findRows = names().join('|'); r.hint = !$('findHint').hidden && /Checks found 1 thing/.test($('findHintText').textContent);
+        r.noSeg = !$('segChecks');
+        $('btnFindOpen').click(); await sleep(100); r.opens = !$('viewChecks').hidden;
+        findings = keepFind; showView('apps'); $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change'));
+        r.findHidden = $('findHint').hidden;
+        r.trendHome = !!$('updTrend').closest('#viewHome');
+        // Review of 2.80.45: a Releases tile's filter stays in Releases; Checks keeps a segment reachable by Tab; the hint
+        // follows the filter however it is set; the app page has no dead Rollout jump; the trend's points read once a while.
+        showView('updates'); updFilter = 'hold'; showView('apps'); r.relReset = $('filter').value === 'all';
+        showView('checks'); r.segTab = [...document.querySelectorAll('#appSeg .segbtn')].some(b => b.tabIndex === 0); showView('apps');
+        $('filter').value = 'findings'; renderApps(); const hintOn = !$('findHint').hidden; $('filter').value = 'all'; renderApps(); r.hintFollows = hintOn && $('findHint').hidden;
+        r.noRolloutJump = !$('aptab-rollout') && !document.querySelector('.aptab[data-tab="rollout"]');
+        let calls = 0; const realApi = api; api = async (u, b) => { if (u === '/api/updates-trend') calls++; return realApi(u, b); };
+        trendRaw = null; await loadTrend(null, 300000); await loadTrend(null, 300000); api = realApi; r.trendCached = calls === 1;
+        // Last: Reload reads the catalog again (the test's apps go).
+        showView('updates'); let n = 0; const realLoad = loadUpdates; loadUpdates = async () => { n++; };
+        $('btnAppsReload').click(); await sleep(400); loadUpdates = realLoad; r.reload = n >= 1;
+        apps = keepApps; updRows = keepRows; showView('updates'); renderApps(); renderUpdates(); return r;
+      });
+      check(cons.relReset && cons.segTab && cons.hintFollows && cons.noRolloutJump && cons.trendCached && cons.filterHold && cons.rows === 'ZZ H2' && cons.pressed && cons.unpressed && cons.selectPresses && cons.oneBar && cons.oneNote && cons.reload && cons.findRows === 'ZZ H2' && cons.hint && cons.noSeg && cons.opens && cons.findHidden && cons.trendHome,
+        `${label}: one toolbar and status line, one Reload, Releases' tiles are the list's filter, Checks a filter with the way to its page, the trend on Home`, JSON.stringify(cons));
       // 2.38.118: the trend is drawn at the plot's own width, never stretched up (text and height grew with it).
       // Drawn while the page is hidden, it waits and draws once the plot has a width.
-      await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewApps').hidden = true;
-        trendPoints = [{ day: '2026-11-30', percent: 90, devices: 10 }, { day: '2026-12-01', percent: 100, devices: 12 }]; drawTrend(); $('viewApps').hidden = false; });
+      await page.evaluate(() => { $('updTrend').hidden = false; $('updTrendPlot').replaceChildren(); $('viewHome').hidden = true;
+        trendPoints = [{ day: '2026-11-30', percent: 90, devices: 10 }, { day: '2026-12-01', percent: 100, devices: 12 }]; drawTrend(); $('viewHome').hidden = false; });
       await page.waitForFunction(() => !!document.querySelector('#updTrendPlot svg'), null, { timeout: 5000 }).catch(() => {});
       const tr = await page.evaluate(() => { const s = document.querySelector('#updTrendPlot svg'), p = $('updTrendPlot'); return s ? { w: +s.getAttribute('width'), pw: p.clientWidth, h: s.getBoundingClientRect().height } : null; });
-      check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118)`, JSON.stringify(tr));
+      await page.evaluate(() => showView('updates'));
+      check(tr && Math.abs(tr.w - tr.pw) <= 1 && tr.h <= 161, `${label}: the trend is drawn at the plot's width, not stretched (2.38.118) - on Home since 2.80.45`, JSON.stringify(tr));
       await page.evaluate(() => { $('updTrend').hidden = true; trendPoints = []; });
       // 2.39.0: the Devices page, the bell, Installed in the list, an empty search's way back.
       const v39 = await page.evaluate(() => {
@@ -511,9 +557,13 @@ try {
         for (let i = 0; i < 40 && !document.querySelector('.apinvtable'); i++) await new Promise(r => setTimeout(r, 50));
         const t = document.querySelector('.apinv') ? document.querySelector('.apinv').textContent : '';
         const pills = [...document.querySelectorAll('.apinvtable .pill')].map(p => p.textContent).join(',');
+        // 2.80.45: where its release stands is the top of Versions, and is read again after a change (it was the Rollout part).
+        const top = !!document.querySelector('#apsec-versions .apsecbody > .vrollout + .vlist');
+        let ro = 0; const realRo = panelRollout; panelRollout = async () => { ro++; }; appPageRefresh(); panelRollout = realRo;
         $('btnApBack').click(); apps = was; api = wasApi; renderApps();
-        return { t, pills };
+        return { t, pills, top, refreshed: ro >= 1 };
       });
+      check(invUi.top && invUi.refreshed, `${label}: the app page's Versions starts with where its release stands, read again after a change (2.80.45)`, JSON.stringify(invUi));
       check(/3 on an older version than 2\.0/.test(invUi.t) && invUi.pills === 'current,older' && /ZZ Inv Helper \(2\)/.test(invUi.t), `${label}: an app's Versions shows the versions on devices, compared - another product apart (2.46.0)`, JSON.stringify(invUi));
       // 2.38.132: a dependency not in Intune yet is said where it is ticked.
       const depNote = await page.evaluate(() => {
@@ -545,7 +595,7 @@ try {
       await page.evaluate(had => { if (had) $('viewGroups').classList.add('noconn'); showView('updates'); }, hadNoconn);
 
       // Checks: runs, and says Intune wasn't checked.
-      await page.click('#tabApps'); await page.click('#segChecks');
+      await page.click('#tabApps'); await page.evaluate(() => showView('checks'));   // 2.80.45: no segment - the filter, Home and Run checks lead there
       await page.click('#btnRunChecks');
       await page.waitForFunction(() => document.getElementById('btnRunChecks').textContent === 'Run checks');
       // 2.32.0: said once - in the empty state, not again in the note above it.
@@ -1098,7 +1148,7 @@ try {
       await a11y('Changes to send card');
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
       await page.evaluate(`api = window.__api; apps = apps.filter(a => a.name !== 'ZZ Unsent'); renderApps();`);
-      await page.click('#tabApps'); await page.click('#segChecks');
+      await page.click('#tabApps'); await page.evaluate(() => showView('checks'));   // 2.80.45: no segment - the filter, Home and Run checks lead there
 
       // Groups and Platform scripts: empty, explained.
       await page.click('#tabGroups');
@@ -1362,15 +1412,14 @@ try {
         // 2.80.37: the side panel's tabs - Overview, Rollout (where its release stands), Versions; back to Overview.
         {
           const tabs = await page.evaluate(() => [...document.querySelectorAll('#appPanel .ptab')].map(b => b.textContent).join('|'));
-          await page.click('#appPanel .ptab[data-ptab="rollout"]');
-          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && !/Reading/.test(b.textContent) && b.textContent.trim().length > 20; }, null, { timeout: 15000 });
-          const roll = await page.evaluate(() => ({ text: document.querySelector('#appPanel .ptabbody').textContent, ovHidden: document.querySelector('#appPanel .ptabov').hidden }));
+          // 2.80.45: Rollout is the top of Versions - one tab.
           await page.click('#appPanel .ptab[data-ptab="versions"]');
-          await page.waitForFunction(() => /In Intune|Earlier versions/.test(document.querySelector('#appPanel .ptabbody').textContent), null, { timeout: 15000 });
+          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && b.querySelector('.vrollout') && !/Reading/.test(b.querySelector('.vrollout').textContent) && b.querySelector('.vrollout').textContent.trim().length > 20 && /In Intune|Earlier versions/.test(b.textContent); }, null, { timeout: 15000 });
+          const roll = await page.evaluate(() => ({ text: document.querySelector('#appPanel .ptabbody .vrollout').textContent, ovHidden: document.querySelector('#appPanel .ptabov').hidden, order: !!document.querySelector('#appPanel .ptabbody > .vrollout + .vlist') }));
           await a11y('the side panel, Versions');
           await page.click('#appPanel .ptab[data-ptab="overview"]');
           const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
-          check(/^Overview\|Rollout\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
+          check(/^Overview\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && roll.order && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
         }
         // 2.80.41: Add apps > More sources - the other ways in, listed; the add button off there. The panel shows
         // the app's own Checks findings with their way to Checks.
@@ -1477,9 +1526,12 @@ try {
             const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
             const widths = sel => [...document.querySelectorAll(sel)].filter(b => b.offsetParent !== null).map(b => Math.round(b.getBoundingClientRect().width));
             const same = w => w.length > 1 && Math.max(...w) - Math.min(...w) <= 1;
-            openReports(); await frame(); const rep = widths('#reportsList li > .btn'); $('dlgReports').close();
-            openRemoveWizard(n); await frame(); const rem = widths('#rwList li > .btn'); $('dlgRemoveWiz').close();
-            openAdd(); await frame(); const foot = widths('#dlgAdd .actions > .btn'); showAddSrc('more'); await frame(); const more = widths('#amList li > .btn'); $('dlgAdd').close();
+            // Settled (CI): a font that comes in after the dialog opened grows a button, and the group is measured again -
+            // up to 1.5 s for that; a group that stays uneven still fails.
+            const settled = async sel => { let w = widths(sel); for (let i = 0; i < 30 && !same(w); i++) { await frame(); await new Promise(r => setTimeout(r, 30)); w = widths(sel); } return w; };
+            openReports(); await frame(); const rep = await settled('#reportsList li > .btn'); $('dlgReports').close();
+            openRemoveWizard(n); await frame(); const rem = await settled('#rwList li > .btn'); $('dlgRemoveWiz').close();
+            openAdd(); await frame(); const foot = await settled('#dlgAdd .actions > .btn'); showAddSrc('more'); await frame(); const more = await settled('#amList li > .btn'); $('dlgAdd').close();
             return { rep, rem, more, foot, ok: [rep, rem, more, foot].every(same) };
           }, testApp);
           check(eq.ok, `${label}: the buttons of one group in a dialog are one width (Reports, Remove, More sources, Add apps' foot)`, JSON.stringify(eq));

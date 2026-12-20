@@ -36,8 +36,8 @@ Tick each step; if one doesn't do what it says, note what you saw (a screenshot 
 
 ### Release a newer version
 8. [ ] Releases: the test app shows the newer winget version. *Release...* sends it to the pilot groups.
-9. [ ] The side panel's *Rollout* tab shows it in the pilot, with its status (*Waiting* / *Ready*).
-10. [ ] After the PC installed it: *Promote...* (or *Next ring...*) gives it to everyone; Rollout shows *Everyone has* the new version.
+9. [ ] The side panel's *Versions* tab shows it in the pilot at its top, with its status (*Waiting* / *Ready*).
+10. [ ] After the PC installed it: *Promote...* (or *Next ring...*) gives it to everyone; Versions shows *Everyone has* the new version.
 
 ### Older versions and removal
 11. [ ] Bring up to date: from the device page (*Bring up to date...*) and from the app (Releases > the app's row) - both
@@ -234,7 +234,7 @@ group with another device.
 - [ ] **Send to Intune** - one app in Intune under the catalog's name. On the
       `ZZ-Test-B` device, that exact version installs and Intune reports it
       installed (the detection script works under SYSTEM).
-- [ ] More > Whole catalog > **Check winget for new versions** - the app shows
+- [ ] Releases > Release tools > **Check winget for new versions** (or More > Whole catalog) - the app shows
       "-> newest".
 - [ ] **More > Release new version...** with the newest version - a second
       app "*name version (pilot)*" appears in the portal. It supersedes the
