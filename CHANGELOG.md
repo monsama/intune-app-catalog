@@ -4,12 +4,17 @@
 
 - Releases is the Apps list. Apps > Releases shows the same table, the same search, selection and side panel, in its Releases mode:
   - The columns Rollout and On older versions are added. Rollout shows the version in release with its ring and its verdict, "Everyone" once a version is out, a newer version ready to release, "as a package" and "updates itself?". On older versions shows the devices, and a click opens Bring up to date.
-  - Source, Assignments, App ID and Sent are left out.
+  - Source, Assignments, Stage, App ID and Sent are left out (Next step and Rollout cover Stage), so the table fits a 1440 px window.
   - Releases' steps (Release all, Promote ready, Check winget, More), its number chips and the trend are above the list. A chip narrows the list, as it narrowed Releases' own table.
   - A release's steps are each app's Next step and the side panel's Rollout.
   - The list shows the apps in Intune. With none yet, it says how to start.
   Releases' own table is gone; its data refreshes after a release, promote or withdraw.
-- One component for an app's groups: the side panel's Required, Available, Uninstall and Excluded use the same group boxes as the editor and Add apps - chips with x, "Add...", the same group suggestions - and save at once.
+  - Rollout also keeps what Releases' table showed: the test tenant's gate, the versions a release replaced, the reason a release is on hold or waiting, and its notes (detects no version, download gone, own release rule, released automatically). They fit on one line under the release; more than two become "+N more" with the rest in its tooltip. Failed devices stay in the Installed column.
+  - Every row is two lines high. On a window narrower than 2200 px the ring line shows only the current ring; its tooltip lists them all.
+  - The head and trend sit above the list and the side panel, so an open panel no longer pushes them aside.
+  - An empty list always offers Show all, which clears the tile, the search and the filter. "Only in Intune" doesn't apply there.
+  - Rollout shows "…" while the counts load. Sorted by a Releases column, the list goes back to by name outside Releases.
+- One component for an app's groups: the side panel's Required, Available, Uninstall and Excluded use the same group boxes as the editor and Add apps - chips with x, "Add...", the same group suggestions - and save at once. Changes save one after the other; a failed save puts the box back. Backspace doesn't take a group off there (one key would remove an assignment).
 - The bell offers the last bulk change's Undo for 15 minutes after the change. Its own message offers it at once, and Activity > Catalog changes keeps it without a time limit.
 - Home's Needs attention buttons are one width again, so they line up. A test checks it.
 

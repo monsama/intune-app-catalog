@@ -19,7 +19,7 @@ async function loadUpdates(force) {
     const r = await api('/api/updates-overview');
     if (!r.ok) { $('updNote').textContent = r.error; if (!updRows.length) { $('updBody').replaceChildren(); $('updTiles').replaceChildren(); $('updTiles').closest('.updsbar').hidden = true; } return; }
     // 2.80.41: the Apps list shows older versions from it - drawn again once they are read.
-    updRows = r.rows; updLoadedAt = Date.now(); if (typeof renderApps === 'function') renderApps(); updRings = (r.rings || []).map(x => x.name); updRingGroups = (r.rings || []).map(x => x.groups || []); refreshPilotGroups().then(() => { renderUpdates(); });
+    updRows = r.rows; updLoadedAt = Date.now(); updRings = (r.rings || []).map(x => x.name); updRingGroups = (r.rings || []).map(x => x.groups || []); if (typeof renderApps === 'function') renderApps(); refreshPilotGroups().then(() => { renderUpdates(); });
     const rings = (r.rings || []).length > 1 ? ` Release rings: ${r.rings.map(x => x.name).join(' > ')} > everyone.` : '';
     // 2.57.0: a short line - when the counts were read, and winget if it was never asked; the whole sentence is its tooltip.
     const watchesWinget = typeof apps !== 'undefined' && apps.some(a => a.wingetId || a.watchWinget);
@@ -789,7 +789,8 @@ for (const th of document.querySelectorAll('#updGrid th[data-usort]')) { th.tabI
 // there in Releases mode; its own table stays hidden (its data and steps are the Apps list's now).
 {
   const head = el('div', { id: 'relHead', class: 'relhead' });
-  const where = document.querySelector('#viewApps .tablewrap');
+  // Outside the list-and-panel grid (review): inside it, they took the panel's column when the panel was open.
+  const where = document.querySelector('#viewApps .appsplit') || document.querySelector('#viewApps .tablewrap');
   for (const n of [document.querySelector('#viewUpdates > .toolbar'), document.querySelector('#viewUpdates > .updsbar'), $('updFilterBar')]) if (n) head.append(n);
   if (where) where.before(head);
   const trend = $('updTrend'); if (trend && where) where.after(trend);

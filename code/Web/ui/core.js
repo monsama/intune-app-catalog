@@ -590,10 +590,13 @@ function showView(v) {
   const relWas = $('grid').classList.contains('relmode');
   $('viewApps').hidden = v !== 'apps' && v !== 'updates';
   $('viewApps').classList.toggle('relmode', v === 'updates'); $('grid').classList.toggle('relmode', v === 'updates');
+  // Its counts asked for first (review): the Rollout column says "…" while they come, not "-".
+  if (v === 'updates') loadUpdates(false);
+  // Sorted by a Releases column, the list goes back to by name outside it (those columns are hidden there).
+  if (relWas && v !== 'updates' && typeof sortKey !== 'undefined' && ['rollout', 'older'].includes(sortKey)) { sortKey = 'name'; sortDesc = false; }
   if (relWas !== (v === 'updates') && typeof renderApps === 'function' && typeof apps !== 'undefined') renderApps();
   $('viewChecks').hidden = v !== 'checks';
   $('viewUpdates').hidden = true;
-  if (v === 'updates') loadUpdates(false);
   $('viewScripts').hidden = v !== 'scripts';
   $('viewGroups').hidden = v !== 'groups';
   $('viewDevices').hidden = v !== 'devices';

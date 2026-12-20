@@ -349,7 +349,9 @@ function renderApps() {
   // "only in Intune": just those apps - not the catalog's with them added below.
   // 2.80.44: Releases is this list too - the apps in Intune, narrowed by its tiles (what to release, what is on hold ...).
   const rel = $('grid').classList.contains('relmode'), relOk = a => !rel || (!!a.hasAppId && (typeof updMatch !== 'function' || updMatch(a.name)));
-  const list = (typeof showIntuneOnly !== 'undefined' && showIntuneOnly) ? [] : apps.filter(a => relOk(a) && f(a) && (!q || (a.name + ' ' + a.wingetId).toLowerCase().includes(q))
+  // "Only in Intune" doesn't apply in Releases mode (review): its list was empty there, with no way back.
+  const onlyIntune = !rel && typeof showIntuneOnly !== 'undefined' && showIntuneOnly;
+  const list = onlyIntune ? [] : apps.filter(a => relOk(a) && f(a) && (!q || (a.name + ' ' + a.wingetId).toLowerCase().includes(q))
     && gq.every(g => (a.groups || []).some(x => x.toLowerCase().includes(g))));
   list.sort((x, y) => {
     const a = sortValue(x, sortKey), b = sortValue(y, sortKey);
@@ -375,23 +377,28 @@ function renderApps() {
     // Double-click opens the editor (back in 2.51.2 - 2.50.0 opened the app's page, which is the name's link).
     tr.addEventListener('dblclick', () => openEditor(a.name));
     return tr;
-  }), ...(typeof intuneOnlyRows === 'function' ? intuneOnlyRows(q) : []),
+  }), ...(typeof intuneOnlyRows === 'function' && !rel ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
     // Releases mode (2.80.44): nothing in Intune yet, or nothing its tile chose - said as Releases said it.
     ...(rel && !list.length ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, !apps.some(x => x.hasAppId) ? 'No app is in Intune yet - send one first; its releases show here then. Managed updates (the editor, Updates) release new versions to the pilot groups first.'
-      : updFilter ? 'No app in Intune matches this tile. ' : 'No app in Intune matches the search and filter. ', updFilter ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => $('btnUpdFilterAll').click() }) : ''))]
-    : !list.length && apps.length && !showIntuneOnly ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, 'No app matches the search and filter. ',
+      : updFilter ? 'No app in Intune matches this tile. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
+        // Every way back at once (review): the tile, the search and the filter.
+        if (updFilter && $('btnUpdFilterAll')) $('btnUpdFilterAll').click(); updFilter = '';
+        $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } }) : ''))]
+    : !list.length && apps.length && !onlyIntune ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, 'No app matches the search and filter. ',
       el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
-  $('count').textContent = showIntuneOnly ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
+  // The tile's line counts the rows shown here (review: it counted Releases' own rows, apps outside the catalog too).
+  if (rel && typeof updFilter !== 'undefined' && updFilter && $('updFilterText')) $('updFilterText').textContent = $('updFilterText').textContent.replace(/^\d+ apps?\b/, nWord(list.length, 'app'));
+  $('count').textContent = onlyIntune ? `${intuneOnly().win.length} only in Intune` : list.length === apps.length ? `${apps.length} app${apps.length === 1 ? '' : 's'}` : `${list.length} of ${apps.length} app${apps.length === 1 ? '' : 's'}`;
   for (const th of document.querySelectorAll('#grid th[data-sort]')) {
     th.classList.toggle('sorted', th.dataset.sort === sortKey);
     th.classList.toggle('desc', th.dataset.sort === sortKey && sortDesc);
   }
   syncSel(); updateActions();
   // "only in Intune" shows its rows also with an empty catalog (adding them is how a new catalog starts).
-  $('emptyState').hidden = apps.length > 0 || showIntuneOnly;
-  $('grid').hidden = apps.length === 0 && !showIntuneOnly;  updateTenantBanner();
+  $('emptyState').hidden = apps.length > 0 || onlyIntune;
+  $('grid').hidden = apps.length === 0 && !onlyIntune;  updateTenantBanner();
   relaxSoon($('grid'));
 }
 function selectRow(name, e) {
@@ -2755,16 +2762,30 @@ function rolloutCell(a) {
   if (!a.hasAppId) return el('span', { class: 'muted', text: 'not in Intune' });
   if (!u) return el('span', { class: 'muted', text: typeof updLoading !== 'undefined' && updLoading ? '…' : '-' });
   const p = u.pilot;
+  // The notes, most important first. What the old Releases table showed besides (review): the reason a release is on
+  // hold or waiting, failed devices (why), the test tenant's gate, the versions it replaced, and its notes (detects no
+  // version, download gone, own release rule, released automatically) - failed devices are the Installed column's.
+  // One line of them under the release (every row two lines, as Releases' table had); one shows, the rest are one "+N".
+  const notes = [];
+  if (p && p.reason && ['hold', 'wait'].includes(p.action)) notes.push(el('span', { class: 'relnote why', text: p.reason, title: p.reason }));
+  if (u.gate) notes.push(el('span', { class: 'relnote warntext', text: 'test tenant: ' + u.gate, title: `Held back by the test tenant: ${u.gate}` }));
+  if (!p && u.managed && typeof selfUpdHint === 'function' && selfUpdHint(u)) notes.push(el('span', { class: 'relnote warntext', text: 'updates itself?', title: `${u.newerDevices} devices have a newer version than ${u.current} (Intune's inventory) - the app probably updates itself.` }));
+  // Releases' notes (2.58.0) - sent as a package.
+  if (!p && u.managed && u.delivery === 'package') notes.push(el('span', { class: 'relnote', text: 'as a package', title: 'Its installer is in its Intune package (downloaded here and checked against winget\'s SHA256) - the devices don\'t run winget for it.' }));
+  if (typeof updNotes === 'function') for (const x of updNotes(u)) if (x.classList.contains('pill') && !/^\+\d+ more$/.test(x.textContent)) notes.push(el('span', { class: 'relnote', text: x.textContent, title: x.title }));
+  if ((u.previous || []).length) notes.push(el('span', { class: 'relnote', text: 'replaces ' + u.previous[u.previous.length - 1] + (u.previous.length > 1 ? ` +${u.previous.length - 1}` : ''), title: 'Superseded versions (roll back goes to the last): ' + u.previous.join(', ') }));
+  const line = el('span', { class: 'rl2' }, ...(notes.length > 2 ? [notes[0], el('span', { class: 'relnote more', text: `+${notes.length - 1} more`, title: notes.slice(1).map(x => x.textContent + ': ' + x.title).join('\n\n') })] : notes.length ? notes : [el('span', { class: 'relnote', text: '\u00a0' })]));
+  const cell = (...first) => el('span', { class: 'rollcell' }, el('span', { class: 'rl1' }, ...first), line);
   if (p) {
     const verdict = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] }[p.action];
-    return el('span', { class: 'rollcell' }, el('span', { class: 'mono', text: p.version }), ' ', releaseTimeline(p.ring, p.fastTrack, typeof updRings !== 'undefined' ? updRings : null),
-      verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason || '' }) : '');
+    // Every stage in the ring line's tooltip - a narrow window shows only the one it is in.
+    const tl = releaseTimeline(p.ring, p.fastTrack, typeof updRings !== 'undefined' ? updRings : null);
+    if (tl && tl.children) for (const li of tl.children) li.title = [...tl.children].map(x => x.title).join('\n');
+    return cell(el('span', { class: 'mono', text: p.version }), ' ', tl,
+      verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason || '' }) : el('span', { class: 'muted', text: '(no counts yet)' }));
   }
-  if (!u.managed) return el('span', { class: 'muted', text: { winget: 'winget\'s newest', office: 'channel', store: 'Store', noversion: 'no version' }[u.refKind] || 'not managed', title: 'Updates aren\'t managed - turn them on to release versions to the pilot first' });
-  // Releases' notes (2.58.0) - sent as a package; many devices past its pinned version (it probably updates itself).
-  const notes = [u.delivery === 'package' ? el('span', { class: 'relnote', text: 'as a package', title: 'Its installer is in its Intune package (downloaded here and checked against winget\'s SHA256) - the devices don\'t run winget for it.' }) : '',
-    typeof selfUpdHint === 'function' && selfUpdHint(u) ? el('span', { class: 'relnote warntext', text: 'updates itself?', title: `${u.newerDevices} devices have a newer version than ${u.current} (Intune's inventory) - the app probably updates itself.` }) : ''];
-  return el('span', { class: 'rollcell' }, el('span', { class: 'pill ok', text: 'Everyone' }), u.available ? el('span', { class: 'pill info newer', text: '→ ' + u.available, title: `${u.available} is ready to release` }) : '', ...notes);
+  if (!u.managed) return cell(el('span', { class: 'muted', text: { winget: 'winget\'s newest', office: 'channel', store: 'Store', noversion: 'no version' }[u.refKind] || 'not managed', title: 'Updates aren\'t managed - turn them on to release versions to the pilot first' }));
+  return cell(el('span', { class: 'pill ok', text: 'Everyone' }), u.available ? el('span', { class: 'pill info newer', text: '→ ' + u.available, title: `${u.available} is ready to release` }) : '');
 }
 function versionCell(a) {
   const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. More > Promote version in pilot gives it to everyone.` }) : '';

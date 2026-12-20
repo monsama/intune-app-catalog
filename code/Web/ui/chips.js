@@ -5,9 +5,13 @@
 'use strict';
 
 const chipBoxes = ['gRequired', 'gAvailable', 'gUninstall', 'gExclude', 'adRequired', 'adAvailable', 'pilotGroups', 'favGroups', 'sGroups'];
-// -opts: what = 'a group' | 'an app' | 'an address' (the placeholder), list = () => suggestions (a datalist: apps), check = text => '' or why it can't be one.
+// -opts: what = 'a group' | 'an app' | 'an address' (the placeholder), list = () => suggestions (a datalist: apps), check = text => '' or why it can't be one,
+//  noBackspace = Backspace in an empty input doesn't take the last chip off (boxes that save at once: one key would remove a group).
+let chipSeq = 0;
 function chipify(id, opts = {}) {
   const ta = typeof id === 'string' ? $(id) : id; if (!ta || ta._chips) return;
+  // A box without an id gets one of its own (review): its input and box were "Chips" and "Box" - the same ids twice.
+  if (!ta.id) ta.id = 'chipta' + (++chipSeq);
   id = ta.id;
   const isInput = ta.tagName === 'INPUT', sep = isInput ? ', ' : '\n';
   const proto = Object.getOwnPropertyDescriptor(isInput ? HTMLInputElement.prototype : HTMLTextAreaElement.prototype, 'value');
@@ -42,7 +46,7 @@ function chipify(id, opts = {}) {
       e.preventDefault(); input._addChip(input.value);
       if (typeof gpHide === 'function') gpHide();
     }
-    else if (e.key === 'Backspace' && !input.value && lines().length) { e.preventDefault(); set(lines().slice(0, -1)); }
+    else if (e.key === 'Backspace' && !opts.noBackspace && !input.value && lines().length) { e.preventDefault(); set(lines().slice(0, -1)); }
   });
   input.addEventListener('paste', e => { const t = (e.clipboardData || window.clipboardData).getData('text'); if (/[\n,;]/.test(t)) { e.preventDefault(); input._addChip(t); } });
   input.addEventListener('blur', () => setTimeout(() => { if (input.value.trim() && document.activeElement !== input && !(typeof gpList !== 'undefined' && !gpList.hidden && gpBox === input)) input._addChip(input.value); }, 200));
