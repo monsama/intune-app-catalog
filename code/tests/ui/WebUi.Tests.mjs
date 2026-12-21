@@ -1144,7 +1144,7 @@ try {
       await unsentPill.hover();
       await page.waitForSelector('#cmpCard:not([hidden])', { timeout: 3000 }).catch(() => { });
       const uc = await page.evaluate(() => { const c = document.getElementById('cmpCard'); return c && !c.hidden ? { rows: c.querySelectorAll('tbody tr').length, head: [...c.querySelectorAll('th')].map(t => t.textContent).join('|'), marks: c.querySelectorAll('mark.add').length, btns: [...c.querySelectorAll('footer button')].map(b => b.textContent).join('|') } : null; });
-      check(uc && uc.rows === 1 && uc.head === 'Field|Intune has (last sent)|Catalog now' && uc.marks === 1 && uc.btns === 'Send settings|Edit', `${label}: hovering Changes to send shows the last-sent value next to the catalog's`, JSON.stringify(uc));
+      check(uc && uc.rows === 1 && uc.head === 'Field|Catalog now|Intune has (last sent)' && uc.marks === 1 && uc.btns === 'Send settings|Edit', `${label}: hovering Changes to send shows the last-sent value next to the catalog's`, JSON.stringify(uc));
       await a11y('Changes to send card');
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
       await page.evaluate(`api = window.__api; apps = apps.filter(a => a.name !== 'ZZ Unsent'); renderApps();`);
@@ -1462,11 +1462,11 @@ try {
           const r = {};
           try {
             const run = updateStarterScriptsAll(['ZZ S1', 'ZZ S2', 'ZZ S3']); await sleep(300);
-            r.first = document.querySelector('.sdwhere').textContent; r.go = $('sdGo').textContent;
+            r.first = document.querySelector('#sdNav .sdwhere').textContent; r.go = $('sdGo').textContent;
             $('dlgStarterDiff').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(200);
-            r.second = document.querySelector('.sdwhere').textContent; r.diff = $('sdFiles').textContent.includes('# ZZ S2');
+            r.second = document.querySelector('#sdNav .sdwhere').textContent; r.diff = $('sdFiles').textContent.includes('# ZZ S2');
             $('sdKeep').click(); await sleep(50); r.goAfter = $('sdGo').textContent;
-            document.querySelector('#sdNav button[aria-label="Previous app"]').click(); await sleep(150); r.back = document.querySelector('.sdwhere').textContent;
+            document.querySelector('#sdNav button[aria-label="Previous app"]').click(); await sleep(150); r.back = document.querySelector('#sdNav .sdwhere').textContent;
             $('sdGo').click(); await run; r.put = put.join('|'); r.read = read.join('|'); r.navGone = !$('sdNav') && $('sdGo').textContent === 'Update scripts';
           } finally { api = realApi; loadApps = realLoad; apps = keepApps; renderApps(); }
           return r;
@@ -1513,6 +1513,59 @@ try {
           } finally { api = realApi; apps = keepApps; selected.clear(); panelTab = 'overview'; renderApps(); updatePanel(); }
         });
         check(/Roll back/.test(rv2) && /Delete old versions/.test(rv2) && /Turn on managed updates/.test(rv2), `${label}: an app without managed updates keeps Roll back and Delete old versions in its Versions`, rv2);
+      }
+      // 2.80.48: Send settings only with a package changed and not sent yet asks first - with its package (built and sent)
+      // or the settings only; an unchanged package asks as before. After a save, the toast's button says Build and send now
+      // when the package goes along.
+      {
+        const sp = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const keepApps = apps, realQ = queueSend, realSwp = sendWithPackage, realApi = api, realLoad = loadApps, calls = [];
+          apps = [...apps, { name: 'ZZ Pkg', hasAppId: true, wingetId: '', packageStale: true, unsent: 'settings', groups: [] }, { name: 'ZZ Plain', hasAppId: true, wingetId: '', groups: [] }];
+          queueSend = (kind, names) => calls.push(kind + ':' + names.join(','));
+          sendWithPackage = n => calls.push('pkg:' + n);
+          const answer = async (pick) => { await sleep(150); const t = $('askTitle').textContent, alt = !$('askAlt').hidden ? $('askAlt').textContent : ''; (pick === 'alt' ? $('askAlt') : $('askOk')).click(); return { t, alt }; };
+          const r = {};
+          try {
+            let a = answer('ok'); await pushSettings(['ZZ Pkg', 'ZZ Plain']); r.withPkg = await a; r.callsOk = calls.splice(0).join('|');
+            a = answer('alt'); await pushSettings(['ZZ Pkg']); r.alt = await a; await sleep(100); r.secondAsk = !!document.querySelector('#dlgAsk[open]'); r.callsAlt = calls.splice(0).join('|');
+            a = answer('ok'); await pushSettings(['ZZ Plain']); r.plain = await a; r.callsPlain = calls.splice(0).join('|');
+            // The toast after a save.
+            api = async (u, b) => u === '/api/app-save' ? { ok: true, name: 'ZZ Pkg' } : realApi(u, b);
+            loadApps = async () => {};
+            openEditor(keepApps[0].name); await sleep(600);
+            await saveAppForm({}); await sleep(200);
+            r.toast = $('toast').textContent;
+          } finally { queueSend = realQ; sendWithPackage = realSwp; api = realApi; loadApps = realLoad; apps = keepApps; if ($('dlgApp').open) $('dlgApp').close(); renderApps(); }
+          return r;
+        });
+        check(/with its package/i.test(sp.withPkg.t) && sp.withPkg.alt === 'Settings only' && sp.callsOk === 'pkg:ZZ Pkg|settings:ZZ Plain'
+          && sp.callsAlt === 'settings:ZZ Pkg' && !sp.secondAsk && !/package/i.test(sp.plain.t) && sp.callsPlain === 'settings:ZZ Plain' && /Build and send now/.test(sp.toast),
+          `${label}: Send settings only asks first when the package changed (with it, or settings only); otherwise as before; the save toast says Build and send now`, JSON.stringify(sp));
+      }
+      // 2.80.48: Send all reviews what goes, app by app (as Update scripts): the arrows go from one to the next, the catalog
+      // on the left and what Intune has on the right, a new package said; the ticked ones are sent.
+      {
+        const sr = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const keepApps = apps, realApi = api, realFlow = runFlow, flows = [];
+          apps = [...apps, { name: 'ZZ S A', hasAppId: true, wingetId: 'ZZ.A', unsent: 'settings', groups: [] }, { name: 'ZZ S B', hasAppId: true, wingetId: 'ZZ.B', unsent: 'groups', groups: [] }, { name: 'ZZ S C', hasAppId: true, wingetId: 'ZZ.C', unsent: 'settings', groups: [] }];
+          api = async (u, b) => u === '/api/unsent-diff' ? { ok: true, rows: [{ field: 'Developer', sent: '', now: 'Maker of ' + b.name }] } : realApi(u, b);
+          runFlow = (title, steps) => flows.push(title + ':' + steps.length);
+          const r = {};
+          try {
+            const run = sendAllPending(['ZZ S A', 'ZZ S B', 'ZZ S C']); await sleep(300);
+            r.where = $('srWhere').textContent; r.head = [...document.querySelectorAll('#srBody th')].map(t => t.textContent).join('|'); r.cell = (document.querySelector('#srBody tbody td:nth-child(2)') || {}).textContent; r.go = $('srGo').textContent;
+            $('dlgSendReview').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(200);
+            r.second = $('srWhere').textContent; $('srKeep').click(); await sleep(50); r.goAfter = $('srGo').textContent;
+            $('srGo').click(); await run; r.flows = flows.join('|');
+            // Closed (Esc, Cancel): nothing is sent.
+            const run2 = sendAllPending(['ZZ S A']); await sleep(300); r.one = $('srGo').textContent; $('dlgSendReview').close(); await run2; r.cancelled = flows.length === 1;
+          } finally { api = realApi; runFlow = realFlow; apps = keepApps; renderApps(); }
+          return r;
+        });
+        check(/^1 of 3: ZZ S A/.test(sr.where) && sr.head === 'Field|Catalog now|Intune has (last sent)' && sr.cell === 'Maker of ZZ S A' && sr.go === 'Send all (3)' && /^2 of 3: ZZ S B/.test(sr.second) && sr.goAfter === 'Send 2 of 3' && sr.flows === 'Send all waiting: 2 apps:1' && sr.one === 'Send' && sr.cancelled,
+          `${label}: Send all reviews what goes app by app - the catalog left, Intune right, the arrows, a tick each; the ticked ones are sent`, JSON.stringify(sr));
       }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
       // doesn't take a group off, saves one after the other, a failed save puts the box back.

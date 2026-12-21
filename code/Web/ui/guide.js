@@ -235,8 +235,9 @@ function unsentPill(a, s) {
     if (!still()) return;
     if (!r.ok) { toast(r.error, true); return; }
     const parts = a.unsent.split(',');
-    hcOpen(b, { title: `${a.name} - changes to send`, sub: `${s.why}`, left: 'Intune has (last sent)', right: 'Catalog now',
-      rows: r.rows.map(x => ({ field: x.field, left: x.sent, right: x.now })),
+    // The catalog on the left (2.80.48), as in Checks' compare - what you edit, then what Intune has.
+    hcOpen(b, { title: `${a.name} - changes to send`, sub: `${s.why}`, left: 'Catalog now', right: 'Intune has (last sent)', newLeft: true,
+      rows: r.rows.map(x => ({ field: x.field, left: x.now, right: x.sent })),
       empty: 'Only the order or spacing changed - nothing a person would see.',
       note: r.fromHistory ? 'From the change history - it was last sent by an earlier version · Esc closes' : 'Long values are shortened here · Esc closes',
       buttons: [
@@ -1342,14 +1343,15 @@ const needsPackage = a => !!(a && a.hasAppId && !a.wingetId && !a.office && (a.p
 // One app with its package (sweep 2.64.4): without managed updates, built and sent (Send to Intune uploads it); with them -
 // a send never uploads there - built when stale, the package replaced, and only then its settings and groups, in one card
 // whose steps stop at the first that fails: the new detection never goes without the installer it belongs to.
-function sendWithPackage(name) {
+// -after (2.80.48): called with [name] once it went through (Checks drops its finding then).
+function sendWithPackage(name, after) {
   const a = apps.find(x => x.name === name); if (!a) return;
-  if (!a.managed) { buildAndSendFlow(name); return; }
+  if (!a.managed) { buildAndSendFlow(name, after); return; }
   const steps = [];
   if (a.packageStale) steps.push({ label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } });
   steps.push(flowSendStep('package', [name]), flowSendStep('settings', [name]));
   if ((a.unsent || '').split(',').includes('groups')) steps.push(flowSendStep('groups', [name]));
-  runFlow(`Send with its package: ${name}`, steps, { done: () => loadApps() });
+  runFlow(`Send with its package: ${name}`, steps, { done: async ok => { await loadApps(); if (ok && after) after([name]); } });
 }
 function sendSettingsNow(names) {
   const withPkg = names.filter(n => needsPackage(apps.find(a => a.name === n)));
@@ -1391,11 +1393,51 @@ function pendingSends(only) {
   out.names = [...new Set([...out.settings, ...out.groups, ...out.deploy, ...out.replace])];
   return out;
 }
+// 2.80.48: what goes, app by app, before it does - as Update scripts shows its changes: ‹ › (or the arrow keys) from one
+// app to the next, what Intune has against the catalog now, a new package said, and a tick each; Send sends the ticked.
+// Resolves the names to send ([] when cancelled).
+function reviewSends(p) {
+  return new Promise(resolve => {
+    // By name - not settings first, then assignments, then packages.
+    const dlg = $('dlgSendReview'), list = [...p.names].sort((x, y) => x.localeCompare(y)), keep = new Set(list), diffs = new Map();
+    let i = 0, answer = null;
+    const what = n => [p.deploy.includes(n) ? 'a new package (built first when needed), with its settings and assignments' : '', p.replace.includes(n) ? 'its package replaced (same version)' : '',
+      p.settings.includes(n) ? 'settings' : '', p.groups.includes(n) ? 'assignments' : ''].filter(Boolean).join(', ');
+    const label = () => { $('srGo').textContent = list.length === 1 ? 'Send' : keep.size === list.length ? `Send all (${keep.size})` : `Send ${keep.size} of ${list.length}`; setEnabled($('srGo'), keep.size > 0, 'No app ticked - tick "Send this one" on those to send'); };
+    const show = async k => {
+      i = (k + list.length) % list.length; const n = list[i];
+      $('srWhere').textContent = `${i + 1} of ${list.length}: ${n}`; $('srKeep').checked = keep.has(n);
+      $('srText').textContent = `What goes to Intune for ${n}: ${what(n)}.`;
+      if (!diffs.has(n)) { $('srBody').replaceChildren(el('p', { class: 'muted', text: 'Reading...' })); diffs.set(n, p.settings.includes(n) || p.groups.includes(n) ? api('/api/unsent-diff', { name: n }) : Promise.resolve({ ok: true, rows: [] })); }
+      const r = await diffs.get(n); if (list[i] !== n) return;
+      const rows = r.ok ? r.rows || [] : [];
+      $('srBody').replaceChildren(
+        !r.ok ? el('p', { class: 'formerror', text: r.error }) : rows.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'grid compact' },
+          el('thead', {}, el('tr', {}, el('th', { text: 'Field' }), el('th', { text: 'Catalog now' }), el('th', { text: 'Intune has (last sent)' }))),
+          el('tbody', {}, ...rows.map(x => el('tr', {}, el('td', { text: x.field }), el('td', { class: 'wrapany', text: x.now == null || x.now === '' ? '-' : String(x.now) }), el('td', { class: 'wrapany', text: x.sent == null || x.sent === '' ? '-' : String(x.sent) }))))))
+          : el('p', { class: 'muted', text: p.deploy.includes(n) || p.replace.includes(n) ? 'Its package changed - the files in its package folder; its settings go with it.'
+            : !(apps.find(a => a.name === n) || {}).unsent ? 'What Intune has isn\'t known here (not sent from here yet) - the catalog\'s settings go as they are.' : 'Only the order or spacing changed - nothing a person would see.' }),
+        r.fromHistory ? el('p', { class: 'muted small', text: 'From the change history - it was last sent by an earlier version.' }) : '');
+    };
+    $('srPrev').onclick = () => show(i - 1); $('srNext').onclick = () => show(i + 1);
+    $('srKeep').onchange = () => { if ($('srKeep').checked) keep.add(list[i]); else keep.delete(list[i]); label(); };
+    $('srNav').hidden = list.length < 2;
+    const keys = e => { if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('input[type="text"], textarea, .tablewrap')) { e.preventDefault(); show(i + (e.key === 'ArrowRight' ? 1 : -1)); } };
+    dlg.addEventListener('keydown', keys);
+    $('srTitle').textContent = list.length === 1 ? `Send ${list[0]} to Intune` : `Send ${list.length} apps to Intune`;
+    $('srGo').onclick = () => { answer = list.filter(n => keep.has(n)); dlg.close(); };
+    dlg.addEventListener('close', () => { dlg.removeEventListener('keydown', keys); resolve(answer || []); }, { once: true });
+    label(); dlg.showModal(); show(0).then(() => $('srGo').focus());
+  });
+}
 async function sendAllPending(only) {
-  const p = pendingSends(Array.isArray(only) ? only : null);
+  let p = pendingSends(Array.isArray(only) ? only : null);
   if (!p.names.length) { toast('Nothing is waiting to be sent - Intune has what the catalog has.'); return; }
-  const line = (l, n) => n.length ? `\n${l}: ${n.join(', ')}` : '';
-  if (!(await ask(`Send everything waiting for ${nWord(p.names.length, 'app')}?\n${line('Settings', p.settings)}${line('Assignments', p.groups)}${line('New package (built first when needed)', p.deploy)}${line('Package replaced (same version)', p.replace)}\n\nOne app failing doesn't stop the others; the card says which.`, { ok: 'Send all', danger: false }))) return;
+  const chosen = await reviewSends(p);
+  if (!chosen.length) return;
+  // Read again (the dialog may have been open a while; a send meanwhile changed what waits).
+  p = pendingSends(chosen);
+  if (!p.names.length) { toast('Nothing is waiting to be sent any more - Intune has what the catalog has.'); return; }
   const steps = [];
   if (p.deploy.length) steps.push({ label: 'Send new packages', keepGoing: true, run: (sentTo => ctx => flowSendToIntune(ctx, p.deploy, sentTo))(new Set()) });
   if (p.replace.length) steps.push({ ...flowSendStep('package', p.replace), keepGoing: true });
@@ -1429,10 +1471,10 @@ function buildSendNamed(name) {
   const a = apps.find(x => x.name === name); if (!a) return;
   if (a.managed) { a.packageStale = true; sendWithPackage(name); } else buildAndSendFlow(name);
 }
-function buildAndSendFlow(name) {
+function buildAndSendFlow(name, after) {
   return runFlow(`Build and send: ${name}`, [
     { label: 'Build package', run: async ctx => { const r = await ctx.job('/api/package-start', { names: [name] }, `Building ${name}'s package...`); return r.ok ? { ok: true, text: 'Built' } : { ok: false, error: (r.result && r.result.error) || "It didn't build - the log says why." }; } },
-    { label: 'Send to Intune', run: (sentTo => ctx => flowSendToIntune(ctx, [name], sentTo))(new Set()) }], { done: () => loadApps() });
+    { label: 'Send to Intune', run: (sentTo => ctx => flowSendToIntune(ctx, [name], sentTo))(new Set()) }], { done: async ok => { await loadApps(); if (ok && after) after([name]); } });
 }
 async function replacePackageNow(name) {
   const a = apps.find(x => x.name === name); if (!a) return;

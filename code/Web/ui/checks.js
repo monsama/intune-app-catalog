@@ -419,7 +419,8 @@ function hcOpen(b, m) {
         const field = el('td', { class: 'f', text: d.field || 'Value' }, wsOnly ? el('span', { class: 'more', text: ' (spaces only)' }) : '');
         // One line each and not too long: mark the part that differs; otherwise the lines as they are.
         if (L.length === 1 && R.length === 1 && L[0].length <= 300 && R[0].length <= 300 && !blank(L[0]) && !blank(R[0]))
-          return el('tr', {}, field, cmpCell(L[0], R[0], 'del'), cmpCell(R[0], L[0], 'add'));
+          // m.newLeft (2.80.48): the new value on the left (the catalog's changes to send) - marked as added there.
+          return el('tr', {}, field, cmpCell(L[0], R[0], m.newLeft ? 'add' : 'del'), cmpCell(R[0], L[0], m.newLeft ? 'del' : 'add'));
         const side = lines => blank(lines[0]) && lines.length === 1 ? el('td', { class: 'v' }, el('span', { class: 'more', text: lines[0] })) : hcValue(lines);
         return el('tr', {}, field, side(L), side(R));
       }))) : el('p', { class: 'hcempty muted', text: m.empty || 'Nothing to show.' })),
@@ -490,12 +491,29 @@ async function runEach(names, body, opts) {
 // seen (2.54.0): from Compare or the hover card the differences were just shown - the button is the decision, no second question.
 async function pushSettings(names, { seen = false } = {}) {
   if (!names.length) return;
+  const done = sent => {
+    for (const f of findings.filter(f => sent.includes(f.catalogName) && (f.actions || []).includes('PushMetadata'))) dropFinding(f);
+    checksRefresh(sent);
+  };
+  // 2.80.48: a package changed too and not in Intune yet (Install.ps1 or another file in its folder): its settings alone
+  // would put the new detection rule and commands in Intune with the old installer - every install could fail as "not
+  // detected". Asked once: with its package (built and sent, as Save and send does), or the settings only.
+  const withPkg = typeof needsPackage === 'function' ? names.filter(n => needsPackage(apps.find(a => a.name === n))) : [];
+  if (withPkg.length) {
+    const one = withPkg.length === 1;
+    const r = await ask(`Send ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} package?\n\n${withPkg.join(', ')}: ${one ? 'its' : 'their'} package changed too (Install.ps1 or another file in ${one ? 'its' : 'their'} package folder) and isn't in Intune yet. The settings alone would send the new detection rule and commands without the installer they belong to - devices would install the old one, and the install could fail as "not detected".\n\nWith ${one ? 'its' : 'their'} package: built and sent together, its assignments along (recommended). Settings only: as asked.${names.length > withPkg.length ? ` The other ${nWord(names.length - withPkg.length, 'app')}: ${names.length - withPkg.length === 1 ? 'its' : 'their'} settings either way.` : ''}`, { ok: 'Send with package', alt: 'Settings only' });
+    if (r === false) return;
+    if (r === true) {
+      for (const n of withPkg) sendWithPackage(n, done);
+      const rest = names.filter(n => !withPkg.includes(n));
+      if (rest.length) queueSend('settings', rest, done);
+      return;
+    }
+    seen = true;
+  }
   if (!seen && !(await ask(`Send the catalog's settings for ${names.length === 1 ? `"${names[0]}"` : names.length + ' apps'} to Intune?\n\nDescription, commands, detection rule, requirements, return codes and dependencies are replaced with the catalog's. No package is uploaded; groups aren't touched.`))) return;
   // Through the same queue as the Apps page (2.38.38): sent while another send runs, it waits instead of being refused.
-  queueSend('settings', names, done => {
-    for (const f of findings.filter(f => done.includes(f.catalogName) && (f.actions || []).includes('PushMetadata'))) dropFinding(f);
-    checksRefresh(done);
-  });
+  queueSend('settings', names, done);
 }
 
 // ---------------------------------------------------------------- winget search (Find Winget ID, Add app)

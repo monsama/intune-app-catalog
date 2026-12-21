@@ -3290,3 +3290,7 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 .hlbox { margin-top: 4px; }
 .hlbox:has(> textarea.preview) > pre.hl { background: var(--bd2); opacity: .75; }
 .hlbox .hl .k { font-weight: inherit !important; }
+
+/* 2.80.48: Send all reviews what goes, app by app. */
+#dlgSendReview .srbody { max-height: 55vh; overflow: auto; }
+#dlgSendReview .srbody td { vertical-align: top; }

@@ -1345,6 +1345,13 @@
   <div class="sfoot"><details class="slog" id="runLogBox"><summary>Log</summary><pre class="log" id="runLog" tabindex="0" role="log"></pre></details><button type="button" class="btn small" id="btnRunStop" hidden title="Let the step running now finish, then stop - the ones after it are not run (Try again runs them later)">Stop after this one</button><button type="button" class="btn small" id="btnRunRetry" hidden>Try again</button></div>
 </dialog>
 
+<dialog id="dlgSendReview" class="wide" aria-labelledby="srTitle">
+  <h2 id="srTitle">Send to Intune</h2>
+  <p class="sub" id="srText"></p>
+  <div class="sdnav" id="srNav"><button type="button" class="btn small" id="srPrev" aria-label="Previous app" title="Previous app (&larr;)">&lsaquo;</button><span class="sdwhere" id="srWhere" role="status"></span><button type="button" class="btn small" id="srNext" aria-label="Next app" title="Next app (&rarr;)">&rsaquo;</button><label class="chk inline" for="srKeep"><input type="checkbox" id="srKeep">Send this one</label></div>
+  <div id="srBody" class="srbody"></div>
+  <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="srGo">Send</button></div>
+</dialog>
 <dialog id="dlgStarterDiff" class="wide" aria-labelledby="sdTitle">
   <h2 id="sdTitle">Update scripts</h2>
   <p class="sub" id="sdText"></p>
