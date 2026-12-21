@@ -112,7 +112,7 @@ function Get-CleanupUninstallTarget([string]$Line) {
 # Whether a file or folder is there - its own function, so the tests can say.
 function Test-CleanupPathExists([string]$Path) { return [bool](Test-Path -LiteralPath $Path) }
 # Only its entry is left (2.80.53): not an MSI (Windows Installer knows its own), its uninstaller a full path that isn't
-# there, and no install folder that is. -Exists: for the tests (a path -> $true/$false).
+# there, and no install folder that is - its own or the uninstaller's. -Exists: for the tests (a path -> $true/$false).
 function Test-CleanupOrphanEntry($Entry, [scriptblock]$Exists) {
     if ($Entry.Msi -or ([string]$Entry.Uninstall) -match '(?i)msiexec') { return $false }
     $line = if ([string]$Entry.Quiet) { [string]$Entry.Quiet } else { [string]$Entry.Uninstall }
@@ -122,6 +122,9 @@ function Test-CleanupOrphanEntry($Entry, [scriptblock]$Exists) {
     if (& $has $target) { return $false }
     $loc = ([string]$Entry.Location).Trim().Trim('"')
     if ($loc -and (& $has $loc)) { return $false }
+    # The uninstaller's own folder still there (an entry without its install folder): the program may be too.
+    $dir = [regex]::Replace($target, '[\\/][^\\/]*$', '')
+    if ($dir -match '[\\/]' -and (& $has $dir)) { return $false }
     return $true
 }
 # 2.80.53: its uninstall command names a file that isn't there (not an MSI, not a bare command).
