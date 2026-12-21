@@ -1180,6 +1180,41 @@ try {
       await page.waitForSelector('#cmpCard:not([hidden])', { timeout: 3000 }).catch(() => { });
       const uc = await page.evaluate(() => { const c = document.getElementById('cmpCard'); return c && !c.hidden ? { rows: c.querySelectorAll('tbody tr').length, head: [...c.querySelectorAll('th')].map(t => t.textContent).join('|'), marks: c.querySelectorAll('mark.add').length, btns: [...c.querySelectorAll('footer button')].map(b => b.textContent).join('|') } : null; });
       check(uc && uc.rows === 1 && uc.head === 'Field|Catalog now|Intune has (last sent)' && uc.marks === 1 && uc.btns === 'Send settings|Edit', `${label}: hovering Changes to send shows the last-sent value next to the catalog's`, JSON.stringify(uc));
+      // 2.80.52: its groups waiting - Intune asked first. Intune has them already: the note is put right, the pill goes,
+      // nothing is sent. Intune has something else than both: the card says it was changed outside, with Read from Intune.
+      const uv = await page.evaluate(async () => {
+        const was = api, wasPull = openPull, wasLoad = loadApps, wasDc = devConnected; let pulled = null, loads = 0, mode = 'outside', verified = 0;
+        api = (p, b) => {
+          if (p === '/api/unsent-diff') return Promise.resolve({ ok: true, rows: [{ part: 'groups', field: 'Required for', now: '', sent: 'SG-Old' }] });
+          if (p === '/api/groups-verify') { verified++; return Promise.resolve(mode === 'outside' ? { ok: true, apps: [{ name: 'ZZ V', same: false, outside: true, toAdd: [], toRemove: ['[required] SG-Other'] }], healed: [] } : { ok: true, apps: [{ name: 'ZZ V', same: true }], healed: ['ZZ V'] }); }
+          return was(p, b); };
+        openPull = n => { pulled = n; }; loadApps = async () => { loads++; }; devConnected = () => true;
+        const r = {};
+        try {
+          const a = { name: 'ZZ V', hasAppId: true, unsent: 'groups' };
+          let pill = unsentPill(a, { cls: 'warn', label: 'Changes to send', why: 'Changed since it was last sent from here: its groups.' }); document.body.append(pill);
+          pill.click(); await new Promise(z => setTimeout(z, 80));
+          const c = document.getElementById('cmpCard'); r.open = !c.hidden; r.text = c.textContent;
+          const rb = c.querySelector('[data-pull]'); r.pullBtn = !!rb; if (rb) rb.click(); r.pulled = pulled; hcClose(); pill.remove();
+          mode = 'same'; pill = unsentPill(a, { cls: 'warn', label: 'Changes to send', why: 'x.' }); document.body.append(pill);
+          pill.click(); await new Promise(z => setTimeout(z, 80)); r.healedOpen = !document.getElementById('cmpCard').hidden && hcFor === pill; r.loads = loads; r.verified = verified; hcClose(); pill.remove();
+        } finally { api = was; openPull = wasPull; loadApps = wasLoad; devConnected = wasDc; }
+        return r; });
+      check(uv.open && /changed outside this app/.test(uv.text) && /remove \[required\] SG-Other/.test(uv.text) && uv.pullBtn && uv.pulled && uv.pulled[0] === 'ZZ V' && !uv.healedOpen && uv.loads === 1 && uv.verified === 2,
+        `${label}: Changes to send asks Intune first - groups it has already are noted as sent (no card, no send); changed outside the app says so, with Read from Intune`, JSON.stringify(uv));
+      // 2.80.52: the ⚠ beside a group says why (no members / not in Entra ID), and a group read with members loses it at once.
+      const rs = await page.evaluate(async () => {
+        const was = api, wasReach = groupReach, wasRender = renderApps;
+        groupReach = { missing: new Set(), empty: new Set(['sg-r']), dup: new Set() }; renderApps = () => {};
+        api = (p, b) => p === '/api/group-get' ? Promise.resolve({ ok: true, found: true, id: 'g', members: [{ id: '1', name: 'PC-1', type: 'Device' }], uses: [] }) : was(p, b);
+        try {
+          const td = whoCell({ name: 'ZZ R', groups: ['SG-R'], required: 1, available: 0, uninstall: 0, requiredFor: ['SG-R'], availableFor: [], uninstallFor: [], excludeFor: [] }); document.body.append(td);
+          whoCard(td.querySelector('.whocell'), { name: 'ZZ R', requiredFor: ['SG-R'], availableFor: [], uninstallFor: [], excludeFor: [] });
+          const chip = document.querySelector('#cmpCard .gchip'), why = chip.getAttribute('data-why'), after = getComputedStyle(chip, '::after').content;
+          chip.click(); await new Promise(z => setTimeout(z, 40));
+          const r = { why, after, still: groupReach.empty.has('sg-r') }; hcClose(); td.remove(); return r;
+        } finally { api = was; groupReach = wasReach; renderApps = wasRender; groupMembersCache.clear(); } });
+      check(rs.why === 'no members' && /no members/.test(rs.after) && !rs.still, `${label}: a marked group says why beside the ⚠, and its read with members clears the mark`, JSON.stringify(rs));
       await a11y('Changes to send card');
       await page.mouse.move(2, 2); await page.waitForTimeout(400);
       await page.evaluate(`api = window.__api; apps = apps.filter(a => a.name !== 'ZZ Unsent'); renderApps();`);

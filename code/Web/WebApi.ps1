@@ -1182,6 +1182,7 @@ function Global:Invoke-WebApi {
         '/api/groups'           { return (Get-WebGroups) }
         '/api/groups-status'    { return (Get-WebGroupsStatus) }
         '/api/group-get'        { return (Get-WebGroupDetail $Data) }
+        '/api/groups-verify'    { return (Invoke-WebGroupsVerify $Data) }
         # 2.58.0: a Winget app's delivery (winget on the device, or its installer in the package), and syncing a release's devices.
         '/api/app-delivery'     { return (Set-WebAppDelivery $Data) }
         '/api/scope-check'      { return (Get-WebScopeCheck $Data) }

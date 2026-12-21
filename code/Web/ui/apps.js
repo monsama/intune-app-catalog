@@ -204,7 +204,19 @@ function loadGroupReach(force) {
   return reachLoading;
 }
 // A group made, renamed or its members changed (sweep 2.72.0): the marks and the members read again, not up to 10 minutes later.
-function groupsChanged() { reachAt = 0; reachFresh = true; groupMembersCache.clear(); }
+// 2.80.52: read again a moment later at once - the marks waited for the next reload of the list, and an empty group
+// given its members on the Groups page still showed ⚠ in the list.
+let reachSoon = 0;
+function groupsChanged() { reachAt = 0; reachFresh = true; groupMembersCache.clear(); clearTimeout(reachSoon); reachSoon = setTimeout(() => loadGroupReach(true), 1500); }
+// What a group's own read found (its members, now) puts its mark right at once - the marks are read every 10 minutes,
+// and a member added outside this app showed the group as empty until then.
+function reachSeen(name, r) {
+  if (!groupReach || !r || !r.ok) return;
+  const k = String(name).toLowerCase(), was = groupReachOf(name);
+  if (r.found && (r.members || []).length) { groupReach.missing.delete(k); groupReach.empty.delete(k); }
+  else if (r.found) { groupReach.missing.delete(k); groupReach.empty.add(k); }
+  if (groupReachOf(name) !== was) renderApps();
+}
 // 'missing' / 'empty' for a group the last read found so, else ''.
 function groupReachOf(g) { if (!groupReach) return ''; const k = String(g).toLowerCase(); return groupReach.missing.has(k) ? 'missing' : groupReach.empty.has(k) ? 'empty' : ''; }
 // Nobody gets it through its groups: every Required, Available and Uninstall group is missing or empty (none of Intune's own).
@@ -257,7 +269,8 @@ function whoCard(b, a) {
     const upd = a.updGroup && g.toLowerCase() === a.updGroup.toLowerCase();
     if (all(g)) return el('span', { class: 'gchip all', text: g, title: /users/i.test(g) ? 'Every user' : 'Every device' });
     const reach = groupReachOf(g), dup = !!groupReach && !!groupReach.dup && groupReach.dup.has(String(g).toLowerCase());
-    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : '') + (dup ? ' gdup' : ''), text: g, 'aria-expanded': 'false',
+    // 2.80.52: why it is marked, in a word beside the ⚠ - not only on hover.
+    const c = el('button', { type: 'button', class: 'gchip' + (upd ? ' upd' : '') + (reach ? ' g' + reach : '') + (dup ? ' gdup' : ''), text: g, 'aria-expanded': 'false', 'data-why': reach === 'missing' ? 'not in Entra ID' : reach === 'empty' ? 'no members' : null,
       title: g + '\n' + (upd ? 'Its update group: devices with an older version, kept current by the nightly run. ' : '') + (reach === 'missing' ? 'Not in Entra ID - reaches nobody. ' : reach === 'empty' ? 'No members - reaches nobody. ' : '') + (dup ? 'Two or more groups in Entra ID have this name - which one Intune uses is not clear; rename one. ' : '') + 'Show its members',
       onclick: e => { e.stopPropagation(); showGroupMembers(g, c, box, chipBtns); } });
     chipBtns.push(c); return c;
@@ -300,6 +313,7 @@ async function showGroupMembers(name, chip, box, chipBtns) {
     hit = { at: Date.now(), r }; if (r.ok && r.found) groupMembersCache.set(name.toLowerCase(), hit); else groupMembersCache.delete(name.toLowerCase());
   }
   const r = hit.r;
+  reachSeen(name, r);
   if (!r.ok) { boxSet(box, head(`Couldn't be read: ${r.error}`, 'gmeta warn')); return; }
   if (!r.found) { boxSet(box, head(r.pending ? 'Just created - Entra ID is still copying it; try again in a moment.' : "Entra ID has no group with this name - it reaches nobody.", 'gmeta warn')); return; }
   const m = r.members || [];

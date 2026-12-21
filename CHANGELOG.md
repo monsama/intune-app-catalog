@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.52
+
+- Changes to send for an app's groups asks Intune first (on opening its card, and before Send changes): when Intune has the catalog's groups already - a group taken off or changed in the Intune portal, a note of an earlier send left behind - that is noted as sent, the pill goes, and nothing is sent. Before, it showed the groups of the last send from here as what Intune "still has".
+- When Intune has something else than both the catalog and the last send from here, the card says the assignments were changed outside this app, with what a send would add or remove, and offers Read from Intune... beside Send assignments.
+- Checks (Assignments) and the nightly run do the same for every app: one whose groups in Intune are the catalog's loses a "Changes to send" left standing. Nothing is sent.
+- The card's wording: "changed since it was last sent from here" (it said Intune still has the old ones, which only the last send knew).
+- The side panel's group boxes stay inside the panel: a long group name ran past its right edge. The name breaks at its hyphens instead.
+- A group marked ⚠ in the assignments card says why beside the mark: no members, or not in Entra ID. The marks are read again right after a group is changed in this app (they waited for the next reload of the list), and a group read with members - in the card or on the Groups page - loses its mark at once: a member added outside this app showed the group as empty for up to 10 minutes.
 ## 2.80.51
 
 - The assignments card (the Assignments column's groups, on hover): Add members... beside Open in Groups... adds users, devices or groups to the group right there - one search, as on the Groups page. Before it adds, it says what else the group delivers (its other apps, Required or Available, and what it uninstalls or keeps from them), and a word where the member and the app's install don't match (a user for an app that installs for the device, a device for one that installs for the signed-in user). Each member has a × to take it out of the group, asked first. Entra ID only - nothing needs sending to Intune.

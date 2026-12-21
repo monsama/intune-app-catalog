@@ -458,7 +458,8 @@ $testableFunctionNames = @(
     "New-AppAssignmentBody",
     "Get-AssignmentNotificationDiff",
     "Get-NotificationFinding",
-    "Get-UnresolvedAssignmentGroups"
+    "Get-UnresolvedAssignmentGroups",
+    "Get-AssignmentVerifyResult"
 )
 
 $funcAsts = New-Object System.Collections.Generic.List[object]
@@ -1094,6 +1095,23 @@ Assert-True (@($fDiff.ToAdd).Count -eq 0 -and @($fDiff.ToRemove).Count -eq 0) "C
 $fChanged = Get-AssignmentDiff -Current $fCurrent -Desired @(Get-DesiredAssignmentEntries -RequiredGroups @('SG-All') -ExcludeGroups @('SG-No') -FilterName 'Corp laptops' -FilterMode 'exclude')
 $fGone = Get-AssignmentDiff -Current $fCurrent -Desired @(Get-DesiredAssignmentEntries -RequiredGroups @('SG-All') -ExcludeGroups @('SG-No'))
 Assert-True (@($fChanged.ToAdd).Count -eq 1 -and @($fChanged.ToRemove).Count -eq 1 -and @($fGone.ToAdd) -contains '[required] SG-All' -and @($fGone.ToRemove) -contains '[required] SG-All (filter: Corp laptops)') "Get-AssignmentDiff: a changed or removed filter is a change"
+# 2.80.52: Intune against the catalog and against the last send from here - the same is put right as sent, something
+# else than both is "changed in Intune outside the app".
+$vAs = @(@{ intent = 'required'; target = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = 'id-o' } })
+$vNames = @{ 'id-o' = 'SG-Old' }
+$vSame = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @('SG-Old'); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments $vAs -GroupNameById $vNames -FilterNameById @{} -LastSent ([pscustomobject]@{ r = @('SG-Gone'); a = @(); u = @(); x = @() })
+Assert-True ($vSame.Same -and -not $vSame.Outside) "Get-AssignmentVerifyResult: Intune has the catalog's groups - the same, though the note of the last send says otherwise"
+$vEmpty = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments @() -GroupNameById @{} -FilterNameById @{} -LastSent ([pscustomobject]@{ r = @('int-d-win-standard-asg'); a = @(); u = @(); x = @() })
+Assert-True ($vEmpty.Same) "Get-AssignmentVerifyResult: no groups in the catalog and none in Intune (taken off in the portal) - the same"
+$vOut = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @('SG-New'); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments $vAs -GroupNameById $vNames -FilterNameById @{} -LastSent ([pscustomobject]@{ r = @('SG-Sent'); a = @(); u = @(); x = @() })
+Assert-True (-not $vOut.Same -and $vOut.Outside -and @($vOut.ToAdd) -contains '[required] SG-New' -and @($vOut.ToRemove) -contains '[required] SG-Old') "Get-AssignmentVerifyResult: Intune has neither the catalog's nor the last-sent groups - changed outside, with what a send would change"
+$vWait = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @('SG-New'); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments $vAs -GroupNameById $vNames -FilterNameById @{} -LastSent ([pscustomobject]@{ r = @('SG-Old'); a = @(); u = @(); x = @() })
+$vNoNote = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @('SG-New'); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments $vAs -GroupNameById $vNames -FilterNameById @{}
+Assert-True (-not $vWait.Same -and -not $vWait.Outside -and -not $vNoNote.Outside) "Get-AssignmentVerifyResult: Intune has what was last sent - simply waiting to be sent, not changed outside (nor without a note)"
+$vAll = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @(); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments @(@{ intent = 'required'; target = @{ '@odata.type' = '#microsoft.graph.allDevicesAssignmentTarget' } }) -GroupNameById @{} -FilterNameById @{}
+Assert-True (-not $vAll.Same) "Get-AssignmentVerifyResult: All devices in Intune and nothing in the catalog - not the same"
+$vNt = Get-AssignmentVerifyResult -App ([pscustomobject]@{ requiredFor = @('SG-Old'); availableFor = @(); uninstallFor = @(); excludeFor = @() }) -Assignments $vAs -GroupNameById $vNames -FilterNameById @{} -Notifications 'hideAll'
+Assert-True (-not $vNt.Same -and @($vNt.Notifications).Count -eq 1) "Get-AssignmentVerifyResult: other notifications on the device than the catalog's - not the same"
 $fBody = New-AppAssignmentBody -Entries $fDesired -GroupIdByName @{ 'SG-All' = 'id-1'; 'SG-No' = 'id-3' } -FilterIdByName @{ 'Corp laptops' = 'f-1' }
 $fbInc = @($fBody.mobileAppAssignments | Where-Object { $_.target.'@odata.type' -eq '#microsoft.graph.groupAssignmentTarget' })[0]
 $fbExc = @($fBody.mobileAppAssignments | Where-Object { $_.target.'@odata.type' -like '*exclusion*' })[0]

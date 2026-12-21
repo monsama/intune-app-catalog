@@ -189,6 +189,7 @@ $answers = [ordered]@{
     'POST v1.0/groups' = @{ id = $newGroupId; displayName = 'SG-ZZ-Missing' }
     "GET beta/deviceAppManagement/mobileApps/$appLinked/assignments" = @{ value = @(@{ id = 'as1'; intent = 'required'; target = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = $oldGroupId } }) }
     "GET v1.0/groups/$oldGroupId" = @{ displayName = 'SG-ZZ-Old' }
+    "GET v1.0/groups/$oldGroupId`?`$select=displayName" = @{ displayName = 'SG-ZZ-Old' }
     "POST beta/deviceAppManagement/mobileApps/$appLinked/assign" = $null
 
     # Platform scripts
@@ -462,6 +463,10 @@ try {
     Check (-not $g.dynamic -and -not $g.synced) 'groups (2.80.50): an assigned group is neither dynamic nor synced' ($g | ConvertTo-Json -Compress -Depth 4)
     $dg = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Dynamic' }
     Check ($dg.ok -and $dg.found -and $dg.dynamic -and $dg.synced) 'groups (2.80.50): a dynamic, synced group says so - members can''t be added from here' ($dg | ConvertTo-Json -Compress -Depth 4)
+    # 2.80.52: what Intune has of an app's assignments, against the catalog - read, nothing sent.
+    $gv = Invoke-Api '/api/groups-verify' @{ names = @($linkedName) }
+    $gvRow = @($gv.apps) | Where-Object { $_.name -eq $linkedName } | Select-Object -First 1
+    Check ($gv.ok -and $gvRow -and -not $gvRow.same -and @($gvRow.toRemove) -contains '[required] SG-ZZ-Old' -and @($gvRow.toAdd) -contains '[required] SG-ZZ-Exists' -and -not @($gv.healed).Count) 'groups verify (2.80.52): Intune''s assignments read and compared with the catalog - what a send would change, nothing noted as sent' ($gv | ConvertTo-Json -Compress -Depth 5)
     $nf = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Missing' }
     Check ($nf.ok -and -not $nf.found) 'groups: a name with no group in Entra ID says so' ($nf | ConvertTo-Json -Compress -Depth 4)
     # 2.38.121: Intune throttling said in a sentence, not its JSON.
