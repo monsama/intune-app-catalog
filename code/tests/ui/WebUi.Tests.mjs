@@ -1559,10 +1559,12 @@ try {
             $('dlgSendReview').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(200);
             r.second = $('srWhere').textContent; $('srKeep').click(); await sleep(50); r.goAfter = $('srGo').textContent;
             $('srGo').click(); await run; r.flows = flows.join('|');
+            // Closed (Esc, Cancel): nothing is sent.
+            const run2 = sendAllPending(['ZZ S A']); await sleep(300); r.one = $('srGo').textContent; $('dlgSendReview').close(); await run2; r.cancelled = flows.length === 1;
           } finally { api = realApi; runFlow = realFlow; apps = keepApps; renderApps(); }
           return r;
         });
-        check(/^1 of 3: ZZ S A/.test(sr.where) && sr.head === 'Field|Catalog now|Intune has (last sent)' && sr.cell === 'Maker of ZZ S A' && sr.go === 'Send all (3)' && /^2 of 3: ZZ S B/.test(sr.second) && sr.goAfter === 'Send 2 of 3' && sr.flows === 'Send all waiting: 2 apps:1',
+        check(/^1 of 3: ZZ S A/.test(sr.where) && sr.head === 'Field|Catalog now|Intune has (last sent)' && sr.cell === 'Maker of ZZ S A' && sr.go === 'Send all (3)' && /^2 of 3: ZZ S B/.test(sr.second) && sr.goAfter === 'Send 2 of 3' && sr.flows === 'Send all waiting: 2 apps:1' && sr.one === 'Send' && sr.cancelled,
           `${label}: Send all reviews what goes app by app - the catalog left, Intune right, the arrows, a tick each; the ticked ones are sent`, JSON.stringify(sr));
       }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace

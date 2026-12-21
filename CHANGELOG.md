@@ -7,6 +7,7 @@
 - Send all (Home's "apps with changes not in Intune yet", and the toolbar's Send for several apps) shows what goes, app by app, as Update scripts shows its changes: ‹ › (or the arrow keys) from one app to the next, what the catalog has now against what Intune has, a new package said, and a tick "Send this one"; Send all sends the ticked ones (it was one question listing the names).
 - Changes to send shows the catalog on the left and what Intune has on the right (it was the other way round), as Checks' compare does.
 - Two questions in a row: the first one's closing no longer answers the second with Cancel.
+- Checks: an app sent with its package from Send settings drops its finding once it went through (as the settings-only send does).
 
 ## 2.80.47
 

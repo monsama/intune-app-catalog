@@ -1200,7 +1200,8 @@ async function saveAppForm(opts = {}) {
     // Both kinds waiting: both sent (2.54.0: only the settings were offered, and the groups stayed unsent).
     // 2.80.48: its package goes along when it changed (sendChangesNow does that) - the button says so.
     const pkg = s.includes('settings') && typeof needsPackage === 'function' && needsPackage(row);
-    toast(`${r.name} saved in the catalog - Intune still has the old ${pkg ? [...s.filter(x => x !== 'settings'), 'settings and package'].join(' and ') : s.join(' and ')}.`, false,
+    const words = s.map(x => x === 'groups' ? 'assignments' : x === 'settings' && pkg ? 'settings, package' : x);
+    toast(`${r.name} saved in the catalog - Intune still has the old ${words.join(' and ')}.`, false,
       [{ label: pkg ? 'Build and send now' : s.length > 1 ? 'Send changes now' : s.includes('settings') ? 'Send settings now' : 'Send assignments now', run: () => sendChangesNow([r.name]) }, ...undo]);
   }
   // Not in Intune yet (2.80.2): Save and send goes on to Send to Intune at once - its plan (the package built, what it

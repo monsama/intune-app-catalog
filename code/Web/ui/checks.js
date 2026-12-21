@@ -501,10 +501,10 @@ async function pushSettings(names, { seen = false } = {}) {
   const withPkg = typeof needsPackage === 'function' ? names.filter(n => needsPackage(apps.find(a => a.name === n))) : [];
   if (withPkg.length) {
     const one = withPkg.length === 1;
-    const r = await ask(`Send ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} package?\n\n${withPkg.join(', ')}: ${one ? 'its' : 'their'} package changed too (Install.ps1 or another file in ${one ? 'its' : 'their'} package folder) and isn't in Intune yet. The settings alone would send the new detection rule and commands without the installer they belong to - devices would install the old one, and the install could fail as "not detected".\n\nWith ${one ? 'its' : 'their'} package: built and sent together (recommended). Settings only: as asked.`, { ok: 'Send with package', alt: 'Settings only' });
+    const r = await ask(`Send ${one ? 'it' : 'them'} with ${one ? 'its' : 'their'} package?\n\n${withPkg.join(', ')}: ${one ? 'its' : 'their'} package changed too (Install.ps1 or another file in ${one ? 'its' : 'their'} package folder) and isn't in Intune yet. The settings alone would send the new detection rule and commands without the installer they belong to - devices would install the old one, and the install could fail as "not detected".\n\nWith ${one ? 'its' : 'their'} package: built and sent together, its assignments along (recommended). Settings only: as asked.${names.length > withPkg.length ? ` The other ${nWord(names.length - withPkg.length, 'app')}: ${names.length - withPkg.length === 1 ? 'its' : 'their'} settings either way.` : ''}`, { ok: 'Send with package', alt: 'Settings only' });
     if (r === false) return;
     if (r === true) {
-      for (const n of withPkg) sendWithPackage(n);
+      for (const n of withPkg) sendWithPackage(n, done);
       const rest = names.filter(n => !withPkg.includes(n));
       if (rest.length) queueSend('settings', rest, done);
       return;
