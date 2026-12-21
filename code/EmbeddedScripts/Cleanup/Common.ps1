@@ -197,6 +197,10 @@ function Split-CleanupCommand([string]$Command) {
     if ($c.StartsWith('"')) { $end = $c.IndexOf('"', 1); if ($end -gt 0) { return @($c.Substring(1, $end - 1), $c.Substring($end + 1).Trim()) } }
     $m = [regex]::Match($c, '^(.+?\.exe)(\s+.*)?$', 'IgnoreCase')
     if ($m.Success) { return @($m.Groups[1].Value, $m.Groups[2].Value.Trim()) }
+    # A bare program name and its arguments (2.80.53: HP Documentation's CMD /C "...\Doc_Uninstall.cmd" /S was started as
+    # one file name - "the system cannot find the file").
+    $m = [regex]::Match($c, '^([A-Za-z0-9_.-]+)(\s+.*)?$')
+    if ($m.Success) { return @($m.Groups[1].Value, $m.Groups[2].Value.Trim()) }
     return @($c, '')
 }
 

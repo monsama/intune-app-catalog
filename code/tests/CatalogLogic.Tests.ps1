@@ -4200,6 +4200,12 @@ $um = & {
     @((Test-CleanupUninstallerMissing $doc { param($x) $false }), (Test-CleanupUninstallerMissing $doc { param($x) $true }), (Test-CleanupUninstallerMissing ([pscustomobject]@{ Uninstall = 'MsiExec.exe /X{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}'; Msi = $true }) { param($x) $false }))
 }
 Assert-True ($um[0] -and -not $um[1] -and -not $um[2]) "Clean-up (2.80.53): an uninstaller that isn't there (through cmd /c) is seen as missing - then removed by hand; an MSI never" ($um -join ',')
+$sp = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    @(((Split-CleanupCommand 'CMD /C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S') -join '|'), ((Split-CleanupCommand '"C:\a b\x.exe" /y') -join '|'), ((Split-CleanupCommand 'C:\a\x.exe /y') -join '|'))
+}
+Assert-True ($sp[0] -eq 'CMD|/C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S' -and $sp[1] -eq 'C:\a b\x.exe|/y' -and $sp[2] -eq 'C:\a\x.exe|/y') "Clean-up (2.80.53): CMD /C ... is run as cmd with its arguments (it was started as one file name, and wasn't found)" ($sp -join ' || ')
 Assert-True ($lnP -eq 'LenovoAppPromotionPlugin=set|GenericMessagingPlugin=set|LenovoSystemUpdatePlugin=remove') "Clean-up Lenovo (2.74.0): the two blocks are set, only System Update's is removed" $lnP
 $hpCo = & $hpIss
 Assert-True ($hpCo -and [string]$hpCo.Iss -match '\[InstallShield Silent\]' -and [string]$hpCo.Iss -match 'Result=6') "Clean-up HP (2.73.0): Connection Optimizer goes with its InstallShield response file"
