@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.48
+
+- Send settings only (More, and Checks' Send settings) asks first when an app's package changed and isn't in Intune yet (Install.ps1 or another file in its folder): with its package - built and sent together, recommended - or the settings only. The settings alone would put the new detection rule and commands in Intune with the old installer, and installs could fail as "not detected". An unchanged package asks as before.
+- After saving an app whose package changed, the message's button says Build and send now (it was Send settings now, and sent the package all the same).
+- Send all (Home's "apps with changes not in Intune yet", and the toolbar's Send for several apps) shows what goes, app by app, as Update scripts shows its changes: ‹ › (or the arrow keys) from one app to the next, what the catalog has now against what Intune has, a new package said, and a tick "Send this one"; Send all sends the ticked ones (it was one question listing the names).
+- Changes to send shows the catalog on the left and what Intune has on the right (it was the other way round), as Checks' compare does.
+- Two questions in a row: the first one's closing no longer answers the second with Cancel.
+
 ## 2.80.47
 
 - Remove preinstalled vendor apps (Lenovo, HP, Office, Windows): a Store app counts as still there only when a user still on the PC has it (installed, or paused in the middle of an update). A package only staged for a profile, or still registered to a profile that is gone (its SID no longer in Windows' list of profiles), can't be removed - the detection never found the PC clean, and Intune tried again and again. The removal still tries every match. Apps already in Intune get it with Update scripts, then Build and send.

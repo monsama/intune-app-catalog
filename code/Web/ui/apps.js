@@ -1198,8 +1198,10 @@ async function saveAppForm(opts = {}) {
   else if (row && row.hasAppId && row.unsent && !opts.quiet) {
     const s = row.unsent.split(',');
     // Both kinds waiting: both sent (2.54.0: only the settings were offered, and the groups stayed unsent).
-    toast(`${r.name} saved in the catalog - Intune still has the old ${s.join(' and ')}.`, false,
-      [{ label: s.length > 1 ? 'Send changes now' : s.includes('settings') ? 'Send settings now' : 'Send assignments now', run: () => sendChangesNow([r.name]) }, ...undo]);
+    // 2.80.48: its package goes along when it changed (sendChangesNow does that) - the button says so.
+    const pkg = s.includes('settings') && typeof needsPackage === 'function' && needsPackage(row);
+    toast(`${r.name} saved in the catalog - Intune still has the old ${pkg ? [...s.filter(x => x !== 'settings'), 'settings and package'].join(' and ') : s.join(' and ')}.`, false,
+      [{ label: pkg ? 'Build and send now' : s.length > 1 ? 'Send changes now' : s.includes('settings') ? 'Send settings now' : 'Send assignments now', run: () => sendChangesNow([r.name]) }, ...undo]);
   }
   // Not in Intune yet (2.80.2): Save and send goes on to Send to Intune at once - its plan (the package built, what it
   // depends on sent first) shown to send with one more click; it only offered the button before.

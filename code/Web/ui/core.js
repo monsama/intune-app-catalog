@@ -34,7 +34,9 @@ function ask(text, { ok = '', danger = null, input = null, alt = '', check = nul
   if (chkRow) { chkRow.hidden = !check; if (check) { chk.checked = !!check.checked; $('askCheckText').textContent = check.label || ''; chkRow.title = check.title || ''; } }
   return new Promise(resolve => {
     const done = v => { if (check && chk) check.checked = chk.checked; dlg.removeEventListener('close', onClose); okBtn.onclick = null; $('askCancel').onclick = null; if (altBtn) altBtn.onclick = null; field.onkeydown = null; if (dlg.open) dlg.close(); resolve(v); };
-    const onClose = () => done(input === null ? false : null);
+    // A close that arrives while the dialog is open again belongs to the question before (2.80.48: two questions in a row -
+    // the first one's close, queued, answered the second with Cancel).
+    const onClose = () => { if (dlg.open) return; done(input === null ? false : null); };
     dlg.addEventListener('close', onClose);
     okBtn.onclick = () => done(input === null ? true : field.value);
     $('askCancel').onclick = () => done(input === null ? false : null);
