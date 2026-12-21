@@ -1554,9 +1554,10 @@ try {
       {
         const dc = await page.evaluate(async () => {
           const sleep = ms => new Promise(res => setTimeout(res, ms));
-          const ta = $('xScript'), box = ta.closest('.hlbox'), pre = box && box.querySelector('pre.hl');
+          // 2.80.53: a plain field again, as the install and uninstall commands - its colours are in the code editor.
+          const ta = $('xScript');
           ta.value = "$exe = 'C:\\x.exe'\nif (Test-Path -LiteralPath $exe) { exit 0 }";
-          const r = { box: !!box, colours: pre ? [...pre.querySelectorAll('span')].map(x => x.className).filter((c, i, a) => a.indexOf(c) === i).sort().join('') : '', clear: getComputedStyle(ta).color === 'rgba(0, 0, 0, 0)' };
+          const r = { plain: !ta.closest('.hlbox') && !document.querySelector('pre.hl:not(#seHl)') && getComputedStyle(ta).color !== 'rgba(0, 0, 0, 0)', same: getComputedStyle(ta).fontFamily === getComputedStyle($('mInstallCommand')).fontFamily };
           const keepApps = apps, realApi = api, realBs = buildSendNamed, calls = [];
           apps = [...apps, { name: 'ZZ Setup', hasAppId: true, rolloutRound: 2, groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
           api = async (u, b) => { if (u === '/api/setup-reapply') { calls.push(u + ':' + b.name); return { ok: true, round: 3 }; } if (u === '/api/app-get') return { ok: true, app: {} }; return realApi(u, b); };
@@ -1571,7 +1572,7 @@ try {
           } finally { api = realApi; buildSendNamed = realBs; apps = keepApps; selected.clear(); renderApps(); }
           return r;
         });
-        check(dc.box && /k/.test(dc.colours) && /s/.test(dc.colours) && /v/.test(dc.colours) && dc.clear && dc.round && dc.ask && dc.calls === '/api/setup-reapply:ZZ Setup|build:ZZ Setup',
+        check(dc.plain && dc.same && dc.round && dc.ask && dc.calls === '/api/setup-reapply:ZZ Setup|build:ZZ Setup',
           `${label}: the detection script in colour; a set-up app's rollout round, and Apply again on all PCs raises it and builds and sends`, JSON.stringify(dc));
       }
       // Review of 2.80.47: an app whose updates aren't managed (any more) keeps Roll back and Delete old versions in its

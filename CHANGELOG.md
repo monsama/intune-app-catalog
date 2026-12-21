@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.53
+
+- The editor's detection script is a plain field again, as the install and uninstall commands are - their colours are in the code editor (Open in the code editor). The colours under the field (2.80.47) broke on a selection: the browser's own selection colour covered them in bars.
+- Remove preinstalled vendor apps (HP, Lenovo, Windows, McAfee): an MSI with another version of itself installed (the same upgrade code) has that version removed first - HP Wolf Security refuses to remove its active version while an older one is installed, and failed with 1603 on every run. An MSI that still fails with 1603 is run once more with Windows Installer's log, and the reason it gives is written to the clean-up log (the full log beside it). A program whose uninstaller and folder are both gone - only its entry left in Windows' list (HP Documentation) - no longer counts as installed, and its entry is removed. An InstallShield uninstaller (HP Connection Optimizer) runs in place: it returned at once and went on unseen, and the next MSI found Windows Installer busy (1618). Apps already in Intune get it with Update scripts, then Build and send.
 ## 2.80.52
 
 - Changes to send for an app's groups asks Intune first (on opening its card, and before Send changes): when Intune has the catalog's groups already - a group taken off or changed in the Intune portal, a note of an earlier send left behind - that is noted as sent, the pill goes, and nothing is sent. Before, it showed the groups of the last send from here as what Intune "still has".
