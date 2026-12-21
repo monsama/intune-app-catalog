@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.49
+
+- Back and forth buttons (Send all, Update scripts for several apps, Checks' compare) sit side by side before the name or count - in one place whatever its length, so they can be clicked again and again without moving the mouse. Their arrows are drawn in the button's middle (a text arrow sat low, on the font's baseline).
+
 ## 2.80.48
 
 - Send settings only (More, and Checks' Send settings) asks first when an app's package changed and isn't in Intune yet (Install.ps1 or another file in its folder): with its package - built and sent together, recommended - or the settings only. The settings alone would put the new detection rule and commands in Intune with the old installer, and installs could fail as "not detected". An unchanged package asks as before.
