@@ -218,6 +218,13 @@ $answers = [ordered]@{
             @{ '@odata.type' = '#microsoft.graph.user'; id = 'u9'; displayName = 'Nine User'; userPrincipalName = 'nine@example.test' }, @{ '@odata.type' = '#microsoft.graph.group'; id = 'g9'; displayName = 'Nested' }) }
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Busy'&`$select=id,displayName,description" = @{ __status = 429; __body = @{ error = @{ code = 'TooManyRequests'; message = '{"_version": 3, "Message": "An error has occurred"}' } } }
     "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Forbidden'&`$select=id,displayName,description" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges to complete the operation.' } } }
+    # 2.80.50: the Groups page and the assignments card read whether members come from a rule or on-premises AD.
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Exists'&`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled" = @{ value = @(@{ id = $groupId; displayName = 'SG-ZZ-Exists'; description = 'test group'; groupTypes = @(); onPremisesSyncEnabled = $null }) }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Missing'&`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled" = @{ value = @() }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Busy'&`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled" = @{ __status = 429; __body = @{ error = @{ code = 'TooManyRequests'; message = '{"_version": 3, "Message": "An error has occurred"}' } } }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Forbidden'&`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled" = @{ __status = 403; __body = @{ error = @{ code = 'Authorization_RequestDenied'; message = 'Insufficient privileges to complete the operation.' } } }
+    "GET v1.0/groups?`$filter=displayName eq 'SG-ZZ-Dynamic'&`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled" = @{ value = @(@{ id = 'dddd0000-0000-4000-8000-0000000000aa'; displayName = 'SG-ZZ-Dynamic'; description = ''; groupTypes = @('DynamicMembership'); onPremisesSyncEnabled = $true }) }
+    "GET v1.0/groups/dddd0000-0000-4000-8000-0000000000aa/members?`$select=id,displayName,userPrincipalName&`$top=999" = @{ value = @() }
     # Search all of Entra ID (Groups page): every name read once, matched in the app.
     "GET v1.0/groups?`$select=id,displayName,description,securityEnabled,mailEnabled,groupTypes&`$top=999" = @{ value = @(
         @{ id = $groupId; displayName = 'SG-ZZ-Exists'; securityEnabled = $true; mailEnabled = $false; groupTypes = @() },
@@ -452,6 +459,9 @@ try {
     Check ($g.ok -and $g.found -and $g.id -eq $groupId -and @($g.members).Count -eq 2) 'groups: found by name, with its members' ($g | ConvertTo-Json -Compress -Depth 4)
     Check ((@($g.members | ForEach-Object { $_.type }) | Sort-Object) -join ',' -eq 'Device,User') 'groups: members typed as user and device'
     Check (@(@($g.uses) | ForEach-Object { $_.app }) -contains $linkedName) 'groups: which catalog apps use it' ($g.uses | ConvertTo-Json -Compress -Depth 4)
+    Check (-not $g.dynamic -and -not $g.synced) 'groups (2.80.50): an assigned group is neither dynamic nor synced' ($g | ConvertTo-Json -Compress -Depth 4)
+    $dg = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Dynamic' }
+    Check ($dg.ok -and $dg.found -and $dg.dynamic -and $dg.synced) 'groups (2.80.50): a dynamic, synced group says so - members can''t be added from here' ($dg | ConvertTo-Json -Compress -Depth 4)
     $nf = Invoke-Api '/api/group-get' @{ name = 'SG-ZZ-Missing' }
     Check ($nf.ok -and -not $nf.found) 'groups: a name with no group in Entra ID says so' ($nf | ConvertTo-Json -Compress -Depth 4)
     # 2.38.121: Intune throttling said in a sentence, not its JSON.

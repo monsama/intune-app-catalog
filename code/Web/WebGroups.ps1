@@ -112,12 +112,12 @@ function Global:Get-WebGroupDetail {
     $read = Invoke-WebGraph -Permission 'Group.ReadWrite.All' -Action {
         param($Graph)
         $filter = [Uri]::EscapeDataString("displayName eq '$($name.Replace("'", "''"))'")
-        $found = @((& $Graph "https://graph.microsoft.com/v1.0/groups?`$filter=$filter&`$select=id,displayName,description").value)
+        $found = @((& $Graph "https://graph.microsoft.com/v1.0/groups?`$filter=$filter&`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled").value)
         if ($found.Count -eq 0) {
             # Just created here: the name search lags behind for a while; by its ID it's there sooner.
             $recent = Get-WebRecentGroupId $name
             if (-not $recent) { return @{ Found = $false; Count = 0 } }
-            try { $byId = & $Graph "https://graph.microsoft.com/v1.0/groups/$recent`?`$select=id,displayName,description" } catch { $byId = $null }
+            try { $byId = & $Graph "https://graph.microsoft.com/v1.0/groups/$recent`?`$select=id,displayName,description,groupTypes,onPremisesSyncEnabled" } catch { $byId = $null }
             if (-not $byId -or ([string]$byId.displayName).Trim() -ine $name) { return @{ Found = $false; Count = 0; Pending = $true } }
             $found = @($byId)
         }
@@ -138,13 +138,15 @@ function Global:Get-WebGroupDetail {
             }
             $uri = [string]$page.'@odata.nextLink'
         }
-        @{ Found = $true; Count = $found.Count; Id = [string]$g.id; Description = [string]$g.description; Members = $members.ToArray() }
+        # 2.80.50: members by a rule (dynamic) or from on-premises AD (synced) can't be added here - the card says so.
+        @{ Found = $true; Count = $found.Count; Id = [string]$g.id; Description = [string]$g.description; Members = $members.ToArray()
+            Dynamic = [bool](@($g.groupTypes) -contains 'DynamicMembership'); Synced = [bool]$g.onPremisesSyncEnabled }
     }
     if (-not $read.ok) { return $read }
     $v = $read.value
     $catalog = Read-WebCatalogRecords
     $usage = @(Get-WebGroupUsage $catalog.Apps) | Where-Object { $_.name -ieq $name } | Select-Object -First 1
-    return @{ ok = $true; name = $name; found = [bool]$v.Found; pending = [bool]$v.Pending; duplicates = [int]$v.Count; id = [string]$v.Id; description = [string]$v.Description
+    return @{ ok = $true; name = $name; found = [bool]$v.Found; pending = [bool]$v.Pending; duplicates = [int]$v.Count; id = [string]$v.Id; description = [string]$v.Description; dynamic = [bool]$v.Dynamic; synced = [bool]$v.Synced
         members = @($v.Members | Sort-Object { $_.type }, { $_.name }); uses = @($(if ($usage) { $usage.uses })) }
 }
 

@@ -246,7 +246,9 @@ function whoCell(a) {
   b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); b.click(); } });
   return el('td', {}, hoverCardOn(b, still => { if (still()) whoCard(b, a); }));
 }
+let whoCardApp = '', whoCardPerUser = false;
 function whoCard(b, a) {
+  whoCardApp = a.name; whoCardPerUser = !!a.perUser;
   const all = g => /^\[All (users|devices)\]$/i.test(g);
   // 2.66.0: a group is a button - its members show below, in the card (read when clicked, kept a few minutes).
   const box = el('div', { class: 'gmembers', hidden: true, 'aria-live': 'polite' });
@@ -283,7 +285,12 @@ async function showGroupMembers(name, chip, box, chipBtns) {
   for (const c of chipBtns) c.setAttribute('aria-expanded', 'false');
   chip.setAttribute('aria-expanded', 'true'); box.hidden = false;
   const openIt = el('button', { type: 'button', class: 'linkbtn', text: 'Open in Groups...', title: `${name} on the Groups page: all its members, add or remove them`, onclick: e => { e.stopPropagation(); hcClose(); showView('groups'); openGroup(name); } });
-  const head = (text, cls) => el('div', { class: 'gmhead' }, el('b', { text: name }), el('span', { class: cls || 'gmeta', text }), openIt);
+  // 2.80.50: Add members... right here (its own window - a hover card closes too easily to type in); off for a group
+  // whose members come from a rule or from on-premises AD, saying why.
+  const addIt = gr => { const why = gr.dynamic ? 'Its members come from a rule (a dynamic group) - Entra ID adds them itself.' : gr.synced ? 'Synced from on-premises Active Directory - add members there.' : '';
+    return el('button', { type: 'button', class: 'linkbtn', text: 'Add members...', 'data-addmembers': '', disabled: why ? true : null, title: why || `Add users, devices or groups to ${name} - they get every app assigned to it`,
+      onclick: e => { e.stopPropagation(); hcClose(); openAddMembers(name, gr, whoCardApp, whoCardPerUser); } }); };
+  const head = (text, cls, gr) => el('div', { class: 'gmhead' }, el('b', { text: name }), el('span', { class: cls || 'gmeta', text }), gr ? addIt(gr) : '', openIt);
   const seq = ++groupMembersSeq;
   let hit = groupMembersCache.get(name.toLowerCase());
   if (!hit || Date.now() - hit.at > 180000) {
@@ -296,16 +303,87 @@ async function showGroupMembers(name, chip, box, chipBtns) {
   if (!r.ok) { boxSet(box, head(`Couldn't be read: ${r.error}`, 'gmeta warn')); return; }
   if (!r.found) { boxSet(box, head(r.pending ? 'Just created - Entra ID is still copying it; try again in a moment.' : "Entra ID has no group with this name - it reaches nobody.", 'gmeta warn')); return; }
   const m = r.members || [];
-  if (!m.length) { boxSet(box, head('No members - the app reaches nobody through it.', 'gmeta warn')); return; }
+  if (!m.length) { boxSet(box, head('No members - the app reaches nobody through it.', 'gmeta warn', r)); return; }
   const by = t => m.filter(x => x.type === t).length;
   const parts = [['Device', 'device'], ['User', 'user'], ['Group', 'group']].map(([t, w]) => by(t) ? nWord(by(t), w) : '').filter(Boolean);
   const other = m.length - by('Device') - by('User') - by('Group');
   if (other) parts.push(`${other} other`);
   const shown = m.slice(0, 50);
-  boxSet(box, head(`${nWord(m.length, 'member')}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`),
+  const fixed = r.dynamic || r.synced;
+  boxSet(box, head(`${nWord(m.length, 'member')}${parts.length > 1 ? ` (${parts.join(', ')})` : ''}`, '', r),
     el('ul', { class: 'gmlist' }, ...shown.map(x => el('li', {}, x.type === 'Device' ? deviceLink(x.name) : el('span', { text: x.name || x.upn || x.id }),
-      el('span', { class: 'gmeta', text: x.type === 'User' && x.upn && x.upn !== x.name ? `${x.type} · ${x.upn}` : x.type })))),
+      el('span', { class: 'gmend' }, el('span', { class: 'gmeta', text: x.type === 'User' && x.upn && x.upn !== x.name ? `${x.type} · ${x.upn}` : x.type }),
+        // 2.80.50: take one out of the group here (asked first) - not for a group Entra ID fills itself.
+        fixed ? '' : el('button', { type: 'button', class: 'btn small gmx', text: '×', 'aria-label': `Remove ${x.name || x.id} from ${name}`, title: `Remove ${x.name || x.id} from ${name} - every app assigned to the group stops applying to it`,
+          onclick: e => { e.stopPropagation(); removeGroupMemberHere(name, r.id, x, () => { groupMembersCache.delete(name.toLowerCase()); chip.setAttribute('aria-expanded', 'false'); showGroupMembers(name, chip, box, chipBtns); }); } }))))),
     m.length > shown.length ? el('div', { class: 'gmeta', text: `and ${m.length - shown.length} more - Open in Groups... shows them all` }) : '');
+}
+// 2.80.50: Add members from an app's assignments card - the Groups page's search (users, devices and groups in one
+// list), what else the group delivers said first (every app assigned to it, not only this one), and a word where the
+// kind of member and the app's install don't match (a user for a device install, a device for a per-user one).
+const amAdd = new Map();
+let amGroup = null, amSeq = 0;
+function openAddMembers(name, gr, appName, perUser) {
+  amGroup = { name, id: gr.id, have: new Set((gr.members || []).map(m => m.id)), app: appName, perUser: !!perUser };
+  amAdd.clear(); $('amFind').value = '';
+  $('amTitle').textContent = `Add to ${name}`;
+  const others = (gr.uses || []).filter(u => u.app !== appName);
+  const roleWord = { required: 'Required', available: 'Available', uninstall: 'Uninstall', exclude: 'Excluded', requiredFor: 'Required', availableFor: 'Available', uninstallFor: 'Uninstall', excludeFor: 'Excluded' };
+  $('amSub').textContent = others.length ? 'Members of this group get every app assigned to it - not only this one.' : appName ? `Members of this group get ${appName}.` : 'Members of this group get the apps assigned to it.';
+  $('amAlso').hidden = !others.length;
+  // By what it does to them: installed (Required, Available), uninstalled, or kept from them (Excluded).
+  const of = k => others.filter(u => (roleWord[u.role] || u.role) === k), gets = [...of('Required'), ...of('Available')], un = of('Uninstall'), ex = of('Excluded');
+  if (others.length) $('amAlso').replaceChildren(...[gets.length ? [el('b', { text: 'They also get: ' }), gets.map(u => `${u.app} (${roleWord[u.role] || u.role})`).join(' · ')] : [],
+    un.length ? [gets.length ? el('br') : '', el('b', { text: 'Uninstalled from them: ' }), un.map(u => u.app).join(' · ')] : [],
+    ex.length ? [gets.length || un.length ? el('br') : '', el('b', { text: 'Kept from them (excluded): ' }), ex.map(u => u.app).join(' · ')] : []].flat());
+  amRender(); $('dlgAddMembers').showModal(); $('amFind').focus();
+}
+function amHint(h) {
+  const g = amGroup; if (!g || !g.app) return '';
+  if (h.type === 'User' && !g.perUser) return `${g.app} installs for the device - for a user, it goes to every device they are enrolled on.`;
+  if (h.type === 'Device' && g.perUser) return `${g.app} installs for the signed-in user - on this device, for whoever signs in.`;
+  return '';
+}
+function amRender() {
+  $('amCount').textContent = amAdd.size ? `(${amAdd.size})` : '';
+  $('amAdd').replaceChildren(...(amAdd.size ? [...amAdd.values()].map(m => {
+    const hint = amHint(m);
+    return el('li', {}, el('span', { class: 'n', text: m.name + (m.upn ? ` (${m.upn})` : '') }), el('span', { class: 'muted', text: m.type }),
+      el('button', { type: 'button', class: 'btn small', text: 'Remove', onclick: () => { amAdd.delete(m.id); amRender(); } }), hint ? el('span', { class: 'muted amhint', text: hint }) : '');
+  }) : [el('li', { class: 'muted', text: 'Nobody yet - search above and Add.' })]));
+  const kinds = [...amAdd.values()].map(m => m.type), one = kinds.length === 1 ? kinds[0].toLowerCase() : '';
+  $('btnAmGo').textContent = !amAdd.size ? 'Add' : one ? `Add 1 ${one}` : `Add ${amAdd.size}`;
+  setEnabled($('btnAmGo'), amAdd.size > 0, 'Search and pick who to add first.');
+  if (memberDrops.am) memberDrops.am.refresh();
+}
+async function amFindNow() {
+  const q = $('amFind').value.trim(), seq = ++amSeq;
+  if (q.length < 2) { memberDrop('am').note('Type at least 2 letters.'); return; }
+  memberDrop('am').note('Searching...');
+  const r = await api('/api/directory-search', { q });
+  if (seq !== amSeq || !amGroup) return;
+  if (!r.ok) { memberDrop('am').note(r.error); return; }
+  memberDrop('am').show(r, h => amGroup.have.has(h.id) || h.id === amGroup.id ? 'Member' : amAdd.has(h.id) ? 'Added' : '', h => { amAdd.set(h.id, h); amRender(); });
+}
+let amTimer = 0;
+$('amFind').addEventListener('input', () => { clearTimeout(amTimer); if ($('amFind').value.trim().length < 2) { amSeq++; memberDrop('am').close(); return; } amTimer = setTimeout(amFindNow, 350); });
+$('amFind').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(amTimer); amFindNow(); } });
+$('btnAmGo').addEventListener('click', () => {
+  if (!amGroup || !amAdd.size) return;
+  const g = amGroup, ids = [...amAdd.keys()], n = amAdd.size;
+  $('dlgAddMembers').close();
+  runDialog(`Add members: ${g.name}`, [...amAdd.values()].map(m => m.name).join(', '));
+  runJob({ mode: 'Save', name: g.name, keepDescription: true, memberIds: ids }, ok => {
+    groupMembersCache.delete(g.name.toLowerCase());
+    toast(ok ? `Added ${nWord(n, 'member')} to ${g.name} - they get its apps at their next sync.` : `Not added to ${g.name} - the log says why.`, !ok);
+    if (ok && typeof groupsLoaded !== 'undefined' && groupsLoaded && typeof loadGroups === 'function') loadGroups();
+  }, { path: '/api/group-job', log: 'runLog', startText: `Adding ${nWord(n, 'member')} to ${g.name}...` });
+});
+async function removeGroupMemberHere(name, groupId, m, after) {
+  if (!(await ask(`Remove ${m.name || m.id} from ${name}?\n\nEvery app assigned to this group stops applying to it - what is installed stays installed.`, { ok: 'Remove', danger: true }))) return;
+  runDialog(`Remove member: ${name}`, m.name || m.id);
+  runJob({ mode: 'RemoveMember', name, groupId, memberId: m.id }, ok => { toast(ok ? `${m.name || m.id} removed from ${name}.` : `Not removed - the log says why.`, !ok); if (ok) after(); },
+    { path: '/api/group-job', log: 'runLog', startText: `Removing ${m.name || m.id}...` });
 }
 // What the device shows for a Required install (2.38.109), in words.
 const notifWord = v => ({ showAll: 'Show all', showReboot: 'Only restarts', hideAll: 'Hide all' })[v] || 'Show all';

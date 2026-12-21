@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.51
+
+- The assignments card (the Assignments column's groups, on hover): Add members... beside Open in Groups... adds users, devices or groups to the group right there - one search, as on the Groups page. Before it adds, it says what else the group delivers (its other apps, Required or Available, and what it uninstalls or keeps from them), and a word where the member and the app's install don't match (a user for an app that installs for the device, a device for one that installs for the signed-in user). Each member has a × to take it out of the group, asked first. Entra ID only - nothing needs sending to Intune.
+- A group whose members come from a rule (dynamic) or from on-premises Active Directory (synced) offers neither, and says why.
 ## 2.80.50
 
 - One way in for each kind of step - the More menu is about a third shorter, nothing is gone:
