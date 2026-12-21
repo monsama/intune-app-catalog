@@ -219,7 +219,7 @@ function Global:Read-WebLibraryZip {
     catch { return @{ ok = $false; error = "This isn't a .zip that can be read: $($_.Exception.Message)" } }
     try {
         $man = $zip.GetEntry('ica-export.json')
-        if (-not $man) { return @{ ok = $false; error = "This .zip isn't an export of Intune App Catalog (it has no ica-export.json). Export apps with Catalog > Export library... or More > Export...." } }
+        if (-not $man) { return @{ ok = $false; error = "This .zip isn't an export of Intune App Catalog (it has no ica-export.json). Export apps with More > Whole catalog > Export... > A library, or More > Export... for the selected apps." } }
         try { $m = (& $readText $man 2MB) | ConvertFrom-Json } catch { return @{ ok = $false; error = "ica-export.json can't be read: $($_.Exception.Message)" } }
         if ([string]$m.format -ne 'intune-app-catalog-export') { return @{ ok = $false; error = 'This .zip is not an Intune App Catalog export.' } }
         if ([int]$m.formatVersion -gt 1) { return @{ ok = $false; error = "This export was made by a newer version ($($m.appVersion)) - update this app first." } }

@@ -886,10 +886,7 @@
   <button role="menuitem" data-act="status" title="Every device's install state for this app, from Intune (its page, Devices)">Devices...</button>
   <hr>
   <div class="mhead" role="presentation">Send to Intune</div>
-  <button role="menuitem" data-act="makeready" title="What the selected apps still need, in one go: standard groups for those with none, then Send to Intune (packages built first) or the settings and groups Intune doesn't have yet">Prepare deployment...</button>
-  <button role="menuitem" data-act="deploy" title="Create or update the selected apps in Intune - their settings, package and groups (as the Send to Intune button)">Send to Intune...</button>
-  <button role="menuitem" data-act="pushsettings" data-more title="Send the catalog's settings to Intune, without uploading a package">Send settings only...</button>
-  <button role="menuitem" data-act="pushgroups" data-more title="Send only the groups (assignments) to Intune - not the settings or the package">Send assignments only</button>
+  <button role="menuitem" data-act="send" title="What is missing (standard groups, Send to Intune), the changes waiting, or everything, the settings or the assignments again - each shown before it goes">Send to Intune...</button>
   <button role="menuitem" data-act="package" title="Build the .intunewin for apps with a custom installer">Build package (.intunewin)</button>
   <button role="menuitem" data-act="replacepkg" data-more title="Upload the built package under the app as it is in Intune - same version, other files (also with managed updates)">Replace package...</button>
   <hr>
@@ -900,26 +897,17 @@
   <button role="menuitem" data-act="versions" title="Where its release stands and every step for it - release, next ring, promote, withdraw, roll back, sync its ring, delete old versions (the side panel's Versions)">Versions and release...</button>
   <hr>
   <div class="mhead" role="presentation">Assignments</div>
-  <button role="menuitem" data-act="addgroups" title="Add groups to all selected apps in the catalog">Add groups...</button>
-  <button role="menuitem" data-act="stdgroups" title="Give each selected app its own groups - install, uninstall, available - named as in Settings">Standard groups...</button>
-  <button role="menuitem" data-act="removestd" data-more title="Take the selected apps' own standard groups off them - their other groups stay; optionally deleted in Entra ID">Remove standard groups...</button>
-  <button role="menuitem" data-act="removegroups" title="Remove groups from all selected apps in the catalog">Remove groups...</button>
-  <button role="menuitem" data-act="replacegroup" data-more title="Swap one group for another on the selected apps, in every role">Replace a group in these apps...</button>
+  <button role="menuitem" data-act="groups" title="Add or remove groups, the apps' own standard groups, or replace one group with another - in the catalog; Send to Intune sends them">Groups...</button>
   <hr>
   <div class="mhead" role="presentation">Catalog</div>
   <button role="menuitem" data-act="pull" data-more title="Read the apps' settings and groups from Intune into the catalog - you choose per field">Read from Intune...</button>
-  <button role="menuitem" data-act="filldetails" data-more title="Publisher, description, links and developer from winget - and the owner from Settings - where they are still empty. Never the App version.">Fill in details from winget</button>
   <button role="menuitem" data-act="batchedit" data-more title="Change the same fields on all selected apps in the catalog">Batch edit...</button>
-  <button role="menuitem" data-act="export" data-more title="The selected apps with their settings, groups, icon and package files as one .zip - More > Whole catalog > Import library adds them on another instance">Export...</button>
+  <button role="menuitem" data-act="export" data-more title="The selected apps with their settings, groups, icon and package files as one .zip - More > Whole catalog > Import adds them on another instance">Export...</button>
   <button role="menuitem" data-act="copyid" data-more title="Copy the app's Intune App ID">Copy App ID</button>
   <button role="menuitem" data-act="clearid" data-more title="Forget the link to Intune - the app in Intune stays">Clear App ID</button>
   <hr>
   <div class="mhead" role="presentation">Remove</div>
   <button role="menuitem" data-act="removewiz" class="danger" title="Uninstall it on some devices, retire it, delete it from Intune, or take it out of the catalog - each said before it starts">Remove...</button>
-  <button role="menuitem" data-act="retire" data-more class="danger" title="Take the app out of use: uninstall it from its groups' devices, then delete it from Intune and archive it - step by step">Retire...</button>
-  <button role="menuitem" data-act="delete" data-more class="danger" title="Delete the selected apps from Intune - the catalog keeps them; asked first">Delete from Intune...</button>
-  <button role="menuitem" data-act="deleteall" data-more class="danger" title="Delete the selected apps from Intune with their older versions (superseded, rolled back), then remove them from the catalog - asked first. A version in pilot must be withdrawn or promoted first">Delete from Intune and catalog...</button>
-  <button role="menuitem" data-act="remove" data-more class="danger" title="Remove the app from the catalog only - Intune keeps it">Remove from catalog...</button>
   <hr class="moreline">
   <button role="menuitem" data-act="moreacts" class="moreacts" title="The actions used less often, and the ones that don't apply right now (greyed out, with the reason)">More actions...</button>
   <hr class="catlink">
@@ -930,22 +918,16 @@
   <hr class="catback" hidden>
   <div class="mhead" role="presentation">Tenant</div>
   <button role="menuitem" data-cact="tenantsetup" title="What the connected tenant still needs for the catalog - groups, deploys, group pushes - step by step">Set up this tenant...</button>
-  <button role="menuitem" data-cact="overview" title="Installed, failed and pending devices for every deployed app, from Intune">Install status of every app...</button>
+  <button role="menuitem" data-cact="matrix" title="Every app at a glance: which group gets which app (change cells and save) - and, from Intune, where it is installed, failed or pending">Every app at a glance...</button>
   <button role="menuitem" data-cact="suggest" title="Apps on many devices (Intune's inventory) that the catalog doesn't have yet - add one with its winget ID looked up">Apps worth adding...</button>
   <hr>
   <div class="mhead" role="presentation">Files</div>
-  <button role="menuitem" data-cact="export" title="Every app as one row - open it in Excel, change cells, import it again">Export to CSV</button>
-  <button role="menuitem" data-cact="import" title="Read a CSV edited in Excel: shows every change first, then applies it to the catalog">Import from CSV...</button>
-  <button role="menuitem" data-cact="libexport" title="Every app with its settings, groups, icon and package files as one .zip - to import on another instance (More > Export... for the selected apps only)">Export library...</button>
-  <button role="menuitem" data-cact="libimport" title="Add apps from a .zip that Export library or More > Export made - shows every app first">Import library...</button>
+  <button role="menuitem" data-cact="export" title="The catalog as a CSV for Excel, or apps with their files as a library .zip for another instance">Export...</button>
+  <button role="menuitem" data-cact="import" title="A CSV edited in Excel, or a library .zip from another instance - every change is shown first">Import...</button>
   <hr>
   <div class="mhead" role="presentation">All apps</div>
-  <button role="menuitem" data-cact="matrix" title="Which group gets which app - one grid, change cells and save">Groups and apps grid...</button>
   <button role="menuitem" data-cact="wingetcheck" title="Ask winget for the newest version of every Winget app - then filter Newer on winget">Check winget for new versions</button>
-  <button role="menuitem" data-cact="fillall" title="Publisher, description, links, developer and owner for every Winget app, where they are still empty">Fill in missing details (all apps)...</button>
-  <button role="menuitem" data-cact="replace" title="Swap one group for another on every app, in every role - the catalog only">Replace a group in all apps...</button>
-  <button role="menuitem" data-cact="recent" title="Every change to the catalog, newest first - with Undo">Catalog changes...</button>
-  <button role="menuitem" data-cact="undo" title="Take back the last batch edit, group change, App ID clearing or CSV import">Undo last bulk change...</button>
+  <button role="menuitem" data-cact="fillall" title="Publisher, description, links, developer and owner from winget, where they are still empty - for the selected apps or every Winget app">Fill in details from winget...</button>
   <button role="menuitem" data-cact="retired" title="Apps retired from Intune and archived - bring one back into the catalog">Retired apps...</button>
   <hr>
   <div class="mhead" role="presentation">This catalog</div>
@@ -953,14 +935,12 @@
   <button role="menuitem" class="desktoponly" data-cact="folder" title="Open the folder with one JSON file per app in Explorer">Open catalog folder</button>
 </div>
 <div class="menu" id="certMenu" role="menu" hidden>
-  <button role="menuitem" id="btnPickCertMenu" title="Pick a certificate from this machine's certificate store" data-server-title="Pick a certificate from the server's store">Choose one...</button>
+  <button role="menuitem" id="btnPickCertMenu" title="This machine's certificates: use one for the connection, or delete one you no longer need" data-server-title="The server's certificates: use one for the connection, or delete one you no longer need" data-server-text="Certificates on the server...">Certificates on this machine...</button>
   <button role="menuitem" id="btnNewCert" title="Create a self-signed certificate on this machine for the app registration" data-server-title="Create a self-signed certificate on the server for the app registration">Create new certificate...</button>
   <button role="menuitem" class="serveronly" id="btnPfxImport" title="Use the certificate you already have: a .pfx file with its private key">Import a .pfx...</button>
   <button role="menuitem" class="serveronly" id="btnCerDownload" title="The chosen certificate's public part (.cer) - what the app registration in Entra ID takes">Download .cer</button>
   <button role="menuitem" id="btnPfxExport" title="The chosen certificate with its private key, as a password-protected .pfx - to move the connection to another machine or keep a copy">Export with private key (.pfx)...</button>
   <button role="menuitem" class="desktoponly" id="btnCertFolder" title="Open the folder with the exported .cer files in Explorer">Open certificates folder</button>
-  <hr>
-  <button role="menuitem" class="danger" id="btnCertsLocal" title="List this machine's certificates and delete one you no longer need" data-server-title="List the server's certificates and delete one you no longer need">Delete one...</button>
 </div>
 <div class="menu" id="groupMenu" role="menu" hidden>
   <button role="menuitem" data-gact="open" title="Show the group's apps and members">Open</button>
@@ -980,13 +960,6 @@
 <footer class="statusbar"><span class="sbright">Intune App Catalog <span id="ver"></span><span id="verMode"></span></span></footer>
 
 <!-- ============ dialogs ============ -->
-<dialog id="dlgPickCert" aria-labelledby="dlgPickCertTitle">
-  <h2 id="dlgPickCertTitle">Choose a certificate</h2>
-  <p class="sub" data-server-text="From the server's store (on its data volume) - those with a private key that haven't expired, because only those can sign in.">From your user store (CurrentUser\My) and the machine store (LocalMachine\My) - those with a private key that haven't expired, because only those can sign in.</p>
-  <ul class="picklist" id="certList"></ul>
-  <p class="sub" id="certHidden" hidden></p>
-  <div class="actions end"><button class="btn" data-close>Cancel</button></div>
-</dialog>
 
 <dialog id="dlgPfx" aria-labelledby="pfxTitle">
   <h2 id="pfxTitle">Import a certificate</h2>
@@ -1050,14 +1023,14 @@
     <div class="preview" id="histNow"></div>
   </div>
   </details>
-  <div class="actions end"><button class="btn" data-close>Close</button></div>
+  <div class="actions end"><button class="btn" id="btnHistAll" title="Every app's changes, newest first, with Undo of the last bulk change - Activity (the bell)">Every app's changes...</button><span class="spacer"></span><button class="btn" data-close>Close</button></div>
 </dialog>
 <datalist id="timeList"><option value="30"></option><option value="60"></option><option value="90"></option><option value="120"></option><option value="180"></option><option value="240"></option></datalist><datalist id="pubList"></datalist><datalist id="ownerList"></datalist><datalist id="devList"></datalist>
 <!-- 2.80.40: every way to remove an app, in one place - what each does is said before it starts. -->
-<dialog id="dlgRemoveWiz" aria-labelledby="rwTitle">
-  <h2 id="rwTitle">Remove</h2>
-  <p class="sub" id="rwSub"></p>
-  <ul class="replist" id="rwList"></ul>
+<dialog id="dlgChoose" aria-labelledby="chTitle">
+  <h2 id="chTitle"></h2>
+  <p class="sub" id="chSub"></p>
+  <ul class="replist" id="chList"></ul>
   <div class="actions end"><button class="btn" data-close>Cancel</button></div>
 </dialog>
 <!-- 2.80.39: every report and export in one list - the nightly run's reports, the compliance report, the catalog as CSV. -->
@@ -1613,7 +1586,8 @@
 </dialog>
 
 <dialog id="dlgMatrix" class="wide matrix" aria-labelledby="mxTitle">
-  <h2 id="mxTitle">Groups and apps</h2>
+  <h2 id="mxTitle">Every app at a glance</h2>
+  <div class="subtabs glancetabs" role="tablist" aria-label="Every app at a glance"><button class="subtab" role="tab" data-glance="matrix" aria-selected="true">Assignments</button><button class="subtab" role="tab" data-glance="overview" aria-selected="false">Install status</button></div>
   <p class="sub">Click a cell to go through Required, Available, Uninstall, Excluded and none. Saved to the catalog with one Undo - <b>Send assignments</b> sends it to Intune.</p>
   <div class="toolbar tight">
     <input type="search" id="mxApps" placeholder="Filter apps" aria-label="Filter apps" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
@@ -1665,7 +1639,8 @@
 </dialog>
 
 <dialog id="dlgOverview" class="wide" aria-labelledby="dlgOverviewTitle">
-  <h2 id="dlgOverviewTitle">Install status of every app</h2>
+  <h2 id="dlgOverviewTitle">Every app at a glance</h2>
+  <div class="subtabs glancetabs" role="tablist" aria-label="Every app at a glance"><button class="subtab" role="tab" data-glance="matrix" aria-selected="false">Assignments</button><button class="subtab" role="tab" data-glance="overview" aria-selected="true">Install status</button></div>
   <p class="sub" id="ovNote">Devices per deployed app, from Intune's install report.</p>
   <div class="toolbar tight">
     <input type="search" id="ovFilter" placeholder="Filter apps" aria-label="Filter the apps" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
@@ -1703,7 +1678,7 @@
 
 <dialog id="dlgLibExport" aria-labelledby="lxTitle">
   <h2 id="lxTitle">Export library</h2>
-  <p class="sub">One .zip with each app's settings, groups (by name), icon, commands and detection, and the files in its packages folder - the installer and scripts. The .intunewin isn't in it: the other instance builds it. Import it there with <strong>More &gt; Whole catalog &gt; Import library</strong>.</p>
+  <p class="sub">One .zip with each app's settings, groups (by name), icon, commands and detection, and the files in its packages folder - the installer and scripts. The .intunewin isn't in it: the other instance builds it. Import it there with <strong>More &gt; Whole catalog &gt; Import &gt; A library</strong>.</p>
   <p id="lxSummary" aria-live="polite"></p>
   <div class="progress" id="lxProgress" hidden><div class="bar"><span id="lxBar"></span></div><span id="lxNote"></span></div>
   <p class="formerror" id="lxErr" hidden></p>
@@ -1712,7 +1687,7 @@
 
 <dialog id="dlgLibImport" class="wide" aria-labelledby="dlgLibImportTitle">
   <h2 id="dlgLibImportTitle">Import library</h2>
-  <p class="sub">Choose a .zip that <strong>Export library</strong> or <strong>More &gt; Export</strong> made. Every app in it is shown first; apps already in the catalog are skipped unless you choose Replace (its file and packages folder go to Backups first). Nothing is sent to Intune - Send does that afterwards.</p>
+  <p class="sub">Choose a .zip that <strong>Export &gt; A library</strong> made. Every app in it is shown first; apps already in the catalog are skipped unless you choose Replace (its file and packages folder go to Backups first). Nothing is sent to Intune - Send does that afterwards.</p>
   <div class="toolbar tight"><input type="file" id="liFile" accept=".zip,application/zip" aria-label="The export .zip to import"></div>
   <div class="progress" id="liProgress" hidden><div class="bar"><span id="liBar"></span></div><span id="liProgressText"></span></div>
   <div class="preview" id="liPreview" hidden></div>
@@ -1728,7 +1703,7 @@
 
 <dialog id="dlgCsv" class="wide" aria-labelledby="dlgCsvTitle">
   <h2 id="dlgCsvTitle">Import from CSV</h2>
-  <p class="sub">Start from <strong>Export to CSV</strong>, change cells in Excel, save as CSV, and pick the file here. Rows are matched by the app name. Only cells that differ change; the App ID and Winget ID are never changed, and apps that aren't in the catalog are skipped. Lists are separated with |.</p>
+  <p class="sub">Start from <strong>Export &gt; The catalog as a CSV</strong>, change cells in Excel, save as CSV, and pick the file here. Rows are matched by the app name. Only cells that differ change; the App ID and Winget ID are never changed, and apps that aren't in the catalog are skipped. Lists are separated with |.</p>
   <div class="toolbar tight"><input type="file" id="csvFile" accept=".csv,text/csv" aria-label="The CSV file to import"><span class="muted" id="csvName"></span></div>
   <div class="preview" id="csvPreview" hidden></div>
   <p class="muted note" id="csvNote" aria-live="polite"></p>
@@ -1835,7 +1810,7 @@
 
 <dialog id="dlgCertsLocal" class="wide" aria-labelledby="dlgCertsLocalTitle">
   <h2 id="dlgCertsLocalTitle" data-server-text="Certificates on the server">Certificates on this machine</h2>
-  <p class="sub" data-server-text="The server's store (on its data volume). Deleting removes the certificate and its private key from the server only - Entra ID keeps its copy.">CurrentUser\My and LocalMachine\My. Deleting removes the certificate and its private key from this machine only - Entra ID keeps its copy (Check certificates there deletes that).</p>
+  <p class="sub" data-server-text="The server's store (on its data volume). Use takes one for the connection - only one with a private key that hasn't expired can sign in. Deleting removes the certificate and its private key from the server only - Entra ID keeps its copy.">CurrentUser\My and LocalMachine\My. Use takes one for the connection - only one with a private key that hasn't expired can sign in. Deleting removes the certificate and its private key from this machine only - Entra ID keeps its copy (Check certificates there deletes that).</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>Subject</th><th>Store</th><th>Thumbprint</th><th>Expires</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="certsLocalRows"></tbody></table></div>
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>

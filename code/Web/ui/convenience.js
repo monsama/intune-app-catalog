@@ -448,7 +448,7 @@ $('btnHomeCheck').addEventListener('click', async () => {
 let palItems = [], palActive = 0;
 function palCommands() {
   const v = (name, view) => ({ label: name, hint: 'Page', run: () => showView(view) });
-  const cat = (label, act) => ({ label, hint: 'Catalog', run: () => { showView('apps'); document.querySelector(`[data-cact="${act}"]`).click(); } });
+  const cat = (label, act) => ({ label, hint: 'Catalog', run: () => { showView('apps'); catActions[act](); } });
   let sgHidden = false; try { sgHidden = localStorage.getItem('setupHidden') === '1'; } catch (e) { }
   return [...(sgHidden ? [{ label: 'Show Getting started', hint: 'Home', run: () => { try { localStorage.removeItem('setupHidden'); } catch (e) { } showView('home'); loadHome(); } }] : []), v('Home', 'home'), v('Apps', 'apps'), v('Releases (updates)', 'updates'), v('Checks', 'checks'), v('Groups', 'groups'), v('Devices', 'devices'), v('Platform scripts', 'scripts'),
     // 2.39.0: straight to the action - a device, a group, an app made ready.
@@ -465,8 +465,9 @@ function palCommands() {
     { label: 'Settings: Storage - packaging, folders, backup', hint: 'Page', run: () => showSettings('packaging') }, { label: 'Settings: Help & diagnostics - version, updates, diagnostics, log', hint: 'Page', run: () => showSettings('diagnostics') },
     { label: 'Add apps', hint: 'Action', run: () => openAdd() }, { label: 'Add an installer or package (MSI, EXE, folder with Install.ps1)', hint: 'Action', run: () => openAdd('installer') },
     { label: 'Add a PowerShell script app', hint: 'Action', run: () => openAdd('script') }, { label: 'Add apps from a list (winget export)', hint: 'Action', run: () => openAdd('list') },
-    cat('Groups and apps grid', 'matrix'), cat('Apps worth adding', 'suggest'), cat('Check winget for new versions', 'wingetcheck'), cat('Install status of every app', 'overview'),
-    cat('Set up this tenant', 'tenantsetup'), cat('Catalog changes (with Undo)', 'recent'), cat('Export to CSV', 'export'), cat('Import from CSV', 'import'), cat('Undo last bulk change', 'undo'),
+    cat('Every app at a glance: groups and apps grid', 'matrix'), cat('Apps worth adding', 'suggest'), cat('Check winget for new versions', 'wingetcheck'), cat('Every app at a glance: install status', 'overview'),
+    cat('Set up this tenant', 'tenantsetup'), cat('Catalog changes (with Undo)', 'recent'), cat('Export (CSV or library)', 'export'), cat('Import (CSV or library)', 'import'), cat('Undo last bulk change', 'undo'),
+    cat('Fill in details from winget', 'fillall'), cat('Retired apps', 'retired'), cat('Replace a group in all apps', 'replaceall'),
     { label: 'Run checks', hint: 'Action', run: () => { showView('checks'); $('btnRunChecks').click(); } },
     { label: 'Switch theme (automatic, light, dark)', hint: 'Action', run: () => $('btnTheme').click() },
     ...apps.map(a => ({ label: a.name, hint: a.hasAppId ? 'App' : 'App - not in Intune yet', run: () => openAppPage(a.name) })),
@@ -514,7 +515,7 @@ async function openMatrix() {
   const r = await api('/api/assignment-matrix');
   if (!r.ok) { toast(r.error, true); return; }
   mx = r; mxChanges = new Map(); $('mxApps').value = ''; $('mxGroups').value = '';
-  renderMatrix(); $('dlgMatrix').showModal();
+  renderMatrix(); $('dlgMatrix').showModal(); $('mxApps').focus();
 }
 function mxRole(a, g) {
   const k = a.name + '\u0001' + g; if (mxChanges.has(k)) return mxChanges.get(k);
@@ -549,6 +550,26 @@ $('btnMxSave').addEventListener('click', async () => {
     undoAction()]);
   await loadApps(); await openMatrix();
 });
+// 2.80.50: Every app at a glance - the groups grid and the install status were two windows of their own; a tab now
+// goes from one to the other, where it was (a grid with changes asks first).
+for (const b of document.querySelectorAll('[data-glance]')) b.addEventListener('click', async () => {
+  const to = b.dataset.glance, from = to === 'matrix' ? 'dlgOverview' : 'dlgMatrix';
+  if (b.getAttribute('aria-selected') === 'true') return;
+  if (to === 'overview' && !(state && state.configured)) { toast('Set up the connection in Settings first - the install status comes from Intune.', true); return; }
+  if (to === 'overview' && !apps.some(a => a.hasAppId)) { toast('No app in the catalog is in Intune yet - its install status comes from Intune.', true); return; }
+  if (from === 'dlgMatrix' && mxChanges.size && !(await ask(`Discard ${nWord(mxChanges.size, 'change')} in the grid?`, { ok: 'Discard', danger: true }))) return;
+  if (from === 'dlgMatrix') mxChanges.clear();
+  $(from).close();
+  await (to === 'matrix' ? openMatrix() : openOverview());
+  // The grid failed to load (a toast said why): the window it came from again, not none.
+  if (to === 'matrix' && !$('dlgMatrix').open) { $(from).showModal(); return; }
+  const t = document.querySelector(`#${to === 'matrix' ? 'dlgMatrix' : 'dlgOverview'} [data-glance="${to}"]`); if (t) t.focus();
+});
+// Tabs as tabs: the arrow keys go to the other one; only the chosen one is in the Tab order (as Activity's).
+for (const b of document.querySelectorAll('[data-glance]')) {
+  b.tabIndex = b.getAttribute('aria-selected') === 'true' ? 0 : -1;
+  b.addEventListener('keydown', e => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); const o = b.parentElement.querySelector(`[data-glance]:not([data-glance="${b.dataset.glance}"])`); if (o) o.click(); });
+}
 $('dlgMatrix').addEventListener('cancel', async e => { if (mxChanges.size) { e.preventDefault(); if (await ask(`Discard ${nWord(mxChanges.size, 'change')} in the grid?`, { ok: 'Discard', danger: true })) { mxChanges.clear(); $('dlgMatrix').close(); } } });
 
 // ---------------------------------------------------------------- managed updates as the default (Home's buttons)

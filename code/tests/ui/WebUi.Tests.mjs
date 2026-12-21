@@ -1238,8 +1238,13 @@ try {
         // Certificates on this machine (none on Linux - the dialog says so).
         // In the certificate menu beside the thumbprint.
         await page.click('#btnCertMenu'); await page.waitForSelector('#certMenu:not([hidden])');
-        await page.click('#btnCertsLocal');
+        // 2.80.50: one list - Choose one... and Delete one... were two windows; Use and Delete on each row.
+        await page.click('#btnPickCertMenu');
         await page.waitForSelector('#dlgCertsLocal[open]');
+        await page.waitForFunction(() => !/Reading/.test(document.getElementById('certsLocalRows').textContent));
+        check(await page.evaluate(() => !document.getElementById('dlgPickCert') && !document.getElementById('btnCertsLocal') && document.querySelectorAll('#certMenu button').length === 6
+          && [...document.querySelectorAll('#certsLocalRows tr')].every(tr => tr.querySelector('td[colspan]') || (tr.querySelector('[data-cert-use]') && tr.querySelector('.danger')))),
+          `${label}: the certificates are one list with Use and Delete on each row; the menu has one entry for it`);
         await unnamed('the certificates dialog'); await a11y('the certificates dialog');
         await page.keyboard.press('Escape');
         // 2.38.10: export with its private key - a password of 12+ characters, typed twice; the server says why it can't.
@@ -1656,20 +1661,67 @@ try {
             // up to 1.5 s for that; a group that stays uneven still fails.
             const settled = async sel => { let w = widths(sel); for (let i = 0; i < 30 && !same(w); i++) { await frame(); await new Promise(r => setTimeout(r, 30)); w = widths(sel); } return w; };
             openReports(); await frame(); const rep = await settled('#reportsList li > .btn'); $('dlgReports').close();
-            openRemoveWizard(n); await frame(); const rem = await settled('#rwList li > .btn'); $('dlgRemoveWiz').close();
+            openRemoveWizard(n); await frame(); const rem = await settled('#chList li > .btn'); $('dlgChoose').close();
             openAdd(); await frame(); const foot = await settled('#dlgAdd .actions > .btn'); showAddSrc('more'); await frame(); const more = await settled('#amList li > .btn'); $('dlgAdd').close();
             return { rep, rem, more, foot, ok: [rep, rem, more, foot].every(same) };
           }, testApp);
           check(eq.ok, `${label}: the buttons of one group in a dialog are one width (Reports, Remove, More sources, Add apps' foot)`, JSON.stringify(eq));
         }
         // 2.80.40: Remove - every way to remove an app in one dialog; uninstall on chosen devices needs it in Intune.
+        // 2.80.50: for several apps too - the only entry in the menu (Retire and the three others are gone from it).
         {
-          const rw = await page.evaluate(n => { openRemoveWizard(n); const d = $('dlgRemoveWiz'), items = [...d.querySelectorAll('#rwList li')];
-            const r = { open: d.open, n: items.length, firstOff: items[0].querySelector('button').disabled, lastOn: !items[items.length - 1].querySelector('button').disabled, menu: !!document.querySelector('#appMenu [data-act="removewiz"]') };
-            // The menu offers it for one app, enabled and in view (sweep 2.80.40: it was greyed and tucked away).
-            selected.clear(); selected.add(n); openMenu(10, 10); const mb = document.querySelector('#appMenu [data-act="removewiz"]'); r.menuOn = !!mb && !mb.hidden && !mb.disabled; closeMenu(); d.close(); return r; }, testApp);
-          check(rw.open && rw.n === 5 && rw.firstOff && rw.lastOn && rw.menu && rw.menuOn, `${label}: Remove lists every way to remove an app; uninstalling on chosen devices waits until it is in Intune`, JSON.stringify(rw));
+          const rw = await page.evaluate(async n => { const m = 'ZZ Remove Two'; await api('/api/app-save', { originalName: '', app: { appName: m, wingetId: '', appId: '', requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] } }); await loadApps(); openRemoveWizard(n); const d = $('dlgChoose'), items = [...d.querySelectorAll('#chList li')];
+            const r = { open: d.open, n: items.length, firstOff: items[0].querySelector('button').disabled, lastOn: !items[items.length - 1].querySelector('button').disabled, title: $('chTitle').textContent };
+            d.close();
+            openRemoveWizard([n, m]); const off = k => d.querySelector(`[data-choice="${k}"]`).disabled;
+            r.many = { title: $('chTitle').textContent, uninstall: off('uninstall'), retire: off('retire'), remove: !off('remove'), deleteall: !off('deleteall'), why: d.querySelector('[data-choice="retire"]').title };
+            d.close();
+            selected.clear(); selected.add(n); openMenu(10, 10, false, false, true); const mb = document.querySelector('#appMenu [data-act="removewiz"]'); r.menuOn = !!mb && !mb.hidden && !mb.disabled;
+            r.gone = ['retire', 'delete', 'deleteall', 'remove'].filter(k => document.querySelector(`#appMenu [data-act="${k}"]`));
+            selected.add(m); openMenu(10, 10); const mb2 = document.querySelector('#appMenu [data-act="removewiz"]'); r.menuMany = !!mb2 && !mb2.hidden && !mb2.disabled; closeMenu(); selected.clear(); selected.add(n); await api('/api/app-remove', { name: m }); await loadApps(); return r; }, testApp);
+          check(rw.open && rw.n === 5 && rw.firstOff && rw.lastOn && rw.menuOn && rw.menuMany && !rw.gone.length && /2 apps/.test(rw.many.title) && rw.many.uninstall && rw.many.retire && /One app at a time/.test(rw.many.why) && rw.many.remove && rw.many.deleteall, `${label}: Remove lists every way to remove an app; uninstalling on chosen devices waits until it is in Intune; the menu has only Remove..., for several apps too (one-app ways greyed with the reason)`, JSON.stringify(rw));
           await a11y('the Remove dialog').catch(() => {});
+        }
+        // 2.80.50: Send to Intune... - what is missing, the changes waiting, or everything / settings / assignments again;
+        // the four send entries of the menu are one. An app not in Intune: only what sends it all is on.
+        {
+          const sc = await page.evaluate(n => { openSendChoice([n]); const d = $('dlgChoose'), on = k => { const b = d.querySelector(`[data-choice="${k}"]`); return b ? !b.disabled : null; };
+            const r = { open: d.open, makeready: on('makeready'), changes: on('changes'), deploy: on('deploy'), settings: on('pushsettings'), groups: on('pushgroups'), why: (d.querySelector('[data-choice="pushsettings"]') || {}).title };
+            d.close(); selected.clear(); selected.add(n); openMenu(10, 10, false, false, true);
+            r.menu = !!document.querySelector('#appMenu [data-act="send"]') && !['deploy', 'pushsettings', 'pushgroups', 'makeready'].some(k => document.querySelector(`#appMenu [data-act="${k}"]`)); closeMenu(); return r; }, testApp);
+          check(sc.open && sc.makeready && sc.changes === false && sc.deploy && sc.settings === false && sc.groups === false && /isn't in Intune yet/.test(sc.why || '') && sc.menu,
+            `${label}: Send to Intune... is one entry with every way to send; for an app not in Intune only what sends it all is on, and says why`, JSON.stringify(sc));
+          await a11y('Send to Intune...').catch(() => {});
+          // Whole catalog: Export... and Import... (CSV or library), Fill in details from winget for the selection or all,
+          // Every app at a glance; Catalog changes, Undo, Replace in all apps and the four file entries are gone from it.
+          const cm = await page.evaluate(() => { const keys = [...document.querySelectorAll('#catalogMenu [data-cact]')].map(b => b.dataset.cact);
+            const r = { keys }; catActions.export(); r.exp = [...document.querySelectorAll('#chList [data-choice]')].map(b => b.dataset.choice); $('dlgChoose').close();
+            catActions.import(); r.imp = [...document.querySelectorAll('#chList [data-choice]')].map(b => b.dataset.choice); $('dlgChoose').close();
+            const w = apps.find(a => a.wingetId && !isStoreId(a.wingetId)); r.w = !!w;
+            if (w) { selected.clear(); selected.add(w.name); catActions.fillall(); r.fill = [...document.querySelectorAll('#chList [data-choice]')].map(b => b.dataset.choice); $('dlgChoose').close(); selected.clear(); }
+            return r; });
+          check(cm.keys.join() === 'tenantsetup,matrix,suggest,export,import,wingetcheck,fillall,retired,reload,folder' && cm.exp.join() === 'csv,library' && cm.imp.join() === 'csv,library' && (!cm.w || cm.fill.join() === 'selected,all'),
+            `${label}: Whole catalog is shorter - Export... and Import... choose CSV or library, Fill in details asks selected or all`, JSON.stringify(cm));
+          // Every app at a glance: the grid and the install status are tabs of one another.
+          const gl = await page.evaluate(async () => { await openMatrix(); const r = { mx: $('dlgMatrix').open, tabs: document.querySelectorAll('#dlgMatrix [data-glance], #dlgOverview [data-glance]').length, any: apps.some(a => a.hasAppId) && !!(state && state.configured), focus: document.activeElement && document.activeElement.id, ti: [...document.querySelectorAll('#dlgMatrix [data-glance]')].map(b => b.tabIndex).join() };
+            document.querySelector('#dlgMatrix [data-glance="overview"]').click(); for (let i = 0; i < 50 && r.any && !$('dlgOverview').open; i++) await new Promise(z => setTimeout(z, 100));
+            r.ov = $('dlgOverview').open; r.mxAfter = $('dlgMatrix').open;
+            if (r.ov) { document.querySelector('#dlgOverview [data-glance="matrix"]').click(); for (let i = 0; i < 50 && !$('dlgMatrix').open; i++) await new Promise(z => setTimeout(z, 100)); r.back = $('dlgMatrix').open && !$('dlgOverview').open; }
+            $('dlgMatrix').close(); $('dlgOverview').close();
+            // Sweep 2.80.50: the grid failing to load leaves the install status open, not no window at all.
+            if (r.any) { await openOverview(); const real = window.api; window.api = async (u, b) => u === '/api/assignment-matrix' ? { ok: false, error: 'test' } : real(u, b);
+              try { document.querySelector('#dlgOverview [data-glance="matrix"]').click(); await new Promise(z => setTimeout(z, 400)); r.kept = $('dlgOverview').open; } finally { window.api = real; $('dlgOverview').close(); } }
+            return r; });
+          check(gl.mx && gl.tabs === 4 && gl.focus === 'mxApps' && gl.ti === '0,-1' && (gl.any ? gl.ov && !gl.mxAfter && gl.back && gl.kept : !gl.ov && gl.mxAfter), `${label}: Every app at a glance - Assignments and Install status are tabs; one goes to the other`, JSON.stringify(gl));
+          // History of an app: every app's changes (with Undo) are in Activity - one click from there.
+          const hl = await page.evaluate(async () => { $('dlgHistory').showModal(); $('btnHistAll').click(); await new Promise(z => setTimeout(z, 300)); const r = { hist: $('dlgHistory').open, act: $('dlgRecent').open }; $('dlgRecent').close(); return r; });
+          check(!hl.hist && hl.act, `${label}: History goes on to every app's changes in Activity`, JSON.stringify(hl));
+          // Sweep 2.80.50: the certificate list says when it can't be read (it stayed at "Reading..."); the palette's
+          // catalog steps that need the connection say so without it.
+          const ce = await page.evaluate(async () => { const real = window.api; window.api = async (u, b) => u === '/api/certs-all' ? { ok: false, error: 'Store not readable' } : real(u, b);
+            try { $('dlgCertsLocal').showModal(); await loadCertsLocal(); return $('certsLocalRows').textContent; } finally { window.api = real; $('dlgCertsLocal').close(); } });
+          const pg = await page.evaluate(() => { const was = state.configured; state.configured = false; try { catActions.overview(); catActions.tenantsetup(); return { ov: $('dlgOverview').open, ts: $('dlgTenantSetup').open }; } finally { state.configured = was; } });
+          check(/Store not readable/.test(ce) && !/Reading/.test(ce) && !pg.ov && !pg.ts, `${label}: the certificate list shows why it couldn't be read; Install status and tenant set-up from the palette need the connection`, JSON.stringify({ ce, pg }));
         }
         // 2.80.39: on an app's page the editor fills the page; closed, it is its usual size again (elsewhere too).
         {
@@ -1702,7 +1754,7 @@ try {
         await page.click('.srcpick [data-src="office"]');
         check(await page.evaluate(() => !document.getElementById('aOfficeBox').hidden && document.getElementById('aWingetRow').hidden && document.getElementById('oChannel').value === 'monthlyEnterprise' && document.querySelector('[data-oapp="word"]').checked && !document.querySelector('[data-oapp="lync"]').checked), `${label}: Installs from Microsoft 365 shows its settings, with the defaults`);
         await unnamed('the Microsoft 365 settings'); await a11y('the Microsoft 365 settings');
-        check(await page.evaluate(() => !!document.querySelector('#appMenu [data-act="deploy"], [role="menu"] [data-act="deploy"]')), `${label}: the app menu has Send to Intune (2.38.22)`);
+        check(await page.evaluate(() => !!document.querySelector('#appMenu [data-act="send"], [role="menu"] [data-act="send"]')), `${label}: the app menu has Send to Intune (2.38.22)`);
         check(await page.evaluate(() => document.querySelector('.edtab[data-i="4"]').hidden && document.querySelector('.edtab[data-i="5"]').hidden && document.querySelector('.edtab[data-i="6"]').hidden && document.querySelector('.edtab[data-i="1"]').hidden && getComputedStyle(document.getElementById('mAppVersion').closest('label')).display === 'none'), `${label}: Microsoft 365 Apps - no Install, Detection or Requirements tab and no App version (2.38.22)`); await page.$eval('#aOfficeBox', e => e.scrollIntoView({ block: 'center' })); await shot('editor-office');
         await page.selectOption('#oChannel', 'current'); await page.uncheck('[data-oapp="teams"]');
         await page.click('#btnSaveApp'); await page.waitForFunction(() => !document.getElementById('dlgApp').open, null, { timeout: 15000 });
@@ -1770,12 +1822,12 @@ try {
           more: !document.querySelector('#appMenu [data-act="moreacts"]').hidden, icons: document.querySelectorAll('#appMenu button:not([hidden]) svg.mico').length }));
         await page.click('#appMenu [data-act="moreacts"]'); await page.waitForTimeout(200);
         const full = await page.evaluate(() => ({ open: !document.getElementById('appMenu').hidden, shown: [...document.querySelectorAll('#appMenu button[data-more]')].filter(b => !b.hidden).length, focus: !!(document.activeElement && document.activeElement.hasAttribute('data-more')) }));
-        check(short.tucked && short.always && short.more && short.icons > 3 && full.open && full.shown > 3 && full.focus, `${label}: the menu is short, with icons; Retire and both deletes always there; More actions lists the rest`, JSON.stringify({ short, full }));
+        check(short.tucked && short.always && short.more && short.icons > 3 && full.open && full.shown >= 2 && full.focus, `${label}: the menu is short, with icons; Remove... always there; More actions lists the rest`, JSON.stringify({ short, full }));
         // 2.37.0: what can never apply to a Winget app isn't listed (an own installer's actions); what can be, is. 2.48.2: Release only for apps with managed updates.
         // 2.80.47: the release steps are one entry (Versions and release...) - the six entries are gone.
         check(await page.evaluate(() => { const v = a => { const b = document.querySelector(`#appMenu [data-act="${a}"]`); return !!b && !b.hidden; };
-          return !v('watchfetch') && !v('package') && !document.querySelector('#appMenu [data-act="promote"], #appMenu [data-act="release"]') && v('takeversion') && !document.querySelector('#appMenu [data-act="filldetails"]').disabled; }),
-          `${label}: the menu leaves out what can't apply to a Winget app; Fill in details from winget works`);
+          return !v('watchfetch') && !v('package') && !document.querySelector('#appMenu [data-act="promote"], #appMenu [data-act="release"]') && v('takeversion') && !document.querySelector('#appMenu [data-act="filldetails"]') && !!document.querySelector('#catalogMenu [data-cact="fillall"]'); }),
+          `${label}: the menu leaves out what can't apply to a Winget app; Fill in details from winget is one entry (Whole catalog)`);
         await page.keyboard.press('Escape');
         // 2.38.0: Escape gives focus back to what opened the menu; the arrow keys skip what it hides.
         check(await page.evaluate(() => document.getElementById('appMenu').hidden && document.activeElement && document.activeElement.id === 'btnMore'), `${label}: Escape on the More menu puts focus back on More`);
@@ -1838,7 +1890,13 @@ try {
 
         await page.click(`#gridBody tr[data-name="${testApp}"]`);
         await page.click('#btnMore');
-        await menuPick('addgroups');
+        await menuPick('groups');
+        // 2.80.50: Groups... - the five group entries are one; Add groups is its first way.
+        await page.waitForSelector('#dlgChoose[open]');
+        check(await page.evaluate(() => ['addgroups', 'removegroups', 'stdgroups', 'removestd', 'replacegroup', 'replaceall'].every(k => document.querySelector(`#chList [data-choice="${k}"]`))
+          && !['addgroups', 'stdgroups', 'removestd', 'removegroups', 'replacegroup'].some(k => document.querySelector(`#appMenu [data-act="${k}"]`))), `${label}: Groups... lists every way to change the apps' groups; the menu has one entry for them`);
+        await unnamed('Groups...'); await a11y('Groups...');
+        await page.click('#chList [data-choice="addgroups"]');
         await page.waitForSelector('#dlgGroupsBatch[open]');
         await unnamed('Add groups'); await a11y('Add groups');
         // 2.38.56: other groups as chips, with the group picker's suggestions (favourites, the catalog's, Entra ID's).

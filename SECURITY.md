@@ -38,8 +38,8 @@ user already has over your files and your sign-ins.
   client secret and no password, and the settings file holds only the
   Tenant ID, Client ID and certificate thumbprint.
 - **Certificates the app creates** have a non-exportable private key.
-  "Delete one..." deletes a certificate and its private key from this
-  machine.
+  "Certificates on this machine..." deletes a certificate and its private
+  key from this machine.
 - **Your own account is used only by Upload certificate, Check
   certificates and Add required permissions.** You sign in interactively,
   limited to that one process, and with only the permission the action

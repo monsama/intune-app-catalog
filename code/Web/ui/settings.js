@@ -58,22 +58,9 @@ $('btnTest').addEventListener('click', async () => {
   $('report').replaceChildren(...(r.report || []).filter(l => l.text.trim()).map(l => el('div', { class: l.level }, linkify(l.text.replace(/^\s*\[(OK|FAILED|WARN|INFO)\]\s*/, '')))));
 });
 
-// certificate picker
-async function pickCertificate() {
-  const r = await api('/api/certs-local');
-  if (!r.ok) { toast(r.error, true); return; }
-  const list = $('certList');
-  list.replaceChildren(...(r.certificates.length ? r.certificates.map(c => el('li', {},
-    el('button', { type: 'button', class: 'pick', title: 'Use this certificate for the connection (Save keeps it)', onclick: () => {
-      $('fThumb').value = c.thumbprint; $('fThumb').dispatchEvent(new Event('input')); $('dlgPickCert').close();
-      toast('Certificate chosen - Test connection, then Save.');
-    } }, c.subject + '  ·  valid until ' + c.notAfter + ' (' + c.store + ')', el('span', { class: 't', text: c.thumbprint })))) :
-    [el('li', { class: 'muted', text: 'None that can sign in. Create one, or import yours into your user store (certmgr.msc > Personal) with its private key.' })]));
-  const hidden = [r.expired ? `${r.expired} expired` : '', r.noKey ? `${r.noKey} without a private key` : ''].filter(Boolean);
-  $('certHidden').textContent = hidden.length ? `Not shown: ${hidden.join(', ')} - Delete one... lists every certificate.` : '';
-  $('certHidden').hidden = !hidden.length;
-  $('dlgPickCert').showModal();
-}
+// certificate picker - 2.80.50: the one list of the machine's certificates (Choose one... and Delete one... were two
+// windows): Use for one that can sign in (a private key, not expired), Delete for any.
+function pickCertificate() { $('dlgCertsLocal').showModal(); loadCertsLocal(); }
 $('btnPickCert').addEventListener('click', pickCertificate);
 // The certificate menu beside the thumbprint: create, import, download, delete.
 const certMenu = $('certMenu');
@@ -421,20 +408,29 @@ $('btnDiag').addEventListener('click', async () => {
   activity(`${stamp()} Diagnostics run.`);
 });
 async function loadCertsLocal() {
+  $('certsLocalRows').replaceChildren(el('tr', {}, el('td', { colspan: '5', class: 'muted', text: 'Reading the certificates...' })));
   const r = await api('/api/certs-all');
-  if (!r.ok) { toast(r.error, true); return; }
-  $('certsLocalRows').replaceChildren(...(r.certificates.length ? r.certificates.map(c => el('tr', {},
-    el('td', {}, c.subject, c.inUse ? el('span', { class: 'pill ok', text: 'in use' }) : '', !c.hasKey ? el('span', { class: 'pill muted', text: 'no private key' }) : ''),
+  if (!r.ok) { $('certsLocalRows').replaceChildren(el('tr', {}, el('td', { colspan: '5', class: 'formerror', text: r.error }))); return; }
+  const cur = ($('fThumb').value || '').trim().toUpperCase();
+  // The ones that can sign in first, newest expiry first; the rest after them.
+  const list = [...r.certificates].sort((a, b) => (a.hasKey && !a.expired ? 0 : 1) - (b.hasKey && !b.expired ? 0 : 1) || String(b.notAfter).localeCompare(String(a.notAfter)));
+  $('certsLocalRows').replaceChildren(...(list.length ? list.map(c => {
+    const chosen = cur && String(c.thumbprint).toUpperCase() === cur;
+    const why = !c.hasKey ? 'No private key - it can\'t sign in.' : c.expired ? 'Expired - it can\'t sign in.' : chosen ? 'Chosen already.' : '';
+    return el('tr', {},
+    el('td', {}, c.subject, c.inUse ? el('span', { class: 'pill ok', text: 'in use' }) : chosen ? el('span', { class: 'pill', text: 'chosen' }) : '', !c.hasKey ? el('span', { class: 'pill muted', text: 'no private key' }) : ''),
     el('td', { text: c.store }), el('td', { class: 'chg', text: c.thumbprint }),
     el('td', {}, el('span', { class: c.expired ? 'pill err' : '', text: c.notAfter })),
-    el('td', {}, el('button', { class: 'btn small danger', text: 'Delete', onclick: async () => {
+    el('td', { class: 'act' }, el('button', { class: 'btn small', text: 'Use', 'data-cert-use': '', disabled: why ? true : null, title: why || 'Use this certificate for the connection (Save keeps it)', onclick: () => {
+      $('fThumb').value = c.thumbprint; $('fThumb').dispatchEvent(new Event('input')); $('dlgCertsLocal').close();
+      toast('Certificate chosen - Test connection, then Save.');
+    } }), ' ', el('button', { class: 'btn small danger', text: 'Delete', onclick: async () => {
       if (!(await ask(`Permanently delete this certificate, with its private key, from ${c.store}\\My?\n\n${c.subject}\n${c.thumbprint}${c.inUse ? '\n\nThis is the certificate the app signs in with - without it nothing reaches Intune until you choose another.' : ''}\n\nEntra ID keeps its copy.`))) return;
       const d = await api('/api/cert-delete-local', { thumbprint: c.thumbprint, store: c.store });
       toast(d.ok ? 'Certificate deleted.' : d.error, !d.ok); if (d.ok) { loadCertsLocal(); loadState(); }
-    } }))))
-    : [el('tr', {}, el('td', { colspan: '5', class: 'muted', text: 'No certificates on this machine.' }))]));
+    } })));
+  }) : [el('tr', {}, el('td', { colspan: '5', class: 'muted', text: 'No certificates here. Create one, or import yours (with its private key).' }))]));
 }
-$('btnCertsLocal').addEventListener('click', () => { $('dlgCertsLocal').showModal(); loadCertsLocal(); });
 
 // ---------------------------------------------------------------- settings: packaging, checks, folders, defaults, favourites
 let prefs = null;

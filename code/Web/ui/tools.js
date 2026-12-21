@@ -44,7 +44,7 @@ async function exportCsv() {
   const a = el('a', { href: url, download: `intune-app-catalog-${new Date().toISOString().slice(0, 10)}.csv` });
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
-  toast(`Exported ${nWord(r.count, 'app')} to your Downloads folder. Edit in Excel, save as CSV, then More > Whole catalog > Import from CSV.`);
+  toast(`Exported ${nWord(r.count, 'app')} to your Downloads folder. Edit in Excel, save as CSV, then More > Whole catalog > Import.`);
 }
 let csvText = '', csvChanges = [];
 function openCsvImport() {
@@ -190,7 +190,7 @@ $('btnLxGo').addEventListener('click', async () => {
   say('', 1); $('lxProgress').hidden = true;
   $('lxSummary').textContent = `${fileName} saved (${fmtMB(s.size)}): ${nWord(st.apps, 'app')}, ${nWord(st.files, 'package file')}.${(st.skipped || []).length ? ` Left out (links): ${st.skipped.length}.` : ''}`;
   keepWidth($('btnLxGo')); $('btnLxGo').textContent = 'Done'; $('btnLxGo').disabled = false; $('btnLxClose').hidden = true;
-  toast(`Exported ${nWord(st.apps, 'app')} to ${fileName}. On the other instance: More > Whole catalog > Import library.`);
+  toast(`Exported ${nWord(st.apps, 'app')} to ${fileName}. On the other instance: More > Whole catalog > Import.`);
 });
 
 // Import: the .zip is uploaded in pieces (as an installer is), then shown app by app before anything is added.
@@ -257,7 +257,7 @@ $('liFile').addEventListener('change', async () => {
   liReset();
   if (!f) return;
   const err = t => { if (run !== liRun) return; $('liErr').textContent = t; $('liErr').hidden = false; $('liProgress').hidden = true; };
-  if (!/\.zip$/i.test(f.name)) return err('Choose the .zip that Export library or More > Export made.');
+  if (!/\.zip$/i.test(f.name)) return err('Choose the .zip that Export made.');
   const say = (t, frac) => { if (run !== liRun) return; $('liProgressText').textContent = t; if (frac != null) $('liBar').style.width = `${Math.round(100 * frac)}%`; };
   $('liProgress').hidden = false; say(`Uploading ${f.name}...`, 0);
   const st = await api('/api/upload-start', { fileName: f.name, size: f.size, purpose: 'library' });
@@ -381,7 +381,7 @@ $('dlgTenantSetup').addEventListener('wcrestore', () => openTenantSetup());
 let ovRows = [];
 async function openOverview() {
   if (wcResume('dlgOverview')) return;
-  if (!$('dlgOverview').open) $('dlgOverview').showModal();
+  if (!$('dlgOverview').open) { $('dlgOverview').showModal(); $('ovFilter').focus(); }
   skeleton($('ovRows'), 8, 5);
   const r = await api('/api/install-overview');
   if (!r.ok) { $('ovRows').replaceChildren(el('tr', {}, el('td', { colspan: 8, class: 'formerror', text: r.error }))); return; }

@@ -746,7 +746,7 @@ function Global:Resolve-WebGroupIds {
             $id = ([string]$store[$k]).ToLowerInvariant()
             if ($read.value.byId.ContainsKey($id)) {
                 $now = $read.value.byId[$id]
-                if ($now.Trim().ToLowerInvariant() -ne $k) { return @{ ok = $false; error = "The group '$n' was renamed in Entra ID to '$now' - put the new name in the catalog: Apps > Catalog > Replace a group in all apps..., '$n' with '$now'. Nothing was sent." } }
+                if ($now.Trim().ToLowerInvariant() -ne $k) { return @{ ok = $false; error = "The group '$n' was renamed in Entra ID to '$now' - put the new name in the catalog: Groups > the group's menu > Replace in all apps..., '$n' with '$now'. Nothing was sent." } }
                 if (@($sameName | Where-Object { $_.ToLowerInvariant() -ne $id }).Count) { Write-Log "[WARN] Another group is also named '$n' in Entra ID - assignments keep going to the one the catalog knows ($id)." }
                 $out[$n] = $id; continue
             }
