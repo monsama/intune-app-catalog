@@ -72,7 +72,7 @@ function stageOf(a) {
   // Changed in the catalog since it was last sent: the send it needs is the next step.
   if (a.hasAppId && a.unsent) {
     const s = a.unsent.split(','), what = s.map(x => x === 'settings' ? 'its settings' : 'its groups').join(' and ');
-    return { key: 'unsent', label: 'Changes to send', cls: 'warn', why: `Changed in the catalog since it was last sent: ${what}. Intune still has the old ones.`,
+    return { key: 'unsent', label: 'Changes to send', cls: 'warn', why: `Changed in the catalog since it was last sent from here: ${what}.`,
       next: s.includes('settings') && s.includes('groups') ? { icon: 'send', label: 'Send changes', title: 'Send its settings and its groups to Intune (no package upload)', run: () => sendChangesNow([a.name]) }
         : s.includes('settings') ? { label: 'Send settings', title: 'Send its settings to Intune (no package upload, groups untouched)', run: () => sendSettingsNow([a.name]) }
         : { label: 'Send assignments', title: 'Send its assignments to Intune', run: () => sendGroupsNow([a.name]) } };
@@ -231,18 +231,30 @@ function unsentPill(a, s) {
   const b = el('button', { type: 'button', class: 'pill pillbtn ' + s.cls, text: s.label, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', 'aria-controls': 'cmpCard',
     'aria-label': `${s.label} - show what changed since the last send` });
   return hoverCardOn(b, async still => {
-    const r = await api('/api/unsent-diff', { name: a.name });
-    if (!still()) return;
-    if (!r.ok) { toast(r.error, true); return; }
     const parts = a.unsent.split(',');
+    // 2.80.52: its groups waiting - Intune asked first. Has it the catalog's groups already (taken off or changed in the
+    // Intune portal, a note lost), that is what was sent: the note is put right, nothing is sent, and the pill goes.
+    // Something else than both the catalog and the last send from here: changed in Intune - said in the card.
+    const [r, v] = await Promise.all([api('/api/unsent-diff', { name: a.name }), parts.includes('groups') && devConnected() ? api('/api/groups-verify', { names: [a.name] }) : Promise.resolve(null)]);
+    if (!still()) return;
+    const ver = v && v.ok ? (v.apps || []).find(x => x.name === a.name) : null;
+    if (v && v.ok && (v.healed || []).includes(a.name)) {
+      toast(`${a.name}: Intune has these groups already - noted as sent, nothing to send.`);
+      await loadApps(); if (!parts.includes('settings')) return;
+    }
+    if (!r.ok) { toast(r.error, true); return; }
     // The catalog on the left (2.80.48), as in Checks' compare - what you edit, then what Intune has.
-    hcOpen(b, { title: `${a.name} - changes to send`, sub: `${s.why}`, left: 'Catalog now', right: 'Intune has (last sent)', newLeft: true,
-      rows: r.rows.map(x => ({ field: x.field, left: x.now, right: x.sent })),
+    const healedNow = v && v.ok && (v.healed || []).includes(a.name);
+    const rows = r.rows.filter(x => !(healedNow && /^(Required|Available|Uninstall|Excluded|Assignment filter|Filter mode|Notifications)/i.test(String(x.field))));
+    const outside = ver && ver.outside ? ` Intune's assignments were changed outside this app since: a send would ${[(ver.toAdd || []).length ? `add ${ver.toAdd.join(', ')}` : '', (ver.toRemove || []).length ? `remove ${ver.toRemove.join(', ')}` : ''].filter(Boolean).join(' and ')} - Read from Intune takes Intune's instead.` : '';
+    hcOpen(b, { title: `${a.name} - changes to send`, sub: `${s.why}${ver && !healedNow ? ' Intune was asked just now.' : ''}${outside}`, left: 'Catalog now', right: 'Intune has (last sent)', newLeft: true,
+      rows: rows.map(x => ({ field: x.field, left: x.now, right: x.sent })),
       empty: 'Only the order or spacing changed - nothing a person would see.',
       note: r.fromHistory ? 'From the change history - it was last sent by an earlier version · Esc closes' : 'Long values are shortened here · Esc closes',
       buttons: [
         ...(parts.includes('settings') ? [el('button', { type: 'button', class: 'btn small primary', text: 'Send settings', onclick: () => { hcClose(); sendSettingsNow([a.name]); } })] : []),
-        ...(parts.includes('groups') ? [el('button', { type: 'button', class: 'btn small' + (parts.includes('settings') ? '' : ' primary'), text: 'Send assignments', onclick: () => { hcClose(); sendGroupsNow([a.name]); } })] : []),
+        ...(parts.includes('groups') && !healedNow ? [el('button', { type: 'button', class: 'btn small' + (parts.includes('settings') ? '' : ' primary'), text: 'Send assignments', onclick: () => { hcClose(); sendGroupsNow([a.name]); } })] : []),
+        ...(ver && ver.outside ? [el('button', { type: 'button', class: 'btn small', text: 'Read from Intune...', 'data-pull': '', onclick: () => { hcClose(); openPull([a.name]); } })] : []),
         el('button', { type: 'button', class: 'btn small', text: 'Edit', onclick: () => { hcClose(); openEditor(a.name); } })] });
   });
 }
@@ -1433,6 +1445,15 @@ function reviewSends(p) {
 async function sendAllPending(only) {
   let p = pendingSends(Array.isArray(only) ? only : null);
   if (!p.names.length) { toast('Nothing is waiting to be sent - Intune has what the catalog has.'); return; }
+  // 2.80.52: the groups waiting asked of Intune first - what it has already isn't offered to send (its note put right).
+  if (p.groups.length && devConnected()) {
+    const v = await api('/api/groups-verify', { names: p.groups });
+    if (v.ok && (v.healed || []).length) {
+      toast(`Intune has the groups of ${v.healed.length === 1 ? v.healed[0] : nWord(v.healed.length, 'app')} already - noted as sent, not sent again.`);
+      await loadApps(); p = pendingSends(Array.isArray(only) ? only : null);
+      if (!p.names.length) return;
+    }
+  }
   const chosen = await reviewSends(p);
   if (!chosen.length) return;
   // Read again (the dialog may have been open a while; a send meanwhile changed what waits).

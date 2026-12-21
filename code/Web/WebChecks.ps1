@@ -291,7 +291,10 @@ function Global:Start-WebCheckAssign {
         Mode = 'Preview'; OutputResultPath = $resultPath
         Apps = @($apps | ForEach-Object { @{ AppName = $_.appName; AppId = $_.appId; RequiredGroups = @($_.requiredFor); AvailableGroups = @($_.availableFor); UninstallGroups = @($_.uninstallFor); ExcludeGroups = @($_.excludeFor); FilterName = [string]$_.assignmentFilter; FilterMode = [string]$_.assignmentFilterMode; Notifications = (Get-WebAppNotifications $_) } }) }
     return (Start-WebStepJob -ScriptContent $Global:App.EmbeddedBatchAssignScript -Name 'checksassign' -ConfigJson ($config | ConvertTo-Json -Depth 8) -ResultPath $resultPath `
-        -Kind "Check $(Format-Count ($apps.Count) 'app')' assignments" -After @{ Kind = 'checkassign'; Names = @($apps | ForEach-Object { [string]$_.appName }) })
+        -Kind "Check $(Format-Count ($apps.Count) 'app')' assignments" -After @{ Kind = 'checkassign'; Names = @($apps | ForEach-Object { [string]$_.appName })
+            # 2.80.52: each app's groups as they were checked - one found the same as Intune is noted as sent only if
+            # it wasn't changed while the check ran.
+            Snap = $($sn = @{}; foreach ($x in $apps) { $sn[[string]$x.appName] = (ConvertTo-Json -InputObject (Get-WebAppSentValues $x).g -Compress -Depth 4) }; $sn) })
 }
 
 function Global:Complete-WebCheckAssign {
@@ -299,6 +302,7 @@ function Global:Complete-WebCheckAssign {
     $catalog = @((Read-WebCatalogRecords).Apps)
     try { Load-LastAuditCache } catch { }
     $new = New-Object System.Collections.Generic.List[object]
+    $healed = New-Object System.Collections.Generic.List[string]
     foreach ($one in @($Result.data)) {
         $app = @($catalog | Where-Object { [string]$_.appName -eq [string]$one.AppName }) | Select-Object -First 1
         if (-not $app) { continue }
@@ -308,9 +312,17 @@ function Global:Complete-WebCheckAssign {
         # changed in the Intune portal, or sent before the setting existed.
         if (@($one.Settings).Count) { $new.Add((Get-NotificationFinding -CatalogApp $app -Labels @($one.Settings) -Want ([string]$one.Notifications) -Intune ([string]$one.IntuneNotifications))) }
         Set-LastAuditCacheEntry -AppName ([string]$one.AppName) -Unknown ([string]$chg.Text)
+        # 2.80.52: Intune has exactly the catalog's groups - so that is what was sent. A "Changes to send" left standing
+        # (a group taken off in the Intune portal, a note lost) goes; nothing is sent. Checks and the nightly run both.
+        $snapNow = if ($After.Snap) { [string]$After.Snap.([string]$one.AppName) } else { '' }
+        $clean = -not @($one.ToAdd).Count -and -not @($one.ToRemove).Count -and -not @($one.Settings).Count -and -not @($one.Unresolved).Count
+        if ($clean -and $snapNow -and (ConvertTo-Json -InputObject (Get-WebAppSentValues $app).g -Compress -Depth 4) -eq $snapNow -and ([string](Get-WebUnsent -App $app -Sent (Read-WebSentStamps))) -match 'groups') {
+            try { Set-WebSentStamp -Names @([string]$app.appName) -Part 'g'; $healed.Add([string]$app.appName) } catch { Write-Log "[WARN] $($app.appName): couldn't note what Intune has: $($_.Exception.Message)" }
+        }
     }
+    if ($healed.Count) { Write-Log "[OK] Intune has the catalog's groups - noted as sent (nothing was sent): $($healed -join ', ')." }
     Save-LastAuditCache
-    return @{ ok = $true; areas = @('Unknown assignments', 'Assignment filter', 'Notifications'); names = @($After.Names); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ }) }
+    return @{ ok = $true; areas = @('Unknown assignments', 'Assignment filter', 'Notifications'); names = @($After.Names); findings = @($new | ForEach-Object { ConvertTo-WebFindingRow $_ }); healed = $healed.ToArray() }
 }
 
 function Global:Save-WebWingetLatest {

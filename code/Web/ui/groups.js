@@ -313,6 +313,7 @@ async function openGroup(name, again, keepLog, expect) {
   renderUses(local ? local.uses : []);
   setGroupBusy(true);
   const r = await api('/api/group-get', { name });
+  if (typeof reachSeen === 'function') reachSeen(name, r);
   if (!group || group.name !== name) return;
   if (!r.ok) {
     // Not connected: not checked, not an error - the banner says why (2.38.67).

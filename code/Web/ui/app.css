@@ -785,6 +785,11 @@ dialog.tray .log { max-height: 34vh; }
 .chip.tag .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.tag .x { border: 0; background: none; color: var(--muted); font-size: 15px; line-height: 1; width: 20px; height: 20px; border-radius: 50%; cursor: pointer; padding: 0; }
 .chip.tag .x:hover, .chip.tag .x:focus-visible { background: var(--bd2); color: var(--err); }
+/* 2.80.52: the side panel's group boxes stay inside it - a long group name made its column (1fr: as wide as its longest
+   word) wider than the panel, and the box ran past its right edge. The name breaks at its hyphens instead of being cut. */
+.apppanel .kv > * { min-width: 0; }
+.apppanel .chipbox { max-width: 100%; }
+.apppanel .chip.tag .t { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
 .chipbox input.chipinput { flex: 1 1 110px; min-width: 110px; outline: none; margin: 0; font: inherit; font-size: 13px; color: var(--fg); display: inline-block; width: auto; }
 label > .chipbox input.chipinput { margin-top: 0; }
 /* ---- return codes, rings, profiles as rows ---- */
@@ -1749,7 +1754,7 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 .gcard .gchip.upd { border-style: dashed; }
 /* 2.67.0: a group that reaches nobody (not in Entra ID, or empty) - in the card, and the row's count. */
 .gcard .gchip.gmissing, .gcard .gchip.gempty { border-color: var(--warn); color: var(--warn); }
-.gcard .gchip.gmissing::after, .gcard .gchip.gempty::after { content: " ⚠"; }
+.gcard .gchip.gmissing::after, .gcard .gchip.gempty::after { content: " ⚠ " attr(data-why); font-weight: 400; }
 .whocell.nobody { color: var(--warn); }
 .whocell.nobody::before { content: "⚠ "; }
 /* 2.66.0: groups are buttons - their members show below in the card. */
@@ -2500,7 +2505,7 @@ td.nowrap { white-space: nowrap; }
 .apppanel .psec { display: grid; gap: 6px; padding-top: 12px; border-top: 1px solid var(--bd2); }
 .apppanel .psec:first-child { border-top: 0; padding-top: 0; }
 .apppanel .psec > h3 { margin: 0 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
-.apppanel .kv { grid-template-columns: 100px 1fr; align-items: baseline; }
+.apppanel .kv { grid-template-columns: 100px minmax(0, 1fr); align-items: baseline; }
 .apppanel .pappid { display: flex; flex-flow: row wrap; gap: 6px 4px; align-items: center; }
 .apppanel .pappid > span:first-child { flex-basis: 100%; }
 .apppanel .pappid code.appid { font-size: 12px; padding: 3px 6px; border-radius: var(--r-s); background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
@@ -2654,7 +2659,7 @@ dialog.haswbody:not(.tray):not(.palette) > .actions.end, dialog.haswbody:not(.tr
 /* App page Overview: no flat white box, roomier columns. */
 .apbody .apppanel.apoverview { background: none; }
 .apbody .apoverview .pfacts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
-.apbody .apppanel .kv { grid-template-columns: 120px 1fr; }
+.apbody .apppanel .kv { grid-template-columns: 120px minmax(0, 1fr); }
 /* Groups: the list grows with wide windows; the status dot on the name's first line. */
 @media (min-width: 1001px) { #viewGroups:not(.noconn) .gsplit { --gside-default: clamp(300px, 20vw, 440px); grid-template-columns: max(220px, min(var(--gside, var(--gside-default)), calc(100% - 532px))) 12px minmax(0, 1fr); } }
 .glist li .gdot { align-self: flex-start; margin-top: .45em; }

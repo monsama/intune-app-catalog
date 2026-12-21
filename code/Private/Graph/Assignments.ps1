@@ -309,6 +309,29 @@ function Global:Get-AssignmentNotificationDiff {
     return $out
 }
 
+function Global:Get-AssignmentVerifyResult {
+    <#
+      Pure (2.80.52): an app's assignments as Intune has them (-Assignments, as Graph gives them) against the catalog's
+      groups, filter and notifications. Same: nothing a send would change (and no target the catalog can't hold).
+      Outside: not the same, and not what was last sent from here either (-LastSent: the r/a/u/x/f/fm values noted at
+      that send) - changed in Intune. Without a note of the last send, nothing is said to be changed outside.
+    #>
+    param($App, $Assignments, $GroupNameById, $FilterNameById, [string]$Notifications, $LastSent)
+    $other = @()
+    $current = @(ConvertTo-CurrentAssignmentEntries -Assignments @($Assignments) -GroupNameById $GroupNameById -OtherTargets ([ref]$other) -FilterNameById $FilterNameById)
+    $desired = @(Get-DesiredAssignmentEntries -RequiredGroups @($App.requiredFor) -AvailableGroups @($App.availableFor) -UninstallGroups @($App.uninstallFor) -ExcludeGroups @($App.excludeFor) -FilterName ([string]$App.assignmentFilter) -FilterMode ([string]$App.assignmentFilterMode))
+    $diff = Get-AssignmentDiff -Current $current -Desired $desired
+    $notif = Get-AssignmentNotificationDiff -CurrentAssignments @($Assignments) -CurrentEntries $current -DesiredEntries $desired -Notifications $Notifications
+    $same = -not @($diff.ToAdd).Count -and -not @($diff.ToRemove).Count -and -not @($notif.Labels).Count -and -not @($other).Count
+    $outside = $false
+    if (-not $same -and $LastSent) {
+        $wasDesired = @(Get-DesiredAssignmentEntries -RequiredGroups @($LastSent.r) -AvailableGroups @($LastSent.a) -UninstallGroups @($LastSent.u) -ExcludeGroups @($LastSent.x) -FilterName ([string]$LastSent.f) -FilterMode ([string]$LastSent.fm))
+        $d2 = Get-AssignmentDiff -Current $current -Desired $wasDesired
+        $outside = [bool](@($d2.ToAdd).Count -or @($d2.ToRemove).Count)
+    }
+    return [pscustomobject]@{ Same = [bool]$same; Outside = $outside; ToAdd = @($diff.ToAdd); ToRemove = @($diff.ToRemove); Notifications = @($notif.Labels); Other = @($other) }
+}
+
 function Global:Get-UnresolvedAssignmentGroups {
     <#
       Pure (2.38.13): the groups among -Entries that have no ID in -GroupIdByName (All users / All devices need none).

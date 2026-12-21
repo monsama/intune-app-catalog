@@ -1914,3 +1914,58 @@ function Global:Invoke-WebSyncDevice {
     Add-WebDeviceWatch -Kind sync -Devices @{ $id = $dn }
     return @{ ok = $true }
 }
+
+function Global:Invoke-WebGroupsVerify {
+    <#
+      2.80.52: what Intune has of these apps' assignments, against the catalog - read here, nothing is sent. Where Intune
+      has what the catalog says (groups, filter, the notifications on Required), that is what was sent: a group taken off
+      in the Intune portal, or a send whose note was lost, left "Changes to send" standing against a note of an earlier
+      send. Where Intune has something else than both the catalog and what was last sent from here, someone changed it
+      in Intune - said as such (outside), for the person to take Intune's (Read from Intune) or send the catalog's.
+      -names: the apps (none: every app with an App ID whose groups wait to be sent). Returns per app: same, outside,
+      toAdd/toRemove (what a send would change), and healed - the apps whose note was put right.
+    #>
+    param($Data)
+    $want = @(@($Data.names) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+    $catalog = @((Read-WebCatalogRecords).Apps)
+    $sent = Read-WebSentStamps
+    $apps = @($catalog | Where-Object { ([string]$_.appId).Trim() -and $(if ($want.Count) { $want -contains [string]$_.appName } else { ([string](Get-WebUnsent -App $_ -Sent $sent)) -match 'groups' }) })
+    if (-not $apps.Count) { return @{ ok = $true; apps = @(); healed = @() } }
+    if (-not (Test-GraphCredentialsConfigured -Quiet)) { return @{ ok = $false; error = 'Set up the connection in Settings first.' } }
+    $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+        param($Graph)
+        $filters = @{}
+        try { foreach ($f in @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/assignmentFilters?`$select=id,displayName").value)) { $filters[[string]$f.id] = [string]$f.displayName } } catch { }
+        $names = @{}; $byApp = @{}
+        foreach ($a in $apps) {
+            $page = & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$(([string]$a.appId).Trim())/assignments"
+            $all = @($page.value); $next = [string]$page.'@odata.nextLink'
+            while ($next) { $p = & $Graph $next; $all += @($p.value); $next = [string]$p.'@odata.nextLink' }
+            $unknown = $false
+            foreach ($x in $all) {
+                $gid = [string]$x.target.groupId
+                if (-not $gid -or $names.Contains($gid)) { continue }
+                try { $names[$gid] = [string](& $Graph "https://graph.microsoft.com/v1.0/groups/$gid`?`$select=displayName").displayName } catch { $names[$gid] = ''; $unknown = $true }
+            }
+            $byApp[[string]$a.appName] = @{ all = $all; unknown = $unknown }
+        }
+        @{ filters = $filters; names = $names; byApp = $byApp }
+    }
+    if (-not $read.ok) { return $read }
+    $v = $read.value
+    $rows = New-Object System.Collections.Generic.List[object]
+    $healed = New-Object System.Collections.Generic.List[string]
+    foreach ($a in $apps) {
+        $got = $v.byApp[[string]$a.appName]
+        $st = Get-WebSentStampFor $a $sent
+        $was = if ($st -and $st.gv) { try { $st.gv | ConvertFrom-Json } catch { $null } } else { $null }
+        $res = Get-AssignmentVerifyResult -App $a -Assignments @($got.all) -GroupNameById $v.names -FilterNameById $v.filters -Notifications ([string](Get-WebAppNotifications $a)) -LastSent $was
+        $same = $res.Same -and -not $got.unknown; $outside = $res.Outside
+        if ($same -and ([string](Get-WebUnsent -App $a -Sent $sent)) -match 'groups') {
+            try { Set-WebSentStamp -Names @([string]$a.appName) -Part 'g'; $healed.Add([string]$a.appName); Write-Log "[OK] $($a.appName): Intune has the catalog's groups - noted as sent (nothing was sent)." }
+            catch { Write-Log "[WARN] $($a.appName): couldn't note what Intune has: $($_.Exception.Message)" }
+        }
+        $rows.Add([ordered]@{ name = [string]$a.appName; same = [bool]$same; outside = [bool]$outside; toAdd = @($res.ToAdd); toRemove = @($res.ToRemove); notifications = @($res.Notifications); other = @($res.Other) })
+    }
+    return @{ ok = $true; apps = $rows.ToArray(); healed = $healed.ToArray() }
+}

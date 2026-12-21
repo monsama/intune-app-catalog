@@ -381,6 +381,17 @@ try {
       bad.push(...(await page.evaluate(probe)).map(x => 'group: ' + x));
       await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); updatePanel(); }); await page.waitForTimeout(900);
       bad.push(...(await page.evaluate(probe)).map(x => 'side panel: ' + x));
+      // 2.80.52: a long group name in the side panel's group box - the box stays inside the panel, its name breaks (it ran
+      // past the panel's right edge, with no room to its border).
+      const pw = await page.evaluate(() => {
+        const box = document.querySelector('#appPanel .chipbox'), p = document.getElementById('appPanel'); if (!box) return { none: true };
+        const long = 'intune-win-device-remove-preinstalled-vendor-apps-hp-install-with-a-longer-name';
+        box.prepend(el('span', { class: 'chip tag', title: long }, el('span', { class: 't', text: long }), el('button', { type: 'button', class: 'x', text: '×' })));
+        const pr = p.getBoundingClientRect(), pad = parseFloat(getComputedStyle(p).paddingRight) || 0;
+        const out = [...p.querySelectorAll('.kv, .kv *')].filter(x => x.offsetParent && x.getBoundingClientRect().right > pr.right - pad + 1).map(x => x.className || x.tagName);
+        const chip = box.querySelector('.chip.tag'); const r = { out: out.slice(0, 5), boxRight: Math.round(box.getBoundingClientRect().right), edge: Math.round(pr.right - pad), lines: chip.getBoundingClientRect().height > 30 };
+        box.firstElementChild.remove(); return r; });
+      check(!pw.none && !pw.out.length && pw.boxRight <= pw.edge && pw.lines, `${label}: a long group name stays inside the side panel's group box, broken onto lines - not past the panel's edge`, JSON.stringify(pw));
       await page.evaluate(() => { showView('apps'); openEditor(apps[0].name); }); await page.waitForTimeout(700);
       bad.push(...(await page.evaluate(probe)).map(x => 'editor: ' + x));
       await page.evaluate(() => { document.getElementById('dlgApp').close(); openAdd(); }); await page.waitForTimeout(900);
