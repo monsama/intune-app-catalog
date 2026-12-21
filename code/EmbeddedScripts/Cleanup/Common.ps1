@@ -53,6 +53,9 @@ function Get-CleanupPrograms($Entries) {
             # Its own quiet switch, when the usual ones don't work (2.38.91: WebAdvisor's uninstaller takes /s, not /S).
             $e | Add-Member -NotePropertyName Switches -NotePropertyValue ([string]$t.Switches) -Force
             $e | Add-Member -NotePropertyName Iss -NotePropertyValue ([string]$t.Iss) -Force
+            # 2.80.53: only its entry left - its uninstaller and its folder are gone (HP Documentation's Doc_Uninstall.cmd).
+            # Not counted as installed; the removal takes the entry out of Windows' list.
+            $e | Add-Member -NotePropertyName Orphan -NotePropertyValue (Test-CleanupOrphanEntry $e) -Force
             $found.Add($e)
         }
     }
@@ -94,6 +97,90 @@ function Get-CleanupPackages([switch]$All) {
     return $found.ToArray()
 }
 
+# 2.80.53: the file an uninstall command runs - through cmd /c too ("CMD /C "C:\...\Doc_Uninstall.cmd" /S"). '' when
+# it isn't a full path (msiexec, a bare name): such a command isn't judged.
+function Get-CleanupUninstallTarget([string]$Line) {
+    $c = ([string]$Line).Trim(); if (-not $c) { return '' }
+    $m = [regex]::Match($c, '(?i)^"?(?:[^"\s]*\\)?cmd(?:\.exe)?"?\s+/[ck]\s+(?:"([^"]+)"|(\S+))')
+    $file = if ($m.Success) { if ($m.Groups[1].Success) { $m.Groups[1].Value } else { $m.Groups[2].Value } } else { [string](Split-CleanupCommand $c)[0] }
+    $file = [Environment]::ExpandEnvironmentVariables($file)
+    if ($file -match '^[A-Za-z]:\\' -or $file -match '^\\\\') { return $file }
+    return ''
+}
+# Whether a file or folder is there - its own function, so the tests can say.
+function Test-CleanupPathExists([string]$Path) { return [bool](Test-Path -LiteralPath $Path) }
+# Only its entry is left (2.80.53): not an MSI (Windows Installer knows its own), its uninstaller a full path that isn't
+# there, and no install folder that is. -Exists: for the tests (a path -> $true/$false).
+function Test-CleanupOrphanEntry($Entry, [scriptblock]$Exists) {
+    if ($Entry.Msi -or ([string]$Entry.Uninstall) -match '(?i)msiexec') { return $false }
+    $line = if ([string]$Entry.Quiet) { [string]$Entry.Quiet } else { [string]$Entry.Uninstall }
+    $target = Get-CleanupUninstallTarget $line
+    if (-not $target) { return $false }
+    $has = if ($Exists) { $Exists } else { { param($x) Test-CleanupPathExists $x } }
+    if (& $has $target) { return $false }
+    $loc = ([string]$Entry.Location).Trim().Trim('"')
+    if ($loc -and (& $has $loc)) { return $false }
+    return $true
+}
+# 2.80.53: what a failed MSI uninstall's verbose log says went wrong - the action that failed (the line before "Return
+# value 3."), a custom action's own error code, and Windows Installer's error lines. At most -Max lines.
+function Get-CleanupMsiFailure([string]$Text, [int]$Max = 6) {
+    $lines = @(([string]$Text) -split "`r?`n")
+    $out = New-Object System.Collections.Generic.List[string]
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        $l = $lines[$i]
+        if ($l -match '(Return value|R.ckgabewert) 3\.') { for ($j = $i - 1; $j -ge [Math]::Max(0, $i - 40); $j--) { if ($lines[$j] -match '(?i)(Action start|Aktion gestartet|CustomAction|Error \d{4})') { $out.Add($lines[$j].Trim()); break } } }
+        # A custom action's own error, the vendor's own ERR line, and what the product says ("Product: X -- why", in
+        # Windows' language) - not the many "Note: 1: 2205" lines every log has.
+        elseif ($l -match '(?i)returned actual error code|\sERR\s+MsiExec|^\s*MSI \(s\)[^\]]*\]:\s*Error \d{4}\b|^\s*MSI \(s\)[^\]]*\]:\s*\S+:\s.+\s--\s') { $out.Add(($l -replace '^\s*MSI \(s\)[^\]]*\]:\s*', '').Trim()) }
+    }
+    return @($out | Select-Object -Unique | Select-Object -First $Max | ForEach-Object { if ($_.Length -gt 300) { $_.Substring(0, 300) + '...' } else { $_ } })
+}
+# 2.80.53: an InstallShield uninstaller's own arguments for a run with a response file - -runfromtemp out: with it, setup.exe
+# starts a copy of itself from the temp folder and returns at once (0), the removal went on unseen, its result log
+# wasn't written yet, and the next MSI found Windows Installer busy (HP Notifications: 1618).
+function ConvertTo-CleanupIssArguments([string]$Arguments) {
+    return ((([string]$Arguments) -replace '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(?=\s|$)', ' ') -replace '(?i)(^|\s)-runfromtemp(?=\s|$)', ' ' -replace '\s{2,}', ' ').Trim()
+}
+
+# 2.80.53: Windows Installer's "packed" form of a product or upgrade code (as under Installer\UpgradeCodes): the first three
+# groups reversed, the rest pair by pair swapped. Its own inverse.
+function ConvertTo-CleanupPackedGuid([string]$Guid) {
+    $h = ($Guid -replace '[{}-]', '').ToUpperInvariant()
+    if ($h -notmatch '^[0-9A-F]{32}$') { return '' }
+    $rev = { param($x) -join ($x.ToCharArray()[($x.Length - 1)..0]) }
+    $out = (& $rev $h.Substring(0, 8)) + (& $rev $h.Substring(8, 4)) + (& $rev $h.Substring(12, 4))
+    for ($i = 16; $i -lt 32; $i += 2) { $out += [string]$h[$i + 1] + [string]$h[$i] }
+    return $out
+}
+function ConvertFrom-CleanupPackedGuid([string]$Packed) {
+    $h = ConvertTo-CleanupPackedGuid $Packed
+    if (-not $h) { return '' }
+    return '{' + $h.Substring(0, 8) + '-' + $h.Substring(8, 4) + '-' + $h.Substring(12, 4) + '-' + $h.Substring(16, 4) + '-' + $h.Substring(20, 12) + '}'
+}
+# 2.80.53: other versions of the same MSI product installed beside it (the same upgrade code) - HP Wolf Security refuses to
+# remove its active version while another one is installed ("uninstall the other versions first": 1603 on every run).
+# -Groups: for the tests - @{ <packed upgrade code> = @(<packed product codes>) }.
+function Get-CleanupMsiSiblings([string]$ProductCode, $Groups) {
+    $me = ConvertTo-CleanupPackedGuid $ProductCode
+    if (-not $me) { return @() }
+    $groups = $Groups
+    if ($null -eq $groups) {
+        $groups = @{}
+        foreach ($k in @(Get-ChildItem -LiteralPath 'HKLM:\SOFTWARE\Classes\Installer\UpgradeCodes' -ErrorAction SilentlyContinue)) {
+            $names = @($k.GetValueNames() | Where-Object { $_ })
+            if ($names -contains $me) { $groups[$k.PSChildName] = $names }
+        }
+    }
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($g in @($groups.Keys)) {
+        $list = @($groups[$g])
+        if ($list -notcontains $me) { continue }
+        foreach ($p in $list) { if ($p -and $p -ne $me) { $c = ConvertFrom-CleanupPackedGuid $p; if ($c -and -not $out.Contains($c)) { $out.Add($c) } } }
+    }
+    return $out.ToArray()
+}
+
 function Split-CleanupCommand([string]$Command) {
     # A command line as program and arguments: "C:\a b\x.exe" /y, or C:\a\x.exe /y.
     $c = $Command.Trim()
@@ -118,8 +205,34 @@ function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes 
 
 function Remove-CleanupProgram($Entry) {
     Write-CleanupLog "Removing $($Entry.Name) ($($Entry.Publisher))"
+    # Only its entry left (2.80.53): its uninstaller and its folder are gone - the entry goes from Windows' list.
+    if ($Entry.Orphan) {
+        try { Remove-Item -LiteralPath ([string]$Entry.RegPath) -Recurse -Force -ErrorAction Stop; Write-CleanupLog '  its uninstaller and its folder are gone - only its entry was left in the list of programs; removed'; return 0 }
+        catch { Write-CleanupLog "  only its entry is left (its uninstaller is gone) and it couldn't be removed: $($_.Exception.Message)"; return 1 }
+    }
     $guid = if ($Entry.Key -match '^\{[0-9A-Fa-f-]{36}\}$') { $Entry.Key } else { [regex]::Match($Entry.Uninstall, '\{[0-9A-Fa-f-]{36}\}').Value }
-    if ($guid -and ($Entry.Msi -or $Entry.Uninstall -match '(?i)msiexec')) { return (Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress" 30) }
+    if ($guid -and ($Entry.Msi -or $Entry.Uninstall -match '(?i)msiexec')) {
+        # Other versions of it first (2.80.53): HP Wolf Security won't remove its active version while an older one is installed.
+        foreach ($sib in @(Get-CleanupMsiSiblings $guid)) {
+            Write-CleanupLog "  another version of it is installed too ($sib) - removed first"
+            $sc = Invoke-CleanupProcess 'msiexec.exe' "/x $sib /qn /norestart REBOOT=ReallySuppress" 30
+            Write-CleanupLog "  exit code $sc"
+        }
+        $code = Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress" 30
+        # 2.80.53: 1603 says only "failed" - once more with Windows Installer's own log, and what it says went wrong into
+        # this log (HP Wolf Security failed so on every run, and nothing said why). The full log stays beside this one.
+        if ($code -eq 1603) {
+            $msiLog = [System.IO.Path]::ChangeExtension($LogFile, $null).TrimEnd('.') + "-msi-$($guid.Trim('{}').Substring(0, 8)).log"
+            Write-CleanupLog "  failed (1603) - once more, with Windows Installer's log: $msiLog"
+            $code = Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress /l*v `"$msiLog`"" 30
+            if ($code -notin 0, 1641, 3010) {
+                $why = @(); try { $why = @(Get-CleanupMsiFailure (Get-Content -LiteralPath $msiLog -Raw -ErrorAction Stop)) } catch { $why = @() }
+                if ($why.Count) { Write-CleanupLog '  Windows Installer says:'; foreach ($w in $why) { Write-CleanupLog "    $w" } }
+                else { Write-CleanupLog '  Windows Installer''s log says nothing more - see the file above' }
+            }
+        }
+        return $code
+    }
     # Its quiet command when it has one - with the same handling as the other (2.38.85: the list's time limit, an NSIS
     # uninstaller run in place, Electron's /allusers); before, it got 10 minutes and returned while a copy still ran.
     $line = if ($Entry.Quiet) { [string]$Entry.Quiet } else { [string]$Entry.Uninstall }
@@ -143,13 +256,14 @@ function Remove-CleanupProgram($Entry) {
         $iss = Join-Path $issDir 'uninstall.iss'
         try {
             Set-Content -LiteralPath $iss -Value ([string]$Entry.Iss) -Encoding ASCII
-            $plain = ([string]$own[1] -replace '(?i)(^|\s)[/-](s|silent|quiet|q|qn|verysilent)(?=\s|$)', ' ').Trim()
+            $plain = ConvertTo-CleanupIssArguments ([string]$own[1])
             $logIss = Join-Path $issDir 'uninstall.log'
             $code = Invoke-CleanupProcess $own[0] "$plain -s -f1`"$iss`" -f2`"$logIss`"".Trim() $(if ($Entry.Minutes) { [int]$Entry.Minutes } else { 10 })
             # Its own result (sweep 2.72.0): setup.exe often exits 0 in silent mode whatever happened - the -f2 log's
             # ResultCode says (0 done, -3 the response file didn't fit its dialogs).
             $rc = ''; try { $m = [regex]::Match((Get-Content -LiteralPath $logIss -Raw -ErrorAction Stop), '(?im)^\s*ResultCode\s*=\s*(-?\d+)'); if ($m.Success) { $rc = $m.Groups[1].Value } } catch { $rc = '' }
             if ($rc) { Write-CleanupLog "  InstallShield result code $rc$(if ($rc -eq '-3') { ' - the response file does not fit this version''s dialogs' })" }
+            elseif ($code -eq 0) { Write-CleanupLog '  InstallShield wrote no result - whether it worked shows below' }
             if ($code -eq 0 -and $rc -and $rc -ne '0') { $code = 1 }
             return $code
         }
@@ -575,7 +689,8 @@ if ($CleanupLoadOnly) { return }
 
 # ---------------------------------------------------------------- detection: found = nothing of the list left
 if ($DetectOnly) {
-    if (-not @(Get-CleanupPrograms).Count -and -not @(Get-CleanupPackages).Count -and (Test-CleanupSettingsApplied)) { Write-Output 'Nothing of the list is installed.'; exit 0 }
+    # An entry whose uninstaller and folder are gone isn't installed (2.80.53).
+    if (-not @(Get-CleanupPrograms | Where-Object { -not $_.Orphan }).Count -and -not @(Get-CleanupPackages).Count -and (Test-CleanupSettingsApplied)) { Write-Output 'Nothing of the list is installed.'; exit 0 }
     exit 1
 }
 
@@ -639,11 +754,11 @@ foreach ($e in @(Get-CleanupPrograms)) {
 # What keeps it away (2.65.1): the policies and the tasks turned off - after the programs, whose uninstallers may remove tasks.
 Set-CleanupPolicies
 Disable-CleanupTasks
-$left = @(@(Get-CleanupPrograms | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
+$left = @(@(Get-CleanupPrograms | Where-Object { -not $_.Orphan } | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
 # Some uninstallers (NSIS) hand over to a copy of themselves and return at once: up to 3 minutes for them to finish.
 for ($wait = 0; $left.Count -and $wait -lt 12; $wait++) {
     Start-Sleep -Seconds 15
-    $left = @(@(Get-CleanupPrograms | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
+    $left = @(@(Get-CleanupPrograms | Where-Object { -not $_.Orphan } | ForEach-Object { $_.Name }) + @(Get-CleanupPackages | ForEach-Object { $_.Name }) | Select-Object -Unique)
 }
 # Said, not failed (sweep 2.65.3): a policy or task that couldn't be set (security software, a policy re-applied) is
 # logged - the marker is written all the same, so the app isn't installed again and again over it.
