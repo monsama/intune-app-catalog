@@ -90,7 +90,7 @@ const shortType = t => ({ 'Windows app (Win32)': 'Win32', 'Windows MSI line-of-b
 // What the server's status words are shown as - the same meaning, in the words the rest of the page uses.
 const statusLabel = { 'No App ID': 'Not in Intune yet', 'Metadata saved - ready to deploy': 'Not in Intune yet - own settings', 'Custom package': 'Winget ID + custom package' };
 function statusPill(row) {
-  if (row.retiringSince) return el('span', { class: 'pill err', text: 'Retiring', title: `Being uninstalled from its groups since ${row.retiringSince} - More > Retire shows how far, and finishes it.` });
+  if (row.retiringSince) return el('span', { class: 'pill err', text: 'Retiring', title: `Being uninstalled from its groups since ${row.retiringSince} - More > Remove... > Retire shows how far, and finishes it.` });
   const s = row.status || '';
   const t = tenantState(row);
   if (t === 'missing') return el('span', { class: 'pill warn', text: 'Not in this tenant' + (s ? '; ' + s.split('; ').map(p => statusLabel[p] || p).join('; ') : ''), title: statusHelp['Not in this tenant'] });
@@ -454,7 +454,7 @@ function updateActions() {
   // 2.80.38: "Send changes" when every selected app only has changes waiting - just those go (sendSelected).
   const changesOnly = n > 0 && typeof sendSelectedPlan === 'function' && !!sendSelectedPlan([...selected]);
   $('btnDeploy').textContent = (changesOnly ? 'Send changes' : 'Send to Intune') + (n > 1 ? ` (${n})` : '');
-  $('btnDeploy').title = changesOnly ? 'Only what changed since the last send - settings, assignments, a new package - for the selected apps (More > Send to Intune sends everything again)' : 'Create or update the selected apps in Intune - package, settings and assignments';
+  $('btnDeploy').title = changesOnly ? 'Only what changed since the last send - settings, assignments, a new package - for the selected apps (More > Send to Intune... > Everything sends it all again)' : 'Create or update the selected apps in Intune - package, settings and assignments';
   $('btnPush').textContent = n > 1 ? `Send assignments (${n})` : 'Send assignments';
 }
 
@@ -1276,6 +1276,8 @@ async function compareVersion(name, b) {
   $('histCompare').scrollIntoView({ block: 'nearest' });
 }
 // Back to the editor's More after History (2.38.67) - the menu item that opened it is hidden again, focus was lost.
+// 2.80.50: the catalog's changes of every app (Catalog changes and Undo last bulk change left the More menu) - Activity.
+$('btnHistAll').addEventListener('click', () => { $('dlgHistory').close(); openActivity('changes'); });
 $('dlgHistory').addEventListener('close', () => { if ($('dlgApp').open && !$('btnAppMore').hidden) $('btnAppMore').focus(); });
 $('btnRemoveApp').addEventListener('click', async () => {
   if (!(await ask(`Remove "${editingName}" from the catalog?\n\nOnly the catalog changes - nothing in Intune. A copy of its file goes to the Backups folder${(apps.find(a => a.name === editingName) || {}).wingetId ? '' : ', and so does its packages folder'}.`))) { $('btnAppMore').focus(); return; }
@@ -1574,12 +1576,10 @@ for (const m of document.querySelectorAll('.menu')) m.addEventListener('keydown'
 function openCatalogMenu(back) {
   closeMenu();
   for (const n of catMenu.querySelectorAll('.catback')) n.hidden = !back;
-  setEnabled(catMenu.querySelector('[data-cact=undo]'), !!undoInfo, 'Nothing to undo - no bulk change since the app started.');
-  setEnabled(catMenu.querySelector('[data-cact=replace]'), apps.some(a => (a.groups || []).length), 'No app is assigned to a group.');
   setEnabled(catMenu.querySelector('[data-cact=export]'), apps.length > 0, 'The catalog is empty.');
+  setEnabled(catMenu.querySelector('[data-cact=fillall]'), apps.some(a => a.wingetId && !isStoreId(a.wingetId)), 'No app in the catalog has a Winget ID.');
   const conn = !!(state && state.configured);
   setEnabled(catMenu.querySelector('[data-cact=tenantsetup]'), conn && apps.length > 0, conn ? 'The catalog is empty.' : 'Set up the connection in Settings first.');
-  setEnabled(catMenu.querySelector('[data-cact=overview]'), conn && apps.some(a => a.hasAppId), conn ? 'No app in the catalog is in Intune yet.' : 'Set up the connection in Settings first.');
   setEnabled(catMenu.querySelector('[data-cact=wingetcheck]'), apps.some(a => a.wingetId || a.watchWinget), 'No app in the catalog has a Winget ID or watches a winget package.');
   const r = $('btnMore').getBoundingClientRect();
   placeMenu(catMenu, r.right, r.bottom + 4, true);
@@ -1587,30 +1587,86 @@ function openCatalogMenu(back) {
 }
 document.addEventListener('click', e => { if (!catMenu.contains(e.target) && !catMenu.hidden) { catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); } });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !catMenu.hidden) { catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false'); $('btnMore').focus(); } });
+// The whole catalog's actions, by key - the menu and the command palette run the same.
+// 2.80.50: Export... and Import... (CSV or library, four entries before), Fill in details from winget (the selected apps
+// or all - two entries), Every app at a glance (the groups grid and the install status, two windows with tabs now);
+// Catalog changes and Undo are in Activity (the bell), Replace a group in all apps under Groups and More > Groups.
+const catActions = {
+  export: () => openChoices({ title: 'Export', sub: 'What should the file hold?', items: [
+    { key: 'csv', title: 'The catalog as a CSV', text: 'Every app as one row - open it in Excel, change cells, and import it again here.', label: 'Download', run: () => exportCsv(), off: apps.length ? '' : 'The catalog is empty.' },
+    { key: 'library', title: 'A library (.zip)', text: 'Apps with their settings, groups, icon and package files - to import on another instance. You choose the apps next.', label: 'Choose apps...', run: () => openLibExport(selected.size ? [...selected] : []), off: apps.length ? '' : 'The catalog is empty.' }] }),
+  import: () => openChoices({ title: 'Import', sub: 'Every change is shown first - nothing changes before you say so.', items: [
+    { key: 'csv', title: 'A CSV edited in Excel', text: 'Made by Export > The catalog as a CSV. Rows are matched by the app name; only cells that differ change.', label: 'Choose file...', run: () => openCsvImport() },
+    { key: 'library', title: 'A library (.zip)', text: 'Made by Export > A library on this or another instance. Apps already in the catalog are skipped unless you choose Replace.', label: 'Choose file...', run: () => openLibImport() }] }),
+  fillall: () => {
+    const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(a => a && a.wingetId && !isStoreId(a.wingetId));
+    if (!sel.length) { fillDetails([]); return; }
+    openChoices({ title: 'Fill in details from winget', sub: 'Publisher, description, links, developer and owner - only where they are still empty. Never the App version.', items: [
+      { key: 'selected', title: sel.length === 1 ? sel[0].name : `The ${nWord(sel.length, 'selected Winget app')}`, text: sel.length === 1 ? 'Only this app.' : sel.map(a => a.name).slice(0, 6).join(', ') + (sel.length > 6 ? ', ...' : ''), label: 'Fill in', run: () => fillDetails(sel.map(a => a.name)) },
+      { key: 'all', title: 'Every Winget app', text: 'The whole catalog.', label: 'Fill in...', run: () => fillDetails([]) }] });
+  },
+  // The palette runs these too (sweep 2.80.50): what needs the connection or an app in Intune says so, as the menu greys it.
+  tenantsetup: () => !(state && state.configured) ? toast('Set up the connection in Settings first.', true) : !apps.length ? toast('The catalog is empty.', true) : openTenantSetup(),
+  overview: () => !(state && state.configured) ? toast('Set up the connection in Settings first.', true) : !apps.some(a => a.hasAppId) ? toast('No app in the catalog is in Intune yet.', true) : openOverview(),
+  replaceall: () => apps.some(a => (a.groups || []).length) ? openReplace({}) : toast('No app is assigned to a group.', true), retired: () => openRetired(), suggest: () => openSuggest(), matrix: () => openMatrix(), wingetcheck: () => checkWingetVersions(),
+  recent: () => openActivity('changes'), undo: () => undoLast(),
+  reload: () => { loadApps(); loadState(); }, folder: () => openFolder('catalog-folder') };
 catMenu.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false');
   if (b.id === 'catBack') { setTimeout(() => { const r = $('btnMore').getBoundingClientRect(); const right = r.left > innerWidth / 2; openMenu(right ? r.right : r.left, r.bottom + 4, right, true); }, 0); return; }
-  ({ export: exportCsv, import: openCsvImport, libexport: () => openLibExport([]), libimport: openLibImport, fillall: () => fillDetails([]), replace: () => openReplace({}), undo: undoLast, recent: openRecent, tenantsetup: openTenantSetup, overview: openOverview, retired: openRetired, suggest: openSuggest, matrix: openMatrix, wingetcheck: checkWingetVersions,
-    reload: () => { loadApps(); loadState(); }, folder: () => openFolder('catalog-folder') })[b.dataset.cact]();
+  catActions[b.dataset.cact]();
 });
-// 2.80.40: Remove - one entry for every way to get rid of an app; each option runs what its own menu item did (they are
-// under More actions too), and the new one: uninstall on chosen devices (its uninstall standard group).
-function openRemoveWizard(name) {
-  const a = apps.find(x => x.name === name); if (!a) return;
-  const d = $('dlgRemoveWiz');
-  const item = (title, text, label, run, off, danger) => el('li', {}, el('div', { class: 'reptext' }, el('b', { text: title }), el('span', { class: 'muted', text }), off ? el('span', { class: 'muted small', text: off }) : ''),
-    el('button', { type: 'button', class: 'btn small' + (danger ? ' danger' : ''), text: label, disabled: off || null, onclick: () => { d.close(); selected.clear(); selected.add(name); renderApps(); run(); } }));
-  const notIn = !a.hasAppId ? 'It isn\'t in Intune.' : '';
-  $('rwTitle').textContent = `Remove ${name}`;
-  $('rwSub').textContent = 'What should happen? Each step says what it does before it starts.';
-  $('rwList').replaceChildren(
-    item('Uninstall on some devices', 'Choose the devices that have it: they go into its uninstall group, and Intune runs its uninstall command there. It stays in the catalog and on the other devices.', 'Choose devices...', () => uninstallOnSomeDevices(name), notIn || (a.msHint && !a.wingetId ? 'Microsoft\'s own app - remove it through its groups in Intune.' : '')),
-    item('Retire', a.retiringSince ? 'Being retired - see how far it got, and finish it once its devices report it gone.' : 'Uninstall it from every device its groups reach, wait until they report it gone, then delete it from Intune and archive it.', a.retiringSince ? 'Continue...' : 'Retire...', () => menuAction('retire'), a.retiringSince ? '' : notIn, true),
-    item('Delete from Intune', 'The app in Intune goes; devices keep what is installed. The catalog keeps it.', 'Delete...', () => menuAction('delete'), notIn, true),
-    item('Delete from Intune and the catalog', 'Both go; devices keep what is installed.', 'Delete both...', () => menuAction('deleteall'), notIn, true),
-    item('Remove from the catalog', 'Only the catalog forgets it - Intune and the devices keep it.', 'Remove...', () => menuAction('remove'), '', true));
-  d.showModal();
+// 2.80.40: Remove - one entry for every way to get rid of an app; each option runs its own step (menuAction), and the
+// new one: uninstall on chosen devices (its uninstall standard group).
+// 2.80.50: Remove... for one app or several - the only way in the menu (Retire, the Deletes and Remove from catalog were
+// entries of their own as well). Each way says what it does; what doesn't apply is greyed with the reason.
+function openRemoveWizard(names) {
+  names = (Array.isArray(names) ? names : [names]).filter(n => apps.some(a => a.name === n)); if (!names.length) return;
+  const list = names.map(n => apps.find(a => a.name === n)), one = list.length === 1 ? list[0] : null, many = list.length > 1;
+  const inIntune = list.filter(a => a.hasAppId), label = one ? one.name : nWord(list.length, 'app');
+  const go = act => () => { selected.clear(); for (const n of names) selected.add(n); renderApps(); menuAction(act); };
+  const notIn = !inIntune.length ? (one ? 'It isn\'t in Intune.' : 'None of them is in Intune.') : '';
+  const oneOnly = many ? 'One app at a time - select only that one.' : '';
+  openChoices({ title: `Remove ${label}`, sub: 'What should happen? Each step says what it does before it starts.', items: [
+    { key: 'uninstall', title: 'Uninstall on some devices', text: 'Choose the devices that have it: they go into its uninstall group, and Intune runs its uninstall command there. It stays in the catalog and on the other devices.', label: 'Choose devices...',
+      run: () => { selected.clear(); selected.add(one.name); renderApps(); uninstallOnSomeDevices(one.name); }, off: oneOnly || notIn || (one.msHint && !one.wingetId ? 'Microsoft\'s own app - remove it through its groups in Intune.' : '') },
+    { key: 'retire', title: 'Retire', text: one && one.retiringSince ? 'Being retired - see how far it got, and finish it once its devices report it gone.' : 'Uninstall it from every device its groups reach, wait until they report it gone, then delete it from Intune and archive it.',
+      label: one && one.retiringSince ? 'Continue...' : 'Retire...', run: go('retire'), off: oneOnly || (one.retiringSince ? '' : notIn), danger: true },
+    { key: 'delete', title: 'Delete from Intune', text: `The app${many ? 's' : ''} in Intune go${many ? '' : 'es'}; devices keep what is installed. The catalog keeps ${many ? 'them' : 'it'}.`, label: 'Delete...', run: go('delete'), off: notIn, danger: true },
+    { key: 'deleteall', title: 'Delete from Intune and the catalog', text: `Both go${many ? ' - for those not in Intune, only the catalog' : ''}; devices keep what is installed. A version in pilot must be withdrawn or promoted first.`, label: 'Delete both...', run: go('deleteall'), danger: true },
+    { key: 'remove', title: 'Remove from the catalog', text: 'Only the catalog forgets it - Intune and the devices keep it.', label: 'Remove...', run: go('remove'), danger: true }] });
+}
+// 2.80.50: Groups... - add, remove, the standard groups, replace one: five entries of the menu were one each.
+async function openGroupsChoice(names) {
+  const list = names.map(n => apps.find(a => a.name === n)).filter(Boolean); if (!list.length) return;
+  if (!prefs) await loadPrefs();
+  const label = list.length === 1 ? list[0].name : nWord(list.length, 'app'), them = list.length === 1 ? 'it' : 'them';
+  openChoices({ title: `Groups of ${label}`, sub: 'Only the catalog changes - Send to Intune sends the assignments.', items: [
+    { key: 'addgroups', title: 'Add groups', text: `Groups as Required, Available, Uninstall or Excluded - added to ${list.length === 1 ? 'its' : 'each one\'s'} groups.`, label: 'Add...', run: () => openGroupsBatch('add', names) },
+    { key: 'removegroups', title: 'Remove groups', text: `Take groups off ${them} - Entra ID keeps them.`, label: 'Remove...', run: () => openGroupsBatch('remove', names), off: list.some(a => (a.groups || []).length) ? '' : 'Not assigned to any group.' },
+    { key: 'stdgroups', title: 'Standard groups', text: `${list.length === 1 ? 'Its' : 'Each app\'s'} own groups - install, uninstall, available - named as in Settings; made in Entra ID when they aren't there.`, label: 'Add...', run: () => openStdGroups(names, false) },
+    { key: 'removestd', title: 'Remove standard groups', text: `Take ${list.length === 1 ? 'its' : 'their'} own standard groups off - the other groups stay; optionally deleted in Entra ID.`, label: 'Remove...', run: () => openRemoveStdGroups(names), off: list.some(a => (a.stdAssigned || []).length) ? '' : (list.length === 1 ? 'It has none of its standard groups.' : 'None of them has its standard groups.') },
+    { key: 'replacegroup', title: 'Replace a group', text: `Swap one group for another on ${list.length === 1 ? 'this app' : 'these apps'}, in every role.`, label: 'Replace...', run: () => openReplace({ names }), off: list.some(a => (a.groups || []).length) ? '' : 'Not assigned to any group.' },
+    { key: 'replaceall', title: 'Replace a group in every app', text: 'The same, for the whole catalog - every app that names the group.', label: 'Replace...', run: () => openReplace({}), off: apps.some(a => (a.groups || []).length) ? '' : 'No app is assigned to a group.' }] });
+}
+// 2.80.50: Send to Intune... - what is waiting (reviewed app by app), everything again, or only the settings or the
+// assignments: Prepare deployment, Send to Intune, Send settings only and Send assignments only were four entries.
+function openSendChoice(names) {
+  const list = names.map(n => apps.find(a => a.name === n)).filter(Boolean); if (!list.length) return;
+  const label = list.length === 1 ? list[0].name : nWord(list.length, 'app'), ids = list.filter(a => a.hasAppId), them = list.length === 1 ? 'it' : 'them';
+  const prep = list.filter(needsPreparing), waiting = pendingSends(names);
+  const noId = ids.length ? '' : (list.length === 1 ? 'It isn\'t in Intune yet - What is missing sends it.' : 'None of them is in Intune yet - What is missing sends them.');
+  const ms = ids.length && ids.every(a => a.msHint && !a.wingetId) ? 'Microsoft\'s own apps in Intune have no settings to send from here.' : '';
+  openChoices({ title: `Send ${label} to Intune`, sub: 'Each way shows what goes before it starts.', items: [
+    { key: 'makeready', title: 'What is missing', text: 'What each app still needs, in one go: its standard groups when it has none, then Send to Intune for those not there yet (packages built first), and the settings and assignments Intune doesn\'t have.',
+      label: 'Prepare...', run: () => makeReady(names), off: prep.length ? '' : `Nothing missing - ${list.length === 1 ? 'it is' : 'they are'} in Intune with ${list.length === 1 ? 'its' : 'their'} assignments and settings.` },
+    { key: 'changes', title: 'Changes to send', text: 'What changed since the last send - settings, assignments, a new package - shown app by app before it goes.',
+      label: 'Review...', run: () => sendAllPending(names), off: waiting.names.length ? '' : 'Nothing is waiting - Intune has what the catalog has.' },
+    { head: 'Send again' },
+    { key: 'deploy', title: 'Everything', text: `Create ${them} in Intune or update ${them} - settings, package and groups.`, label: 'Send...', run: () => openDeploy(names) },
+    { key: 'pushsettings', title: 'Settings only', text: 'The catalog\'s settings - name, commands, detection, requirements - without uploading a package.', label: 'Send...', run: () => pushSettings(ids.map(a => a.name)), off: noId || ms },
+    { key: 'pushgroups', title: 'Assignments only', text: 'Intune gets exactly the catalog\'s groups - not the settings or the package.', label: 'Send...', run: () => openPushGroups(names), off: noId }] });
 }
 // The devices Intune reports it installed on (its install status) - choose, then into its uninstall standard group.
 async function uninstallOnSomeDevices(name) {
@@ -1634,7 +1690,7 @@ function openReports() {
     item('Compliance (CSV)', 'Per app with managed updates: the pinned version, how many devices have it, whether it meets the bar, the release and its ring.', 'Download',
       async () => { if (typeof loadUpdates === 'function') { await loadUpdates(false); for (let i = 0; i < 150 && updLoading; i++) await new Promise(r => setTimeout(r, 200)); } exportUpdatesCsv((updRows || []).filter(x => x.managed)); }),
     item('Install status of every app', 'Installed, failed and pending per app, from Intune.', 'Open', () => openOverview(), !apps.some(a => a.hasAppId) ? 'No app is in Intune yet.' : ''),
-    item('The catalog (CSV)', 'Every app as one row - to read in Excel, or change and import again (More > Whole catalog > Import from CSV).', 'Download', () => exportCsv(), !apps.length ? 'The catalog is empty.' : ''),
+    item('The catalog (CSV)', 'Every app as one row - to read in Excel, or change and import again (More > Whole catalog > Import).', 'Download', () => exportCsv(), !apps.length ? 'The catalog is empty.' : ''),
     server ? '' : item('Reports folder', 'Every nightly run\'s report (HTML and JSON).', 'Open', () => openFolder('reports-folder')));
   d.showModal();
 }
@@ -2178,9 +2234,9 @@ function openVersionsTab(name) {
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }
 // The menu's own icons (2.61.0): the ones the list's next steps use, by action.
-// 2.80.40: one app - Remove... (it lists every way, with what each does); several - Retire and the Deletes, as before.
-let menuAlways = ['retire', 'delete', 'deleteall'];
-const menuIconKeys = { removewiz: 'trash', details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
+// 2.80.40: Remove... lists every way, with what each does - 2.80.50: for several apps too; it is always there.
+let menuAlways = ['removewiz'];
+const menuIconKeys = { removewiz: 'trash', send: 'send', groups: 'assign', details: 'info', edit: 'edit', duplicate: 'copy', testdevice: 'device', status: 'device', makeready: 'prepare', deploy: 'send', pushsettings: 'send',
   pushgroups: 'sendgroups', package: 'build', replacepkg: 'replace', managed: 'managed', takeversion: 'pin', watchfetch: 'installer', release: 'release', promote: 'promote',
   withdraw: 'withdraw', syncring: 'refresh', rollback: 'rollback', cleanup: 'trash', versions: 'release', addgroups: 'assign', stdgroups: 'stdgroups', removestd: 'stdminus', removegroups: 'userminus',
   replacegroup: 'replace', pull: 'download', filldetails: 'edit', batchedit: 'edit', export: 'export', copyid: 'copy', clearid: 'clearid', retire: 'retire', delete: 'trash',
@@ -2194,8 +2250,7 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
   const one = oneSelected();
   const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
   const any = sel.length > 0, anyId = sel.some(a => a.hasAppId);
-  menuAlways = one ? ['removewiz'] : ['retire', 'delete', 'deleteall'];
-  const enable = { removewiz: !!one, edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removestd: sel.some(a => (a.stdAssigned || []).length), details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
+  const enable = { removewiz: any, send: any, groups: any, edit: !!one, duplicate: !!one, export: any, deploy: any, pushgroups: anyId, package: !any || sel.some(a => !a.wingetId), pull: anyId, pushsettings: anyId, replacepkg: !!(one && one.hasAppId && !one.wingetId && !one.office && !one.msHint), status: !!(one && one.hasAppId), batchedit: any, addgroups: any, stdgroups: any, removestd: sel.some(a => (a.stdAssigned || []).length), details: !!one, testdevice: !!(one && !(one.msHint && !one.wingetId)), removegroups: any,
     replacegroup: sel.some(a => (a.groups || []).length), copyid: anyId, clearid: anyId, delete: anyId, remove: any, deleteall: any, retire: !!(one && (one.hasAppId || one.retiringSince)),
     takeversion: sel.some(a => a.wingetId && a.wingetVersion && a.newerOnWinget && !(a.managed && a.hasAppId)),
     watchfetch: !!(one && !one.wingetId && one.watchWinget && one.newerOnWinget),
@@ -2206,9 +2261,9 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
     managed: any, makeready: sel.some(needsPreparing),
     rollback: !!(one && (one.previousVersions || []).length && !one.pilotVersion), cleanup: !!(one && ((one.previousVersions || []).length > 1 || (one.rolledBackVersions || []).length)) };
   const why = {
-    removewiz: 'Choose one app - Remove asks what to do with it (several: Retire or Delete under More actions).',
+    removewiz: 'Select one or more apps first.', send: 'Select one or more apps first.', groups: 'Select one or more apps first.',
     replacepkg: !one ? 'Select exactly one app.' : !one.hasAppId ? 'This app isn\'t in Intune yet - Send to Intune uploads its package.' : (one.wingetId || one.office) ? 'Only for an app with a custom package.' : 'Not for Microsoft\'s own apps in Intune.',
-    edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - More > Whole catalog > Export library exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
+    edit: 'Select exactly one app.', duplicate: 'Select exactly one app.', export: 'Select one or more apps first - More > Whole catalog > Export exports all of them.', filldetails: 'Only for Winget apps - their details come from winget.', watchfetch: one && !one.wingetId && one.watchWinget ? 'winget had nothing newer at the last check (Check winget for new versions).' : one ? 'Only for a custom package that watches a winget package for new versions (the editor: Winget package to watch).' : 'Select exactly one app.', pushgroups: 'None of the selected apps is in Intune yet.',
     package: 'Winget apps use the shared package (Settings > Storage).', pull: 'Only for apps already in Intune (with an App ID).',
     pushsettings: 'Only for apps already in Intune (with an App ID).', status: one ? 'This app isn\'t in Intune yet.' : 'Select exactly one app that is in Intune.',
     deploy: 'Select one or more apps first.', batchedit: 'Select one or more apps first.', addgroups: 'Select one or more apps first.', stdgroups: 'Select one or more apps first.', removestd: any ? 'None of them has its standard groups.' : 'Select one or more apps first.', makeready: any ? 'Nothing missing - in Intune with its assignments and settings.' : 'Select one or more apps first.', details: 'Select exactly one app.', testdevice: one ? "Microsoft's own app in Intune - test it through its groups there." : 'Select exactly one app.', removegroups: 'Select one or more apps first.',
@@ -2247,8 +2302,7 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
       // On an app's page (2.40.1): what its head has, and what is worded for several apps, isn't repeated here.
       ...(!$('viewApp').hidden ? { details: true, testdevice: true, batchedit: true, replacegroup: true, edit: true, makeready: true, status: true } : {}),
     };
-    // 2.65.0: the three ways to take an app away are always there - Retire, Delete from Intune, Delete from Intune and
-    // catalog - greyed with their reason when they don't apply, never tucked away.
+    // 2.65.0: the way to take an app away is always there (2.80.50: Remove..., which lists them all).
     for (const k of menuAlways) never[k] = false;
     for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = !!never[b.dataset.act];
   } else for (const b of menu.querySelectorAll('button[data-act]')) b.hidden = false;
@@ -2284,8 +2338,6 @@ function openMenu(x, y, right = false, fromMore = false, all = false) {
   const ids = sel.filter(a => a.hasAppId).length;
   menu.querySelector('[data-act=copyid]').textContent = ids > 1 ? `Copy ${ids} App IDs` : 'Copy App ID';
   menu.querySelector('[data-act=clearid]').textContent = ids > 1 ? `Clear ${ids} App IDs...` : 'Clear App ID...';
-  menu.querySelector('[data-act=remove]').textContent = sel.length > 1 ? `Remove ${sel.length} apps from catalog...` : 'Remove from catalog...';
-  menu.querySelector('[data-act=deleteall]').textContent = sel.length > 1 ? `Delete ${sel.length} apps from Intune and catalog...` : 'Delete from Intune and catalog...';
   catMenu.hidden = true;
   for (const b of menu.querySelectorAll('button[data-act]')) {
     const k = menuIconKeys[b.dataset.act];
@@ -2388,7 +2440,9 @@ async function menuAction(act) {
   switch (act) {
     // After this click is done: the click going on to the page would close it again at once.
     case 'catalog': setTimeout(() => openCatalogMenu(true), 0); return;
-    case 'removewiz': if (one) openRemoveWizard(one.name); else toast('Choose one app - Remove asks what to do with it.', true); return;
+    case 'removewiz': openRemoveWizard(names); return;
+    case 'groups': openGroupsChoice(names); return;
+    case 'send': openSendChoice(names); return;
     // 2.61.0: the whole list, where it was - focus on the first action it adds.
     case 'moreacts': {
       const op = menuOpener, [x, y, r, f] = menuArgs || [0, 0, false, false];
@@ -2405,7 +2459,6 @@ async function menuAction(act) {
     case 'pushsettings': pushSettings(sel().filter(a => a.hasAppId).map(a => a.name)); break;
     case 'replacepkg': if (one) replacePackageNow(one.name); break;
     case 'batchedit': if (!prefs) await loadPrefs(); openBatch(names); break;
-    case 'filldetails': fillDetails(names); break;
     case 'addgroups': if (!prefs) await loadPrefs(); openGroupsBatch('add', names); break;
     case 'stdgroups': openStdGroups(names, false); break;
     case 'removestd': openRemoveStdGroups(names); break;
@@ -2639,7 +2692,7 @@ $('btnRetireStart').addEventListener('click', async () => {
   if (!(await ask(`Uninstall ${name} from every device of its groups?\n\n${$('retireGroups').textContent}\n\nIts groups in the catalog become Uninstall too. Nothing is deleted yet.`, { ok: 'Uninstall', danger: true }))) return;
   $('dlgRetire').close();
   runDialog(`Retire ${name}`, 'Its groups get it as Uninstall.');
-  runJob({ name }, ok => { toast(ok ? `${name} is being uninstalled - finish the retirement once the devices report it gone (More > Retire).` : `Retiring ${name} failed - nothing changed. See the log.`, !ok); loadApps(); },
+  runJob({ name }, ok => { toast(ok ? `${name} is being uninstalled - finish the retirement once the devices report it gone (More > Remove... > Retire).` : `Retiring ${name} failed - nothing changed. See the log.`, !ok); loadApps(); },
     { path: '/api/retire-start', log: 'runLog', startText: 'Retiring...', wait: true });
 });
 $('btnRetireFinish').addEventListener('click', async () => {
@@ -2661,7 +2714,7 @@ async function openRetired() {
   $('dlgRetired').showModal();
   const r = await api('/api/retired-list');
   if (!r.ok) { $('retiredNote').textContent = r.error; $('retiredRows').replaceChildren(); return; }
-  $('retiredNote').textContent = r.apps.length ? '' : 'No app has been retired yet (More > Retire).';
+  $('retiredNote').textContent = r.apps.length ? '' : 'No app has been retired yet (More > Remove... > Retire).';
   $('retiredRows').replaceChildren(...r.apps.map(x => el('tr', {}, el('td', { text: x.name || x.id }), el('td', { text: x.retired }),
     el('td', { class: 'act' }, el('button', { class: 'btn small', text: 'Restore', onclick: async () => {
       const y = await api('/api/retired-restore', { id: x.id });

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.80.50
+
+- One way in for each kind of step - the More menu is about a third shorter, nothing is gone:
+  - Remove... is the only removal entry, for one app or several: it lists Uninstall on some devices, Retire, Delete from Intune, Delete from Intune and the catalog, and Remove from the catalog, each with what it does. What needs one app (Retire, Uninstall on some devices) is greyed with the reason when several are selected. The four separate entries are gone; the Delete key still removes from the catalog (asked first).
+  - Groups... lists Add groups, Remove groups, Standard groups, Remove standard groups, Replace a group (in these apps or in every app) - five menu entries before, and Replace a group in all apps under Whole catalog.
+  - Send to Intune... lists What is missing (was Prepare deployment), Changes to send (reviewed app by app), and, to send again, Everything, Settings only or Assignments only - four menu entries before. What doesn't apply is greyed with the reason.
+  - Whole catalog: Export... and Import... ask CSV or library (.zip) - four entries before. Fill in details from winget asks the selected apps or every Winget app (it was an entry here and one in the app menu). Catalog changes and Undo last bulk change are in Activity (the bell), as before; an app's History goes there with Every app's changes....
+  - Every app at a glance: the groups and apps grid and the install status of every app are two tabs of one window (Assignments, Install status) - a grid with changes asks before it switches.
+  - Certificates: one list of the machine's certificates with Use and Delete on each row - Choose one... and Delete one... were two windows. Only a certificate with a private key that hasn't expired can be used, said on its button.
+- The certificate list says why when it can't be read (it would have stayed at Reading...). Install status and Set up this tenant from the command palette say first that they need the connection. Messages that named a removed entry (Import library, Replace a group in all apps) name the new way.
 ## 2.80.49
 
 - Back and forth buttons (Send all, Update scripts for several apps, Checks' compare) sit side by side before the name or count - in one place whatever its length, so they can be clicked again and again without moving the mouse. Their arrows are drawn in the button's middle (a text arrow sat low, on the font's baseline).

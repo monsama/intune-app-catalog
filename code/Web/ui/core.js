@@ -880,6 +880,18 @@ function navArrowBtn(dir, label, title, onclick, disabled) {
   b.innerHTML = `<svg class="navarrow" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir < 0 ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'}"/></svg>`;
   return b;
 }
+// 2.80.50: one window that lists the ways to do a thing (Remove, Groups, Send to Intune), each with what it does and its
+// button - greyed with the reason where it can't apply. A click closes it and runs that way. items: { title, text, label,
+// run, off (why not), danger } or { head } for a heading between them.
+function openChoices({ title, sub, items }) {
+  const d = $('dlgChoose');
+  $('chTitle').textContent = title; $('chSub').textContent = sub || ''; $('chSub').hidden = !sub;
+  $('chList').replaceChildren(...items.filter(Boolean).map(x => x.head ? el('li', { class: 'chhead', text: x.head })
+    : el('li', {}, el('div', { class: 'reptext' }, el('b', { text: x.title }), el('span', { class: 'muted', text: x.text }), x.off ? el('span', { class: 'muted small', text: x.off }) : ''),
+      el('button', { type: 'button', class: 'btn small' + (x.danger ? ' danger' : ''), text: x.label, disabled: x.off ? true : null, title: x.off || '', 'data-choice': x.key || null, onclick: () => { d.close(); x.run(); } }))));
+  d.showModal();
+  const first = d.querySelector('#chList button:not(:disabled)'); if (first) first.focus();
+}
 function equalizeGroup(bs, cap = 240) {
   const all = bs;
   bs = bs.filter(b => b.offsetParent !== null);

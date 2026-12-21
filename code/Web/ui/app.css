@@ -3186,6 +3186,8 @@ tbody.devother tr:first-child td { border-top: 2px solid var(--bd); }
 .replist { list-style: none; margin: 0 0 8px; padding: 0; }
 .replist li { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--bd2); }
 .replist li:last-child { border-bottom: 0; }
+.replist li.chhead { display: block; padding: 12px 0 2px; border-bottom: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.replist li.chhead:first-child { padding-top: 0; }
 .replist .reptext { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 
 /* Sweep 2.80.39: the names that open the other direction of Bring up to date - the row's text colour (a ticked row's
