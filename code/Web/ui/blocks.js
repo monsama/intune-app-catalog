@@ -239,28 +239,9 @@ const PS_KEYWORDS = /^(if|elseif|else|foreach|for|while|do|until|switch|function
 function escHtml(s) { return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 // 2.80.47: a script field in the editor with the code editor's colours (the detection script) - the colours under
 // the text, the field still typed in; the same highlighter, so it looks the same.
-function hlTextarea(ta) {
-  if (!ta || ta._hl) return; ta._hl = true;
-  const box = el('div', { class: 'hlbox' }), pre = el('pre', { class: 'hl', 'aria-hidden': 'true' });
-  ta.parentNode.insertBefore(box, ta); box.append(pre, ta); ta.setAttribute('wrap', 'off');
-  const sync = () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; };
-  const look = () => { const cs = getComputedStyle(ta);
-    for (const p of ['paddingTop', 'paddingRight', 'paddingBottom', 'paddingLeft', 'fontFamily', 'fontSize', 'lineHeight', 'letterSpacing', 'tabSize', 'borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth', 'borderRadius']) pre.style[p] = cs[p]; };
-  // The textarea's scrollbars aren't in the colours' layer (review 2.80.47): as much room added there, so the colours
-  // stay under their letters scrolled to the far right or bottom.
-  const room = () => { const cs = getComputedStyle(ta), bw = (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0), bh = (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
-    pre.style.paddingRight = `calc(${cs.paddingRight} + ${Math.max(0, ta.offsetWidth - ta.clientWidth - bw)}px)`; pre.style.paddingBottom = `calc(${cs.paddingBottom} + ${Math.max(0, ta.offsetHeight - ta.clientHeight - bh)}px)`; };
-  let looked = false;
-  const paint = () => { if (!looked) { look(); looked = true; } pre.innerHTML = highlightPs(ta.value); room(); sync(); };
-  ta.addEventListener('input', paint); ta.addEventListener('scroll', sync);
-  // Set from code (an app opened in the editor): painted too.
-  const proto = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-  Object.defineProperty(ta, 'value', { configurable: true, get() { return proto.get.call(ta); }, set(v) { proto.set.call(ta, v); paint(); } });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { look(); room(); sync(); }).observe(ta);
-  paint();
-}
-// The editor's detection script in colour (2.80.47).
-hlTextarea($('xScript'));
+// 2.80.53: the detection script is a plain field, as the install and uninstall commands are - their colours are in the
+// code editor (Open in the code editor). Colours under the field (2.80.47) broke on a selection: the browser's own
+// selection colour covered them in bars.
 function highlightPs(text) {
   // One pass over the text: comments, strings, variables, words, numbers - everything else as it is.
   const re = /(<#[\s\S]*?(?:#>|$))|(#[^\n]*)|('(?:[^']|'')*'?)|("(?:[^"`]|`.)*"?)|(\$\{[^}]*\}|\$[\w:]+)|(\b[A-Za-z]+-[A-Za-z]+\b)|(-[A-Za-z]+\b)|(\b\d[\d.]*\b)|(\b[A-Za-z_]\w*\b)/g;

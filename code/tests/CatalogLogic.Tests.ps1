@@ -4144,6 +4144,69 @@ $lnPol = {
     @(@($Targets.Policies) | ForEach-Object { "$(Split-Path $_.Path -Leaf)=$(if (Test-CleanupPolicyRemove $_) { 'remove' } else { 'set' })" }) -join '|'
 }
 $lnP = & $lnPol
+# 2.80.53: what made HP Wolf Security fail on every run, and what was only an entry - the pure parts.
+$c53 = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $packed = ConvertTo-CleanupPackedGuid '{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}'
+    $back = ConvertFrom-CleanupPackedGuid $packed
+    $other = ConvertTo-CleanupPackedGuid '{11111111-2222-3333-4455-66778899AABB}'
+    $sibs = @(Get-CleanupMsiSiblings '{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}' @{ 'UPG1' = @($packed, $other); 'UPG2' = @((ConvertTo-CleanupPackedGuid '{99999999-2222-3333-4455-66778899AABB}')) })
+    $alone = @(Get-CleanupMsiSiblings '{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}' @{ 'UPG1' = @($packed) })
+    $none = { param($x) $false }; $some = { param($x) $x -like '*Documentation' }
+    $doc = [pscustomobject]@{ Name = 'HP Documentation'; Uninstall = 'CMD /C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S'; Quiet = ''; Msi = $false; Location = 'C:\Program Files\HP\Documentation' }
+    $msi = [pscustomobject]@{ Name = 'X'; Uninstall = 'MsiExec.exe /X{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}'; Quiet = ''; Msi = $true; Location = '' }
+    $rel = [pscustomobject]@{ Name = 'Y'; Uninstall = 'uninst.exe /S'; Quiet = ''; Msi = $false; Location = '' }
+    $log = @(
+        'MSI (s) (6C:34) [14:46:46:174]: Note: 1: 2205 2:  3: Patch ',
+        'Aktion gestartet um 14:46:46: CheckForParallelUpgrade.',
+        '2026-01-01 00:00:00 P1T1 ERR MsiExec:MSIF701 ArgUtils.h<146>:CallCustomAction(): Action CheckForParallelUpgrade failed Error:(0x0000009e)',
+        'CustomAction CheckForParallelUpgrade returned actual error code 1603 (note this may not be 100% accurate if translation happened inside sandbox)',
+        'Aktion beendet um 14:46:46: CheckForParallelUpgrade. Rückgabewert 3.',
+        'MSI (s) (6C!34) [14:46:46:408]: Produkt: HP Wolf Security -- Uninstalling the active version is not supported while other versions are installed.') -join "`n"
+    @{ packed = $packed; back = $back; sibs = $sibs; alone = $alone.Count
+       orphan = (Test-CleanupOrphanEntry $doc $none); kept = (Test-CleanupOrphanEntry $doc $some); msiOrphan = (Test-CleanupOrphanEntry $msi $none); relOrphan = (Test-CleanupOrphanEntry $rel $none)
+       dirKept = (Test-CleanupOrphanEntry ([pscustomobject]@{ Name = 'Z'; Uninstall = '"C:\Program Files\Z App\Z Uninstall.exe" /S'; Quiet = ''; Msi = $false; Location = '' }) { param($x) $x -eq 'C:\Program Files\Z App' })
+       target = (Get-CleanupUninstallTarget $doc.Uninstall); why = @(Get-CleanupMsiFailure $log)
+       iss = (ConvertTo-CleanupIssArguments '-runfromtemp -l0x0407  -removeonly -s') }
+}
+Assert-True ($c53.packed -eq 'D956307D69FD1F11FBF749D52E4C5FDD' -and $c53.back -eq '{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}') "Clean-up (2.80.53): a product code packed as Windows Installer keeps it under UpgradeCodes, and back" "$($c53.packed) $($c53.back)"
+Assert-True (($c53.sibs -join ',') -eq '{11111111-2222-3333-4455-66778899AABB}' -and $c53.alone -eq 0) "Clean-up (2.80.53): another version of the same MSI product (same upgrade code) is found - removed first; one alone has none" ($c53.sibs -join ',')
+Assert-True ($c53.orphan -and -not $c53.kept -and -not $c53.msiOrphan -and -not $c53.relOrphan -and -not $c53.dirKept -and $c53.target -eq 'C:\Program Files\HP\Documentation\Doc_Uninstall.cmd') "Clean-up (2.80.53): only an entry left - its uninstaller (through cmd /c too) and its folder gone; not an MSI, not a bare command, not with its folder or the uninstaller's folder there" $c53.target
+Assert-True ((@($c53.why) -join '|') -match 'returned actual error code 1603' -and (@($c53.why) -join '|') -match 'ERR MsiExec' -and (@($c53.why) -join '|') -match 'HP Wolf Security -- Uninstalling the active version' -and (@($c53.why) -join '|') -notmatch 'Note: 1: 2205') "Clean-up (2.80.53): a failed MSI's log said in a few lines - the custom action, the vendor's error, the product's message; not the notes every log has" (@($c53.why) -join ' | ')
+Assert-True ($c53.iss -eq '-l0x0407 -removeonly') "Clean-up (2.80.53): an InstallShield uninstaller runs in place (no -runfromtemp) and its quiet switch comes from the response file" $c53.iss
+# HP Wolf Security: a version an HP update left half removed (its settings, no installed version) goes first - saved,
+# then removed; the installed one, a key without its Version and other keys stay. Nothing for another program.
+$wolf = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru, $WindowStyle) $script:exported += , [string]$ArgumentList; [pscustomobject]@{ ExitCode = 0 } }
+    $script:exported = @()
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ("vsentry-" + [guid]::NewGuid().ToString('N'))
+    foreach ($d in @(@('4.4.35.1357', 'Version'), @('4.4.24.3257', 'Version'), @('4.4.24.3257', 'State'), @('4.4.18.269', 'State'), @('Settings', ''))) { [void](New-Item -ItemType Directory -Path $(if ($d[1]) { Join-Path (Join-Path $root $d[0]) $d[1] } else { Join-Path $root $d[0] }) -Force) }
+    try {
+        Invoke-CleanupBeforeProgram ([pscustomobject]@{ Name = 'Arctic Wolf Agent' }) -Root $root -Installed @('4.4.35.1357')
+        $afterOther = @(Get-ChildItem -LiteralPath $root | ForEach-Object { $_.Name } | Sort-Object) -join ','
+        Invoke-CleanupBeforeProgram ([pscustomobject]@{ Name = 'HP Wolf Security' }) -Root $root -Installed @('4.4.35.1357')
+        @{ other = $afterOther; left = (@(Get-ChildItem -LiteralPath $root | ForEach-Object { $_.Name } | Sort-Object) -join ','); exported = @($script:exported).Count
+           arctic = @(Get-CleanupPrograms -Entries @((& $fake 'Arctic Wolf Agent 2026-04_96' 'Arctic Wolf Networks' 'a'), (& $fake 'Arctic Wolf Agent Containment' 'Arctic Wolf Networks' 'b'), (& $fake 'HP Wolf Security' 'HP Inc.' 'c'))).Count }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+}
+Assert-True ($wolf.other -eq '4.4.18.269,4.4.24.3257,4.4.35.1357,Settings' -and $wolf.left -eq '4.4.18.269,4.4.35.1357,Settings' -and $wolf.exported -eq 1) "Clean-up HP (2.80.53): Wolf Security's half-removed earlier version is saved and removed first; the installed one and the rest stay; nothing for another program" "$($wolf.other) / $($wolf.left) / $($wolf.exported)"
+Assert-True ($wolf.arctic -eq 1) "Clean-up HP (2.80.53): Arctic Wolf's agent (another vendor's security software) is never on HP's list - only HP Wolf Security is" $wolf.arctic
+$um = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $doc = [pscustomobject]@{ Name = 'HP Documentation'; Uninstall = 'CMD /C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S'; Quiet = ''; Msi = $false }
+    @((Test-CleanupUninstallerMissing $doc { param($x) $false }), (Test-CleanupUninstallerMissing $doc { param($x) $true }), (Test-CleanupUninstallerMissing ([pscustomobject]@{ Uninstall = 'MsiExec.exe /X{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}'; Msi = $true }) { param($x) $false }))
+}
+Assert-True ($um[0] -and -not $um[1] -and -not $um[2]) "Clean-up (2.80.53): an uninstaller that isn't there (through cmd /c) is seen as missing - then removed by hand; an MSI never" ($um -join ',')
+$sp = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    @(((Split-CleanupCommand 'CMD /C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S') -join '|'), ((Split-CleanupCommand '"C:\a b\x.exe" /y') -join '|'), ((Split-CleanupCommand 'C:\a\x.exe /y') -join '|'))
+}
+Assert-True ($sp[0] -eq 'CMD|/C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S' -and $sp[1] -eq 'C:\a b\x.exe|/y' -and $sp[2] -eq 'C:\a\x.exe|/y') "Clean-up (2.80.53): CMD /C ... is run as cmd with its arguments (it was started as one file name, and wasn't found)" ($sp -join ' || ')
 Assert-True ($lnP -eq 'LenovoAppPromotionPlugin=set|GenericMessagingPlugin=set|LenovoSystemUpdatePlugin=remove') "Clean-up Lenovo (2.74.0): the two blocks are set, only System Update's is removed" $lnP
 $hpCo = & $hpIss
 Assert-True ($hpCo -and [string]$hpCo.Iss -match '\[InstallShield Silent\]' -and [string]$hpCo.Iss -match 'Result=6') "Clean-up HP (2.73.0): Connection Optimizer goes with its InstallShield response file"
@@ -4182,7 +4245,7 @@ $provLog = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Na
 Assert-True ($provLog -like '1|*already gone*Removing the Store app Still*' -and $provLog -notlike '*failed*') "Clean-up (2.54.2): a provisioned Store app already gone isn't removed again or logged as failed; one still there is removed" $provLog
 # 2.38.91: WebAdvisor's uninstaller gets its own quiet switch /s (not /S, which shows a survey), on HP's and Lenovo's lists.
 $waRun = foreach ($v in 'HP', 'Lenovo') { & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir "$v.ps1"); . (Join-Path $cleanDir 'Common.ps1')
-    function Stop-CleanupProgramProcesses([string]$Folder) { $null = $Folder }; function Get-CleanupUninstallEntries { @() }
+    function Stop-CleanupProgramProcesses([string]$Folder) { $null = $Folder }; function Get-CleanupUninstallEntries { @() }; function Test-CleanupPathExists([string]$Path) { $null = $Path; $true }
     function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes) { "$File|$Arguments|$Minutes" }
     $found = @(Get-CleanupPrograms @([pscustomobject]@{ Name = 'WebAdvisor von McAfee'; Publisher = 'McAfee, LLC'; Key = '{35ED3F83-4BDC-4c44-8EC6-6A8301C7413A}'; Uninstall = 'C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe'; Quiet = ''; Msi = $false }))
     Remove-CleanupProgram $found[0] } }

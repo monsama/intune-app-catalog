@@ -54,3 +54,30 @@ BootOption=0
         NoUninstaller = @()
     }
 }
+
+# 2.80.53: before HP Wolf Security itself - an earlier version of it that an HP update left half removed: its settings
+# under HKLM\SOFTWARE\Bromium\vSentry\<version> are still there, but Windows Installer has no such version any more. HP's
+# own uninstaller reads those keys, finds "another version installed" and refuses to remove the active one (1603 on every
+# run). Such a key is saved as a .reg file beside the log, then removed; a version still installed is left alone.
+# -Root, -Installed: for the tests (a registry path; the DisplayVersions of the HP Wolf Security entries).
+function Invoke-CleanupBeforeProgram($Entry, [string]$Root = 'HKLM:\SOFTWARE\Bromium\vSentry', $Installed) {
+    if ([string]$Entry.Name -ne 'HP Wolf Security') { return }
+    if (-not (Test-Path -LiteralPath $Root)) { return }
+    $have = if ($null -ne $Installed) { @($Installed) } else { @(Get-CleanupUninstallEntries | Where-Object { $_.Name -eq 'HP Wolf Security' } | ForEach-Object { [string]$_.Version }) }
+    if (-not @($have | Where-Object { $_ }).Count) { return }
+    foreach ($k in @(Get-ChildItem -LiteralPath $Root -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -match '^\d+(\.\d+){3}$' })) {
+        $v = [string]$k.PSChildName
+        if ($have -contains $v) { continue }
+        # Only what HP's uninstaller counts as a version: a key with its Version below it.
+        if (-not @(Get-ChildItem -LiteralPath $k.PSPath -ErrorAction SilentlyContinue | Where-Object { $_.PSChildName -eq 'Version' }).Count) { continue }
+        $save = [System.IO.Path]::ChangeExtension($LogFile, $null).TrimEnd('.') + "-vSentry-$v.reg"
+        try {
+            $native = ($k.Name -replace '^HKEY_LOCAL_MACHINE', 'HKLM')
+            $p = Start-Process -FilePath 'reg.exe' -ArgumentList "export `"$native`" `"$save`" /y" -Wait -PassThru -WindowStyle Hidden
+            if ($p.ExitCode -ne 0) { Write-CleanupLog "  an earlier version of it ($v) is half removed - its settings couldn't be saved first (reg export: $($p.ExitCode)), so they are left"; continue }
+            Remove-Item -LiteralPath $k.PSPath -Recurse -Force -ErrorAction Stop
+            Write-CleanupLog "  an earlier version of it ($v) was left half removed by an HP update - its settings removed so the installed one can go (saved: $save)"
+        }
+        catch { Write-CleanupLog "  an earlier version of it ($v) is half removed and its settings couldn't be removed: $($_.Exception.Message)" }
+    }
+}
