@@ -1027,6 +1027,19 @@
 </dialog>
 <datalist id="timeList"><option value="30"></option><option value="60"></option><option value="90"></option><option value="120"></option><option value="180"></option><option value="240"></option></datalist><datalist id="pubList"></datalist><datalist id="ownerList"></datalist><datalist id="devList"></datalist>
 <!-- 2.80.40: every way to remove an app, in one place - what each does is said before it starts. -->
+<dialog id="dlgAddMembers" aria-labelledby="amTitle">
+  <h2 id="amTitle">Add members</h2>
+  <p class="sub" id="amSub"></p>
+  <div class="finddrop">
+    <div class="toolbar tight"><input type="search" id="amFind" role="combobox" aria-autocomplete="list" placeholder="Search users, devices and groups (at least 2 letters)" aria-label="Search users, devices and groups to add" aria-controls="amHits" aria-expanded="false" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></div>
+    <div class="dropres" id="amDrop" hidden><p class="dropnote" id="amFindNote" role="status"></p><ul class="mhits" id="amHits" role="listbox" aria-label="Found"></ul></div>
+  </div>
+  <h3>To add <span class="muted" id="amCount"></span></h3>
+  <ul class="hits" id="amAdd"></ul>
+  <p class="amalso" id="amAlso" hidden></p>
+  <p class="muted small" id="amNote">Entra ID only - nothing is sent to Intune; the members get the apps at their next sync.</p>
+  <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnAmGo" disabled>Add</button></div>
+</dialog>
 <dialog id="dlgChoose" aria-labelledby="chTitle">
   <h2 id="chTitle"></h2>
   <p class="sub" id="chSub"></p>

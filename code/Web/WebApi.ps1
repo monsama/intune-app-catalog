@@ -139,6 +139,8 @@ function Global:Get-WebCatalog {
                 starterEdited = $(if (-not $apps[$i].wingetId -and $ss -and -not $ss.current) { $ss.edited } else { $null })
                 # 2.80.47: a set-up app's rollout round (0: none) - its page offers Apply again on all PCs.
                 rolloutRound = [int]$(if (-not $apps[$i].wingetId -and $apps[$i].metadata -and $apps[$i].metadata.detectionRule -and [string]$apps[$i].metadata.detectionRule.Type -eq 'Script') { Get-RolloutRound ([string]$apps[$i].metadata.detectionRule.Script_Content) } else { 0 })
+                # 2.80.50: installs for the signed-in user (not the device) - adding a user to its group says so.
+                perUser      = [bool]($apps[$i].metadata -and $apps[$i].metadata.PSObject.Properties.Name -contains 'installContext' -and [string]$apps[$i].metadata.installContext -eq 'User')
                 # Windows language and region (2.51.0): its choice - the app's page changes it.
                 languagePreset = [string]$(if (-not $apps[$i].wingetId) { Get-WebAppLanguagePreset $apps[$i] })
                 languageApp  = [bool]$(if (-not $apps[$i].wingetId) { $ld = Get-WebStarterDefinition $apps[$i]; $ld -and [string]$ld.options -eq 'language' })

@@ -657,7 +657,7 @@ try {
           const c = document.getElementById('cmpCard'), chip = t => [...c.querySelectorAll('.gchip')].find(x => x.textContent === t);
           const r = { allBtn: chip('[All users]').tagName, note: c.querySelector('footer .note').textContent };
           chip('SG-A').click(); await new Promise(res => setTimeout(res, 30));
-          r.head = c.querySelector('.gmhead span').textContent; r.rows = [...c.querySelectorAll('.gmlist li')].map(li => li.textContent).join('|'); r.dev = !!c.querySelector('.gmlist li button.linkbtn'); r.open = c.querySelector('.gmhead .linkbtn').textContent;
+          r.head = c.querySelector('.gmhead span').textContent; r.rows = [...c.querySelectorAll('.gmlist li')].map(li => li.textContent).join('|'); r.dev = !!c.querySelector('.gmlist li button.linkbtn'); r.open = [...c.querySelectorAll('.gmhead .linkbtn')].map(x => x.textContent).join('|');
           chip('SG-Gone').click(); await new Promise(res => setTimeout(res, 30));
           r.gone = c.querySelector('.gmhead span').textContent; r.oneOpen = [...c.querySelectorAll('.gchip[aria-expanded="true"]')].map(x => x.textContent).join('|');
           chip('SG-Gone').click(); r.folded = c.querySelector('.gmembers').hidden;
@@ -665,9 +665,44 @@ try {
           hcClose(); td.remove(); return r;
         } finally { api = was; groupMembersCache.clear(); }
       });
-      check(mem.allBtn === 'SPAN' && /Click a group for its members/.test(mem.note) && mem.head === '2 members (1 device, 1 user)' && mem.rows === 'PC-1Device|AnnUser · ann@x.test' && mem.dev && mem.open === 'Open in Groups...'
+      check(mem.allBtn === 'SPAN' && /Click a group for its members/.test(mem.note) && mem.head === '2 members (1 device, 1 user)' && mem.rows === 'PC-1Device×|AnnUser · ann@x.test×' && mem.dev && mem.open === 'Add members...|Open in Groups...'
         && /no group with this name/.test(mem.gone) && mem.oneOpen === 'SG-Gone' && mem.folded && mem.calls === 2 && mem.stillOpen,
         `${label}: a group in the assignments card shows its members (devices linked, read once and kept), a missing one says so, Open in Groups...`, JSON.stringify(mem));
+      // 2.80.50: Add members... from the card - the Groups page's search, what else the group delivers said first, a word
+      // where the member's kind and the app's install don't match; × takes one out (asked); none of it for a dynamic group.
+      const am = await page.evaluate(async () => {
+        const was = api, wasJob = runJob, wasRun = runDialog, wasAsk = ask; let job = null, dyn = false;
+        api = (path, body) => {
+          if (path === '/api/group-get') return Promise.resolve({ ok: true, found: true, id: 'g1', dynamic: dyn, members: [{ id: '1', name: 'PC-1', type: 'Device' }],
+            uses: [{ app: 'ZZ Mem', role: 'Required' }, { app: 'ZZ Other', role: 'Available' }, { app: 'ZZ Third', role: 'Excluded' }] });
+          if (path === '/api/directory-search') return Promise.resolve({ ok: true, hits: [{ id: '1', name: 'PC-1', type: 'Device' }, { id: 'u9', name: 'Bob', upn: 'bob@x.test', type: 'User' }] });
+          return was(path, body); };
+        runJob = (body, cb) => { job = body; cb(true); return Promise.resolve(true); }; runDialog = () => {}; ask = () => Promise.resolve(true);
+        const r = {};
+        try {
+          const open = async () => { const td = whoCell({ name: 'ZZ Mem', groups: ['SG-A'], required: 1, available: 0, uninstall: 0, requiredFor: ['SG-A'], availableFor: [], uninstallFor: [], excludeFor: [] });
+            document.body.append(td); whoCard(td.querySelector('.whocell'), { name: 'ZZ Mem', requiredFor: ['SG-A'], availableFor: [], uninstallFor: [], excludeFor: [] });
+            const c = document.getElementById('cmpCard'); c.querySelector('.gchip').click(); await new Promise(res => setTimeout(res, 30)); return [c, td]; };
+          let [c, td] = await open();
+          const add = c.querySelector('[data-addmembers]'); r.addOn = !!add && !add.disabled; r.x = c.querySelectorAll('.gmlist .gmx').length;
+          add.click(); r.dlg = $('dlgAddMembers').open; r.title = $('amTitle').textContent; r.also = $('amAlso').textContent; r.cardGone = c.hidden || !document.body.contains(add);
+          $('amFind').value = 'Bo'; await amFindNow();
+          const hits = [...document.querySelectorAll('#amHits li')]; r.pcState = hits[0].getAttribute('aria-disabled'); hits[1].click();
+          r.list = $('amAdd').textContent; r.btn = $('btnAmGo').textContent; r.btnOn = !$('btnAmGo').disabled;
+          $('btnAmGo').click(); r.job = job; r.closed = !$('dlgAddMembers').open;
+          td.remove();
+          // The × on a member: asked, then RemoveMember for that member of that group.
+          [c, td] = await open(); job = null; c.querySelector('.gmlist .gmx').click(); await new Promise(res => setTimeout(res, 30)); r.rm = job; hcClose(); td.remove();
+          // A dynamic group: no Add members (greyed, saying why), no ×.
+          groupMembersCache.clear(); dyn = true; [c, td] = await open();
+          const add2 = c.querySelector('[data-addmembers]'); r.dynOff = !!add2 && add2.disabled && /rule/.test(add2.title); r.dynX = c.querySelectorAll('.gmlist .gmx').length; hcClose(); td.remove();
+        } finally { api = was; runJob = wasJob; runDialog = wasRun; ask = wasAsk; groupMembersCache.clear(); }
+        return r; });
+      check(am.addOn && am.x === 1 && am.dlg && am.title === 'Add to SG-A' && /They also get: ZZ Other \(Available\)/.test(am.also) && /Kept from them \(excluded\): ZZ Third/.test(am.also) && !/ZZ Mem/.test(am.also)
+        && am.pcState === 'true' && /Bob/.test(am.list) && /installs for the device - for a user/.test(am.list) && am.btn === 'Add 1 user' && am.btnOn
+        && am.job && am.job.mode === 'Save' && am.job.name === 'SG-A' && am.job.keepDescription && am.job.memberIds.join() === 'u9' && am.closed
+        && am.rm && am.rm.mode === 'RemoveMember' && am.rm.groupId === 'g1' && am.rm.memberId === '1' && am.dynOff && am.dynX === 0,
+        `${label}: Add members... in the assignments card - one search, the group's other apps said first, a hint for a user on a device install; × removes one; neither for a dynamic group`, JSON.stringify(am));
       // 2.67.0: groups that reach nobody - the row's count marked when all of them are; the card marks each; Home's health line.
       const reach = await page.evaluate(() => {
         const was = groupReach;
