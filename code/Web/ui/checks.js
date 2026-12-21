@@ -307,9 +307,11 @@ function renderCompare() {
   }));
   const nav = $('cmpNav');
   nav.replaceChildren(...(cmpList.length > 1 ? [
-    el('button', { class: 'btn small', text: '‹', 'aria-label': 'Previous', disabled: cmpAt === 0, onclick: () => { cmpAt--; renderCompare(); } }),
-    el('span', { class: 'muted', text: ` ${cmpAt + 1} of ${cmpList.length} ` }),
-    el('button', { class: 'btn small', text: '›', 'aria-label': 'Next', disabled: cmpAt === cmpList.length - 1, onclick: () => { cmpAt++; renderCompare(); } })] : []));
+    // Both arrows side by side, before the count (2.80.49): they don't move when the count gets a digit more.
+    el('span', { class: 'sdarrows' },
+      navArrowBtn(-1, 'Previous', 'Previous difference', () => { cmpAt--; renderCompare(); }, cmpAt === 0),
+      navArrowBtn(1, 'Next', 'Next difference', () => { cmpAt++; renderCompare(); }, cmpAt === cmpList.length - 1)),
+    el('span', { class: 'muted', text: ` ${cmpAt + 1} of ${cmpList.length}` })] : []));
   $('cmpFixes').replaceChildren(...cmpFixButtons(f, 'btn', () => $('dlgCompare').close()));
 }
 // "Take from Intune" / "Send settings" / "Send assignments" for one finding - in Compare and in the hover card.

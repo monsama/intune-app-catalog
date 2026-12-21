@@ -3294,3 +3294,8 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* 2.80.48: Send all reviews what goes, app by app. */
 #dlgSendReview .srbody { max-height: 55vh; overflow: auto; }
 #dlgSendReview .srbody td { vertical-align: top; }
+/* 2.80.49: the arrows together, before the name - in one place whatever the name's length. */
+.sdnav .sdarrows, #cmpNav .sdarrows { display: inline-flex; gap: 4px; flex: none; vertical-align: middle; }
+/* The arrow in its button's middle, and each arrow button square. */
+#srPrev, #srNext, .navbtn { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--btn-s); min-width: var(--btn-s); }
+.navarrow { display: block; flex: none; }

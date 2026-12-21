@@ -1539,11 +1539,11 @@ function askStarterUpdateMany(list) {
   return new Promise(resolve => {
     const dlg = $('dlgStarterDiff'), keep = new Set(list.map(a => a.name)), diffs = new Map();
     let i = 0, answer = null;
-    const prev = el('button', { type: 'button', class: 'btn small', text: '‹', 'aria-label': 'Previous app', title: 'Previous app (←)' });
-    const next = el('button', { type: 'button', class: 'btn small', text: '›', 'aria-label': 'Next app', title: 'Next app (→)' });
+    const prev = navArrowBtn(-1, 'Previous app', 'Previous app (←)'), next = navArrowBtn(1, 'Next app', 'Next app (→)');
     const where = el('span', { class: 'sdwhere', role: 'status' });
     const tick = el('input', { type: 'checkbox', id: 'sdKeep' });
-    const nav = el('div', { class: 'sdnav', id: 'sdNav' }, prev, where, next, el('label', { class: 'chk inline', for: 'sdKeep' }, tick, 'Update this one'));
+    // Both arrows side by side, before the name (2.80.49): they stay where they are, however long the app's name.
+    const nav = el('div', { class: 'sdnav', id: 'sdNav' }, el('span', { class: 'sdarrows' }, prev, next), where, el('label', { class: 'chk inline', for: 'sdKeep' }, tick, 'Update this one'));
     const label = () => { $('sdGo').textContent = keep.size === list.length ? `Update all (${keep.size})` : `Update ${keep.size} of ${list.length}`; setEnabled($('sdGo'), keep.size > 0, 'No app ticked - tick "Update this one" on those to update'); };
     const show = async k => {
       i = (k + list.length) % list.length; const a = list[i];

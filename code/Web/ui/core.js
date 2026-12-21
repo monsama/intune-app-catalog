@@ -874,6 +874,12 @@ new MutationObserver(list => { if (phSoon) return;
   if (list.every(m => { const t = m.target.nodeType === 1 ? m.target : m.target.parentElement; return t && t.closest && t.closest('pre.hl'); })) return;
   phSoon = requestAnimationFrame(() => { phSoon = 0; fitPlaceholders(); }); }).observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['placeholder'] });
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { for (const i of document.querySelectorAll('input[placeholder], textarea[placeholder]')) i._phFit = ''; fitPlaceholders(); });
+// A back or forth button with an arrow drawn in its middle (2.80.49): a text "‹" sat on the font's baseline, low.
+function navArrowBtn(dir, label, title, onclick, disabled) {
+  const b = el('button', { type: 'button', class: 'btn small navbtn', 'aria-label': label, title: title || label, disabled: disabled || null, onclick });
+  b.innerHTML = `<svg class="navarrow" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${dir < 0 ? 'M10 3.5 5.5 8l4.5 4.5' : 'M6 3.5 10.5 8 6 12.5'}"/></svg>`;
+  return b;
+}
 function equalizeGroup(bs, cap = 240) {
   const all = bs;
   bs = bs.filter(b => b.offsetParent !== null);

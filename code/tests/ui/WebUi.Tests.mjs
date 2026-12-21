@@ -1555,17 +1555,21 @@ try {
           const r = {};
           try {
             const run = sendAllPending(['ZZ S A', 'ZZ S B', 'ZZ S C']); await sleep(300);
+            // 2.80.49: the arrows side by side before the name - in the same place for every app - each arrow in its button's middle.
+            const spots = () => ['srPrev', 'srNext'].map(id => { const b = $(id).getBoundingClientRect(), g = $(id).querySelector('svg').getBoundingClientRect(); return { x: Math.round(b.x), off: Math.max(Math.abs((g.x + g.width / 2) - (b.x + b.width / 2)), Math.abs((g.y + g.height / 2) - (b.y + b.height / 2))) }; });
+            r.spots1 = spots();
             r.where = $('srWhere').textContent; r.head = [...document.querySelectorAll('#srBody th')].map(t => t.textContent).join('|'); r.cell = (document.querySelector('#srBody tbody td:nth-child(2)') || {}).textContent; r.go = $('srGo').textContent;
             $('dlgSendReview').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(200);
-            r.second = $('srWhere').textContent; $('srKeep').click(); await sleep(50); r.goAfter = $('srGo').textContent;
+            r.second = $('srWhere').textContent; r.spots2 = spots(); $('srKeep').click(); await sleep(50); r.goAfter = $('srGo').textContent;
             $('srGo').click(); await run; r.flows = flows.join('|');
             // Closed (Esc, Cancel): nothing is sent.
             const run2 = sendAllPending(['ZZ S A']); await sleep(300); r.one = $('srGo').textContent; $('dlgSendReview').close(); await run2; r.cancelled = flows.length === 1;
           } finally { api = realApi; runFlow = realFlow; apps = keepApps; renderApps(); }
           return r;
         });
-        check(/^1 of 3: ZZ S A/.test(sr.where) && sr.head === 'Field|Catalog now|Intune has (last sent)' && sr.cell === 'Maker of ZZ S A' && sr.go === 'Send all (3)' && /^2 of 3: ZZ S B/.test(sr.second) && sr.goAfter === 'Send 2 of 3' && sr.flows === 'Send all waiting: 2 apps:1' && sr.one === 'Send' && sr.cancelled,
-          `${label}: Send all reviews what goes app by app - the catalog left, Intune right, the arrows, a tick each; the ticked ones are sent`, JSON.stringify(sr));
+        check(/^1 of 3: ZZ S A/.test(sr.where) && sr.head === 'Field|Catalog now|Intune has (last sent)' && sr.cell === 'Maker of ZZ S A' && sr.go === 'Send all (3)' && /^2 of 3: ZZ S B/.test(sr.second) && sr.goAfter === 'Send 2 of 3' && sr.flows === 'Send all waiting: 2 apps:1' && sr.one === 'Send' && sr.cancelled
+          && sr.spots1 && JSON.stringify(sr.spots1.map(x => x.x)) === JSON.stringify(sr.spots2.map(x => x.x)) && sr.spots1.every(x => x.off <= 1),
+          `${label}: Send all reviews what goes app by app - the catalog left, Intune right, the arrows (in one place, centred), a tick each; the ticked ones are sent`, JSON.stringify(sr));
       }
       // Review of 2.80.44: the panel's group boxes (the shared chip component, saved at once) - ids of their own, Backspace
       // doesn't take a group off, saves one after the other, a failed save puts the box back.
