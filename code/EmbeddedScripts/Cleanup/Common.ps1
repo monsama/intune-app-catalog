@@ -31,7 +31,7 @@ function Get-CleanupUninstallEntries {
                 $p = Get-ItemProperty -LiteralPath $k.PSPath -ErrorAction SilentlyContinue
                 if ($p -and [string]$p.DisplayName) {
                     [pscustomobject]@{ Name = [string]$p.DisplayName; Publisher = [string]$p.Publisher; Key = [string]$k.PSChildName; RegPath = [string]$k.PSPath
-                        Uninstall = [string]$p.UninstallString; Quiet = [string]$p.QuietUninstallString; Msi = ([string]$p.WindowsInstaller -eq '1'); Location = [string]$p.InstallLocation }
+                        Uninstall = [string]$p.UninstallString; Quiet = [string]$p.QuietUninstallString; Msi = ([string]$p.WindowsInstaller -eq '1'); Location = [string]$p.InstallLocation; Version = [string]$p.DisplayVersion }
                 }
             }
         })
@@ -56,6 +56,8 @@ function Get-CleanupPrograms($Entries) {
             # 2.80.53: only its entry left - its uninstaller and its folder are gone (HP Documentation's Doc_Uninstall.cmd).
             # Not counted as installed; the removal takes the entry out of Windows' list.
             $e | Add-Member -NotePropertyName Orphan -NotePropertyValue (Test-CleanupOrphanEntry $e) -Force
+            # Its uninstaller gone but its folder still there (HP Documentation): removed by hand, as one the list marks Force.
+            $e | Add-Member -NotePropertyName UninstallerMissing -NotePropertyValue (Test-CleanupUninstallerMissing $e) -Force
             $found.Add($e)
         }
     }
@@ -121,6 +123,14 @@ function Test-CleanupOrphanEntry($Entry, [scriptblock]$Exists) {
     $loc = ([string]$Entry.Location).Trim().Trim('"')
     if ($loc -and (& $has $loc)) { return $false }
     return $true
+}
+# 2.80.53: its uninstall command names a file that isn't there (not an MSI, not a bare command).
+function Test-CleanupUninstallerMissing($Entry, [scriptblock]$Exists) {
+    if ($Entry.Msi -or ([string]$Entry.Uninstall) -match '(?i)msiexec') { return $false }
+    $target = Get-CleanupUninstallTarget $(if ([string]$Entry.Quiet) { [string]$Entry.Quiet } else { [string]$Entry.Uninstall })
+    if (-not $target) { return $false }
+    $has = if ($Exists) { $Exists } else { { param($x) Test-CleanupPathExists $x } }
+    return -not (& $has $target)
 }
 # 2.80.53: what a failed MSI uninstall's verbose log says went wrong - the action that failed (the line before "Return
 # value 3."), a custom action's own error code, and Windows Installer's error lines. At most -Max lines.
@@ -205,6 +215,8 @@ function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes 
 
 function Remove-CleanupProgram($Entry) {
     Write-CleanupLog "Removing $($Entry.Name) ($($Entry.Publisher))"
+    # A vendor's own step before one of its programs (2.80.53: HP Wolf Security's half-removed earlier version).
+    if (-not $Entry.Orphan -and (Get-Command -Name Invoke-CleanupBeforeProgram -CommandType Function -ErrorAction SilentlyContinue)) { Invoke-CleanupBeforeProgram $Entry }
     # Only its entry left (2.80.53): its uninstaller and its folder are gone - the entry goes from Windows' list.
     if ($Entry.Orphan) {
         try { Remove-Item -LiteralPath ([string]$Entry.RegPath) -Recurse -Force -ErrorAction Stop; Write-CleanupLog '  its uninstaller and its folder are gone - only its entry was left in the list of programs; removed'; return 0 }
@@ -748,7 +760,7 @@ foreach ($e in @(Get-CleanupPrograms)) {
     if ($code -eq 1618) { $busyInstaller = $true; continue }
     if ($code -in 1641, 3010) { $restart = $true }
     # Still listed after its uninstaller (failed, or stopped at its time limit): removed by hand when the list says so.
-    elseif ($e.Force -and @(Get-CleanupPrograms | Where-Object { $_.Key -eq $e.Key }).Count) { [void](Remove-CleanupProgramByHand $e) }
+    elseif (($e.Force -or $e.UninstallerMissing) -and @(Get-CleanupPrograms | Where-Object { $_.Key -eq $e.Key }).Count) { [void](Remove-CleanupProgramByHand $e) }
 }
 
 # What keeps it away (2.65.1): the policies and the tasks turned off - after the programs, whose uninstallers may remove tasks.

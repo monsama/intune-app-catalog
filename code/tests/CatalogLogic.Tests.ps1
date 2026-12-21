@@ -4174,6 +4174,32 @@ Assert-True (($c53.sibs -join ',') -eq '{11111111-2222-3333-4455-66778899AABB}' 
 Assert-True ($c53.orphan -and -not $c53.kept -and -not $c53.msiOrphan -and -not $c53.relOrphan -and $c53.target -eq 'C:\Program Files\HP\Documentation\Doc_Uninstall.cmd') "Clean-up (2.80.53): only an entry left - its uninstaller (through cmd /c too) and its folder gone; not an MSI, not a bare command, not with its folder there" $c53.target
 Assert-True ((@($c53.why) -join '|') -match 'returned actual error code 1603' -and (@($c53.why) -join '|') -match 'ERR MsiExec' -and (@($c53.why) -join '|') -match 'HP Wolf Security -- Uninstalling the active version' -and (@($c53.why) -join '|') -notmatch 'Note: 1: 2205') "Clean-up (2.80.53): a failed MSI's log said in a few lines - the custom action, the vendor's error, the product's message; not the notes every log has" (@($c53.why) -join ' | ')
 Assert-True ($c53.iss -eq '-l0x0407 -removeonly') "Clean-up (2.80.53): an InstallShield uninstaller runs in place (no -runfromtemp) and its quiet switch comes from the response file" $c53.iss
+# HP Wolf Security: a version an HP update left half removed (its settings, no installed version) goes first - saved,
+# then removed; the installed one, a key without its Version and other keys stay. Nothing for another program.
+$wolf = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru, $WindowStyle) $script:exported += , [string]$ArgumentList; [pscustomobject]@{ ExitCode = 0 } }
+    $script:exported = @()
+    $root = Join-Path ([System.IO.Path]::GetTempPath()) ("vsentry-" + [guid]::NewGuid().ToString('N'))
+    foreach ($d in @(@('4.4.35.1357', 'Version'), @('4.4.24.3257', 'Version'), @('4.4.24.3257', 'State'), @('4.4.18.269', 'State'), @('Settings', ''))) { [void](New-Item -ItemType Directory -Path $(if ($d[1]) { Join-Path (Join-Path $root $d[0]) $d[1] } else { Join-Path $root $d[0] }) -Force) }
+    try {
+        Invoke-CleanupBeforeProgram ([pscustomobject]@{ Name = 'Arctic Wolf Agent' }) -Root $root -Installed @('4.4.35.1357')
+        $afterOther = @(Get-ChildItem -LiteralPath $root | ForEach-Object { $_.Name } | Sort-Object) -join ','
+        Invoke-CleanupBeforeProgram ([pscustomobject]@{ Name = 'HP Wolf Security' }) -Root $root -Installed @('4.4.35.1357')
+        @{ other = $afterOther; left = (@(Get-ChildItem -LiteralPath $root | ForEach-Object { $_.Name } | Sort-Object) -join ','); exported = @($script:exported).Count
+           arctic = @(Get-CleanupPrograms -Entries @((& $fake 'Arctic Wolf Agent 2026-04_96' 'Arctic Wolf Networks' 'a'), (& $fake 'Arctic Wolf Agent Containment' 'Arctic Wolf Networks' 'b'), (& $fake 'HP Wolf Security' 'HP Inc.' 'c'))).Count }
+    } finally { Remove-Item -LiteralPath $root -Recurse -Force -ErrorAction SilentlyContinue }
+}
+Assert-True ($wolf.other -eq '4.4.18.269,4.4.24.3257,4.4.35.1357,Settings' -and $wolf.left -eq '4.4.18.269,4.4.35.1357,Settings' -and $wolf.exported -eq 1) "Clean-up HP (2.80.53): Wolf Security's half-removed earlier version is saved and removed first; the installed one and the rest stay; nothing for another program" "$($wolf.other) / $($wolf.left) / $($wolf.exported)"
+Assert-True ($wolf.arctic -eq 1) "Clean-up HP (2.80.53): Arctic Wolf's agent (another vendor's security software) is never on HP's list - only HP Wolf Security is" $wolf.arctic
+$um = & {
+    Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true
+    . (Join-Path $cleanDir 'HP.ps1'); . (Join-Path $cleanDir 'Common.ps1')
+    $doc = [pscustomobject]@{ Name = 'HP Documentation'; Uninstall = 'CMD /C "C:\Program Files\HP\Documentation\Doc_Uninstall.cmd" /S'; Quiet = ''; Msi = $false }
+    @((Test-CleanupUninstallerMissing $doc { param($x) $false }), (Test-CleanupUninstallerMissing $doc { param($x) $true }), (Test-CleanupUninstallerMissing ([pscustomobject]@{ Uninstall = 'MsiExec.exe /X{D703659D-DF96-11F1-BF7F-945DE2C4F5DD}'; Msi = $true }) { param($x) $false }))
+}
+Assert-True ($um[0] -and -not $um[1] -and -not $um[2]) "Clean-up (2.80.53): an uninstaller that isn't there (through cmd /c) is seen as missing - then removed by hand; an MSI never" ($um -join ',')
 Assert-True ($lnP -eq 'LenovoAppPromotionPlugin=set|GenericMessagingPlugin=set|LenovoSystemUpdatePlugin=remove') "Clean-up Lenovo (2.74.0): the two blocks are set, only System Update's is removed" $lnP
 $hpCo = & $hpIss
 Assert-True ($hpCo -and [string]$hpCo.Iss -match '\[InstallShield Silent\]' -and [string]$hpCo.Iss -match 'Result=6') "Clean-up HP (2.73.0): Connection Optimizer goes with its InstallShield response file"
