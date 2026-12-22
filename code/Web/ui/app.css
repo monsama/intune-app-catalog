@@ -3357,3 +3357,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 #devChips { margin: 6px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; }
 /* 2.80.56: Permissions under the two columns with the cards' gap (Connection, now alone in its column, touched it). */
 #viewSettings .cols + .permcard { margin-top: 16px; }
+/* A little less for a long app name (shown whole on hover) so the newer version fits whole on systems with wider fonts. */
+#grid:not(.relmode) td.name > .nm { max-width: min(40ch, calc(15vw - 16px)); }
+@media (max-width: 1000px) { #grid:not(.relmode) td.name > .nm { max-width: min(24ch, 12vw); } }
+body:has(#appPanel:not([hidden])) #grid:not(.relmode) td.name > .nm { max-width: 9vw; }
