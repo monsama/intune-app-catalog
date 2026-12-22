@@ -579,6 +579,30 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.63: Assign apps from a group - the Apps list's Add groups dialog with the apps to choose (its own dialog before):
+  // the group ticked as Required, the apps that have it said so; Assign sends those apps and that group, in its role.
+  {
+    const label = 'assign apps'; const calls = [];
+    const { page, errors, ctx } = await h.open({ browser, view: 'groups', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/batch-groups': b => { calls.push(b); return { ok: true, changed: b.names, deployed: [] }; } } });
+    try {
+      await page.evaluate(() => openGroup('intune-appgroup-win-device-standard')); await page.waitForTimeout(900);
+      await page.click('#btnGroupAssign'); await page.waitForSelector('#dlgGroupsBatch[open]'); await page.waitForTimeout(300);
+      const d = await page.evaluate(() => ({ title: $('gbTitle').textContent, apps: document.querySelectorAll('#gbPick [data-gba]').length, box: !$('gbAppsBox').hidden,
+        ticked: [...document.querySelectorAll('[data-gbr]:checked')].map(c => c.dataset.gbr + ':' + c.value), old: !!document.getElementById('dlgGroupAssign'),
+        fits: (() => { const b = $('dlgGroupsBatch'); return b.scrollWidth <= b.clientWidth + 1; })() }));
+      // Nothing ticked: said, nothing sent.
+      await page.click('#btnGbGo'); await page.waitForTimeout(200);
+      const none = await page.evaluate(() => ({ open: $('dlgGroupsBatch').open, err: $('gbErr').hidden ? '' : $('gbErr').textContent }));
+      const pick = await page.evaluate(() => { const cb = document.querySelector('#gbPick [data-gba]'); cb.click(); return cb.dataset.gba; });
+      await page.click('#btnGbGo'); await page.waitForTimeout(400);
+      const sent = calls[0] || {};
+      check(/^Assign apps to intune-appgroup-win-device-standard$/.test(d.title) && d.box && d.apps > 5 && d.ticked.join() === 'requiredFor:intune-appgroup-win-device-standard' && !d.old && d.fits
+        && none.open && /Tick at least one app/.test(none.err) && calls.length === 1 && sent.mode === 'add' && (sent.names || []).join() === pick && JSON.stringify(sent.roles) === JSON.stringify({ requiredFor: ['intune-appgroup-win-device-standard'] }),
+        `${label}: from a group - the Add groups dialog with its apps; the group ticked as Required; nothing ticked is said; Assign sends the ticked app`, JSON.stringify({ d, none, calls }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
   // and not focusable; on a narrower window only the possible ones.
   for (const w of [1800, 1440]) {

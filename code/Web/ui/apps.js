@@ -2269,26 +2269,35 @@ $('btnBatchGo').addEventListener('click', async () => {
   if (push) sendSettingsNow(r.deployed);
 });
 
-let gbMode = 'add', gbNames = [];
-function openGroupsBatch(mode, names) {
+let gbMode = 'add', gbNames = [], gbGroup = '';
+// opts.group (2.80.63): from a group's page - the apps chosen here, the group ticked in its role (Assign apps).
+function openGroupsBatch(mode, names, opts = {}) {
   if (wcResume('dlgGroupsBatch')) return;
-  gbMode = mode; gbNames = names;
+  gbMode = mode; gbNames = names; gbGroup = opts.group || '';
   const sel = names.map(n => apps.find(a => a.name === n)).filter(Boolean);
-  $('gbTitle').textContent = mode === 'add' ? 'Add groups' : 'Remove groups';
+  $('gbTitle').textContent = gbGroup ? `Assign apps to ${gbGroup}` : mode === 'add' ? 'Add groups' : 'Remove groups';
   $('gbText').textContent = (mode === 'add' ? 'Adds these groups to ' : 'Removes these groups from ') + `${names.length > 5 ? nWord(names.length, 'app') : names.join(', ')} - in the catalog. Send assignments sends them to Intune.`
     // Said once (2.38.67), not under each of the four roles.
     + (mode === 'add' && !((prefs && prefs.favoriteGroups) || []).length ? ' Type a group name in a role - favourite groups (Settings) show here as ticks.' : '');
   const roles = [['requiredFor', 'Required'], ['availableFor', 'Available'], ['uninstallFor', 'Uninstall'], ['excludeFor', 'Excluded']];
   const favs = (prefs && prefs.favoriteGroups) || [];
   $('gbRoles').replaceChildren(...roles.map(([field, label]) => {
-    const choices = mode === 'add' ? favs : [...new Set(sel.flatMap(a => a[field] || []))].sort();
+    const choices = gbGroup ? [gbGroup] : mode === 'add' ? favs : [...new Set(sel.flatMap(a => a[field] || []))].sort();
     return el('fieldset', { class: 'gbrole' }, el('legend', { text: label }),
-      ...(choices.length ? choices.map(g => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-gbr': field, value: g }), g)) : mode === 'add' ? [] : [el('span', { class: 'muted', text: 'None of these apps has one.' })]),
+      ...(choices.length ? choices.map(g => el('label', { class: 'chk' }, el('input', { type: 'checkbox', 'data-gbr': field, value: g, checked: !!gbGroup && field === 'requiredFor' }), g)) : mode === 'add' ? [] : [el('span', { class: 'muted', text: 'None of these apps has one.' })]),
       mode === 'add' ? el('input', { id: 'gbx' + field, 'data-gbx': field, 'aria-label': { requiredFor: 'Required for', availableFor: 'Available for', uninstallFor: 'Uninstall for', excludeFor: 'Excluded' }[field], spellcheck: 'false' }) : null);
   }));
   // Other groups as chips, with the group picker's suggestions - favourites, the catalog's and Entra ID's groups (2.38.56):
   // a plain text box before, so a name had to be typed exactly.
   for (const t of document.querySelectorAll('#gbRoles [data-gbx]')) chipify(t);
+  // The apps, from a group: every app, those that have the group already said so (it was left out, one role at a time).
+  $('gbAppsBox').hidden = !gbGroup;
+  if (gbGroup) {
+    const has = new Map(); for (const u of (opts.uses || [])) has.set(u.app, [...(has.get(u.app) || []), u.role]);
+    $('gbText').textContent = `${gbGroup}: tick its assignment below and the apps that get it - in the catalog. Send assignments sends them to Intune.`;
+    appPicker($('gbPick'), apps.map(a => a.name).sort((a, b) => a.localeCompare(b)), new Set(), 'data-gba', 'None ticked yet.', 'Assigning:');
+    for (const cb of document.querySelectorAll('#gbPick [data-gba]')) { const r = has.get(cb.dataset.gba); if (r) cb.parentElement.append(el('span', { class: 'muted small', text: ` - has it: ${r.join(', ')}` })); }
+  }
   $('gbErr').hidden = true; $('gbLog').hidden = true; $('gbLog').textContent = ''; $('btnGbGo').disabled = false;
   $('dlgGroupsBatch').showModal();
 }
@@ -2300,11 +2309,15 @@ $('btnGbGo').addEventListener('click', async () => {
     const typed = $(t.id + 'Chips'), extra = typed && typed.value.trim() ? [typed.value.trim()] : [];
     for (const g of [...t.value.split(/\n|, /).map(x => x.trim()).filter(Boolean), ...extra]) (roles[t.dataset.gbx] = roles[t.dataset.gbx] || []).push(g);
   }
-  const r = await api('/api/batch-groups', { mode: gbMode, names: gbNames, roles });
+  const names = gbGroup ? [...document.querySelectorAll('#gbPick [data-gba]')].filter(c => c.checked).map(c => c.dataset.gba) : gbNames;
+  if (gbGroup && !names.length) { $('gbErr').textContent = 'Tick at least one app.'; $('gbErr').hidden = false; return; }
+  if (!Object.keys(roles).length) { $('gbErr').textContent = 'Tick or type a group in one of the assignments.'; $('gbErr').hidden = false; return; }
+  const r = await api('/api/batch-groups', { mode: gbMode, names, roles });
   if (!r.ok) { $('gbErr').textContent = r.error; $('gbErr').hidden = false; return; }
   loadApps();
   $('dlgGroupsBatch').close();
   toast(`${nWord(r.changed.length, 'app')} changed in the catalog.`, false, [undoAction()]);
+  if (gbGroup && typeof loadGroups === 'function') { const g = gbGroup; loadGroups().then(() => { if (typeof openGroup === 'function' && group && group.name === g) openGroup(g); }); }
   if ($('gbPush').checked && r.deployed.length) openPushGroups(r.deployed);
 });
 

@@ -407,28 +407,13 @@ async function unassignOne(u) {
   toast(r.deployed.length ? `Unassigned. ${u.app} is in Intune - send its groups to apply it there.` : 'Unassigned in the catalog.', false, r.deployed.length ? [{ label: 'Send assignments', run: () => openPushGroups([u.app]) }] : []);
   loadApps(); await loadGroups(); openGroup(name);
 }
+// Assign apps (2.80.63): the same dialog as the Apps list's Add groups - this group ticked as Required (or another
+// role), the apps chosen in it; its own dialog before, one role at a time.
 function openAssign() {
-  if (wcResume('dlgGroupAssign')) return;
   if (!group) return;
-  $('gaTitle').textContent = `Assign apps to ${group.name}`;
-  const pick = () => {
-    const field = $('gaRole').value, have = new Set((group.uses || []).filter(u => u.role === ROLES[field]).map(u => u.app));
-    appPicker($('gaPick'), apps.map(a => a.name).filter(n => !have.has(n)).sort((a, b) => a.localeCompare(b)), new Set(), 'data-ga', 'None ticked yet.', 'Assigning:');
-  };
-  $('gaRole').onchange = pick; pick();
-  $('dlgGroupAssign').showModal();
+  openGroupsBatch('add', [], { group: group.name, uses: group.uses || [] });
 }
 $('btnGroupAssign').addEventListener('click', openAssign);
-$('btnGroupAssignGo').addEventListener('click', async () => {
-  const names = [...document.querySelectorAll('[data-ga]')].filter(c => c.checked).map(c => c.dataset.ga);
-  if (!names.length) { toast('Tick at least one app.', true); return; }
-  const name = group.name, field = $('gaRole').value;
-  const r = await api('/api/batch-groups', { mode: 'add', names, roles: { [field]: [name] } });
-  if (!r.ok) { toast(r.error, true); return; }
-  $('dlgGroupAssign').close();
-  toast(`${name} added to ${nWord(r.changed.length, 'app')} as ${ROLES[field]}.${r.deployed.length ? ` ${r.deployed.length} are in Intune - send their assignments to apply it.` : ''}`);
-  loadApps(); await loadGroups(); openGroup(name);
-});
 $('btnGroupCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(group.name); toast('Copied ' + group.name); } catch (e) { toast('Could not copy.', true); } });
 $('btnGroupCreate').addEventListener('click', () => $('btnGroupSave').click());
 // The save button says what it will do: create, add N members, or save the description.

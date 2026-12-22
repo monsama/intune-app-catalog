@@ -2,6 +2,7 @@
 
 ## 2.80.63
 
+- Groups > a group > Assign apps opens the same dialog as the Apps list's Add groups - the group ticked as Required (or another assignment, several at once), the apps chosen in it, the ones that have it already said so. Its own dialog before, one assignment at a time. Then send assignments, as Add groups does.
 - Apps > Software shows the list from the last read at once - after a restart, or when the hour it is kept is over - and reads it anew behind it, swapped in when it is there (a large inventory waited a minute or more, every time). A changed link or product, or another tenant, throws the kept copy away.
 - Apps > Software works out the vulnerabilities about 50 times faster: the kept NVD answers and the products set by hand were looked up on disk for each program and version (6 s of 8 for 3000 programs). The server's log says how long each part took (Intune, matching, winget, vulnerabilities).
 - Apps > Software keeps reading when you leave it, and back there it waits for that read - it started a second one (and the wait from the start). Once read, it is kept an hour: back there it shows at once.
