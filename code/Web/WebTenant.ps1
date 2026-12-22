@@ -679,6 +679,14 @@ function Global:Get-WebInventorySuggestions {
 
 # ---------------------------------------------------------------- software on all devices (2.80.26)
 
+function Global:Get-WebSoftwareCacheFile { Join-Path (Get-AppFolder -Kind Logs -Create) 'software-list.json' }
+
+function Global:Clear-WebSoftwareCache {
+    # 2.80.63: the Software list read again next time - in memory and its copy on disk (a changed link or product, another tenant).
+    $Global:App.SoftwareCache = $null
+    try { Remove-Item -LiteralPath (Get-WebSoftwareCacheFile) -Force -ErrorAction SilentlyContinue } catch { }
+}
+
 function Global:Get-WebSoftware {
     <#
       Devices > Software: everything Intune's inventory lists on the Windows devices (deviceManagement/detectedApps - one
@@ -689,6 +697,14 @@ function Global:Get-WebSoftware {
     param($Data)
     $c = $Global:App.SoftwareCache
     if (-not $Data.fresh -and $c -and ([DateTime]::UtcNow - $c.At).TotalMinutes -lt 60) { return $c.Value }
+    # 2.80.63: the last read, kept on disk - shown at once after a restart or when the hour is over, marked stale: the
+    # page reads anew behind it (a large inventory waited a minute or more, every time).
+    if (-not $Data.fresh) {
+        $kept = $null; try { $f = Get-WebSoftwareCacheFile; if (Test-Path -LiteralPath $f) { $kept = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable } } catch { $kept = $null }
+        if ($kept -and $kept.ok) { $kept.stale = $true; return $kept }
+    }
+    # 2.80.63: how long each part took, in the log - Intune's answer, the matching, winget's index, the vulnerabilities.
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $took = [ordered]@{}
     $r = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action {
         param($Graph)
         $all = New-Object System.Collections.Generic.List[object]
@@ -697,6 +713,7 @@ function Global:Get-WebSoftware {
         @{ Apps = $all.ToArray(); More = [bool]$u }
     }
     if (-not $r.ok) { return $r }
+    $took.intune = $sw.Elapsed.TotalSeconds; $sw.Restart()
     # 2.80.32: which catalog app each one is - its name on devices, a name linked here by hand, its Store or MSIX package,
     # the names the nightly run found, Microsoft 365 Apps' own (Get-SoftwareMatchers) - for this list only.
     $catApps = @((Read-WebCatalogRecords).Apps | Where-Object { -not $_.retiringSince })
@@ -723,6 +740,7 @@ function Global:Get-WebSoftware {
                 suggest = $(if ($cat) { '' } else { Get-SoftwareLinkSuggestion -Name $v.name -Apps $catApps -Cache $wordCache })
                 windows = [bool]$(if ($cat) { $false } else { Test-WindowsOwnPackage -Name $v.name -Publisher $v.publisher }) }
         } | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.name } })
+    $took.matching = $sw.Elapsed.TotalSeconds; $sw.Restart()
     # 2.80.27: what winget has newer, for programs not in the catalog - by their name in winget's source (the name Windows
     # lists, without its version). Outdated: devices on a version older than winget's newest. Without the index, none.
     $wingetRead = $false
@@ -739,17 +757,20 @@ function Global:Get-WebSoftware {
         }
     }
     catch { Write-Log "[WARN] Software: winget's index couldn't be read for newer versions - $($_.Exception.Message)" }
+    $took.winget = $sw.Elapsed.TotalSeconds; $sw.Restart()
     # 2.80.35: each program's known vulnerabilities per version (the NVD's answers kept - no lookup here): its product, and
     # for each version how many, the highest CVSS and the first ids; the program's worst version on top.
     $cveOn = [bool]($Global:App.ReleasePolicy -and $Global:App.ReleasePolicy.CveCheck)
+    $cpeStore = Get-WebSyncedStore -Name 'software-cpe'; $cveCache = Get-WebCveCache
+    $byName = @{}; foreach ($ca in $catApps) { if (-not $byName.ContainsKey([string]$ca.appName)) { $byName[[string]$ca.appName] = $ca } }
     foreach ($it in @($items)) {
         try {
-            $p = Get-WebSoftwareProduct -Item $it -Apps $catApps
+            $p = Get-WebSoftwareProduct -Item $it -Apps $catApps -Store $cpeStore -ByName $byName
             # No product (none known, or set to none): still said, so the panel can offer to set one.
             if (-not $p) { $it['cve'] = [ordered]@{ product = ''; checked = $false; max = 0.0; devices = 0; versions = [ordered]@{} }; continue }
             $worst = 0.0; $n = 0; $checked = $false; $per = [ordered]@{}
             foreach ($v in @($it.versions)) {
-                $c = Get-WebProductCves -Product $p -Version ([string]$v.version)
+                $c = Get-WebProductCves -Product $p -Version ([string]$v.version) -Cache $cveCache
                 if ($c.checked) { $checked = $true }
                 if ($c.count) { $per[[string]$v.version] = [ordered]@{ count = $c.count; max = $c.max; ids = @($c.ids | Select-Object -First 5); items = @($c.items | Select-Object -First 5) }; if ($c.max -gt $worst) { $worst = [double]$c.max }; $n += [int]$v.devices }
             }
@@ -757,8 +778,11 @@ function Global:Get-WebSoftware {
         }
         catch { }
     }
+    $took.vulnerabilities = $sw.Elapsed.TotalSeconds
+    Write-Log "[INFO] Software: $(@($r.value.Apps).Count) entries, $(@($items).Count) programs - $(($took.Keys | ForEach-Object { '{0} {1:0.0} s' -f $_, $took[$_] }) -join ', ')."
     $value = @{ ok = $true; items = $items; truncated = [bool]$r.value.More; at = [DateTime]::UtcNow.ToString('o'); wingetRead = $wingetRead; cveOn = $cveOn }
     $Global:App.SoftwareCache = @{ At = [DateTime]::UtcNow; Value = $value }
+    try { $value | ConvertTo-Json -Depth 12 -Compress | Set-Content -LiteralPath (Get-WebSoftwareCacheFile) -Encoding UTF8 } catch { Write-Log "[WARN] Software: the list couldn't be kept on disk - $($_.Exception.Message)" }
     return $value
 }
 
@@ -805,7 +829,7 @@ function Global:Set-WebSoftwareLink {
     if ($target -and @($target.inventoryNames) -notcontains $name) {
         [void](Update-WebCatalogApp -Name $appName -Change { param($x) $x | Add-Member -NotePropertyName inventoryNames -NotePropertyValue @(@($x.inventoryNames | Where-Object { $_ }) + $name) -Force }.GetNewClosure())
     }
-    $Global:App.SoftwareCache = $null
+    Clear-WebSoftwareCache
     return @{ ok = $true; name = $name; app = $appName }
 }
 

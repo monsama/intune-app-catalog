@@ -562,6 +562,23 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.63: the last read kept on disk - shown at once (stale), read anew behind it and swapped in.
+  {
+    const label = 'software kept'; const seen = [];
+    const item = n => ({ name: n, publisher: 'Contoso', devices: 2, versions: [{ id: n, version: '1.0', devices: 2 }], app: '' });
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/software': b => { seen.push(!!b.fresh); return b.fresh ? new Promise(res => setTimeout(() => res({ ok: true, at: new Date().toISOString(), items: [item('Contoso New')] }), 1500)) : { ok: true, stale: true, at: '2026-12-20T08:00:00Z', items: [item('Contoso Kept')] }; } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(500);
+      const first = await page.evaluate(() => ({ rows: $('swRows').textContent, note: $('swNote').textContent }));
+      await page.waitForTimeout(1800);
+      const then = await page.evaluate(() => ({ rows: $('swRows').textContent, note: $('swNote').textContent }));
+      check(/Contoso Kept/.test(first.rows) && /reading it anew/.test(first.note) && /Contoso New/.test(then.rows) && !/Contoso Kept/.test(then.rows) && !/reading it anew/.test(then.note) && seen.join() === 'false,true',
+        `${label}: the list from before at once, read anew behind it and swapped in`, JSON.stringify({ first, then, seen }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
   // and not focusable; on a narrower window only the possible ones.
   for (const w of [1800, 1440]) {

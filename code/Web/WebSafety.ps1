@@ -193,8 +193,9 @@ function Global:Get-WebProductCves {
       2.80.35: the known vulnerabilities the kept NVD answer for -Product names for -Version - judged once per product,
       version and answer (memo). @{ checked; at; error; nvdEmpty; count; max; ids; items (the first 10) }.
     #>
-    param([string]$Product, [string]$Version)
-    $e = (Get-WebCveCache)[$Product]
+    # -Cache (2.80.63): the kept answers read once by the caller - not looked up on disk for each of thousands of versions.
+    param([string]$Product, [string]$Version, $Cache = $null)
+    $e = $(if ($null -ne $Cache) { $Cache } else { Get-WebCveCache })[$Product]
     if (-not $e -or -not [string]$e.at) { return @{ checked = $false; error = $(if ($e) { [string]$e.error } else { '' }); count = 0; max = 0; ids = @(); items = @() } }
     if (-not $Global:App.CveFound) { $Global:App.CveFound = [hashtable]::Synchronized(@{}) }
     $memo = "$Product|$Version|$([string]$e.at)"
@@ -245,12 +246,14 @@ function Global:Get-WebSoftwareProduct {
       2.80.35: the NVD product of a program on devices (a Get-WebSoftware item) - set by hand for it (software-cpe.json,
       by its name without the version), else its catalog app's, else the one its winget package gives. '' when none.
     #>
-    param($Item, $Apps = $null)
+    # -Store and -ByName (2.80.63): the products set by hand and the apps by name, read once by the caller (Software, for
+    # thousands of programs) - each looked up on disk and searched through every app before.
+    param($Item, $Apps = $null, $Store = $null, [hashtable]$ByName = $null)
     $base = (Get-ListedBaseName ([string]$Item.name)).ToLowerInvariant()
-    $own = (Get-WebSyncedStore -Name 'software-cpe')[$base]
+    $own = $(if ($null -ne $Store) { $Store } else { Get-WebSyncedStore -Name 'software-cpe' })[$base]
     if ($null -ne $own) { return [string]$own }
     if ([string]$Item.app) {
-        $a = @(@($(if ($Apps) { $Apps } else { (Read-WebCatalogRecords).Apps })) | Where-Object { [string]$_.appName -eq [string]$Item.app }) | Select-Object -First 1
+        $a = if ($null -ne $ByName) { $ByName[[string]$Item.app] } else { @(@($(if ($Apps) { $Apps } else { (Read-WebCatalogRecords).Apps })) | Where-Object { [string]$_.appName -eq [string]$Item.app }) | Select-Object -First 1 }
         if ($a) { $p = Get-CpeProduct $a; if ($p) { return $p } }
     }
     if ($Item.winget -and [string]$Item.winget.id) { return (Get-CpeProduct ([pscustomobject]@{ wingetId = [string]$Item.winget.id })) }
@@ -268,7 +271,7 @@ function Global:Set-WebSoftwareProduct {
     $k = (Get-ListedBaseName $name).ToLowerInvariant()
     if ($v) { $store[$k] = $(if ($v -eq '-') { '' } else { $v }) } else { $store.Remove($k) }
     Save-WebSyncedStore -Name 'software-cpe' -Data $store
-    $Global:App.SoftwareCache = $null
+    Clear-WebSoftwareCache
     return @{ ok = $true; product = $v }
 }
 

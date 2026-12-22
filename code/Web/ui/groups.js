@@ -1203,8 +1203,16 @@ async function openSoftware(fresh) {
   // Not connected (sweep 2.80.38): said as Devices says it, not as an error.
   if (!r.ok) { const off = !devConnected(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: off ? 'muted' : 'formerror', text: off ? 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' : r.error }))); return; }
   swAll = r.items || []; swWinget = !!r.wingetRead;
-  $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`;
+  $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}${r.stale ? ' - reading it anew from Intune...' : ''}. Intune renews a device's inventory about once a week and after a restart - not live.`;
   drawSoftware();
+  // 2.80.63: the last read kept on disk, shown at once - read anew behind it, the list swapped in when it is there.
+  if (r.stale && !swPending) {
+    swPending = api('/api/software', { fresh: true }).finally(() => { swPending = null; });
+    const n = await swPending;
+    if (!n.ok) { $('swNote').textContent = $('swNote').textContent.replace(' - reading it anew from Intune...', ` - Intune couldn't be read now: ${n.error}`); return; }
+    swAll = null; if (!$('viewSoftware').hidden) { swAll = n.items || []; swWinget = !!n.wingetRead;
+      $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${n.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${n.at ? fmtWhen(n.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`; drawSoftware(); }
+  }
 }
 function drawSoftware() {
   if (!swAll) return;
