@@ -455,6 +455,36 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.58: the app's page - one status card (the release's stages and the check in it), three tiles (Version, Devices,
+  // Assignments with the pilot's groups), Intune's details one line at the foot, Settings in five plain rows. The side panel
+  // keeps its own layout.
+  for (const dark of [false, true]) {
+    const label = `app page${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: { '/api/app-check': { ok: true, findings: [], checked: ['detection', 'restart'] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      await page.evaluate(() => openAppPage('Mozilla Firefox', 'overview')); await page.waitForTimeout(1500);
+      const ov = await page.evaluate(() => {
+        const o = document.querySelector('.apoverview'), card = o.querySelector(':scope > .pcard.apstatus');
+        const tiles = [...o.querySelectorAll(':scope > .pfacts > .psec')].map(x => x.querySelector('h3').textContent);
+        const foot = [...o.querySelectorAll(':scope > .apfoot > .kv > .k')].map(x => x.textContent);
+        const pil = o.querySelector('.appilot');
+        const r = [...o.querySelectorAll(':scope > .pfacts > .psec')].map(x => x.getBoundingClientRect());
+        return { card: !!card, ck: !!(card && card.querySelector('.apck')), tiles: tiles.join('|'), foot: foot.join('|'), pilot: pil ? pil.textContent : '', row: r.length === 3 && Math.max(...r.map(x => x.top)) - Math.min(...r.map(x => x.top)) < 2,
+          noRelease: !o.querySelector(':scope > .prelease'), noInIntuneHead: ![...o.querySelectorAll('h3')].some(h => h.textContent === 'In Intune') };
+      });
+      check(ov.card && ov.ck && ov.tiles === 'Version|Devices|Assignments' && ov.row && /In Intune/.test(ov.foot) && /Sent to Intune/.test(ov.foot) && ov.noRelease && ov.noInIntuneHead,
+        `${label}: one status card with the check in it, three tiles side by side (Version, Devices, Assignments), Intune's details at the foot`, JSON.stringify(ov));
+      check(/^Pilot 133\.0\.3/.test(ov.pilot) && /intune-appgroup-win-device-pilot/.test(ov.pilot) && /its own app in Intune/.test(ov.pilot), `${label}: an app in pilot shows its pilot release's groups beside its own`, ov.pilot);
+      const st = await page.evaluate(() => [...document.querySelectorAll('#apsec-settings .apfact > .k')].map(x => x.textContent).join('|'));
+      check(st === 'Installs|Commands|Detection rule|Requirements|Dependencies', `${label}: Settings in five plain rows`, st);
+      // The side panel keeps its own layout (In Intune, the facts as before).
+      await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(900);
+      const sp = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#appPanel .psec > h3')].map(h => h.textContent).join('|'), tidy: !!document.querySelector('#appPanel .apstatus, #appPanel .apfoot') }));
+      check(/In Intune/.test(sp.heads) && !sp.tidy, `${label}: the side panel keeps its own layout`, JSON.stringify(sp));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.55.1: one scale for buttons, pills and headings on every page, light and dark - a new rule that sets its own
   // height or heading weight shows up here.
   for (const dark of [false, true]) {

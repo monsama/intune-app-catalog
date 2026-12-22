@@ -423,8 +423,51 @@ async function fillPanel(a, into) {
   if (!into) panelTabs(p, a);
   // 2.80.28: on the app's page, one look before it is sent or released (read after the rest - it may ask the network).
   if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck); } }
+  if (into) apOverviewTidy(p, a, s);
   p.hidden = false;
   if (panelRefocus) { const t = [...p.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === panelRefocus); panelRefocus = ''; if (t) t.focus(); }
+}
+
+// 2.80.58: the app's page - one status card (what is going on, where its release stands, the check), three tiles (its
+// version, its devices, who gets it - the pilot groups too), and Intune's details as one line at the foot. The side panel
+// keeps its own layout; nothing is dropped, only moved: the facts are the same elements, put elsewhere.
+function apOverviewTidy(p, a, s) {
+  const kOf = kv => { const k = kv && kv.querySelector && kv.querySelector(':scope > .k'); return k ? k.textContent.trim() : ''; };
+  let card = p.querySelector(':scope > .pcard');
+  if (!card) {
+    card = el('div', { class: 'pcard ' + (s.cls || 'ok') }, el('div', { class: 'pctext' }, el('p', { text: s.why || s.label || 'Nothing to do.' })));
+    const head = p.querySelector(':scope > .phead'); if (head) head.after(card); else p.prepend(card);
+  }
+  card.classList.add('apstatus');
+  const line = el('div', { class: 'apsline' });
+  const rel = p.querySelector(':scope > .prelease');
+  if (rel) { const ol = rel.querySelector('ol'); if (ol) line.append(ol); rel.remove(); }
+  const facts = p.querySelector(':scope > .pfacts');
+  const ck = facts && facts.querySelector(':scope > .pcheck');
+  if (ck) { ck.classList.add('apck'); line.append(ck); }
+  if (line.children.length) { const txt = card.querySelector(':scope > .pctext'); (txt || card).append(line); }
+  if (!facts) return;
+  const secs = [...facts.querySelectorAll(':scope > .psec')];
+  const foot = el('div', { class: 'apfoot' });
+  for (const sec of secs) {
+    const h = sec.querySelector(':scope > h3');
+    if (h && h.textContent === 'In Intune') {
+      h.textContent = 'Devices'; sec.classList.add('apdev');
+      for (const kv of [...sec.children]) if (['In Intune', 'Sent to Intune', 'Last check'].includes(kOf(kv))) foot.append(kv);
+      if (sec.children.length < 2) sec.append(el('p', { class: 'muted', text: a.hasAppId ? 'Not read from Intune yet.' : 'Not in Intune yet - once it is sent, its devices show here.' }));
+    }
+    if (h && h.textContent === 'Assignments' && a.pilotVersion) {
+      // Its pilot release is an app of its own in Intune, Required for the ring groups up to its ring.
+      const rings = [(prefs && prefs.pilotGroups) || [], ...((prefs && prefs.releaseRings) || []).map(r => r.groups || [])];
+      const gs = [...new Set(rings.slice(0, (+a.pilotRing || 0) + 1).flat())];
+      const row = el('div', { class: 'kv appilot' }, el('span', { class: 'k', text: `Pilot ${a.pilotVersion}` }),
+        el('span', {}, gs.length ? el('span', { class: 'gchips' }, ...gs.map(g => el('span', { class: 'gchip', text: g, title: `${g} - gets ${a.pilotVersion} (Required), an app of its own in Intune that replaces this version` }))) : el('span', { class: 'muted', text: 'no pilot groups set (Settings > Releases)' }),
+          el('span', { class: 'muted small', text: ' - its own app in Intune, replaces this version' })));
+      const req = [...sec.children].find(kv => kOf(kv) === 'Required');
+      if (req) req.after(row); else sec.append(row);
+    }
+  }
+  if (foot.children.length) facts.after(foot);
 }
 
 let panelTab = (() => { try { return localStorage.getItem('panelTab') || 'overview'; } catch (e) { return 'overview'; } })();
@@ -1953,19 +1996,22 @@ async function apRenderPart(a, seq, body, tab) {
     const osLabel = k => ((prefs && prefs.minOsChoices) || []).find(o => o.value === k)?.label || k;
     const src = store ? `Microsoft Store: ${x.wingetId}` : x.wingetId ? `winget: ${x.wingetId}` : x.office ? 'Microsoft 365 Apps' : 'Custom installer (Packages folder)';
     const made = store ? 'made by Intune (Store app)' : 'made when it is sent';
+    // 2.80.58: in plain words, five rows - a Winget app's generated commands (long PowerShell lines) say what they do; an
+    // own command shows as it is. Every detail is in the editor (the pencil) and in the row's tooltip.
+    const winCmd = c => !!(x.wingetId && !store && /winget|DesktopAppInstaller/i.test(c || '') && (c || '').includes(x.wingetId));
+    const cmdText = (c, verb) => !c ? (x.wingetId ? `winget ${verb} - ${made}` : '-') : winCmd(c) ? `winget ${verb} - made from its Winget ID` : c;
+    const codes = (d.returnCodes || []).map(r => `${r.returnCode} ${codeWord[r.type] || r.type}`);
+    const ver = [m.appVersion ? (a.managed ? `pinned ${m.appVersion}` : m.appVersion) : (x.wingetId && !store ? 'newest' : ''), store ? 'the Store updates it' : a.managed ? 'managed updates' : 'updates not managed'].filter(Boolean).join(' - ');
     const rows = [
-      ['Installs from', src, 'src'],
-      ['Version and updates', [m.appVersion || (x.wingetId && !store ? 'newest' : ''), store ? 'the Store updates it' : a.managed ? 'managed updates' : 'updates not managed'].filter(Boolean).join(' - '), 'updates'],
-      ['Install command', m.installCommand || (x.wingetId ? `winget install - ${made}` : '-'), 'install', !!m.installCommand],
-      ['Uninstall command', m.uninstallCommand || (x.wingetId ? `winget uninstall - ${made}` : '-'), 'install', !!m.uninstallCommand],
-      ['Install for', d.installContext || 'System', 'context'],
+      ['Installs', [src, ver, `for ${(d.installContext || 'System') === 'User' ? 'the signed-in user (User)' : 'the device (System)'}`].filter(Boolean).join(' · '), 'src'],
+      ['Commands', `${cmdText(m.installCommand, 'install')} · ${cmdText(m.uninstallCommand, 'uninstall').replace(/^winget uninstall - made from its Winget ID$/, 'uninstall the same way')}`, 'install', !winCmd(m.installCommand) && !!m.installCommand,
+        [m.installCommand, m.uninstallCommand].filter(Boolean).join('\n\n')],
       ['Detection rule', detText, 'detection'],
-      ['Return codes', (d.returnCodes || []).map(r => `${r.returnCode} ${codeWord[r.type] || r.type}`).join(', ') || 'Intune\'s defaults', 'returncodes'],
-      ['Requirements', [(d.architecture || []).join(', '), d.minOSKey ? osLabel(d.minOSKey) : ''].filter(Boolean).join(' - ') || 'none', 'requirements'],
+      ['Requirements', [[(d.architecture || []).join(', '), d.minOSKey ? osLabel(d.minOSKey) : ''].filter(Boolean).join(' - ') || 'none', codes.length ? nWord(codes.length, 'return code') : 'Intune\'s return codes'].join(' · '), 'requirements', false, codes.join(', ')],
       ['Dependencies', (d.dependencies || []).join(', ') || 'none', 'dependencies'],
     ];
-    body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono]) => el('div', { class: 'apfact' },
-      el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: v }),
+    body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono, tip]) => el('div', { class: 'apfact' },
+      el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: tip || v }),
       stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) })))));
     return;
   }

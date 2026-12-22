@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.80.58
+
+- An app's page, tidied - the same facts, said once:
+  - One status card on top: what is going on and its next step, where its release stands (the stages), and the check before sending (fine, or what to look at, and its known vulnerabilities). The banner, the Release block and the Before sending column said much of it twice or three times.
+  - Three tiles beside each other: Version (its version, pilot, delivery), Devices (installed, failed, pending), Assignments.
+  - An app in pilot shows its pilot release's groups in Assignments - "Pilot 2027.1.8.0" with the ring groups that get it, an app of its own in Intune that replaces this version. The card showed only the catalog app's groups.
+  - Intune's details (the App ID with copy and open, when it was last sent, the last check) are one line under the tiles.
+  - Settings in five plain rows: Installs (source, version and updates, for the device or the user), Commands (a Winget app's generated PowerShell lines say "made from its Winget ID"; an own command shows as it is), Detection rule, Requirements (with the number of return codes), Dependencies. The whole commands and return codes are in each row's tooltip and in the editor.
+- The side panel keeps its layout.
 ## 2.80.57
 
 - Settings > Apps & defaults: the default hardware minimums (disk, memory, CPUs, CPU speed) are one line, as in the app editor - open when one is set, the line says which.
