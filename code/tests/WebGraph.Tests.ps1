@@ -879,7 +879,12 @@ try {
         @($relInfo.preflight | Where-Object { $_ -match 'Before here: .*rolled back' }).Count -eq 1 -and
         $cpeSet.ok -and $cpeSet.cpe -eq 'other:name' -and -not $cpeBad.ok -and $cpeCheck.cves.product -eq 'other:name' -and -not $cpeCheck.cves.checked -and $cpeReset.ok -and $cpeReset.cpe -eq 'vendor:zzmanaged' -and -not (Invoke-Api '/api/app-get' @{ name = $relOldName }).app.cpe) 'check before sending (2.80.28): the rollback a known problem (check and Release dialog), the NVD asked and its version judged, the NVD product set, refused and reset' "$($ckAfter | ConvertTo-Json -Depth 6 -Compress) / $($relInfo.preflight -join ' | ')"
     # 2.80.35: every program on devices judged by the NVD's kept answers - its product set by hand, its versions judged; set to none; refused; guessed again.
+    # 2.80.63: read once, the list is kept (not stale); a product set by hand throws it away, in memory and on disk - the
+    # next read works it out anew, not the copy from before (stale) with the old product.
+    $swKept = Invoke-Api '/api/software'
     $swCpe = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool 2.0'; value = 'cpe:2.3:a:vendor:zzmanaged:*:*' }
+    $swAfter = Invoke-Api '/api/software'
+    Check ($swKept.ok -and -not $swKept.stale -and $swAfter.ok -and -not $swAfter.stale -and (@($swAfter.items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve.product -eq 'vendor:zzmanaged')) 'software: kept once read; a product set by hand reads it anew - not the copy on disk' (@{ kept = $swKept.stale; after = $swAfter.stale } | ConvertTo-Json -Compress)
     $swCve = @((Invoke-Api '/api/software' @{ fresh = $true }).items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve
     $swNone = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = '-' }
     $swCveNone = @((Invoke-Api '/api/software' @{ fresh = $true }).items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve

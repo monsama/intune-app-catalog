@@ -547,6 +547,62 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.63: Software read once - left while Intune is read and back, it waits for that read (it started a second one).
+  {
+    const label = 'software read once'; let calls = 0;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/software': () => { calls++; return new Promise(res => setTimeout(() => res({ ok: true, at: new Date().toISOString(), items: [{ name: 'Contoso Notes', publisher: 'Contoso', devices: 3, versions: [{ id: 'c1', version: '1.0', devices: 3 }], app: '' }] }), 2500)); } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(500);
+      await page.evaluate(() => showView('apps')); await page.waitForTimeout(500);
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(3000);
+      const sw = await page.evaluate(() => [...document.querySelectorAll('#swRows tr')].map(r => r.textContent).join(' | '));
+      check(calls === 1 && /Contoso Notes/.test(sw), `${label}: left and back while it is read - one read, its rows shown`, JSON.stringify({ calls, sw }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.63: the last read kept on disk - shown at once (stale), read anew behind it and swapped in.
+  {
+    const label = 'software kept'; const seen = [];
+    const item = n => ({ name: n, publisher: 'Contoso', devices: 2, versions: [{ id: n, version: '1.0', devices: 2 }], app: '' });
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/software': b => { seen.push(!!b.fresh); return b.fresh ? new Promise(res => setTimeout(() => res({ ok: true, at: new Date().toISOString(), items: [item('Contoso New')] }), 1500)) : { ok: true, stale: true, at: '2026-12-20T08:00:00Z', items: [item('Contoso Kept')] }; } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(500);
+      const first = await page.evaluate(() => ({ rows: $('swRows').textContent, note: $('swNote').textContent }));
+      await page.waitForTimeout(1800);
+      const then = await page.evaluate(() => ({ rows: $('swRows').textContent, note: $('swNote').textContent }));
+      check(/Contoso Kept/.test(first.rows) && /reading it anew/.test(first.note) && /Contoso New/.test(then.rows) && !/Contoso Kept/.test(then.rows) && !/reading it anew/.test(then.note) && seen.join() === 'false,true',
+        `${label}: the list from before at once, read anew behind it and swapped in`, JSON.stringify({ first, then, seen }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.63: Assign apps from a group - the Apps list's Add groups dialog with the apps to choose (its own dialog before):
+  // the group ticked as Required, the apps that have it said so; Assign sends those apps and that group, in its role.
+  {
+    const label = 'assign apps'; const calls = [];
+    const { page, errors, ctx } = await h.open({ browser, view: 'groups', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/batch-groups': b => { calls.push(b); return { ok: true, changed: b.names, deployed: [] }; } } });
+    try {
+      await page.evaluate(() => openGroup('intune-appgroup-win-device-standard')); await page.waitForTimeout(900);
+      await page.click('#btnGroupAssign'); await page.waitForSelector('#dlgGroupsBatch[open]'); await page.waitForTimeout(300);
+      const d = await page.evaluate(() => ({ title: $('gbTitle').textContent, apps: document.querySelectorAll('#gbPick [data-gba]').length, box: !$('gbAppsBox').hidden,
+        ticked: [...document.querySelectorAll('[data-gbr]:checked')].map(c => c.dataset.gbr + ':' + c.value), old: !!document.getElementById('dlgGroupAssign'),
+        fits: (() => { const b = $('dlgGroupsBatch'); return b.scrollWidth <= b.clientWidth + 1; })() }));
+      // Nothing ticked: said, nothing sent.
+      await page.click('#btnGbGo'); await page.waitForTimeout(200);
+      const none = await page.evaluate(() => ({ open: $('dlgGroupsBatch').open, err: $('gbErr').hidden ? '' : $('gbErr').textContent }));
+      const pick = await page.evaluate(() => { const cb = document.querySelector('#gbPick [data-gba]'); cb.click(); return cb.dataset.gba; });
+      await page.click('#btnGbGo'); await page.waitForTimeout(400);
+      const sent = calls[0] || {};
+      check(/^Assign apps to intune-appgroup-win-device-standard$/.test(d.title) && d.box && d.apps > 5 && d.ticked.join() === 'requiredFor:intune-appgroup-win-device-standard' && !d.old && d.fits
+        && none.open && /Tick at least one app/.test(none.err) && calls.length === 1 && sent.mode === 'add' && (sent.names || []).join() === pick && JSON.stringify(sent.roles) === JSON.stringify({ requiredFor: ['intune-appgroup-win-device-standard'] }),
+        `${label}: from a group - the Add groups dialog with its apps; the group ticked as Required; nothing ticked is said; Assign sends the ticked app`, JSON.stringify({ d, none, calls }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
   // and not focusable; on a narrower window only the possible ones.
   for (const w of [1800, 1440]) {

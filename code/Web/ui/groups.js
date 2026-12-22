@@ -407,28 +407,13 @@ async function unassignOne(u) {
   toast(r.deployed.length ? `Unassigned. ${u.app} is in Intune - send its groups to apply it there.` : 'Unassigned in the catalog.', false, r.deployed.length ? [{ label: 'Send assignments', run: () => openPushGroups([u.app]) }] : []);
   loadApps(); await loadGroups(); openGroup(name);
 }
+// Assign apps (2.80.63): the same dialog as the Apps list's Add groups - this group ticked as Required (or another
+// role), the apps chosen in it; its own dialog before, one role at a time.
 function openAssign() {
-  if (wcResume('dlgGroupAssign')) return;
   if (!group) return;
-  $('gaTitle').textContent = `Assign apps to ${group.name}`;
-  const pick = () => {
-    const field = $('gaRole').value, have = new Set((group.uses || []).filter(u => u.role === ROLES[field]).map(u => u.app));
-    appPicker($('gaPick'), apps.map(a => a.name).filter(n => !have.has(n)).sort((a, b) => a.localeCompare(b)), new Set(), 'data-ga', 'None ticked yet.', 'Assigning:');
-  };
-  $('gaRole').onchange = pick; pick();
-  $('dlgGroupAssign').showModal();
+  openGroupsBatch('add', [], { group: group.name, uses: group.uses || [] });
 }
 $('btnGroupAssign').addEventListener('click', openAssign);
-$('btnGroupAssignGo').addEventListener('click', async () => {
-  const names = [...document.querySelectorAll('[data-ga]')].filter(c => c.checked).map(c => c.dataset.ga);
-  if (!names.length) { toast('Tick at least one app.', true); return; }
-  const name = group.name, field = $('gaRole').value;
-  const r = await api('/api/batch-groups', { mode: 'add', names, roles: { [field]: [name] } });
-  if (!r.ok) { toast(r.error, true); return; }
-  $('dlgGroupAssign').close();
-  toast(`${name} added to ${nWord(r.changed.length, 'app')} as ${ROLES[field]}.${r.deployed.length ? ` ${r.deployed.length} are in Intune - send their assignments to apply it.` : ''}`);
-  loadApps(); await loadGroups(); openGroup(name);
-});
 $('btnGroupCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(group.name); toast('Copied ' + group.name); } catch (e) { toast('Could not copy.', true); } });
 $('btnGroupCreate').addEventListener('click', () => $('btnGroupSave').click());
 // The save button says what it will do: create, add N members, or save the description.
@@ -1189,17 +1174,32 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
   if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions' || k === 'risk'; }
   drawSoftware();
 });
+let swPending = null, swSeq = 0;
 async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
   if ($('viewSoftware').hidden) { if (fresh) swAll = null; showView('software'); return; }
   if (swAll && !fresh) { drawSoftware(); return; }
   skeleton($('swRows'), 5, 6);
-  const r = await api('/api/software', { fresh: !!fresh });
+  // 2.80.63: one read at a time - it goes on when you leave the page; coming back waits for that one (it started a
+  // second read, and the wait from the start).
+  if (!swPending || fresh) { const p = api('/api/software', { fresh: !!fresh }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; }); }
+  // Only the newest read draws (a slower one started before it - Refresh during a read - came after and drew its list over it).
+  const mine = ++swSeq, r = await swPending;
+  if (mine !== swSeq || $('viewSoftware').hidden) return;   // left meanwhile: the server keeps it (an hour) - back here it is there at once
   // Not connected (sweep 2.80.38): said as Devices says it, not as an error.
   if (!r.ok) { const off = !devConnected(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: off ? 'muted' : 'formerror', text: off ? 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' : r.error }))); return; }
   swAll = r.items || []; swWinget = !!r.wingetRead;
-  $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`;
+  $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}${r.stale ? ' - reading it anew from Intune...' : ''}. Intune renews a device's inventory about once a week and after a restart - not live.`;
   drawSoftware();
+  // 2.80.63: the last read kept on disk, shown at once - read anew behind it, the list swapped in when it is there.
+  if (r.stale && !swPending) {
+    const p = api('/api/software', { fresh: true }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; });
+    const n = await p;
+    if (mine !== swSeq) return;
+    if (!n.ok) { $('swNote').textContent = $('swNote').textContent.replace(' - reading it anew from Intune...', ` - Intune couldn't be read now: ${n.error}`); return; }
+    swAll = null; if (!$('viewSoftware').hidden) { swAll = n.items || []; swWinget = !!n.wingetRead;
+      $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${n.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${n.at ? fmtWhen(n.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`; drawSoftware(); }
+  }
 }
 function drawSoftware() {
   if (!swAll) return;

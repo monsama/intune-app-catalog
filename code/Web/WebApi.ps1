@@ -563,7 +563,7 @@ function Global:Clear-WebIntuneCaches {
     if ($All) {
         # Emptied, not taken away (sweep 2.80.16): a read running meanwhile writes into them afterwards.
         foreach ($k in 'InventoryCache', 'DeviceInvCache', 'HomeFailCache', 'InstalledCache', 'OlderReadCache', 'ParentRowsCache') { $c = $Global:App.$k; if ($c -is [hashtable]) { $c.Clear() } }
-        $Global:App.EntraGroupsCache = $null; $Global:App.LastInstallOverview = $null; $Global:App.SoftwareCache = $null
+        $Global:App.EntraGroupsCache = $null; $Global:App.LastInstallOverview = $null; Clear-WebSoftwareCache
     }
 }
 

@@ -1742,13 +1742,6 @@
   <div class="actions end"><button class="btn" data-close id="btnCsvClose">Cancel</button><button class="btn primary" id="btnCsvGo" disabled title="Apply the changes shown above to the catalog">Apply</button></div>
 </dialog>
 
-<dialog id="dlgGroupAssign" class="wide" aria-labelledby="gaTitle">
-  <h2 id="gaTitle">Assign apps</h2>
-  <p class="sub">Adds the group to the ticked apps in the catalog. Intune changes when you send assignments.</p>
-  <label class="inline">Assignment <select id="gaRole"><option value="requiredFor">Required</option><option value="availableFor">Available</option><option value="uninstallFor">Uninstall</option><option value="excludeFor">Excluded</option></select></label>
-  <div class="depbox tall" id="gaPick"></div>
-  <div class="actions end"><button class="btn" data-close>Cancel</button><button class="btn primary" id="btnGroupAssignGo" title="Add the group to the ticked apps in the catalog">Assign</button></div>
-</dialog>
 
 
 <dialog id="dlgBatch" class="wide" aria-labelledby="batchTitle">
@@ -1797,6 +1790,8 @@
 <dialog id="dlgGroupsBatch" aria-labelledby="gbTitle">
   <h2 id="gbTitle">Add groups</h2>
   <p class="sub" id="gbText"></p>
+  <!-- 2.80.63: from a group (Assign apps) - the apps to give it, ticked here; its own dialog before. -->
+  <div id="gbAppsBox" hidden><h3>Apps</h3><div class="depbox tall" id="gbPick"></div></div>
   <div class="groups4" id="gbRoles"></div>
   <label class="chk"><input type="checkbox" id="gbPush" checked>Then send assignments for the apps already in Intune</label>
   <p class="formerror" id="gbErr" hidden></p>
