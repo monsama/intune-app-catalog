@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.66
+
+- Names on devices: its table the dialogs' own - it had the Apps list's grid, whose top line didn't show, and the table took the focus when it opened (Close has it now).
+
 ## 2.80.65
 
 - Names on devices for programs installed side by side - one product per major (.NET, Java ...): the name learned keeps the major the app's name says. ".NET 10 Desktop Runtime" learns "Microsoft Windows Desktop Runtime 10", which finds 10.0.16 but not 11.0.1 - with the name alone, a device with .NET 11 counted as having .NET 10 (its detection satisfied, .NET 10 never installed). A hint kept before gets the major from the catalog's version. .NET 8 and 9 side by side can be offered now too (each its own name).
