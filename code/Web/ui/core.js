@@ -753,7 +753,7 @@ function readingFrom(target, what = 'Intune') {
     if (!target.isConnected) { done(); return; }
     const sec = Math.round((Date.now() - t0) / 1000); if (sec < 5) return;
     if (!note) { note = el('p', { class: 'muted small slownote', role: 'status' }); host.after(note); }
-    note.textContent = `Still reading from ${what} - it is answering slowly (${sec} s).`;
+    note.textContent = `Still reading from ${what} - a large one takes a while (${sec} s).`;
   }, 1000);
   target._readingDone = done;
   return done;

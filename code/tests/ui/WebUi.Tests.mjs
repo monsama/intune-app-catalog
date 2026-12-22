@@ -901,7 +901,7 @@ try {
           return { parts, slow, after, waited: realNow() - t0 };
         } finally { Date.now = realNow; api = keep; }
       });
-      check(loading.parts.every(p => p.filled) && loading.parts.filter(p => p.id !== 'devGroups').every(p => p.busy) && loading.slow.length >= 1 && /Still reading from Intune - it is answering slowly \(\d+ s\)/.test(loading.slow[0]) && loading.after.busy === 0 && loading.after.notes === 0,
+      check(loading.parts.every(p => p.filled) && loading.parts.filter(p => p.id !== 'devGroups').every(p => p.busy) && loading.slow.length >= 1 && /Still reading from Intune - it is a large one takes a while \(\d+ s\)/.test(loading.slow[0]) && loading.after.busy === 0 && loading.after.notes === 0,
         `${label}: device page while Intune is read - no part empty, busy for screen readers, after 5 s the time so far; all gone once it answers`, JSON.stringify(loading));
       // 2.80.20: Try again on all devices - any app with a package in Intune; not a Store app, Microsoft 365 or one Microsoft made in Intune.
       const retryable = await page.evaluate(() => [

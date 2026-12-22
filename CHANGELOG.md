@@ -3,6 +3,7 @@
 ## 2.80.61
 
 - Promote and the ring decisions: a release's install counts are read from its devices' install report when Intune refuses its summary (Bad Request for some apps) - the Promote dialog said "The pilot's install counts couldn't be read".
+- Apps > Software about 20 times faster to work out: the suggestions which catalog app a program looks like took about 5 ms a program - a minute for a large inventory, while the page said Intune answered slowly. The wait now says a large one takes a while.
 - Apps: the Uninstalls count looks like the Releases one (same size, corners and weight).
 - Standard groups (Prepare deployment): "Use other groups..." opens the app's Groups tab - for groups that are in Entra ID already.
 
