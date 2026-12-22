@@ -702,7 +702,9 @@ function Global:Get-WebSoftware {
     if (-not $Data.fresh -and $c -and ([DateTime]::UtcNow - $c.At).TotalMinutes -lt 60) { return $c.Value }
     # 2.80.63: the last read, kept on disk - shown at once after a restart or when the hour is over, marked stale: the
     # page reads anew behind it (a large inventory waited a minute or more, every time).
-    if (-not $Data.fresh) {
+    # Only for the page, which asks for it (-Data.kept) and reads anew behind it (sweep 2.80.66: the nightly run got the
+    # copy too, and looked up the vulnerabilities of an old list - weeks old when nobody opened Software).
+    if (-not $Data.fresh -and $Data.kept) {
         $kept = $null; try { $f = Get-WebSoftwareCacheFile; if (Test-Path -LiteralPath $f) { $kept = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable } } catch { $kept = $null }
         if ($kept -and $kept.ok) { $kept.stale = $true; return $kept }
     }

@@ -2,6 +2,9 @@
 
 ## 2.80.66
 
+- Sweep: the nightly run read the Software list kept on disk (2.80.63) instead of Intune - it looked up the vulnerabilities of an old list, weeks old when nobody opened Software. Only the page takes the kept list now (and reads anew behind it).
+- Sweep: the vulnerabilities' speed-up of 2.80.64 now takes full effect - each product's list was still prepared anew for every version (it arrived as a new copy each time).
+- Sweep: Apps > Uninstalls counts a device Intune lists twice (without a user and with one) once, with its newer state - the last row decided, and a device that is a member and its user's device counted twice.
 - Names on devices: its table the dialogs' own - it had the Apps list's grid, whose top line didn't show, and the table took the focus when it opened (Close has it now).
 
 ## 2.80.65

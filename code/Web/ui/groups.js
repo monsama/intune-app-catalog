@@ -1182,7 +1182,7 @@ async function openSoftware(fresh) {
   skeleton($('swRows'), 5, 6);
   // 2.80.63: one read at a time - it goes on when you leave the page; coming back waits for that one (it started a
   // second read, and the wait from the start).
-  if (!swPending || fresh) { const p = api('/api/software', { fresh: !!fresh }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; }); }
+  if (!swPending || fresh) { const p = api('/api/software', { fresh: !!fresh, kept: !fresh }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; }); }
   // Only the newest read draws (a slower one started before it - Refresh during a read - came after and drew its list over it).
   const mine = ++swSeq, r = await swPending;
   if (mine !== swSeq || $('viewSoftware').hidden) return;   // left meanwhile: the server keeps it (an hour) - back here it is there at once

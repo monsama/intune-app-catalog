@@ -202,7 +202,10 @@ function Global:Get-WebProductCves {
     $memoKey = "$Product|$Version|$([string]$e.at)"
     $found = $Global:App.CveFound[$memoKey]
     if ($null -eq $found) {
-        $found = @(Get-CveFindings -Items $(if ($null -ne $Memo) { $e.items } else { @($e.items) }) -Product $Product -Version $Version -Memo $Memo)
+        # The kept list itself (sweep 2.80.66: through $( ) it was a new array each call, and Get-CveFindings prepared the
+        # product's list anew for every version - its memo knows a list by reference).
+        $its = $e.items
+        $found = @(Get-CveFindings -Items $its -Product $Product -Version $Version -Memo $Memo)
         if ($Global:App.CveFound.Count -gt 3000) { $Global:App.CveFound.Clear() }
         $Global:App.CveFound[$memoKey] = $found
     }
