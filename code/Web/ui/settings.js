@@ -475,6 +475,7 @@ async function loadPrefs() {
   if (![...$('dMinOs').options].some(o => o.value === d.minOSKey)) $('dMinOs').append(el('option', { value: d.minOSKey, text: d.minOSKey }));
   $('dMinOs').value = d.minOSKey;
   $('dTime').value = d.installTimeMinutes; $('dDisk').value = d.minDiskSpaceMB; $('dMem').value = d.minMemoryMB; $('dCpus').value = d.minProcessors; $('dSpeed').value = d.minCpuSpeedMHz;
+  defHwSum(true);
   $('dRestart').value = d.deviceRestartBehavior; $('dUninstall').checked = d.allowAvailableUninstall;
   $('dCodes').value = d.returnCodes.map(c => `${c.returnCode} = ${c.type}`).join('\n');
   $('dDeps').value = (d.defaultDependencyAppNames || []).join('\n');
@@ -562,7 +563,17 @@ function syncNeeds() {
   }
 }
 document.getElementById('viewSettings').addEventListener('change', e => { if (e.target.id && document.querySelector(`#viewSettings [data-needs="${e.target.id}"]`)) syncNeeds(); });
+// 2.80.57: the default hardware minimums folded, as in the app editor - open when one is set; the line says which.
+function defHwSum(atLoad) {
+  const hw = [['dDisk', 'disk', ' MB'], ['dMem', 'memory', ' MB'], ['dCpus', 'CPUs', ''], ['dSpeed', 'CPU speed', ' MHz']].filter(([id]) => +($(id).value || 0) > 0).map(([id, n, u]) => `${n} ${$(id).value}${u}`);
+  $('dHwSum').textContent = hw.length ? `- ${hw.join(', ')}` : '- none';
+  if (atLoad) $('dHwFold').open = hw.length > 0;
+}
+for (const id of ['dDisk', 'dMem', 'dCpus', 'dSpeed']) $(id).addEventListener('input', () => defHwSum(false));
+// 2.80.57: Help & diagnostics' Activity log folded while it holds only its first line - it opens when something writes to it.
+{ const log = $('jobLog'), first = log.textContent; new MutationObserver(() => { if (log.textContent !== first) $('jobLogFold').open = true; }).observe(log, { childList: true, characterData: true, subtree: true }); }
 // 2.80.36: Settings > Security - what the lookups found, from the software list (read from Intune, kept a while).
+$('rpCve').addEventListener('change', () => { if ($('secFoundCard').hidden && $('rpCve').checked) $('secFoundCard').hidden = false; });
 async function loadSecurity() {
   const box = $('secFound');
   box.replaceChildren(el('span', { class: 'muted', text: 'Reading...' }));
@@ -570,6 +581,8 @@ async function loadSecurity() {
   if (!r.ok) { box.replaceChildren(el('span', { class: 'muted', text: r.error })); return; }
   const items = (r.items || []).filter(x => x.cve && x.cve.max).sort((p, q) => q.cve.max - p.cve.max || q.cve.devices - p.cve.devices);
   const looked = (r.items || []).filter(x => x.cve && x.cve.checked).length;
+  // 2.80.57: the card only once there is something to say - with the lookup off it said just that, beside the switch itself.
+  $('secFoundCard').hidden = !looked && !$('rpCve').checked;
   if (!looked) { box.replaceChildren(el('span', { class: 'muted', text: $('rpCve').checked ? 'Nothing looked up yet - the next nightly run does it.' : 'The lookup is off - tick it on the left and save.' })); return; }
   const crit = items.filter(x => x.cve.max >= 9).length, high = items.filter(x => x.cve.max >= 7 && x.cve.max < 9).length;
   box.replaceChildren(

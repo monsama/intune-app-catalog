@@ -1260,7 +1260,7 @@ try {
           const sc = await page.evaluate(() => { const c = document.getElementById('rpCve'), was = c.checked; c.checked = false; c.dispatchEvent(new Event('change', { bubbles: true }));
             const off = document.getElementById('rpNvdKey').disabled; c.checked = true; c.dispatchEvent(new Event('change', { bubbles: true })); const on = !document.getElementById('rpNvdKey').disabled;
             c.checked = was; c.dispatchEvent(new Event('change', { bubbles: true })); return { off, on }; });
-          check(await page.isVisible('#rpCve') && await page.isVisible('#btnNvdTest') && await page.isVisible('#secFound') && sc.off && sc.on, `${label}: Settings > Security has the lookup, the NVD key (greyed out while the lookup is off), its test and what was found`, JSON.stringify(sc));
+          check(await page.isVisible('#rpCve') && await page.isVisible('#btnNvdTest') && (await page.isVisible('#secFound') || (await page.evaluate(() => document.getElementById('secFoundCard').hidden && !document.getElementById('rpCve').checked))) && sc.off && sc.on, `${label}: Settings > Security has the lookup, the NVD key (greyed out while the lookup is off), its test and what was found`, JSON.stringify(sc));
         }
         if (sec === 'packaging') {
           // 2.38.60: the shared package and the packages folders each a part of their own, each said either way.

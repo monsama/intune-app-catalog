@@ -567,12 +567,16 @@
             <div>
               <div class="two">
                 <label title="How long Intune waits for the install before it counts as failed. Intune uses steps of 5 minutes.">Install time (min)<input autocomplete="off" id="dTime" list="timeList" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-                <label>Min. disk space (MB)<input autocomplete="off" id="dDisk" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-                <label>Min. memory (MB)<input autocomplete="off" id="dMem" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-                <label>Min. CPUs<input autocomplete="off" id="dCpus" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-                <label>Min. CPU speed (MHz)<input autocomplete="off" id="dSpeed" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
                 <label title="What Intune does after the install: follow the return code, allow a restart, suppress it, or force one.">Restart<select id="dRestart"><option value="basedOnReturnCode">By return code</option><option value="allow">Allow</option><option value="suppress">Suppress</option><option value="force">Force</option></select></label>
               </div>
+              <details class="advfold" id="dHwFold"><summary>Hardware minimums <span class="muted" id="dHwSum"></span></summary>
+              <div class="two">
+                  <label>Min. disk space (MB)<input autocomplete="off" id="dDisk" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+                  <label>Min. memory (MB)<input autocomplete="off" id="dMem" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+                  <label>Min. CPUs<input autocomplete="off" id="dCpus" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+                  <label>Min. CPU speed (MHz)<input autocomplete="off" id="dSpeed" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+              </div>
+              </details>
               <label class="chk"><input type="checkbox" id="dUninstall">Allow uninstall from Company Portal</label>
               <label title="The installer's exit codes and what Intune makes of them: success, softReboot (restart later), hardReboot (restart now), retry, failed.">Return codes<textarea autocomplete="off" id="dCodes" rows="5" class="monotext" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
             </div>
@@ -760,7 +764,7 @@
         </article>
       </div>
       <div class="col">
-        <article class="card">
+        <article class="card" id="secFoundCard">
           <h2>What it found</h2>
           <p class="sub">From the last lookups - the nightly run renews them.</p>
           <div id="secFound" aria-live="polite"></div>
@@ -827,8 +831,9 @@
       </div>
       <div class="col">
         <article class="card">
-          <h2>Activity</h2>
+          <details class="logfold" id="jobLogFold"><summary><h2>Activity</h2> <span class="muted">- what Test connection, saving and the certificate and permission actions do; opens when one runs</span></summary>
           <pre class="log" id="jobLog" tabindex="0" role="log" aria-live="polite">Everything the app does appears here: Test connection, saving, and the certificate and permission actions.</pre>
+          </details>
         </article>
       </div>
     </div>
