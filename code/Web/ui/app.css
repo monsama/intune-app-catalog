@@ -3430,3 +3430,5 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 @media (min-width: 801px) { .attention .att { grid-template-columns: 88px minmax(0, 1fr) auto; } .attention .att:has(> .attacts) { grid-template-columns: 88px minmax(0, 1fr) auto auto; } }
 @media (min-width: 801px) { #homeList li.att { grid-template-columns: 88px minmax(0, 1fr); } }
 @media (max-width: 900px) { .attention .att:has(> .attacts) { grid-template-columns: 88px minmax(0, 1fr) auto; } }
+/* The badge's words darker - a yellow one's text fell under the contrast the accessibility rules ask for (4.5:1). */
+.pill:is(.ok, .warn, .err, .info), #gridBody td.stagecol .pill:is(.ok, .warn, .err, .info), #apStage .pill:is(.ok, .warn, .err, .info) { color: color-mix(in srgb, var(--t) 58%, var(--fg)); }
