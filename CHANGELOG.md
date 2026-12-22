@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.64
+
+- Apps > Software: the known vulnerabilities worked out much faster - each product's NVD list read once, and each version bound compared with a version once (many vulnerabilities share one: all fixed in the same release). Each entry was checked anew for each version: 4 minutes of a tenant's 4-minute Software read. The results are the same (a test checks them against the check of each entry).
+- Apps > Software: a program whose vulnerabilities can't be worked out is said in the log - they were left out without a word.
+
 ## 2.80.63
 
 - Groups > a group > Assign apps opens the same dialog as the Apps list's Add groups - the group ticked as Required (or another assignment, several at once), the apps chosen in it, the ones that have it already said so. Its own dialog before, one assignment at a time. Then send assignments, as Add groups does.

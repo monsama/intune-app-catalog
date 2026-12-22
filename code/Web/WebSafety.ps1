@@ -194,16 +194,17 @@ function Global:Get-WebProductCves {
       version and answer (memo). @{ checked; at; error; nvdEmpty; count; max; ids; items (the first 10) }.
     #>
     # -Cache (2.80.63): the kept answers read once by the caller - not looked up on disk for each of thousands of versions.
-    param([string]$Product, [string]$Version, $Cache = $null)
+    # -Memo (2.80.64): Get-CveFindings' memo, kept by the caller for one run (each product's list read once).
+    param([string]$Product, [string]$Version, $Cache = $null, [hashtable]$Memo = $null)
     $e = $(if ($null -ne $Cache) { $Cache } else { Get-WebCveCache })[$Product]
     if (-not $e -or -not [string]$e.at) { return @{ checked = $false; error = $(if ($e) { [string]$e.error } else { '' }); count = 0; max = 0; ids = @(); items = @() } }
     if (-not $Global:App.CveFound) { $Global:App.CveFound = [hashtable]::Synchronized(@{}) }
-    $memo = "$Product|$Version|$([string]$e.at)"
-    $found = $Global:App.CveFound[$memo]
+    $memoKey = "$Product|$Version|$([string]$e.at)"
+    $found = $Global:App.CveFound[$memoKey]
     if ($null -eq $found) {
-        $found = @(Get-CveFindings -Items @($e.items) -Product $Product -Version $Version)
+        $found = @(Get-CveFindings -Items $(if ($null -ne $Memo) { $e.items } else { @($e.items) }) -Product $Product -Version $Version -Memo $Memo)
         if ($Global:App.CveFound.Count -gt 3000) { $Global:App.CveFound.Clear() }
-        $Global:App.CveFound[$memo] = $found
+        $Global:App.CveFound[$memoKey] = $found
     }
     $found = @($found)
     return @{ checked = $true; at = [string]$e.at; error = [string]$e.error; nvdEmpty = ([int]$e.total -eq 0)

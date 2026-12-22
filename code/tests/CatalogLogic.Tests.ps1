@@ -4349,6 +4349,34 @@ $sgApps = 1..120 | ForEach-Object { [pscustomobject]@{ appName = "Zeta$_ Studio"
 $sgT = [Diagnostics.Stopwatch]::StartNew(); foreach ($i in 1..3000) { [void](Get-SoftwareLinkSuggestion -Name "Some Program $i Helper (x64)" -Apps $sgApps -Cache $sgCache) }; $sgT.Stop()
 Assert-True ($sgT.Elapsed.TotalSeconds -lt 10 -and (Get-SoftwareLinkSuggestion -Name 'Zeta7 Studio 2.1' -Apps $sgApps -Cache $sgCache) -eq 'Zeta7 Studio') "Software suggestions: 3000 programs in under 10 s, and still the right app ($([int]$sgT.Elapsed.TotalSeconds) s)"
 
+# 2.80.64: Get-CveFindings with a memo kept across versions and products finds exactly what Test-CpeMatchVersion finds for
+# each entry - every kind of bound, another product, not vulnerable, an exact version, "-" - and fast: 4 minutes for a
+# tenant's software before (each entry and version compared anew).
+$cvR = [Random]::new(11); $cvRel = 1..60 | ForEach-Object { "$($cvR.Next(60, 140)).0.$($cvR.Next(1000, 7000)).$($cvR.Next(10, 200))" }
+$cvMk = { param($p) $b = $cvRel[$cvR.Next(60)]; switch ($cvR.Next(8)) {
+        0 { @{ vulnerable = $true; criteria = "cpe:2.3:a:$($p):*:*:*"; versionEndExcluding = $b } }
+        1 { @{ vulnerable = $true; criteria = "cpe:2.3:a:$($p):*:*:*"; versionStartIncluding = $cvRel[$cvR.Next(60)]; versionEndIncluding = $b } }
+        2 { @{ vulnerable = $true; criteria = "cpe:2.3:a:$($p):$($b):*:*" } }
+        3 { @{ vulnerable = $true; criteria = "cpe:2.3:a:$($p):-:*:*" } }
+        4 { @{ vulnerable = $false; criteria = "cpe:2.3:a:$($p):*:*:*" } }
+        5 { @{ vulnerable = $true; criteria = "cpe:2.3:a:$($p):*:*:*"; versionStartExcluding = $b } }
+        6 { @{ vulnerable = $true; criteria = "cpe:2.3:a:$($p):*:*:*" } }
+        default { @{ vulnerable = $true; criteria = "cpe:2.3:o:$($p):*:*:*" } } } }
+$cvLists = @{}
+foreach ($cvP in 'google:chrome', 'mozilla:firefox') { $cvLists[$cvP] = @(1..400 | ForEach-Object { [pscustomobject]@{ id = "CVE-$cvP-$_"; score = [double]$cvR.Next(1, 10); severity = 'X'; text = 't'; matches = @((& $cvMk $cvP), (& $cvMk 'other:chrome')) | ForEach-Object { [pscustomobject]$_ } } }) }
+$cvMemo = @{}; $cvBad = @(); $cvHits = 0
+foreach ($cvP in 'google:chrome', 'mozilla:firefox') {
+    foreach ($cvV in @($cvRel[0..7]) + '1.0' + '') {
+        $cvNew = @(Get-CveFindings -Items $cvLists[$cvP] -Product $cvP -Version $cvV -Memo $cvMemo | ForEach-Object { $_.id }) -join ','
+        $cvOld = $(if ($cvV) { @($cvLists[$cvP] | Where-Object { $e = $_; @($e.matches | Where-Object { Test-CpeMatchVersion -Match $_ -Product $cvP -Version $cvV }).Count } | Sort-Object @{ Expression = { [double]$_.score }; Descending = $true }, @{ Expression = { [string]$_.id }; Descending = $true } | ForEach-Object { $_.id }) -join ',' } else { '' })
+        if ($cvNew -ne $cvOld) { $cvBad += "$cvP $cvV" }; $cvHits += @($cvNew -split ',' | Where-Object { $_ }).Count
+    }
+}
+Assert-True (-not $cvBad.Count -and $cvHits -gt 50) "Get-CveFindings with a memo: the same as Test-CpeMatchVersion for each entry (every kind of bound, two products, one memo)" ($cvBad -join '; ')
+$cvBig = @(1..3000 | ForEach-Object { [pscustomobject]@{ id = "CVE-B-$_"; score = 5.0; severity = 'X'; text = 't'; matches = @([pscustomobject]@{ vulnerable = $true; criteria = 'cpe:2.3:a:google:chrome:*:*:*'; versionEndExcluding = $cvRel[$cvR.Next(60)] }) } })
+$cvT = [Diagnostics.Stopwatch]::StartNew(); $cvM2 = @{}; foreach ($cvV in $cvRel[0..14]) { [void](Get-CveFindings -Items $cvBig -Product 'google:chrome' -Version $cvV -Memo $cvM2) }; $cvT.Stop()
+Assert-True ($cvT.Elapsed.TotalSeconds -lt 5) "Get-CveFindings: 3000 vulnerabilities x 15 versions under 5 s with a memo ($([math]::Round($cvT.Elapsed.TotalSeconds, 1)) s; about 8 s without, here)"
+
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
 Assert-True (-not (Test-InstallerFileHeader -Bytes ([byte[]](0x50, 0x4B, 3, 4, 0, 0, 0, 0)) -Extension '.exe') -and -not (Test-InstallerFileHeader -Bytes ([Text.Encoding]::ASCII.GetBytes('<html><body>')) -Extension '.msi') -and -not (Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0, 0, 0, 0, 0, 0)) -Extension '.msi')) "Installer header: a .zip, an HTML page, an .exe for an .msi - refused"
