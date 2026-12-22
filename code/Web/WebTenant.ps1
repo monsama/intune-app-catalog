@@ -441,7 +441,9 @@ function Global:Find-WebInventoryNames {
             $hit = Find-WebNameOnDevices -Graph $Graph -Names $w.Names -MaxPages 2
             # Without its version (2.80.32): "Microsoft Windows Desktop Runtime 10.0.16 (x64)" is "Microsoft Windows Desktop
             # Runtime" - as a name on devices it finds the next version too (with the version, detection lost it after an update).
-            if ($hit) { $out.Add([ordered]@{ app = $w.App; name = (Get-ListedBaseName ([string]$hit.Name)); devices = [int]$hit.Summary.Devices }) }
+            # With its major version when the app's name says one (2.80.65): ".NET 10 Desktop Runtime" learns "Microsoft Windows
+            # Desktop Runtime 10" - .NET 11 beside it isn't counted as .NET 10.
+            if ($hit) { $out.Add([ordered]@{ app = $w.App; name = (Get-ListedMajorName -AppName $w.App -Listed ([string]$hit.Name)); devices = [int]$hit.Summary.Devices }) }
         }
         $out.ToArray()
     }.GetNewClosure()
@@ -471,9 +473,10 @@ function Global:Get-WebInventoryNameHints {
     $f = Get-WebInventoryNameHintFile
     if (-not (Test-Path -LiteralPath $f)) { return @() }
     $j = $null; try { $j = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json } catch { return @() }
-    $open = @{}; foreach ($a in @($Apps)) { if (-not [string]$a.detectedName) { $open[[string]$a.appName] = $true } }
-    # Written by 2.80.31 and before with the version in it - said (and taken) without it (2.80.32).
-    return @(@($j.found) | Where-Object { $_ -and $open.ContainsKey([string]$_.app) -and [string]$_.name } | ForEach-Object { [pscustomobject]@{ app = [string]$_.app; name = (Get-ListedBaseName ([string]$_.name)); devices = [int]$_.devices } })
+    $open = @{}; foreach ($a in @($Apps)) { if (-not [string]$a.detectedName) { $open[[string]$a.appName] = [string]$(if ($a.metadata) { $a.metadata.appVersion }) } }
+    # Written by 2.80.31 and before with the version in it - said (and taken) without it (2.80.32); with the major the
+    # app's name says (2.80.65), from the listed version or else the catalog's - a hint kept before 2.80.65 gets it too.
+    return @(@($j.found) | Where-Object { $_ -and $open.ContainsKey([string]$_.app) -and [string]$_.name } | ForEach-Object { [pscustomobject]@{ app = [string]$_.app; name = (Get-ListedMajorName -AppName ([string]$_.app) -Listed ([string]$_.name) -AppVersion $open[[string]$_.app]); devices = [int]$_.devices } })
 }
 
 function Global:Get-WebAppInventory {

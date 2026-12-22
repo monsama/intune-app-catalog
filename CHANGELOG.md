@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.65
+
+- Names on devices for programs installed side by side - one product per major (.NET, Java ...): the name learned keeps the major the app's name says. ".NET 10 Desktop Runtime" learns "Microsoft Windows Desktop Runtime 10", which finds 10.0.16 but not 11.0.1 - with the name alone, a device with .NET 11 counted as having .NET 10 (its detection satisfied, .NET 10 never installed). A hint kept before gets the major from the catalog's version. .NET 8 and 9 side by side can be offered now too (each its own name).
+- Apps > Software: Risk says "-" (not checked, with why on hover) for a program no NVD product is known for - an empty cell looked like a check that found nothing.
+
 ## 2.80.64
 
 - Apps > Software: the known vulnerabilities worked out much faster - each product's NVD list read once, and each version bound compared with a version once (many vulnerabilities share one: all fixed in the same release). Each entry was checked anew for each version: 4 minutes of a tenant's 4-minute Software read. The results are the same (a test checks them against the check of each entry).
