@@ -3361,3 +3361,32 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .logfold > summary::before { content: "\25B8"; color: var(--muted); }
 .logfold[open] > summary::before { content: "\25BE"; }
 .logfold[open] > summary { margin-bottom: 10px; }
+/* 2.80.58: the app's page - the status card holds where the release stands and the check, three tiles below, Intune's
+   details one line at the foot. */
+.apbody .apoverview .pcard.apstatus { margin-bottom: 16px; }
+.apbody .apoverview .apsline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; font-size: 13px; color: var(--muted); }
+.apbody .apoverview .apsline .timeline { margin: 0; }
+.apbody .apoverview .apsline .apck { border: 0; padding: 0; margin: 0; display: block; min-width: 0; flex: 1 1 320px; }
+.apbody .apoverview .apsline .apck > h3 { display: none; }
+.apbody .apoverview .apsline .apck .ckhead { margin: 0; }
+.apbody .apoverview .apsline .apck .ckcve { margin-top: 4px; }
+.apbody .apoverview .apsline .apck .ckcve .kv { display: inline-flex; gap: 6px; margin-right: 16px; padding: 0; border: 0; }
+.apbody .apoverview .pfacts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.apbody .apoverview .pfacts > .psec { border: 1px solid var(--bd); border-radius: var(--r-m); background: var(--surface); padding: 14px 18px; }
+.apbody .apoverview .pfacts > .psec > .muted { margin: 4px 0 0; }
+.apbody .apoverview .appilot .gchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.apbody .apoverview .appilot .gchip { padding: 2px 8px; border-radius: var(--r-s); background: color-mix(in srgb, var(--warn) 16%, transparent); font-size: 12px; overflow-wrap: anywhere; }
+.apbody .apoverview .apfoot { display: flex; flex-wrap: wrap; gap: 4px 28px; align-items: center; margin-top: 14px; font-size: 12px; color: var(--muted); }
+.apbody .apoverview .apfoot > .kv { display: inline-flex; gap: 8px; align-items: center; padding: 0; border: 0; margin: 0; }
+.apbody .apoverview .apfoot > .kv > .k { color: var(--muted); }
+.apbody .apoverview .apfoot code.appid { font-size: 12px; }
+.apbody .apoverview .pfacts { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.7fr); align-items: stretch; }
+@media (max-width: 1100px) { .apbody .apoverview .pfacts { grid-template-columns: minmax(0, 1fr); } }
+.apbody .apoverview .appilot .muted.small { display: block; margin-top: 2px; font-size: 12px; }
+.apbody .apoverview .apfoot .pappid { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.apbody .apoverview .apfoot .pappid code.appid { padding: 1px 6px; }
+.apbody .apoverview .pfacts > .psec { align-content: start; align-self: stretch; }
+.apbody .apoverview .psec.apdev .kv { grid-template-columns: minmax(0, 1fr); }
+.apbody .apoverview .psec.apdev .kv:first-of-type > .k { display: none; }
+.apbody .apoverview .apfoot .kv > .pappid { display: inline-flex !important; flex-direction: row !important; flex-wrap: wrap; gap: 6px; align-items: center; }
+.apbody .apoverview .apfoot .pappid > span:first-child { flex-basis: auto; }
