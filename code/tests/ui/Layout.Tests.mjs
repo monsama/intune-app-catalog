@@ -523,7 +523,10 @@ try {
     const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: {
       '/api/uninstalls': { ok: true, connected: true, items: [
         { name: 'Zoom Workplace', kind: 'group', groups: ['zoom-workplace-uninstall'], inIntune: true, progress: { total: 3, removed: 2, failed: 1, still: 0, pending: 0, done: false }, note: '' },
-        { name: 'Fabrikam Timesheet', kind: 'retire', since: '2026-12-01', groups: ['g1', 'g2'], progress: { total: 101, removed: 101, failed: 0, still: 0, other: 0, done: true }, note: '' }] } } });
+        { name: 'Fabrikam Timesheet', kind: 'retire', since: '2026-12-01', groups: ['g1', 'g2'], progress: { total: 101, removed: 101, failed: 0, still: 0, other: 0, done: true }, note: '' }] },
+      // 2.80.62: the apps retired already - the Retired chip (the Retired apps dialog before), Restore on each.
+      '/api/retired-list': { ok: true, apps: [{ id: 'r1', name: 'Contoso Legacy Viewer', retired: '2026-11-03' }] },
+      '/api/retired-restore': b => ({ ok: b.id === 'r1', name: 'Contoso Legacy Viewer', error: 'no' }) } });
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
       await page.evaluate(() => { apps.push({ name: 'Remove 7-Zip', hasAppId: true, requiredFor: ['sg-remove-7-zip'], groups: [] }); instCounts = { ...(instCounts || {}), 'Remove 7-Zip': { installed: 4, failed: 0, pending: 1, notInstalled: 0 } }; });
@@ -534,6 +537,13 @@ try {
       check(u.shown && /Program off devices/.test(r7) && /4 of 5 removed/.test(r7) && /1 pending/.test(r7) && /Uninstall group/.test(rz) && /2 of 3 removed/.test(rz) && /1 failed/.test(rz) && /Retire/.test(rf) && /101 of 101 removed/.test(rf) && /done/.test(rf),
         `${label}: a program taken off devices, an app with an uninstall group and one being retired - each with how far it is`, JSON.stringify(u.rows));
       check(u.steps.includes('Add devices...') && u.steps.includes('See why...') && u.steps.includes('Finish retire...') && u.n === '2' && u.fits, `${label}: each its next step (Add devices, See why, Finish retire); the segment counts the running ones; the table fits`, JSON.stringify(u));
+      // Retired: its chip, the app with its date and Restore; nothing counted as running. More > Retired apps opens it here.
+      const rt = await page.evaluate(async () => { showView('apps'); await openRetired(); await new Promise(r => setTimeout(r, 600));
+        const chip = [...document.querySelectorAll('#unChips .chip')].find(c => /retired/.test(c.textContent));
+        return { shown: !$('viewUninstalls').hidden, chip: chip && chip.textContent, pressed: chip && chip.getAttribute('aria-pressed'), rows: [...document.querySelectorAll('#unRows tr')].map(r => r.textContent),
+          steps: [...document.querySelectorAll('#unRows .unstep button')].map(b => b.textContent), n: $('segUninstallsN').textContent, dialog: !!document.getElementById('dlgRetired') }; });
+      check(rt.shown && rt.chip === '1 retired' && rt.pressed === 'true' && rt.rows.length === 1 && /Contoso Legacy Viewer/.test(rt.rows[0]) && /2026-11-03/.test(rt.rows[0]) && rt.steps.join() === 'Restore' && rt.n === '2' && !rt.dialog,
+        `${label}: Retired apps - a chip in Uninstalls (no dialog): each with its date and Restore; not counted as running`, JSON.stringify(rt));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.62
+
+- Retired apps are in Apps > Uninstalls - its "Retired" chip: each with the date it was retired and Restore (the Retired apps dialog before). Every app on its way out - and gone - in one place; More > Retired apps opens it there.
+
 ## 2.80.61
 
 - Promote and the ring decisions: a release's install counts are read from its devices' install report when Intune refuses its summary (Bad Request for some apps) - the Promote dialog said "The pilot's install counts couldn't be read".
