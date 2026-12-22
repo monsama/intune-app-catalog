@@ -3353,3 +3353,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 #viewDevices .toolbar.tight #devFind { flex: 1 1 100%; }
 #viewDevices .toolbar.tight #btnUserLookup, #viewDevices .toolbar.tight #btnSoftware { flex: 1 1 0; }
 #devChips { margin: 6px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; }
+/* 2.80.56: Permissions under the two columns with the cards' gap (Connection, now alone in its column, touched it). */
+#viewSettings .cols + .permcard { margin-top: 16px; }
+/* The search keeps room for its hint with Send all waiting beside it in the toolbar. */
+#viewApps > .toolbar #search { min-width: 260px; }

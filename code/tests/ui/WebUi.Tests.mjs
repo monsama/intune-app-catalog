@@ -349,7 +349,7 @@ try {
       // 2.80.44: Releases is the Apps list in its Releases mode - its empty text in the list.
       check(/No app is in Intune yet/.test(await page.textContent('#gridBody')) && await page.isVisible('#relSteps') && await page.isVisible('#setupBanner') && !/Not connected/i.test(await page.textContent('#updNote')), `${label}: Releases explains the empty page; the banner says it isn't connected`, await page.textContent('#updNote'));
       await noOverflow('Updates'); await unnamed('Updates'); await a11y('Updates'); await shot('updates');
-      // 2.80.44: the Rollout column - a version in release with its ring and verdict; Everyone once it is out; Releases' tiles
+      // 2.80.44: the Rollout column - a version in release with its ring and verdict; everyone once it is out (2.80.56: quiet words); Releases' tiles
       // narrow the list (the old Releases table and its row icons are gone - its steps are the list's next step and the panel's Rollout).
       const roll = await page.evaluate(() => {
         const keepApps = apps, keepRows = updRows;
@@ -362,7 +362,7 @@ try {
         updFilter = 'pilot'; renderApps(); r.filtered = [...document.querySelectorAll('#gridBody tr[data-name]')].map(t => t.dataset.name).join('|');
         updFilter = ''; apps = keepApps; updRows = keepRows; renderApps(); return r;
       });
-      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /Everyone/.test(roll.out) && /4 devices/.test(roll.out) && roll.filtered.split('|').includes('ZZ Menu') && !roll.filtered.includes('ZZ Out'), `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
+      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /everyone/.test(roll.out) && /4 devices/.test(roll.out) && roll.filtered.split('|').includes('ZZ Menu') && !roll.filtered.includes('ZZ Out'), `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
       // Review of 2.80.44: Releases' head and trend sit outside the list-and-panel grid (open panel: they took its column);
       // the Rollout cell keeps what the old table showed (failed with Why, the test tenant's gate, superseded, notes, the
       // reason on hold); an empty list always has a way back (search too); "Only in Intune" doesn't empty it.
