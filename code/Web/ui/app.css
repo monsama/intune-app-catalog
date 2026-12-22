@@ -3449,3 +3449,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 @media (max-width: 1599px) { #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; } #gridBody td.nextcol .btn.iconbtn.next.off { display: none; } }
 body:has(#appPanel:not([hidden])) #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; }
 body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { display: none; }
+
+/* 2.80.61: words and a pill on one middle line (Software's versions and "x in winget"). */
+.vline { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
+.vline .devmark { margin-left: 0; }
