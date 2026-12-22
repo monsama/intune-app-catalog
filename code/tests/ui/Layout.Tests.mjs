@@ -104,8 +104,12 @@ try {
           check(!m.cut.length, `${label}: no text cut with "..." while its box has room for it (2.80.31)`, m.cut.join(', '));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
           if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
-            const sz = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
-            check(sz.length && new Set(sz).size === 1, `${label}: every next-step button one icon of one size`, [...new Set(sz)].join(', '));
+            // 2.80.59: on a wide window (1600 px and more) the main step says its name beside its icon - one width for all of
+            // them; the other steps stay icons of one size.
+            const sz = await page.evaluate(() => { const by = main => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length && b.classList.contains('primary') === main).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); });
+              const named = [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next.primary .iblabel')].filter(x => x.offsetParent && getComputedStyle(x).display !== 'none').length;
+              return { main: [...new Set(by(true))], rest: [...new Set(by(false))], named }; });
+            check(sz.main.length <= 1 && sz.rest.length <= 1 && (w >= 1600 ? sz.named > 0 : sz.named === 0), `${label}: the main next steps one size (named on a wide window), the others icons of one size`, JSON.stringify(sz));
           }
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
@@ -482,6 +486,30 @@ try {
       await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(900);
       const sp = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#appPanel .psec > h3')].map(h => h.textContent).join('|'), tidy: !!document.querySelector('#appPanel .apstatus, #appPanel .apfoot') }));
       check(/In Intune/.test(sp.heads) && !sp.tidy, `${label}: the side panel keeps its own layout`, JSON.stringify(sp));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.59: one look - a state is a round badge with a dot (the list, Home, a device's apps), a group a quiet tag in the
+  // code font, every part of an app's page a card.
+  for (const dark of [false, true]) {
+    const label = `one look${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'home', viewport: { width: 1440, height: 900 }, dark });
+    try {
+      await page.waitForTimeout(900);
+      const badge = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].filter(p => p.offsetParent).slice(0, 6).map(p => { const c = getComputedStyle(p), d = getComputedStyle(p, '::before'); return { r: parseFloat(c.borderTopLeftRadius) >= p.offsetHeight / 2 - 1, dot: d.content !== 'none' && d.width === '6px' || (d.position === 'absolute' && parseFloat(d.width) <= 8), tint: c.backgroundColor !== 'rgba(0, 0, 0, 0)' }; }), sel);
+      const home = await badge('#homeList .pill.fixw');
+      await page.evaluate(() => showView('apps')); await page.waitForTimeout(900);
+      const list = await badge('#gridBody td.stagecol .pill');
+      const ver = await page.evaluate(() => { const p = [...document.querySelectorAll('#grid .vcell .pill.newer')].find(x => x.offsetParent); return p ? getComputedStyle(p, '::before').content : 'none'; });
+      await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);
+      const dev = await badge('#devApps .pill');
+      const all = [...home, ...list, ...dev];
+      check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state a round badge with a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
+      await page.evaluate(() => { showView('apps'); openAppPage('Mozilla Firefox', 'overview'); }); await page.waitForTimeout(1500);
+      const cards = await page.evaluate(() => [...document.querySelectorAll('.apbody details.apsec')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) >= 8 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }));
+      const tag = await page.evaluate(() => { const t = document.querySelector('.apoverview .chip.tag .t'); const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim(); return { font: t ? getComputedStyle(t).fontFamily : '', mono, same: !!t && getComputedStyle(t).fontFamily.replace(/["']/g, '') === mono.replace(/["']/g, '') }; });
+      check(cards.length >= 3 && cards.every(Boolean) && tag.same,
+        `${label}: every part of an app's page a card; a group a tag in the code font`, JSON.stringify({ cards, tag }));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

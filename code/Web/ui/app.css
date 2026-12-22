@@ -3394,3 +3394,43 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .apbody .apoverview .apfoot > .kv { align-items: flex-start; }
 .apbody .apoverview .apfoot > .kv > .k { line-height: 22px; }
 .apbody .apoverview .apfoot .pappid > span:first-child { line-height: 22px; }
+/* ============ 2.80.59: one look ============ */
+/* One badge for every state: round, a dot, its colour as a tint and a thin edge - the list's stages, Home's Problem /
+   Look, the device tables' Installed / Older / Failed were four different shapes. A version pill (→ 24.09, pilot 1.3.0)
+   and a count keep no dot. */
+.pill { border-radius: 999px; border: 1px solid transparent; font-weight: 500; gap: 6px; }
+.pill:is(.ok, .warn, .err, .info, .muted) { --t: var(--muted); color: color-mix(in srgb, var(--t) 82%, var(--fg)); background: color-mix(in srgb, var(--t) 13%, transparent); border-color: color-mix(in srgb, var(--t) 28%, transparent); }
+.pill.ok { --t: var(--ok); } .pill.warn { --t: var(--warn); } .pill.err { --t: var(--err); } .pill.info { --t: var(--accent); } .pill.muted { --t: var(--muted); color: var(--muted); }
+.pill:is(.ok, .warn, .err, .info, .muted):not(.newer):not(.nodot)::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--t); }
+.pill.fixw { display: inline-flex; }
+/* The list's stage and the app page's stage: the same badge (their dot drawn by their own rule, left of the text). */
+#gridBody td.stagecol .pill:is(.ok, .warn, .err, .info, .muted), #apStage .pill:is(.ok, .warn, .err, .info, .muted) { border-radius: 999px; color: color-mix(in srgb, var(--t) 82%, var(--fg)); background: color-mix(in srgb, var(--t) 13%, transparent); border-color: color-mix(in srgb, var(--t) 28%, transparent); }
+#gridBody td.stagecol .pill.muted, #apStage .pill.muted { color: var(--muted); }
+#gridBody td.stagecol .pill::before, #apStage .pill::before { background: var(--t); }
+/* Groups: quiet tags in the code font - a name, not a state. A pilot group a little yellow. */
+.chip.tag, .gchip { border-radius: 6px; }
+.chip.tag .t, .gchip { font-family: var(--mono); font-size: 12px; }
+/* The list's next step: on a wide window its word beside its icon (Release, Send, Promote) - an icon alone said little.
+   One width for the main steps of a column, the other steps stay icons. */
+@media (min-width: 1600px) {
+  #gridBody td.nextcol .btn.iconbtn.next.primary { width: 12.5em; min-width: 0; padding: 0 10px; display: inline-flex; gap: 6px; align-items: center; justify-content: flex-start; }
+  #gridBody td.nextcol .btn.iconbtn.next.primary .iblabel { display: inline; font-size: 12.5px; white-space: nowrap; }
+}
+/* Every part of an app's page a card: its head (title, fold), its rows inside - some were lines on the page, others boxes. */
+.apbody .apsec { border: 1px solid var(--bd); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); padding: 0 18px; }
+.apbody .apsec + .apsec { margin-top: 16px; padding-top: 0; border-top: 1px solid var(--bd); }
+.apbody details.apsec > summary.apsech { margin: 0 -18px; padding: 13px 18px; }
+.apbody details.apsec[open] > summary.apsech { border-bottom: 1px solid var(--bd2); margin-bottom: 12px; }
+.apbody details.apsec[open] { padding-bottom: 14px; }
+.apbody section.apsec#apsec-overview { border: 0; box-shadow: none; background: none; padding: 0; }
+.apbody .apsec .apfact:last-child { border-bottom: 0; }
+/* The badge's dot takes room: the small fixed badges a little wider (Home's Problem lost its last letters). */
+:root { --pill-s: 7.25em; }
+/* Home's Needs attention: its first column as wide as the badge with its dot. */
+@media (min-width: 801px) { .attention .att { grid-template-columns: 88px minmax(0, 1fr) auto; } .attention .att:has(> .attacts) { grid-template-columns: 88px minmax(0, 1fr) auto auto; } }
+@media (min-width: 801px) { #homeList li.att { grid-template-columns: 88px minmax(0, 1fr); } }
+@media (max-width: 900px) { .attention .att:has(> .attacts) { grid-template-columns: 88px minmax(0, 1fr) auto; } }
+/* The badge's words darker - a yellow one's text fell under the contrast the accessibility rules ask for (4.5:1). */
+.pill:is(.ok, .warn, .err, .info), #gridBody td.stagecol .pill:is(.ok, .warn, .err, .info), #apStage .pill:is(.ok, .warn, .err, .info) { color: color-mix(in srgb, var(--t) 58%, var(--fg)); }
+/* A device's apps: their badges with room for the dot on any font ("Not in Intune yet" lost its last letters). */
+#devApps .pill.fixw { --pillw: 12em; }

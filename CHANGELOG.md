@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.59
+
+- One look for states: every state is a round badge with a dot and its colour as a tint - the Apps list's stages, Home's Problem and Look, a device's Installed / Older / Failed, the checks. They were four different shapes. A version pill (→ 24.09, pilot 1.3.0) keeps no dot.
+- Groups are quiet tags in the code font - a name, not a state; a pilot group is a little yellow.
+- The Apps list's next step says its name beside its icon on a wide window (1600 pixels and more) - Release, Send to Intune, Next ring, Build - one width for all of them; the other steps stay icons. On a narrower window it is the icon, as before.
+- Every part of an app's page is a card: its head with its title and fold, its rows inside - some parts were lines on the page, others boxes.
 ## 2.80.58
 
 - An app's page, tidied - the same facts, said once:
