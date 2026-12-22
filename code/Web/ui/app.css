@@ -3390,3 +3390,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .apbody .apoverview .psec.apdev .kv:first-of-type > .k { display: none; }
 .apbody .apoverview .apfoot .kv > .pappid { display: inline-flex !important; flex-direction: row !important; flex-wrap: wrap; gap: 6px; align-items: center; }
 .apbody .apoverview .apfoot .pappid > span:first-child { flex-basis: auto; }
+/* The app page's foot: a label on the first line of its value when the value wraps (a phone). */
+.apbody .apoverview .apfoot > .kv { align-items: flex-start; }
+.apbody .apoverview .apfoot > .kv > .k { line-height: 22px; }
+.apbody .apoverview .apfoot .pappid > span:first-child { line-height: 22px; }
