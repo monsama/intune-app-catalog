@@ -1174,7 +1174,7 @@ for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.query
   if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions' || k === 'risk'; }
   drawSoftware();
 });
-let swPending = null;
+let swPending = null, swSeq = 0;
 async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
   if ($('viewSoftware').hidden) { if (fresh) swAll = null; showView('software'); return; }
@@ -1182,9 +1182,10 @@ async function openSoftware(fresh) {
   skeleton($('swRows'), 5, 6);
   // 2.80.63: one read at a time - it goes on when you leave the page; coming back waits for that one (it started a
   // second read, and the wait from the start).
-  if (!swPending || fresh) swPending = api('/api/software', { fresh: !!fresh }).finally(() => { swPending = null; });
-  const r = await swPending;
-  if ($('viewSoftware').hidden) return;   // left meanwhile: the server keeps it (an hour) - back here it is there at once
+  if (!swPending || fresh) { const p = api('/api/software', { fresh: !!fresh }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; }); }
+  // Only the newest read draws (a slower one started before it - Refresh during a read - came after and drew its list over it).
+  const mine = ++swSeq, r = await swPending;
+  if (mine !== swSeq || $('viewSoftware').hidden) return;   // left meanwhile: the server keeps it (an hour) - back here it is there at once
   // Not connected (sweep 2.80.38): said as Devices says it, not as an error.
   if (!r.ok) { const off = !devConnected(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: off ? 'muted' : 'formerror', text: off ? 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' : r.error }))); return; }
   swAll = r.items || []; swWinget = !!r.wingetRead;
@@ -1192,8 +1193,9 @@ async function openSoftware(fresh) {
   drawSoftware();
   // 2.80.63: the last read kept on disk, shown at once - read anew behind it, the list swapped in when it is there.
   if (r.stale && !swPending) {
-    swPending = api('/api/software', { fresh: true }).finally(() => { swPending = null; });
-    const n = await swPending;
+    const p = api('/api/software', { fresh: true }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; });
+    const n = await p;
+    if (mine !== swSeq) return;
     if (!n.ok) { $('swNote').textContent = $('swNote').textContent.replace(' - reading it anew from Intune...', ` - Intune couldn't be read now: ${n.error}`); return; }
     swAll = null; if (!$('viewSoftware').hidden) { swAll = n.items || []; swWinget = !!n.wingetRead;
       $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${n.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${n.at ? fmtWhen(n.at) : 'now'}. Intune renews a device's inventory about once a week and after a restart - not live.`; drawSoftware(); }
