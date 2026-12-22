@@ -357,6 +357,7 @@ $testableFunctionNames = @(
     "Get-RetireProgress",
     "Get-UninstallGroupProgress",
     "Get-InstallCountsFromRows",
+    "Get-ListedMajorName",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4376,6 +4377,21 @@ Assert-True (-not $cvBad.Count -and $cvHits -gt 50) "Get-CveFindings with a memo
 $cvBig = @(1..3000 | ForEach-Object { [pscustomobject]@{ id = "CVE-B-$_"; score = 5.0; severity = 'X'; text = 't'; matches = @([pscustomobject]@{ vulnerable = $true; criteria = 'cpe:2.3:a:google:chrome:*:*:*'; versionEndExcluding = $cvRel[$cvR.Next(60)] }) } })
 $cvT = [Diagnostics.Stopwatch]::StartNew(); $cvM2 = @{}; foreach ($cvV in $cvRel[0..14]) { [void](Get-CveFindings -Items $cvBig -Product 'google:chrome' -Version $cvV -Memo $cvM2) }; $cvT.Stop()
 Assert-True ($cvT.Elapsed.TotalSeconds -lt 5) "Get-CveFindings: 3000 vulnerabilities x 15 versions under 5 s with a memo ($([math]::Round($cvT.Elapsed.TotalSeconds, 1)) s; about 8 s without, here)"
+
+# 2.80.65: programs installed side by side - one product per major (.NET, Java): the name learned keeps the major the
+# app's name says, and the pattern takes only that major ("... 10" finds "... 10.0.16 (x64)", not "... 11.0.1" - .NET 11
+# would have counted as .NET 10, installed and its detection satisfied). Names without it stay as they were.
+$mn = @(
+    (Get-ListedMajorName -AppName '.NET 10 Desktop Runtime' -Listed 'Microsoft Windows Desktop Runtime 10.0.16 (x64)'),
+    (Get-ListedMajorName -AppName '.NET Desktop Runtime 8' -Listed 'Microsoft Windows Desktop Runtime - 8.0.11 (x64)'),
+    (Get-ListedMajorName -AppName '.NET 10 Desktop Runtime' -Listed 'Microsoft Windows Desktop Runtime' -AppVersion '10.0.16'),
+    (Get-ListedMajorName -AppName '7-Zip' -Listed '7-Zip 24.09 (x64)'),
+    (Get-ListedMajorName -AppName 'Microsoft SQL Server 2008 R2 Native Client' -Listed 'Microsoft SQL Server 2008 R2 Native Client 10.53.6000.34'),
+    (Get-ListedMajorName -AppName 'Contoso Viewer' -Listed 'Contoso Viewer 10.2 (x64)'))
+Assert-Equal 'Microsoft Windows Desktop Runtime 10|Microsoft Windows Desktop Runtime - 8|Microsoft Windows Desktop Runtime 10|7-Zip|Microsoft SQL Server 2008 R2 Native Client|Contoso Viewer' ($mn -join '|') "Get-ListedMajorName: the major the app's name says (from the listed version or the catalog's); none when its name says none or has it already"
+$mp = Get-InstalledNamePattern 'Microsoft Windows Desktop Runtime 10'; $mp8 = Get-InstalledNamePattern 'Microsoft Windows Desktop Runtime - 8'
+Assert-True (('Microsoft Windows Desktop Runtime 10.0.16 (x64)' -match $mp) -and ('Microsoft Windows Desktop Runtime 10' -match $mp) -and -not ('Microsoft Windows Desktop Runtime 11.0.1 (x64)' -match $mp) -and -not ('Microsoft Windows Desktop Runtime 100.1' -match $mp) -and ('Microsoft Windows Desktop Runtime - 8.0.11 (x64)' -match $mp8) -and -not ('Microsoft Windows Desktop Runtime - 9.0.1 (x64)' -match $mp8)) "Get-InstalledNamePattern: a name ending in its major finds that major's versions only"
+Assert-Equal '^7-Zip(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$' (Get-InstalledNamePattern '7-Zip') "Get-InstalledNamePattern: a name not ending in a number - the pattern as before (detection scripts unchanged)"
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

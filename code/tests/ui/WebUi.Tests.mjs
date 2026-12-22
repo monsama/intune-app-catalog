@@ -1028,7 +1028,7 @@ try {
           return { before, chipText, vuln, byRisk, cves, change, set, pubs, vers, winRows: winRows.join('|'), kinds, favRows, pilotRows };
         } finally { swAll = keepAll; swOpen = ''; swOnly = ''; }
       });
-      check(riskUi.before.includes('ZZ Hole=CVSS 9.8') && riskUi.before.includes('ZZ Safe=none known') && /(^|,)ZZ Unknown=(,|$)/.test(riskUi.before) && riskUi.chipText === 'Vulnerable 1' && riskUi.vuln === 'ZZ Hole' && riskUi.byRisk.startsWith('ZZ Hole,') &&
+      check(riskUi.before.includes('ZZ Hole=CVSS 9.8') && riskUi.before.includes('ZZ Safe=none known') && /(^|,)ZZ Unknown=-(,|$)/.test(riskUi.before) && riskUi.chipText === 'Vulnerable 1' && riskUi.vuln === 'ZZ Hole' && riskUi.byRisk.startsWith('ZZ Hole,') &&
         riskUi.cves === 'https://nvd.nist.gov/vuln/detail/CVE-2026-0001' && riskUi.change && riskUi.set && riskUi.pubs === 'Adobe Systems Incorporated|Store publisher|Contoso|Realtek Semiconductor Corp.|Foo, Inc' && riskUi.vers === '(no version)|14.50.35719.0|-' && riskUi.winRows === "1|Windows' own packages 1|2" && riskUi.kinds === 'update|test|removal|' && riskUi.favRows === 'ZZ-Fav-Unused' && riskUi.pilotRows === 'ZZ-Pilot-Only', `${label}: software (2.80.35) - the Risk column, the Vulnerable filter, sorted by risk, the NVD's ids and the product to change in the panel`, JSON.stringify(riskUi));
       // 2.80.34: devices chosen for an app (taken off or a program removed on these only) - each ticked to start, one
       // unticked is left out, Cancel gives nothing; the flow asks first and says a device that gets it through another group.

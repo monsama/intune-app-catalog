@@ -1248,7 +1248,8 @@ let swAllVers = false;
 const swCls = m => m >= 9 ? 'err' : m >= 7 ? 'warn' : 'info';
 function swRisk(x) {
   const c = x.cve;
-  if (!c || !c.product) return '';
+  // No NVD product known (2.80.65): said - an empty cell looked like a check that found nothing.
+  if (!c || !c.product) return el('span', { class: 'muted', text: '-', title: 'Not checked: no NVD product known for it. Open the row - its Vulnerabilities, Set... - to name one (vendor:product).' });
   if (!c.checked) return el('span', { class: 'muted', text: 'not looked up', title: `NVD product ${c.product} - the nightly run looks it up (Settings > Security)` });
   if (!c.max) return el('span', { class: 'muted', text: 'none known', title: `NVD product ${c.product}` });
   return el('span', { class: `pill ${swCls(c.max)}`, text: `CVSS ${c.max}`, title: `Known vulnerabilities on ${nWord(c.devices, 'device')} (NVD, ${c.product})` });

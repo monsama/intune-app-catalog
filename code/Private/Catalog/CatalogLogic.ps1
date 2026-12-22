@@ -1300,7 +1300,30 @@ function Global:Get-InstalledNamePattern {
     $esc = [regex]::Replace([regex]::Escape(([string]$Name).Trim()), '[^\x00-\x7F]', { param($c) '\u{0:X4}' -f [int][char]$c.Value })
     # Any words in parentheses (sweep 2.74.0: 2.73.0 took only architecture and edition words - "(German)", "(Preview)",
     # "(en-US)", "(x86_64)" were missed and a device's app not found); scripts written by 2.73.x keep theirs.
-    return '^' + $esc + '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$'
+    # A name that ends in its major version (2.80.65: "Microsoft Windows Desktop Runtime 10", learned so for one major of
+    # programs installed side by side) - the rest of the version straight after it: "... 10.0.16 (x64)", not "... 11.0.1".
+    $more = if (([string]$Name).Trim() -match '\s\d+$') { '(\.\d[\w.\-]*)?' } else { '' }
+    return '^' + $esc + $more + '(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$'
+}
+
+function Global:Get-ListedMajorName {
+    <#
+      Pure (2.80.65): the name on devices to learn for a catalog app from the name Windows lists (-Listed, with its
+      version) - without the version (Get-ListedBaseName), but with its major version when the app's own name has that
+      number: ".NET 10 Desktop Runtime" listed as "Microsoft Windows Desktop Runtime 10.0.16 (x64)" is "Microsoft Windows
+      Desktop Runtime 10". Programs installed side by side (.NET, Java, Python ...) are one product per major - without
+      it, .NET 11 would count as .NET 10 (installed, its detection satisfied). -AppVersion: when -Listed has no version
+      (a name kept without it), the catalog's version gives the major.
+    #>
+    param([string]$AppName, [string]$Listed, [string]$AppVersion = '')
+    $base = Get-ListedBaseName $Listed
+    $rest = ([string]$Listed).Trim()
+    $major = if ($rest.Length -gt $base.Length -and $rest.StartsWith($base, [StringComparison]::OrdinalIgnoreCase)) { [regex]::Match($rest.Substring($base.Length), '^\s*-?\s*v?(\d+)\.').Groups[1].Value } else { '' }
+    if (-not $major -and $AppVersion) { $major = [regex]::Match([string]$AppVersion, '^\s*v?(\d+)\.').Groups[1].Value }
+    if (-not $major) { return $base }
+    # Only a number the app's name says (".NET 10", "Java 21") - and not one the listed name has already ("SQL Server 2008").
+    if ([string]$AppName -notmatch "(^|[^\w.])$major([^\w.]|$)" -or $base -match "(^|\D)$major(\D|$)") { return $base }
+    return "$base $major"
 }
 
 function Global:ConvertTo-PsSingleQuotedContent {
