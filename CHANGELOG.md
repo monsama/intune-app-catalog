@@ -2,7 +2,7 @@
 
 ## 2.80.56
 
-- Nothing cut while there is room: with the side panel open, the Apps list's stage ("Update availa...", "Rebuild packa...") and a newer or pilot version ("ilot 1.3.0") show whole - a version and its newer one stack. Without the panel, the newer version shows whole too ("131.0.6778.10...").
+- Nothing cut while there is room: with the side panel open, the Apps list's stage ("Update availa...", "Rebuild packa...") and a newer or pilot version ("ilot 1.3.0") show whole - a version and its newer one stack.
 - An app's check (Before sending) no longer says "Checked: ." when the answer names nothing.
 - Apps: Send all waiting sits in the toolbar beside Send to Intune - it stood alone on a row of its own. The search's hint is Search apps (group:name searches a group's apps, as its tooltip says) - the longer hint no longer fit.
 - Releases: where no release runs, Rollout says "everyone" quietly - a green Everyone pill on every row hid the releases that do run. The column On older versions is Older (it broke over three lines).
