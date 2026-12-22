@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.66
+
+- Sweep: the nightly run read the Software list kept on disk (2.80.63) instead of Intune - it looked up the vulnerabilities of an old list, weeks old when nobody opened Software. Only the page takes the kept list now (and reads anew behind it).
+- Apps > Software's list kept on disk (2.80.63) is read on Windows PowerShell 5.1 too - it never was there (a JSON option PowerShell 7 has only).
+- Sweep: the vulnerabilities' speed-up of 2.80.64 now takes full effect - each product's list was still prepared anew for every version (it arrived as a new copy each time).
+- Sweep: Apps > Uninstalls counts a device Intune lists twice (without a user and with one) once, with its newer state - the last row decided, and a device that is a member and its user's device counted twice.
+- Names on devices: its table the dialogs' own - it had the Apps list's grid, whose top line didn't show, and the table took the focus when it opened (Close has it now).
+
 ## 2.80.65
 
 - Names on devices for programs installed side by side - one product per major (.NET, Java ...): the name learned keeps the major the app's name says. ".NET 10 Desktop Runtime" learns "Microsoft Windows Desktop Runtime 10", which finds 10.0.16 but not 11.0.1 - with the name alone, a device with .NET 11 counted as having .NET 10 (its detection satisfied, .NET 10 never installed). A hint kept before gets the major from the catalog's version. .NET 8 and 9 side by side can be offered now too (each its own name).

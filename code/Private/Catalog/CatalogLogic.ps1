@@ -3778,6 +3778,9 @@ function Global:Get-UninstallGroupProgress {
       pending; a user counts every device the report lists for that user. @{ total; removed; failed; still; pending; done }.
     #>
     param($Rows, $Members)
+    # A device listed twice - without a user and with one (sweep 2.80.66) - is one device: merged as everywhere else, or
+    # the last row decided (an older state) and a device that is a member and its user's device counted twice.
+    $Rows = @(Merge-InstallStatusDeviceRows @(@($Rows) | Where-Object { $_ }))
     $byDevice = @{}; $byUser = @{}
     foreach ($r in @($Rows)) {
         if (-not $r) { continue }

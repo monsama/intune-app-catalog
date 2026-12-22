@@ -887,6 +887,11 @@ try {
     Check ($swKept.ok -and -not $swKept.stale -and $swAfter.ok -and -not $swAfter.stale -and (@($swAfter.items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve.product -eq 'vendor:zzmanaged')) 'software: kept once read; a product set by hand reads it anew - not the copy on disk' (@{ kept = $swKept.stale; after = $swAfter.stale } | ConvertTo-Json -Compress)
     $swCve = @((Invoke-Api '/api/software' @{ fresh = $true }).items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve
     $swNone = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = '-' }
+    # Sweep 2.80.66: the copy on disk only for whoever asks (the page, kept) - the nightly run asks without and reads Intune.
+    $swKeptFile = Join-Path $repoRoot 'data/logs/software-list.json'
+    Set-Content -LiteralPath $swKeptFile -Value '{"ok":true,"at":"2026-01-01T00:00:00Z","items":[{"name":"ZZ Old Copy","publisher":"","devices":1,"versions":[]}]}' -Encoding UTF8
+    $swPage = Invoke-Api '/api/software' @{ kept = $true }; $swNight = Invoke-Api '/api/software'
+    Check ($swPage.ok -and $swPage.stale -and @($swPage.items)[0].name -eq 'ZZ Old Copy' -and $swNight.ok -and -not $swNight.stale -and -not @($swNight.items | Where-Object { $_.name -eq 'ZZ Old Copy' }).Count) 'software: the copy on disk for the page (kept, stale) - without kept (the nightly run) Intune is read' (@{ page = $swPage.stale; night = $swNight.stale } | ConvertTo-Json -Compress)
     $swCveNone = @((Invoke-Api '/api/software' @{ fresh = $true }).items | Where-Object { $_.name -eq 'ZZ Tool' })[0].cve
     $swBad = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = 'no product here' }
     $swBack = Invoke-Api '/api/software-cpe' @{ name = 'ZZ Tool'; value = '' }

@@ -4393,6 +4393,11 @@ $mp = Get-InstalledNamePattern 'Microsoft Windows Desktop Runtime 10'; $mp8 = Ge
 Assert-True (('Microsoft Windows Desktop Runtime 10.0.16 (x64)' -match $mp) -and ('Microsoft Windows Desktop Runtime 10' -match $mp) -and -not ('Microsoft Windows Desktop Runtime 11.0.1 (x64)' -match $mp) -and -not ('Microsoft Windows Desktop Runtime 100.1' -match $mp) -and ('Microsoft Windows Desktop Runtime - 8.0.11 (x64)' -match $mp8) -and -not ('Microsoft Windows Desktop Runtime - 9.0.1 (x64)' -match $mp8)) "Get-InstalledNamePattern: a name ending in its major finds that major's versions only"
 Assert-Equal '^7-Zip(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$' (Get-InstalledNamePattern '7-Zip') "Get-InstalledNamePattern: a name not ending in a number - the pattern as before (detection scripts unchanged)"
 
+# Sweep 2.80.66: a device listed twice (without a user, "Install pending", and with one, "Not installed") is one device -
+# merged, not the last row deciding; a device that is a member and its user's device counted once.
+$ugp = Get-UninstallGroupProgress -Rows @([pscustomobject]@{ DeviceName = 'PC-U1'; UserName = 'ann@x.test'; State = 'Not installed' }, [pscustomobject]@{ DeviceName = 'PC-U1'; UserName = ''; State = 'Install pending' }) -Members @(@{ Kind = 'device'; Name = 'PC-U1' }, @{ Kind = 'user'; Name = 'Ann'; Upn = 'ann@x.test' })
+Assert-True ($ugp.total -eq 1 -and $ugp.removed -eq 1 -and $ugp.pending -eq 0) "Uninstall group progress: a device listed twice is one device, counted once (as a member and as its user's)" ($ugp | ConvertTo-Json -Compress)
+
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
 Assert-True (-not (Test-InstallerFileHeader -Bytes ([byte[]](0x50, 0x4B, 3, 4, 0, 0, 0, 0)) -Extension '.exe') -and -not (Test-InstallerFileHeader -Bytes ([Text.Encoding]::ASCII.GetBytes('<html><body>')) -Extension '.msi') -and -not (Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0, 0, 0, 0, 0, 0)) -Extension '.msi')) "Installer header: a .zip, an HTML page, an .exe for an .msi - refused"

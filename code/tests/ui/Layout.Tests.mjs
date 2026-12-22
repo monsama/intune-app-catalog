@@ -603,6 +603,20 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.66: Names on devices - the dialogs' table (plan): it had the Apps list's grid, and its box took the focus when it
+  // opened - the table's top line didn't show (a blue frame instead), Close wasn't focused.
+  {
+    const label = 'dialog tables';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1600, height: 800 }, dark: true });
+    try {
+      await page.waitForTimeout(500);
+      const d = await page.evaluate(() => ({ plan: !!document.querySelector('#dlgInvNames table.plan'), box: !!document.querySelector('#dlgInvNames .tablewrap[tabindex]') }));
+      await page.evaluate(() => { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: 'Reading...' }))); $('dlgInvNames').showModal(); }); await page.waitForTimeout(300);
+      const nd = await page.evaluate(() => { const w = document.querySelector('#dlgInvNames .tablewrap'), th = w.querySelector('th'); return { focus: document.activeElement && document.activeElement.textContent.trim(), gap: Math.round(th.getBoundingClientRect().top - w.getBoundingClientRect().top), sticky: getComputedStyle(th).position }; });
+      check(d.plan && !d.box && nd.focus === 'Close' && nd.gap >= 1 && nd.sticky !== 'sticky', `${label}: Names on devices - the dialogs' table, not a focus stop of its own; it opens on Close, with its top line`, JSON.stringify({ d, nd }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
   // and not focusable; on a narrower window only the possible ones.
   for (const w of [1800, 1440]) {
