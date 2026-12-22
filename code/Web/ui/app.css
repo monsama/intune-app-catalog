@@ -3330,7 +3330,7 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 #dlgApp label.appidline .lbl { flex: none; }
 #dlgApp label.appidline .inputrow { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
 #dlgApp label.appidline input { flex: 1 1 auto; min-width: 0; height: 28px !important; margin: 0; padding: 0 2px; border: 0; background: none; box-shadow: none; font-size: 12px; }
-#dlgApp label.appidline select { flex: none; width: auto; height: 28px !important; font-size: 12px; margin: 0; }
+#dlgApp label.appidline select { flex: none; height: 28px !important; font-size: 12px; margin: 0; }
 /* The fixed steps every app has, named once under the blocks. */
 .brec .bfixed { padding: 8px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--bd); }
 /* The folded rare fields: a little room around them. */

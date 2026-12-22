@@ -1169,7 +1169,9 @@ async function openEditor(name) {
   // 2.59.0: an app in Intune - what is changed here usually goes there too: Save and send is the main button (Save still
   // saves only, and Ctrl+S too); a new app or one not sent yet keeps Save.
   { const inIntune = !!(name && (apps.find(a => a.name === name) || {}).hasAppId);
-    $('btnSaveSendApp').classList.toggle('primary', inIntune); $('btnSaveApp').classList.toggle('primary', !inIntune); }
+    $('btnSaveSendApp').classList.toggle('primary', inIntune); $('btnSaveApp').classList.toggle('primary', !inIntune);
+    // 2.80.55: the main one last, as in every dialog - Cancel, Save, Save and send (a new app: Cancel, Save and send, Save).
+    const main = inIntune ? $('btnSaveSendApp') : $('btnSaveApp'); (inIntune ? $('btnSaveApp') : $('btnSaveSendApp')).after(main); }
   if (name) {
     const r = await api('/api/app-get', { name });
     if (!r.ok) { toast(r.error, true); return; }

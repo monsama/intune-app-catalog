@@ -1987,10 +1987,14 @@ try {
         await page.waitForSelector('#instBlocks:not([hidden]) .brec', { timeout: 8000 });
         // 2.77.3: Delivery is on the same part as the commands - it was on Details.
         check(await page.evaluate(() => { const d = document.getElementById('edDelivery'); const on4 = !d.classList.contains('offpage'); document.querySelector('.edtab[data-i="3"]').click(); const off3 = d.classList.contains('offpage'); document.querySelector('.edtab[data-i="4"]').click(); return on4 && off3; }), `${label}: the editor's Delivery shows with the commands (Install & detection), not on Details`);
-        check(await page.evaluate(() => document.getElementById('mInstallCommand').readOnly && document.querySelectorAll('#instBlocks .blk.lock').length >= 3), `${label}: the commands show as blocks, the text read-only`);
-        // 2.38.73: the fixed parts always show (greyed), under Install and Uninstall headings; the raw commands stay folded.
-        check(await page.evaluate(() => !document.getElementById('instRaw').open && [...document.querySelectorAll('#instBlocks .blk.lock')].every(b => !!b.offsetParent) && !document.querySelector('#instBlocks .bfixed')
-          && [...document.querySelectorAll('#instBlocks .bsec')].map(h => h.textContent).join(',') === 'Install,Uninstall'), `${label}: every part of the commands shows, under Install and Uninstall; the raw commands are folded`);
+        check(await page.evaluate(() => document.getElementById('mInstallCommand').readOnly && document.querySelectorAll('#instBlocks .blk.lock').length >= 1 && document.querySelectorAll('#instBlocks .blk').length >= 3), `${label}: the commands show as blocks, the text read-only`);
+        // 2.38.73: the fixed parts show (greyed), under Install and Uninstall headings; the raw commands stay folded.
+        // 2.80.55: the plumbing every Winget app has the same (PowerShell, Find winget) named once under the rows - and whole
+        // in the raw commands.
+        check(await page.evaluate(() => !document.getElementById('instRaw').open && [...document.querySelectorAll('#instBlocks .blk.lock')].every(b => !!b.offsetParent)
+          && ![...document.querySelectorAll('#instBlocks .blab')].some(l => /PowerShell|Find winget/.test(l.textContent)) && /PowerShell, Find winget/.test((document.querySelector('#instBlocks .bfixed') || {}).textContent || '')
+          && /sysnative|powershell/i.test(document.getElementById('mInstallCommand').value)
+          && [...document.querySelectorAll('#instBlocks .bsec')].map(h => h.textContent).join(',') === 'Install,Uninstall'), `${label}: the commands' parts show under Install and Uninstall, the fixed steps named once; the raw commands are folded`);
         await unnamed('the blocks'); await shot('blocks');
         await page.selectOption('#instBlocks select.badd', '--override');
         await page.fill('#instBlocks input[aria-label="--override value"]', '/S');

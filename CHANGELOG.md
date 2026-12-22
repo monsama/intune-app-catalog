@@ -6,7 +6,7 @@
   - App holds Version and updates - its own tab had two fields, and both pages stood two thirds empty. A Store or Microsoft 365 app has none of it, as before.
   - Requirements is its own tab for a Winget app too - with the dependencies and supersedence. Install & detection was the one page that scrolled, Requirements cut off at its foot.
   - A tab with a change not saved yet has a dot - red where a required field is empty. Cancel only said "your changes", somewhere behind up to six tabs.
-  - The footer reads Cancel, Save, Save and send - the main button last (it stood between the other two).
+  - The footer has the main button last, as every dialog: Cancel, Save, Save and send for an app in Intune (Save and send stood between the other two); a new app ends with Save.
   - Ready to send is a pill, not a button - it is a status (it still opens its list).
   - Assignments: a long group name shows whole, broken at its hyphens - it was cut with ... with room below.
   - Notifications on the device: its note under the field, not squeezed beside it.
