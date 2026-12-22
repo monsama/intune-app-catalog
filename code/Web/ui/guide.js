@@ -220,10 +220,27 @@ function stdGroupsQuick(a) {
     ? stepButton({ icon: 'stdminus', label: 'Remove standard groups...', title: `Take ${a.name}'s standard groups off it (${a.stdAssigned.map(x => x.name).join(', ')}) - and delete them in Entra ID when nothing else uses them`, run: () => openRemoveStdGroups([a.name]) }, 'quiet')
     : stepButton({ icon: 'stdgroups', label: 'Standard groups...', title: `Give ${a.name} its own groups - install, uninstall, available - named as in Settings`, run: () => openStdGroups([a.name], false) }, 'quiet');
 }
+// 2.80.61: every row the same five places for its steps - Send, Build, Release, Groups, Check - each one there when it
+// can be done (coloured), greyed when not; the steps moved from row to row (and named ones mixed in), the eye searched.
+// Only two looks: possible or not. A step of no place (a rare one) takes the last free place.
+const stepSlots = [['send', ['send', 'sendgroups', 'buildsend', 'prepare'], 'Send to Intune'], ['build', ['build', 'replace', 'installer', 'scripts'], 'Build the package'],
+  ['release', ['release', 'promote', 'nextring', 'update', 'older', 'rollback', 'withdraw', 'managed', 'pin'], 'Release or promote a version'],
+  ['stdgroups', ['assign', 'stdgroups', 'stdminus'], 'Groups'], ['why', ['why', 'checks', 'edit', 'clearid', 'retire', 'go', 'info'], 'See why']];
 function nextStepCell(a) {
   const s = stageOf(a);
-  if (!s.next) { const q = stdGroupsQuick(a); return q ? el('span', { class: 'stage' }, q) : ''; }
-  return el('span', { class: 'stage' }, stepButton(s.next, 'primary'), s.also ? stepButton(s.also, 'also') : '');
+  const steps = [s.next, s.also].filter(Boolean).map(x => ({ step: x, extra: 'on' }));
+  if (!s.next) { const q = stdGroupsQuick(a); if (q) steps.push({ node: q }); }
+  const keyOf = x => x.node ? x.node.dataset.step : ((x.step.icon && stepIcons[x.step.icon] ? x.step.icon : '') || (stepIconFor.find(([re]) => re.test(x.step.label)) || [null, 'go'])[1]);
+  const placed = stepSlots.map(() => null), rest = [];
+  for (const x of steps) { const k = keyOf(x), i = stepSlots.findIndex(([, keys]) => keys.includes(k)); if (i >= 0 && !placed[i]) placed[i] = x; else rest.push(x); }
+  for (const x of rest) { const i = placed.lastIndexOf(null); if (i >= 0) placed[i] = x; }
+  return el('span', { class: 'stage slots' }, ...placed.map((x, i) => {
+    if (x) { const b = x.node || stepButton(x.step, x.extra); b.classList.remove('primary', 'also', 'quiet'); b.classList.add('on'); return b; }
+    const [icon, , name] = stepSlots[i];
+    const g = el('button', { type: 'button', class: 'btn small iconbtn next off', disabled: true, 'aria-label': `${name} - not now`, 'data-itip': name, 'data-itipmore': 'Not for this app now', 'data-step': icon, tabindex: '-1' });
+    g.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[icon]}</svg>`;
+    return g;
+  }));
 }
 
 function unsentPill(a, s) {

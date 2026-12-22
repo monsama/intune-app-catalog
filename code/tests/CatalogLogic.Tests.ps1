@@ -4314,6 +4314,29 @@ $up2 = Get-UninstallGroupProgress -Rows @([pscustomobject]@{ DeviceName = 'PC1';
 $up3 = Get-UninstallGroupProgress -Rows @() -Members @()
 Assert-True ($up2.done -and $up2.total -eq 1 -and -not $up3.done -and $up3.total -eq 0) "Uninstall group progress: done once every member reports it gone - not with no members" ""
 
+# 2.80.61: Remove from devices - an Inno Setup uninstaller (Git's unins000.exe) runs /VERYSILENT /SUPPRESSMSGBOXES: its
+# own quiet command (/SILENT) or /S showed a window or a message box nobody sees as SYSTEM, and it waited for Intune's limit.
+# The script run with Windows' list, Start-Process and the waits stood in for; an NSIS uninstaller keeps its /S.
+$innoRun = {
+    param($List)
+    $body = (New-InstalledAppUninstallScript -DisplayName 'Git' -All) -replace '(?m)^(\s*)exit ', '$1return '
+    $script:started = New-Object System.Collections.Generic.List[string]
+    & {
+        function Get-ItemProperty { $List }
+        function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:started.Add("$FilePath|$ArgumentList"); [pscustomobject]@{ ExitCode = 0 } }
+        function Test-Path { $false }
+        function Start-Sleep { }
+        . ([scriptblock]::Create($body))
+    } | Out-Null
+    @($script:started)
+}
+$gitRun = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 'Git_is1'; PSPath = 'x'; UninstallString = '"C:\Program Files\Git\unins000.exe"'; QuietUninstallString = '"C:\Program Files\Git\unins000.exe" /SILENT' }))
+$gitRun2 = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 'Git_is1'; PSPath = 'x'; UninstallString = '"C:\Program Files\Git\unins000.exe"' }))
+$nsisRun = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 'Git'; PSPath = 'x'; UninstallString = '"C:\Program Files\Git\uninst.exe"' }))
+Assert-True ($gitRun.Count -eq 1 -and $gitRun[0] -eq 'C:\Program Files\Git\unins000.exe|/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -and $gitRun2[0] -eq $gitRun[0] -and $nsisRun[0] -eq 'C:\Program Files\Git\uninst.exe|/S') "Remove from devices (2.80.61): an Inno Setup uninstaller quite silent - its /SILENT or none; NSIS keeps /S" (@($gitRun) + @($gitRun2) + @($nsisRun) -join ' / ')
+$oneInno = New-InstalledAppUninstallScript -DisplayName 'Git' -ExeKind ''
+Assert-True ($oneInno.Contains('unins\d{3}') -and $oneInno -match "VERYSILENT /SUPPRESSMSGBOXES") "Uninstall.ps1 for one program: an Inno Setup uninstaller quite silent too" ""
+
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
 Assert-True (-not (Test-InstallerFileHeader -Bytes ([byte[]](0x50, 0x4B, 3, 4, 0, 0, 0, 0)) -Extension '.exe') -and -not (Test-InstallerFileHeader -Bytes ([Text.Encoding]::ASCII.GetBytes('<html><body>')) -Extension '.msi') -and -not (Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0, 0, 0, 0, 0, 0)) -Extension '.msi')) "Installer header: a .zip, an HTML page, an .exe for an .msi - refused"

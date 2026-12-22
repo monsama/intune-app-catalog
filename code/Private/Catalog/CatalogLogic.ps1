@@ -2658,7 +2658,10 @@ if (`$entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$' -and `$entry.UninstallSt
 # Unquoted, with spaces in the path ("C:\Program Files\App\uninst.exe /S" - NSIS often writes it so): up to the first .exe.
 if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
 if (-not `$m.Success) { Write-Output "Can't read the uninstall command: `$cmd"; exit 1 }
-`$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$m.Groups[2].Value -Wait -PassThru
+# An Inno Setup uninstaller (unins000.exe - Git, Notepad++ ...): /VERYSILENT /SUPPRESSMSGBOXES (2.80.61) - its /SILENT or /S
+# showed a window or a message box nobody sees as SYSTEM, and it waited until Intune gave up.
+`$a = `$m.Groups[2].Value; if (`$m.Groups[1].Value -match '(?i)\\unins\d{3}\.exe`$') { `$a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
+`$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$a -Wait -PassThru
 if (`$p.ExitCode -in 1641, 3010) { exit `$p.ExitCode }
 # Inno Setup's and NSIS's uninstallers start a copy of themselves from the temp folder and return at once: up to five
 # minutes for the app to leave Windows' list - else the detection, run right after, still finds it and the uninstall
@@ -2692,7 +2695,10 @@ foreach (`$entry in `$entries) {
     `$m = [regex]::Match(`$cmd, '^\s*"([^"]+)"\s*(.*)`$')
     if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
     if (-not `$m.Success) { Write-Output "Can't read the uninstall command of `$(`$entry.DisplayName): `$cmd"; if (-not `$fail) { `$fail = 1 }; continue }
-    `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$m.Groups[2].Value -Wait -PassThru
+    # An Inno Setup uninstaller (unins000.exe - Git, Notepad++ ...) quite silent (2.80.61): its /SILENT or /S showed a window
+    # or a message box nobody sees as SYSTEM, and it waited until Intune gave up.
+    `$a = `$m.Groups[2].Value; if (`$m.Groups[1].Value -match '(?i)\\unins\d{3}\.exe`$') { `$a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
+    `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$a -Wait -PassThru
     if (`$p.ExitCode -in 1641, 3010) { `$reboot = `$p.ExitCode; continue }
     # Inno Setup's and NSIS's uninstallers return at once and finish from a copy - up to five minutes for the entry to go.
     for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath `$entry.PSPath); `$i++) { Start-Sleep -Seconds 5 }

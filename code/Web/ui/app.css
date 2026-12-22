@@ -3439,3 +3439,12 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .untable .unprog { white-space: nowrap; } .untable .unstep { text-align: right; white-space: nowrap; width: 1%; }
 .unbar { display: inline-block; position: relative; width: 120px; height: 6px; border-radius: 3px; background: var(--bd2); overflow: hidden; vertical-align: middle; margin-right: 10px; }
 .unbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ok); } .unbar b { position: absolute; top: 0; bottom: 0; background: var(--err); }
+/* 2.80.61: the list's steps in five fixed places - possible (coloured) or not (grey), nothing else. On a narrow window or
+   with the side panel open only the possible ones (the greyed would push the table past its box). */
+#gridBody td.nextcol .stage.slots { display: inline-grid; grid-template-columns: repeat(5, var(--btn-s)); gap: 4px; justify-content: end; }
+#gridBody td.nextcol .btn.iconbtn.next.on { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 60%, var(--bd)); color: var(--info); }
+#gridBody td.nextcol .btn.iconbtn.next.on:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+#gridBody td.nextcol .btn.iconbtn.next.off { background: none; border-color: var(--bd2); color: var(--muted); opacity: .35; cursor: default; }
+@media (max-width: 1599px) { #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; } #gridBody td.nextcol .btn.iconbtn.next.off { display: none; } }
+body:has(#appPanel:not([hidden])) #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; }
+body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { display: none; }

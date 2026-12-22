@@ -118,7 +118,7 @@ try {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
             // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.
-            const tip = await page.evaluate(async () => { const b = document.querySelector('#gridBody td.nextcol button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
+            const tip = await page.evaluate(async () => { const b = document.querySelector('#gridBody td.nextcol button[data-itip]:not(:disabled)'); if (!b) return null; b.focus({ focusVisible: true });
               document.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); itipShow(b); const t = $('itip'); const r = t.getBoundingClientRect();
               return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itipmore' }; });
             check(tip && tip.shown && tip.text > 3 && tip.inside && tip.described, `${label}: an icon's tooltip shows its name, inside the window`, JSON.stringify(tip));
@@ -128,7 +128,7 @@ try {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) <= Math.min(...hs) * 1.25, `${label}: every app row is one line high`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
             // 2.49.2: the next-step icons are reached by Tab, and Enter on one is that step - not the list's keys.
-            const kb = await page.evaluate(() => { const b = document.querySelector('#gridBody td.nextcol button'); if (!b) return null; b.focus();
+            const kb = await page.evaluate(() => { const b = document.querySelector('#gridBody td.nextcol button:not(:disabled)'); if (!b) return null; b.focus();
               const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
               return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
             check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
@@ -492,7 +492,7 @@ try {
     const { page, errors, ctx } = await h.open({ browser, view: 'home', viewport: { width: 1440, height: 900 }, dark });
     try {
       await page.waitForTimeout(900);
-      const badge = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].filter(p => p.offsetParent).slice(0, 6).map(p => { const c = getComputedStyle(p), d = getComputedStyle(p, '::before'); return { r: parseFloat(c.borderTopLeftRadius) >= p.offsetHeight / 2 - 1, dot: d.content !== 'none' && d.width === '6px' || (d.position === 'absolute' && parseFloat(d.width) <= 8), tint: c.backgroundColor !== 'rgba(0, 0, 0, 0)' }; }), sel);
+      const badge = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].filter(p => p.offsetParent).slice(0, 6).map(p => { const c = getComputedStyle(p), d = getComputedStyle(p, '::before'); return { r: Math.abs(parseFloat(c.borderTopLeftRadius) - 6) <= 1, dot: d.content !== 'none' && d.width === '6px' || (d.position === 'absolute' && parseFloat(d.width) <= 8), tint: c.backgroundColor !== 'rgba(0, 0, 0, 0)' }; }), sel);
       const home = await badge('#homeList .pill.fixw');
       await page.evaluate(() => showView('apps')); await page.waitForTimeout(900);
       const list = await badge('#gridBody td.stagecol .pill');
@@ -500,7 +500,7 @@ try {
       await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);
       const dev = await badge('#devApps .pill');
       const all = [...home, ...list, ...dev];
-      check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state a round badge with a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
+      check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state one badge - the buttons' corners (2.80.60: 6px), a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
       await page.evaluate(() => { showView('apps'); openAppPage('Mozilla Firefox', 'overview'); }); await page.waitForTimeout(1500);
       const cards = await page.evaluate(() => [...document.querySelectorAll('.apbody details.apsec')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) >= 8 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }));
       const tag = await page.evaluate(() => { const t = document.querySelector('.apoverview .chip.tag .t'); const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim(); return { font: t ? getComputedStyle(t).fontFamily : '', mono, same: !!t && getComputedStyle(t).fontFamily.replace(/["']/g, '') === mono.replace(/["']/g, '') }; });
@@ -527,6 +527,26 @@ try {
       check(u.shown && /Program off devices/.test(r7) && /4 of 5 removed/.test(r7) && /1 pending/.test(r7) && /Uninstall group/.test(rz) && /2 of 3 removed/.test(rz) && /1 failed/.test(rz) && /Retire/.test(rf) && /101 of 101 removed/.test(rf) && /done/.test(rf),
         `${label}: a program taken off devices, an app with an uninstall group and one being retired - each with how far it is`, JSON.stringify(u.rows));
       check(u.steps.includes('Add devices...') && u.steps.includes('See why...') && u.steps.includes('Finish retire...') && u.n === '2' && u.fits, `${label}: each its next step (Add devices, See why, Finish retire); the segment counts the running ones; the table fits`, JSON.stringify(u));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
+  // and not focusable; on a narrower window only the possible ones.
+  for (const w of [1800, 1440]) {
+    const label = `step places ${w}px`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: w, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(800);
+      const sp = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('#gridBody tr[data-name] td.nextcol .stage.slots')];
+        const shown = st => [...st.children].filter(b => b.offsetParent);
+        const lefts = i => [...new Set(rows.map(st => st.children[i]).filter(b => b && b.offsetParent).map(b => Math.round(b.getBoundingClientRect().left)))];
+        return { rows: rows.length, counts: [...new Set(rows.map(st => shown(st).length))], places: [0, 1, 2, 3, 4].map(i => lefts(i).length), on: document.querySelectorAll('#gridBody .next.on').length,
+          offFocus: [...document.querySelectorAll('#gridBody .next.off')].every(b => b.disabled && b.tabIndex === -1), primary: document.querySelectorAll('#gridBody td.nextcol .next.primary').length,
+          looks: [...new Set([...document.querySelectorAll('#gridBody .next.on')].map(b => getComputedStyle(b).borderTopColor))].length, fits: (() => { const b = document.querySelector('#viewApps .tablewrap'); return b.scrollWidth <= b.clientWidth + 1; })() };
+      });
+      const ok = w >= 1600 ? sp.counts.length === 1 && sp.counts[0] === 5 && sp.places.every(n => n === 1) : !sp.counts.includes(5);
+      check(sp.rows > 5 && ok && sp.on > 3 && sp.offFocus && sp.primary === 0 && sp.looks === 1 && sp.fits, `${label}: ${w >= 1600 ? 'five places in every row, each in its own column' : 'only the possible steps'} - possible ones one look, the others greyed and not focusable; the table fits`, JSON.stringify(sp));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
@@ -900,7 +920,7 @@ try {
       const foot = await page.evaluate(() => {
         const btns = [...document.querySelectorAll('#dlgApp .actions > .btn')].filter(b => b.offsetParent && b.id !== 'btnAppMore').map(b => b.textContent.trim() + (b.classList.contains('primary') ? '*' : ''));
         const c = $('readyChip'), cs = getComputedStyle(c), more = $('btnAppMore').getBoundingClientRect();
-        return { btns: btns.join('|'), pill: parseFloat(cs.borderTopLeftRadius) >= c.offsetHeight / 2 - 1 && c.offsetHeight < more.height };
+        return { btns: btns.join('|'), pill: Math.abs(parseFloat(cs.borderTopLeftRadius) - 6) <= 1 && c.offsetHeight < more.height };
       });
       check(foot.btns === 'Cancel|Save|Save and send*' && foot.pill, `${label}: the footer reads Cancel, Save, Save and send (the main one last); Ready to send is a pill, lower than the buttons`, JSON.stringify(foot));
       // Assignments: a long group name whole; the notifications' note under its field.
