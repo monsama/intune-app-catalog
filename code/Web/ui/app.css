@@ -2165,7 +2165,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .advfold > summary { cursor: pointer; font-size: 13px; font-weight: 600; padding: 4px 0; }
 .advfold > summary .muted { font-weight: 400; }
 .advfold[open] > summary { margin-bottom: 6px; }
-#dlgApp #aUpdHead { margin-top: 2px; padding-top: 0; border-top: 0; }
+/* 2.80.55: on App, under the icon - set apart like the other parts' headings (it opened its own page before). */
 /* 2.38.67 GUI pass */
 /* File pickers: no text-box padding (it cut the picker's button off at the bottom). */
 input[type=file] { padding: 0; height: auto; border: 0; background: none; box-shadow: none; }
@@ -3305,3 +3305,34 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* The arrow in its button's middle, and each arrow button square. */
 #srPrev, #srNext, .navbtn { display: inline-flex; align-items: center; justify-content: center; padding: 0; width: var(--btn-s); min-width: var(--btn-s); }
 .navarrow { display: block; flex: none; }
+
+/* 2.80.55: the app editor. */
+/* Ready to send: a status, not a button - a pill (it still opens its list). */
+#dlgApp .readychip { height: 28px; border-radius: 999px; font-size: 12.5px; padding: 0 12px; }
+/* Assignments: a group's whole name - broken at its hyphens, not cut with ... while the box has room below. */
+.groups4 .chip.tag .t { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+.groups4 .chipbox { max-width: 100%; }
+/* Notifications: its note under the field, not squeezed beside it. */
+.filterrow.notifrow { grid-template-columns: minmax(0, 2fr) 1fr; }
+.filterrow.notifrow .sub { grid-column: 1; margin: 4px 0 0; }
+/* The icon: one button - the icon itself, then Change. */
+#aIconMore.iconpick { display: inline-flex; align-items: center; gap: 8px; padding-left: 5px; }
+#aIconMore.iconpick .appicon.big, #aIconMore.iconpick .noicon { width: 24px; height: 24px; border-radius: var(--r-s); font-size: 12px; }
+/* Updates' part on App: none for a Store or Microsoft 365 app (its tab was hidden for them). */
+#dlgApp.is-store .updpart { display: none !important; }
+/* A tab with a change not saved yet: a dot; red where a required field is empty. */
+.edtab.dirty::after, .edtab.bad::after { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+.edtab.bad::after { background: var(--err); }
+/* 2.80.55: Fill groups... holds the standard groups and the profiles - their own button and list go. */
+#aAssignHead #btnStdGroups, #aAssignHead #btnStdGroupsOff, #aAssignHead #aProfile { display: none !important; }
+/* App ID in Intune: one quiet line - its label, the ID, Link... - not a field of its own. */
+#dlgApp label.appidline { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+#dlgApp label.appidline .lbl { flex: none; }
+#dlgApp label.appidline .inputrow { flex: 1 1 auto; display: flex; align-items: center; gap: 8px; min-width: 0; }
+#dlgApp label.appidline input { flex: 1 1 auto; min-width: 0; height: 28px !important; margin: 0; padding: 0 2px; border: 0; background: none; box-shadow: none; font-size: 12px; }
+#dlgApp label.appidline select { flex: none; width: auto; height: 28px !important; font-size: 12px; margin: 0; }
+/* The fixed steps every app has, named once under the blocks. */
+.brec .bfixed { padding: 8px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--bd); }
+/* The folded rare fields: a little room around them. */
+#mMoreFold, #xHwFold { margin-top: 12px; }
+#mMoreFold[open] > summary, #xHwFold[open] > summary { margin-bottom: 4px; }

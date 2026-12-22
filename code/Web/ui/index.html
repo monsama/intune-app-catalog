@@ -1160,7 +1160,7 @@
           <p class="muted small">The licence terms are accepted for the users, and Office installs without showing progress.</p>
         </fieldset>
         <p class="methodinfo" id="aPkgInfo" hidden></p>
-        <label title="The Intune app this catalog entry is linked to. Set by Send to Intune, or by Checks when it links an existing app.">App ID in Intune<span class="inputrow"><input id="aAppId" readonly placeholder="Not linked" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><select id="aAppLink" aria-label="Link to an Intune app" title="Link this catalog entry to an app that's already in Intune - or unlink it"><option value="">Link...</option></select></span></label>
+        <label class="appidline" title="The Intune app this catalog entry is linked to. Set by Send to Intune, or by Checks when it links an existing app."><span class="lbl">App ID in Intune</span><span class="inputrow"><input id="aAppId" readonly placeholder="Not linked" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"><select id="aAppLink" aria-label="Link to an Intune app" title="Link this catalog entry to an app that's already in Intune - or unlink it"><option value="">Link...</option></select></span></label>
         <div class="iconrow" role="group" aria-labelledby="aIconLabel">
           <span class="lbl" id="aIconLabel">Icon <span class="muted">(Intune and the Company Portal)</span></span>
           <img id="aIcon" class="appicon big" alt="The app's icon" hidden>
@@ -1221,18 +1221,22 @@
         <label>Description<textarea autocomplete="off" id="mDescription" rows="5" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
         <div class="two">
           <label>Publisher<input autocomplete="off" id="mPublisher" list="pubList" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+          <label>Information URL<input autocomplete="off" id="mInformationUrl" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+        </div>
+        <details class="advfold" id="mMoreFold"><summary>More details <span class="muted" id="mMoreSum"></span></summary>
+        <div class="two">
           <label>Owner<input autocomplete="off" id="mOwner" list="ownerList" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <label>Developer<input autocomplete="off" id="mDeveloper" list="devList" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         </div>
-        <label>Information URL<input autocomplete="off" id="mInformationUrl" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         <label>Privacy URL<input autocomplete="off" id="mPrivacyUrl" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+        <label>Notes<textarea autocomplete="off" id="mNotes" rows="4" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
+        </details>
         <div class="blockbar" id="instBlocks" role="group" aria-label="Install and uninstall commands as blocks" hidden></div>
         <div class="eddeliv" id="edDelivery" hidden></div>
         <details class="rawcmds" id="instRaw"><summary>The commands <span class="muted">as Intune gets them</span></summary>
         <label>Install command<input autocomplete="off" id="mInstallCommand" class="mono" placeholder="Made from the Winget ID when it is sent (Winget apps) - or the command of its custom installer" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         <label title="The command Intune runs to uninstall the app (for the Uninstall assignment and Company Portal uninstalls).">Uninstall command<input autocomplete="off" id="mUninstallCommand" class="mono" placeholder="Made from the Winget ID when it is sent (Winget apps)" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
         </details>
-        <label>Notes<textarea autocomplete="off" id="mNotes" rows="5" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
       </section>
     </div>
     <details class="deploysec" id="deploySec">
@@ -1271,11 +1275,15 @@
             <label title="Devices older than this don't get the app.">Minimum OS<select id="xMinOs"></select></label>
             <label title="How long Intune waits for the install before it counts as failed. Intune uses steps of 5 minutes.">Install time (min)<input autocomplete="off" id="xTime" list="timeList" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
             <label title="What Intune does after the install: follow the return code, allow a restart, suppress it, or force one.">Restart<select id="xRestart"><option value="basedOnReturnCode">By return code</option><option value="allow">Allow</option><option value="suppress">Suppress</option><option value="force">Force</option></select></label>
-            <label>Min. disk space (MB)<input autocomplete="off" id="xDisk" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-            <label>Min. memory (MB)<input autocomplete="off" id="xMem" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-            <label>Min. CPUs<input autocomplete="off" id="xCpus" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-            <label>Min. CPU speed (MHz)<input autocomplete="off" id="xSpeed" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           </div>
+          <details class="advfold" id="xHwFold"><summary>Hardware minimums <span class="muted" id="xHwSum"></span></summary>
+          <div class="two">
+              <label>Min. disk space (MB)<input autocomplete="off" id="xDisk" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+              <label>Min. memory (MB)<input autocomplete="off" id="xMem" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+              <label>Min. CPUs<input autocomplete="off" id="xCpus" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+              <label>Min. CPU speed (MHz)<input autocomplete="off" id="xSpeed" inputmode="numeric" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+          </div>
+          </details>
           <label class="chk"><input type="checkbox" id="xUninstall">Allow uninstall from Company Portal</label>
           <label title="The installer's exit codes and what Intune makes of them: success, softReboot (restart later), hardReboot (restart now), retry, failed.">Return codes<textarea autocomplete="off" id="xCodes" rows="5" class="monotext" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label>
         </section>
@@ -1292,8 +1300,8 @@
       <div class="readypop" id="readyPop" hidden><div class="ready" id="readyBox" aria-live="polite"><h3>Ready to send?</h3><ul id="readyList"></ul></div></div>
       <span class="spacer"></span>
       <button type="button" class="btn" id="btnAppCancel">Cancel</button>
-      <button type="button" class="btn" id="btnSaveSendApp" title="Save, and send what changed to Intune at once - its settings and groups, no package upload; not in Intune yet: Send to Intune creates it (Ctrl+Shift+S)">Save and send</button>
       <button type="submit" class="btn primary" id="btnSaveApp" title="Save to the catalog - Send to Intune sends it there">Save</button>
+      <button type="button" class="btn" id="btnSaveSendApp" title="Save, and send what changed to Intune at once - its settings and groups, no package upload; not in Intune yet: Send to Intune creates it (Ctrl+Shift+S)">Save and send</button>
     </div>
   </form>
 </dialog>
