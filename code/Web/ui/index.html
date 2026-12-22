@@ -943,7 +943,7 @@
   <div class="mhead" role="presentation">All apps</div>
   <button role="menuitem" data-cact="wingetcheck" title="Ask winget for the newest version of every Winget app - then filter Newer on winget">Check winget for new versions</button>
   <button role="menuitem" data-cact="fillall" title="Publisher, description, links, developer and owner from winget, where they are still empty - for the selected apps or every Winget app">Fill in details from winget...</button>
-  <button role="menuitem" data-cact="retired" title="Apps retired from Intune and archived - bring one back into the catalog">Retired apps...</button>
+  <button role="menuitem" data-cact="retired" title="Apps retired from Intune and archived - in Apps &gt; Uninstalls, where Restore brings one back">Retired apps</button>
   <hr>
   <div class="mhead" role="presentation">This catalog</div>
   <button role="menuitem" data-cact="reload" title="Read the catalog folder again - for changes made outside the app">Reload</button>
@@ -1091,7 +1091,7 @@
   <ol class="retsteps">
     <li><strong>Uninstall</strong> - every group the app was given gets it as Uninstall (the catalog's groups follow), so it is removed from their devices.</li>
     <li><strong>Wait</strong> - until the devices report it gone (the install status, below).</li>
-    <li><strong>Finish</strong> - it is deleted from Intune, archived (More &gt; Whole catalog &gt; Retired apps) and removed from the catalog.</li>
+    <li><strong>Finish</strong> - it is deleted from Intune, archived (Apps &gt; Uninstalls &gt; Retired, where Restore brings it back) and removed from the catalog.</li>
   </ol>
   <p class="sub" id="retireGroups"></p>
   <p id="retireProgress" aria-live="polite"></p>
@@ -1101,13 +1101,6 @@
     <button class="btn danger" id="btnRetireStart">Uninstall from its groups</button>
     <button class="btn danger" id="btnRetireFinish" hidden>Finish: delete from Intune</button>
   </div>
-</dialog>
-<dialog id="dlgRetired" aria-labelledby="retiredTitle">
-  <h2 id="retiredTitle">Retired apps</h2>
-  <p class="sub">Apps retired from Intune, as they were in the catalog. Restore brings one back - not in Intune and without groups (its History shows them).</p>
-  <div class="tablewrap short"><table class="plan"><thead><tr><th>App</th><th>Retired</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="retiredRows"></tbody></table></div>
-  <p class="sub" id="retiredNote"></p>
-  <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 <dialog id="dlgAddDone" class="wide" aria-labelledby="adDoneTitle">
   <h2 id="adDoneTitle">Added - send to Intune?</h2>

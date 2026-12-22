@@ -2808,19 +2808,12 @@ $('btnRetireFinish').addEventListener('click', async () => {
   runJob({ name }, ok => { toast(ok ? `${name} is retired: deleted from Intune and archived.` : `Deleting ${name} from Intune failed - it stays in the catalog. See the log.`, !ok); loadApps(); },
     { path: '/api/retire-finish', log: 'runLog', startText: 'Deleting...', wait: true });
 });
-async function openRetired() {
-  if (wcResume('dlgRetired')) return;
-  skeleton($('retiredRows'), 3, 2); $('retiredNote').textContent = '';
-  $('dlgRetired').showModal();
-  const r = await api('/api/retired-list');
-  if (!r.ok) { $('retiredNote').textContent = r.error; $('retiredRows').replaceChildren(); return; }
-  $('retiredNote').textContent = r.apps.length ? '' : 'No app has been retired yet (More > Remove... > Retire).';
-  $('retiredRows').replaceChildren(...r.apps.map(x => el('tr', {}, el('td', { text: x.name || x.id }), el('td', { text: x.retired }),
-    el('td', { class: 'act' }, el('button', { class: 'btn small', text: 'Restore', onclick: async () => {
-      const y = await api('/api/retired-restore', { id: x.id });
-      if (!y.ok) { toast(y.error, true); return; }
-      $('dlgRetired').close(); toast(`${y.name} is back in the catalog - set its groups and send it to Intune to use it again.`); await loadApps(); openEditor(y.name);
-    } })))));
+// Retired apps (2.80.62): in Apps > Uninstalls, its "Retired" chip - where every app on its way out is (a dialog before).
+async function openRetired() { unOnly = 'retired'; showView('uninstalls'); }
+async function restoreRetired(x) {
+  const y = await api('/api/retired-restore', { id: x.id });
+  if (!y.ok) { toast(y.error, true); return; }
+  toast(`${y.name} is back in the catalog - set its groups and send it to Intune to use it again.`); unRetired = null; await loadApps(); openEditor(y.name);
 }
 
 // ---------------------------------------------------------------- install status
@@ -3216,7 +3209,7 @@ async function duplicateApp(name) {
 // Every uninstall in one place: a program taken off devices ("Remove ..." - its install is the removal, so its installed
 // devices are the ones it is gone from), a catalog app with an Uninstall group (only those groups' members counted, read
 // by the server), an app being retired. Each with how far it is and its next step.
-let unItems = null, unOnly = '', unLoading = false;
+let unItems = null, unOnly = '', unLoading = false, unRetired = null;
 const isRemovalApp = a => /^Remove\s/i.test(a.name || '') && !a.wingetId && !a.office && !a.msHint;
 function unRemovalItems() {
   return apps.filter(isRemovalApp).map(a => { const c = instCounts && instCounts[a.name];
@@ -3232,27 +3225,31 @@ async function openUninstalls(fresh) {
     try { if (typeof loadInstallCounts === 'function' && !instCounts) await loadInstallCounts(false); const r = await api('/api/uninstalls', {}); unItems = r.ok ? r.items : []; if (!r.ok) toast(r.error, true); }
     finally { unLoading = false; }
   }
+  if (!unRetired || fresh) { const r = await api('/api/retired-list'); unRetired = r.ok ? r.apps : []; }
   drawUninstalls();
 }
 function drawUninstalls() {
   const all = [...unRemovalItems(), ...(unItems || [])];
   const left = x => x.progress && !x.progress.done;
   const sum = k => all.reduce((n, x) => n + ((x.progress && x.progress[k]) || 0), 0);
-  const kinds = { removal: ['info', 'Program off devices'], group: ['warn', 'Uninstall group'], retire: ['err', 'Retire'] };
-  const views = [['', `${all.filter(x => !x.progress || left(x)).length} running`], ['done', `${all.filter(x => x.progress && x.progress.done).length} done`], ['failed', `${all.filter(x => x.progress && x.progress.failed).length} with failures`]];
+  const kinds = { removal: ['info', 'Program off devices'], group: ['warn', 'Uninstall group'], retire: ['err', 'Retire'], retired: ['muted', 'Retired'] };
+  const views = [['', `${all.filter(x => !x.progress || left(x)).length} running`], ['done', `${all.filter(x => x.progress && x.progress.done).length} done`], ['failed', `${all.filter(x => x.progress && x.progress.failed).length} with failures`], ['retired', `${(unRetired || []).length} retired`]];
   $('unChips').replaceChildren(...views.map(([k, t]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(unOnly === k), text: t, onclick: () => { unOnly = k; drawUninstalls(); } })));
   const n = all.filter(x => !x.progress || left(x)).length; $('segUninstallsN').textContent = n ? String(n) : ''; $('segUninstallsN').hidden = !n;
-  const shown = all.filter(x => unOnly === 'done' ? x.progress && x.progress.done : unOnly === 'failed' ? x.progress && x.progress.failed : true);
+  // Retired (2.80.62): the apps retired already - archived, out of Intune; Restore brings one back (the Retired apps dialog before).
+  const retiredRows = (unRetired || []).map(x => ({ kind: 'retired', name: x.name || x.id, id: x.id, since: x.retired, groups: [], progress: null, done: true }));
+  const shown = unOnly === 'retired' ? retiredRows : all.filter(x => unOnly === 'done' ? x.progress && x.progress.done : unOnly === 'failed' ? x.progress && x.progress.failed : true);
   const bar = p => { const t = Math.max(1, p.total); return el('span', { class: 'unbar', 'aria-hidden': 'true' }, el('i', { style: `width:${Math.round(100 * p.removed / t)}%` }), el('b', { style: `left:${Math.round(100 * p.removed / t)}%;width:${Math.round(100 * p.failed / t)}%` })); };
   const step = x => {
     const b = (text, title, run, cls) => el('button', { type: 'button', class: 'btn small' + (cls ? ' ' + cls : ''), text, title, onclick: run });
+    if (x.kind === 'retired') return b('Restore', 'Back in the catalog - not in Intune and without groups (its History shows them)', () => restoreRetired(x));
     if (x.kind === 'retire') return x.progress && x.progress.done ? b('Finish retire...', 'Every device reports it gone - delete it from Intune and archive it', () => openRetire(x.name), 'primary') : b('Retire...', 'How far it is, device by device', () => openRetire(x.name));
     if (x.progress && x.progress.failed) return b('See why...', 'The devices where the uninstall failed, with what Intune says', () => openStatus(x.name), 'primary');
     if (!x.inIntune) return b('Send to Intune...', 'Nothing is uninstalled until it is in Intune', () => openDeploy([x.name]));
     return b(x.kind === 'removal' ? 'Add devices...' : 'Groups...', x.kind === 'removal' ? 'Its group in the editor - the devices to take the program off' : 'Its uninstall groups in the editor', () => editAt(x.name, 'assign'));
   };
   $('unRows').replaceChildren(...(shown.length ? shown.map(x => el('tr', {},
-    el('td', {}, el('button', { type: 'button', class: 'linkish', text: x.name, title: 'Its page', onclick: () => openAppPage(x.name) }), el('span', { class: 'why', text: x.kind === 'retire' ? `being retired since ${x.since || '?'}` : x.kind === 'removal' ? 'its own uninstaller, every version' : 'its uninstall command, on these groups' })),
+    el('td', {}, x.kind === 'retired' ? el('span', { text: x.name }) : el('button', { type: 'button', class: 'linkish', text: x.name, title: 'Its page', onclick: () => openAppPage(x.name) }), el('span', { class: 'why', text: x.kind === 'retired' ? `retired ${x.since || ''} - archived, out of Intune` : x.kind === 'retire' ? `being retired since ${x.since || '?'}` : x.kind === 'removal' ? 'its own uninstaller, every version' : 'its uninstall command, on these groups' })),
     el('td', {}, el('span', { class: 'pill ' + kinds[x.kind][0], text: kinds[x.kind][1] })),
     el('td', {}, ...(x.groups.length ? x.groups.slice(0, 3).map(g => el('span', { class: 'gchip', text: g })) : [el('span', { class: 'muted', text: '-' })]), x.groups.length > 3 ? el('span', { class: 'muted', text: ` +${x.groups.length - 3}` }) : ''),
     el('td', { class: 'unprog' }, x.progress ? [bar(x.progress), el('span', { text: `${x.progress.removed} of ${x.progress.total} removed` }), el('span', { class: 'muted', text: [x.progress.failed ? ` · ${x.progress.failed} failed` : '', x.progress.pending ? ` · ${x.progress.pending} pending` : '', x.progress.still ? ` · ${x.progress.still} still have it` : '', x.progress.done ? ' · done' : ''].join('') })] : el('span', { class: 'muted', text: x.note || (instErr ? `not read: ${instErr}` : 'not read yet') })),
