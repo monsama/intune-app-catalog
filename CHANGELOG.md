@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.80.57
+
+- Settings > Apps & defaults: the default hardware minimums (disk, memory, CPUs, CPU speed) are one line, as in the app editor - open when one is set, the line says which.
+- Settings > Security: What it found shows once the lookup is on - with it off, the card only said so beside the switch itself.
+- Settings > Help & diagnostics: the Activity log starts folded (a large box with one line in it) and opens by itself when something is written to it.
 ## 2.80.56
 
 - Nothing cut while there is room: with the side panel open, the Apps list's stage ("Update availa...", "Rebuild packa...") and a newer or pilot version ("ilot 1.3.0") show whole - a version and its newer one stack.

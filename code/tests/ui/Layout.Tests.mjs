@@ -432,6 +432,29 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.57: Settings - the default hardware minimums one line, What it found only with the lookup on, the Activity log folded.
+  {
+    const label = 'settings folds';
+    const { page, errors, ctx } = await h.open({ browser, view: 'settings', viewport: { width: 1440, height: 900 }, answers: { '/api/software': { ok: true, items: [] } } });
+    try {
+      await page.evaluate(() => document.getElementById('stab-defaults').click()); await page.waitForTimeout(400);
+      const hw = await page.evaluate(() => ({ open: $('dHwFold').open, sum: $('dHwSum').textContent, disk: $('dDisk').checkVisibility(), time: $('dTime').checkVisibility() }));
+      await page.evaluate(() => { $('dHwFold').open = true; $('dMem').value = '4096'; $('dMem').dispatchEvent(new Event('input', { bubbles: true })); }); await page.waitForTimeout(100);
+      const hw2 = await page.evaluate(() => $('dHwSum').textContent);
+      check(!hw.open && hw.sum === '- none' && !hw.disk && hw.time && /memory 4096 MB/.test(hw2), `${label}: Apps & defaults folds the hardware minimums (none set) into one line that says what is set`, JSON.stringify({ hw, hw2 }));
+      await page.evaluate(() => document.getElementById('stab-security').click()); await page.waitForTimeout(600);
+      const sec = await page.evaluate(() => ({ off: !$('rpCve').checked, hidden: $('secFoundCard').hidden }));
+      await page.evaluate(() => { $('rpCve').checked = true; $('rpCve').dispatchEvent(new Event('change', { bubbles: true })); }); await page.waitForTimeout(100);
+      const sec2 = await page.evaluate(() => !$('secFoundCard').hidden);
+      check(sec.off && sec.hidden && sec2, `${label}: Security shows What it found only once the lookup is on`, JSON.stringify({ sec, sec2 }));
+      await page.evaluate(() => document.getElementById('stab-diagnostics').click()); await page.waitForTimeout(300);
+      const lg = await page.evaluate(() => ({ closed: !$('jobLogFold').open, head: !!$('jobLogFold').querySelector('summary h2') }));
+      await page.evaluate(() => { $('jobLog').textContent += '\n10:00 Test connection: ok'; }); await page.waitForTimeout(100);
+      const lg2 = await page.evaluate(() => $('jobLogFold').open);
+      check(lg.closed && lg.head && lg2, `${label}: Help & diagnostics' Activity starts folded and opens when something is written to it`, JSON.stringify({ lg, lg2 }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.55.1: one scale for buttons, pills and headings on every page, light and dark - a new rule that sets its own
   // height or heading weight shows up here.
   for (const dark of [false, true]) {

@@ -3353,3 +3353,11 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 #devChips { margin: 6px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; }
 /* 2.80.56: Permissions under the two columns with the cards' gap (Connection, now alone in its column, touched it). */
 #viewSettings .cols + .permcard { margin-top: 16px; }
+/* 2.80.57: Settings - the default hardware minimums one line; the Activity log a heading that opens. */
+#dHwFold { margin-top: 10px; }
+.logfold > summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; }
+.logfold > summary::-webkit-details-marker { display: none; }
+.logfold > summary h2 { display: inline; margin: 0; }
+.logfold > summary::before { content: "\25B8"; color: var(--muted); }
+.logfold[open] > summary::before { content: "\25BE"; }
+.logfold[open] > summary { margin-bottom: 10px; }
