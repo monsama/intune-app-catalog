@@ -1248,7 +1248,8 @@ input[type="file"]::file-selector-button { font: inherit; font-weight: 500; heig
 .btngroup > .btn:not([hidden]) + .btn { margin-left: -1px; }
 .btngroup > .btn:not([hidden]):first-child, .btngroup > [hidden]:first-child + .btn:not([hidden]), .btngroup > [hidden]:first-child + [hidden] + .btn:not([hidden]) { border-top-left-radius: var(--r-m); border-bottom-left-radius: var(--r-m); }
 .btngroup > .btn:last-child { border-top-right-radius: var(--r-m); border-bottom-right-radius: var(--r-m); }
-.btngroup > .btn:hover:not(:disabled), .btngroup > .btn:focus-visible { position: relative; z-index: 1; }
+.btngroup > .btn.primary { position: relative; z-index: 1; }
+.btngroup > .btn:hover:not(:disabled), .btngroup > .btn:focus-visible { position: relative; z-index: 2; }
 .btngroup > .btn.small { padding: 0 12px; font-size: 13px; }
 .btngroup > .recentbtn { width: 38px; }
 .view > .toolbar > .count { color: var(--muted); font-size: 12px; white-space: nowrap; }
@@ -1374,6 +1375,12 @@ input.preview, textarea.preview { background: var(--bd2); color: var(--muted); c
 .scriptdlg .setab:first-child { border-radius: var(--r-m) 0 0 var(--r-m); }
 .scriptdlg .setab:last-child { border-radius: 0 var(--r-m) var(--r-m) 0; }
 .scriptdlg .setab:only-child { border-radius: var(--r-m); }
+/* The open one on top of its neighbours: the next tab's border covered its right edge (it showed grey, not blue). */
+.scriptdlg .setab[aria-pressed="true"] { position: relative; z-index: 1; }
+.scriptdlg .setab:focus-visible { position: relative; z-index: 2; }
+/* The detection rule (2.80.54): not a file - set apart from the files, in the page's font, with a dashed border. */
+.scriptdlg .setabs .setab.setrule { margin-left: 10px; border-style: dashed; border-radius: var(--r-m); font: 12.5px var(--ui); }
+.scriptdlg .setabs .setab:has(+ .setrule) { border-top-right-radius: var(--r-m); border-bottom-right-radius: var(--r-m); }
 /* Tables with a row or two don't stretch to an empty band. */
 .gtable, dialog .tablewrap { min-height: 0; }
 /* Up to 1600px the Source column (also in the side panel) isn't shown at all - before, it went only when the panel

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.54
+
+- The code editor's tabs: the app's detection rule beside its package files (Install.ps1, Uninstall.ps1, ...) when it is a script - one click from the install script to the detection and back. It is no file: it goes into the app's settings with Apply, so its tab is set apart - in the page's font, with a dashed border, a little gap. Going on to a file applies what was typed (asked first, Discard drops it) and keeps the editor open. Shown for the app open in the app editor, with its detection a script of its own or edited as text (a generated one shows read-only).
+- The open file's tab (and a highlighted button in a joined group - Releases' Release all) shows its blue border on both sides: the next tab, joined 1 px over it, covered its right edge in grey.
 ## 2.80.53
 
 - The editor's detection script is a plain field again, as the install and uninstall commands are - their colours are in the code editor (Open in the code editor). The colours under the field (2.80.47) broke on a selection: the browser's own selection colour covered them in bars.
