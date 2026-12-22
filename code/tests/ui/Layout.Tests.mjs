@@ -218,6 +218,13 @@ try {
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
       const name = await page.evaluate(() => { const a = apps[0]; a.requiredFor = []; a.availableFor = []; a.uninstallFor = []; a.neededBy = []; a.msHint = ''; a.hasAppId = false; a.unsent = ''; a.testGroup = ''; state.configured = true; return a.name; });
+      // 2.80.61: Use other groups... - the app's Groups tab, for groups that are in Entra ID already; the dialog closes.
+      await page.evaluate(n => { window.__editAt = []; const o = editAt; editAt = (x, at) => { window.__editAt.push(x + ':' + at); }; window.__editAtOrig = o; openStdGroups([n], false); }, name);
+      await page.waitForSelector('#dlgStdGroups[open]'); await page.waitForTimeout(200);
+      const shownOther = await page.evaluate(() => !document.getElementById('stdOtherRow').hidden && document.getElementById('stdOther').getBoundingClientRect().width > 0);
+      await page.click('#stdOther'); await page.waitForTimeout(200);
+      const other = await page.evaluate(() => { const r = { open: document.getElementById('dlgStdGroups').open, at: window.__editAt.join('|') }; editAt = window.__editAtOrig; return r; });
+      check(shownOther && !other.open && other.at === name + ':assign', `${label}: Standard groups - Use other groups... opens the app's Groups tab`, JSON.stringify({ shownOther, other }));
       const flow = page.evaluate(n => makeReady([n]), name);
       await page.waitForSelector('#dlgStdGroups[open]');
       await page.click('#btnStdGo');
@@ -554,7 +561,9 @@ try {
   // height or heading weight shows up here.
   for (const dark of [false, true]) {
     const label = `standards${dark ? ' dark' : ''}`;
-    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark });
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: { '/api/software': { ok: true, connected: true, wingetRead: true, cveOn: false, items: [
+      { name: 'Logi Options+', publisher: 'Logitech', devices: 2, versions: [{ id: 'l1', version: '1.0', devices: 1 }, { id: 'l2', version: '1.1', devices: 1 }], app: '', outdated: 2, winget: { id: 'Logitech.OptionsPlus', version: '3.10.1050079', lags: false } },
+      { name: 'KeePass Password Safe 2.61', publisher: 'Dominik Reichl', devices: 2, versions: [{ id: 'k1', version: '2.61', devices: 2 }], app: '', suggest: 'KeePass' }] } } });
     try {
       await page.addScriptTag({ content: readFileSync(new URL('./layout/gaps.js', import.meta.url), 'utf8') });
       const probe = () => {
@@ -579,6 +588,20 @@ try {
           const off = ((top + bottom) / 2) - (box.top + box.height / 2);
           if (Math.abs(off) > 2) bad.push(`off-centre ${off.toFixed(1)}px ${name(x)}`);
         }
+        // 2.80.61: a pill on the middle line of the words beside it (Software's "x in winget" sat lower than "2 versions") -
+        // every visible pill with text next to it in the same box, its middle within 1px of theirs (1.5px here was 3 on Windows).
+        for (const p of document.querySelectorAll('.pill')) {
+          if (!vis(p) || !p.parentElement) continue;
+          const pb = p.getBoundingClientRect(); if (pb.bottom < 0 || pb.top > innerHeight) continue;
+          for (const sib of [p.previousSibling, p.nextSibling]) {
+            if (!sib || (sib.nodeType === 1 && (sib.classList.contains('pill') || !sib.offsetParent || getComputedStyle(sib).display === 'block'))) continue;
+            if (!(sib.textContent || '').trim()) continue;
+            const r = document.createRange(); r.selectNodeContents(sib); const ls = [...r.getClientRects()].filter(q => q.height > 0 && q.width > 0);
+            if (ls.length !== 1 || ls[0].bottom < pb.top || ls[0].top > pb.bottom) continue;   // wrapped, or on another line
+            const off = (ls[0].top + ls[0].height / 2) - (pb.top + pb.height / 2);
+            if (Math.abs(off) > 1) bad.push(`pill off its line ${off.toFixed(1)}px ${name(p)}`);
+          }
+        }
         // And nothing touching (gaps.js): a field and the chips under it had 0 px between them.
         if (window.__gapProbe) bad.push(...window.__gapProbe().map(x => 'touching ' + x));
         return bad;
@@ -590,6 +613,8 @@ try {
       }
       await page.evaluate(() => openAppPage(apps[0].name, 'overview')); await page.waitForTimeout(900);
       bad.push(...(await page.evaluate(probe)).map(x => 'apppage: ' + x));
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(900);
+      bad.push(...(await page.evaluate(probe)).map(x => 'software: ' + x));
       await page.evaluate(() => openAppPage('Mozilla Firefox', 'devices')); await page.waitForTimeout(1200);
       bad.push(...(await page.evaluate(probe)).map(x => 'app devices: ' + x));
       await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);

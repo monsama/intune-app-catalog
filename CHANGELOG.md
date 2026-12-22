@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.61
+
+- Promote and the ring decisions: a release's install counts are read from its devices' install report when Intune refuses its summary (Bad Request for some apps) - the Promote dialog said "The pilot's install counts couldn't be read".
+- Apps > Software about 20 times faster to work out: the suggestions which catalog app a program looks like took about 5 ms a program - a minute for a large inventory, while the page said Intune answered slowly. The wait now says a large one takes a while.
+- Apps > Software: "x in winget" on the middle line of the versions beside it (it sat lower). The layout check now finds a pill off the line of the words beside it, anywhere.
+- Apps: the Uninstalls count looks like the Releases one (same size, corners and weight).
+- Standard groups (Prepare deployment): "Use other groups..." opens the app's Groups tab - for groups that are in Entra ID already.
+
 ## 2.80.60
 
 - Apps > Uninstalls: every uninstall in one place, beside Releases - a program taken off devices (a "Remove ..." app from Devices > Software: its devices where it is gone), a catalog app with an Uninstall group (only those groups' members counted - its Required devices keep it on purpose) and an app being retired. Each with its groups, how far it is (removed, failed, pending, still there) and its next step: Add devices, See why, Finish retire, Send to Intune. The segment counts the ones still running.

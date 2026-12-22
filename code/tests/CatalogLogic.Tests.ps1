@@ -356,6 +356,7 @@ $testableFunctionNames = @(
     "Get-RetireGroups",
     "Get-RetireProgress",
     "Get-UninstallGroupProgress",
+    "Get-InstallCountsFromRows",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4336,6 +4337,17 @@ $nsisRun = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 
 Assert-True ($gitRun.Count -eq 1 -and $gitRun[0] -eq 'C:\Program Files\Git\unins000.exe|/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -and $gitRun2[0] -eq $gitRun[0] -and $nsisRun[0] -eq 'C:\Program Files\Git\uninst.exe|/S') "Remove from devices (2.80.61): an Inno Setup uninstaller quite silent - its /SILENT or none; NSIS keeps /S" (@($gitRun) + @($gitRun2) + @($nsisRun) -join ' / ')
 $oneInno = New-InstalledAppUninstallScript -DisplayName 'Git' -ExeKind ''
 Assert-True ($oneInno.Contains('unins\d{3}') -and $oneInno -match "VERYSILENT /SUPPRESSMSGBOXES") "Uninstall.ps1 for one program: an Inno Setup uninstaller quite silent too" ""
+
+# 2.80.61: a release's install counts from its devices' rows when Intune refuses installSummary (Bad Request) - the
+# Promote dialog and the ring decisions said "couldn't be read".
+$ic = Get-InstallCountsFromRows @([pscustomobject]@{ State = 'Installed' }, [pscustomobject]@{ State = 'Installed' }, [pscustomobject]@{ State = 'Failed' }, [pscustomobject]@{ State = 'Install pending' }, [pscustomobject]@{ State = 'Not installed' }, [pscustomobject]@{ State = 'Uninstall failed' }, $null)
+Assert-True ($ic.installed -eq 2 -and $ic.failed -eq 2 -and $ic.pending -eq 1 -and $ic.notInstalled -eq 1) "Install counts from the report's rows: installed, failed (any failure), pending, not installed"
+
+# 2.80.61: the suggestions fast enough for a large inventory - 3000 programs against 120 apps took 15 s (about a minute
+# for a tenant's 10 000 entries); now well under a second here - 10 s is the limit, for slow CI machines.
+$sgApps = 1..120 | ForEach-Object { [pscustomobject]@{ appName = "Zeta$_ Studio" } }; $sgCache = @{}
+$sgT = [Diagnostics.Stopwatch]::StartNew(); foreach ($i in 1..3000) { [void](Get-SoftwareLinkSuggestion -Name "Some Program $i Helper (x64)" -Apps $sgApps -Cache $sgCache) }; $sgT.Stop()
+Assert-True ($sgT.Elapsed.TotalSeconds -lt 10 -and (Get-SoftwareLinkSuggestion -Name 'Zeta7 Studio 2.1' -Apps $sgApps -Cache $sgCache) -eq 'Zeta7 Studio') "Software suggestions: 3000 programs in under 10 s, and still the right app ($([int]$sgT.Elapsed.TotalSeconds) s)"
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

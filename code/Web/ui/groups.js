@@ -637,6 +637,7 @@ async function openStdGroups(names, fromEditor, opts = {}) {
   $('stdFind').value = ''; memberDrop('std').close(); sgRenderAdd();
   const inIntune = names.some(n => { const a = apps.find(x => x.name === n); return a && a.hasAppId; });
   // Prepare deployment sends them itself, after this step.
+  $('stdOtherRow').hidden = names.length !== 1 || !!fromEditor;
   $('stdPushRow').hidden = !inIntune || !!sg.then; $('stdPush').checked = true;
   if (!$('btnStdGo').dataset.text) $('btnStdGo').dataset.text = $('btnStdGo').textContent;
   $('btnStdGo').textContent = sg.then ? 'Continue' : $('btnStdGo').dataset.text;
@@ -760,6 +761,8 @@ $('btnStdGroupsOff').addEventListener('click', () => {
 });
 
 // Closed without Continue: Prepare deployment stops there.
+// 2.80.61: other groups than its own - existing ones, on the app's Groups tab (one app only).
+$('stdOther').addEventListener('click', () => { const n = sg && sg.names.length === 1 ? sg.names[0] : ''; $('dlgStdGroups').close(); if (n) editAt(n, 'assign'); });
 $('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
 
 // ---------------------------------------------------------------- the bar between list and group (2.38.132)
@@ -1227,9 +1230,10 @@ function drawSoftware() {
     const open = swOpen === x.name;
     out.push(el('tr', { class: 'swrow' + (open ? ' open' : ''), tabindex: '0', title: 'Show its versions and the devices they are on', onclick: () => { swOpen = open ? '' : x.name; drawSoftware(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swOpen = open ? '' : x.name; drawSoftware(); } } },
       el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'wrapany muted' }, swPub(x.publisher)), el('td', { text: String(x.devices) }),
-      el('td', {}, x.versions.length === 1 ? swVer(x.versions[0].version) : el('span', { text: `${x.versions.length} versions` }),
+      // 2.80.61: one line, centred - the pill sat 1.5px (Windows: 3px) below the words beside it.
+      el('td', {}, el('span', { class: 'vline' }, x.versions.length === 1 ? swVer(x.versions[0].version) : el('span', { text: `${x.versions.length} versions` }),
         // 2.80.27: winget has a newer one - on how many devices it is older.
-        x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
+        x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : '')),
       el('td', {}, swRisk(x)),
       el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `${x.app} - ${swHowText[x.how] || 'by its name'}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })
         : x.suggest ? el('span', { class: 'muted swsug', text: `looks like ${x.suggest}?`, title: 'Open the row to link it' }) : '')));

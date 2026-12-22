@@ -3782,6 +3782,23 @@ function Global:Get-UninstallGroupProgress {
     return [ordered]@{ total = $total; removed = $removed; failed = $failed; still = $still; pending = $pending; done = [bool]($total -and $removed -eq $total) }
 }
 
+function Global:Get-InstallCountsFromRows {
+    <#
+      Pure (2.80.61): an app's install counts from its install status report's device rows (State as the report shows
+      it) - what Intune's installSummary gives, when that one is refused (Bad Request for some apps): @{ installed;
+      failed; pending; notInstalled }.
+    #>
+    param($Rows)
+    $c = [ordered]@{ installed = 0; failed = 0; pending = 0; notInstalled = 0 }
+    foreach ($r in @($Rows)) {
+        if (-not $r) { continue }
+        $s = ([string]$r.State).Trim()
+        if ($s -match 'fail|error') { $c.failed++ } elseif ($s -match '^installed$') { $c.installed++ }
+        elseif ($s -match 'pending|progress|download|waiting|unknown') { $c.pending++ } else { $c.notInstalled++ }
+    }
+    return $c
+}
+
 function Global:ConvertFrom-WingetInstallerUrl {
     <#
       Pure: the installer link in "winget show" output ('' when there's none).
@@ -5565,17 +5582,27 @@ function Global:Get-SoftwareLinkSuggestion {
     # -Cache: a hashtable kept across calls (an app's words worked out once, not for each of hundreds of programs).
     param([string]$Name, [object[]]$Apps, [hashtable]$Cache = $null)
     $common = @('microsoft', 'windows', 'app', 'apps', 'the', 'for', 'and', 'client', 'software', 'tool', 'tools', 'edition', 'bit', 'x64', 'x86', 'version', 'setup', 'installer', 'runtime', 'default', 'defaults', 'remove', 'settings', 'config')
-    $words = { param($t) @([regex]::Matches(([string]$t).ToLowerInvariant(), '[a-z][a-z0-9+]{2,}') | ForEach-Object { $_.Value } | Where-Object { $common -notcontains $_ } | Select-Object -Unique) }
-    $have = @(& $words $Name)
+    # Plain loops and sets (2.80.61): the pipelines took about 5 ms a program - a minute for a tenant's 10 000 entries,
+    # while Software said Intune answered slowly.
+    $skip = [System.Collections.Generic.HashSet[string]]::new([string[]]$common)
+    $words = { param($t) $set = [System.Collections.Generic.List[string]]::new()
+        foreach ($m in [regex]::Matches(([string]$t).ToLowerInvariant(), '[a-z][a-z0-9+]{2,}')) { $w = $m.Value; if (-not $skip.Contains($w) -and -not $set.Contains($w)) { $set.Add($w) } }
+        , $set.ToArray() }
+    $have = [System.Collections.Generic.HashSet[string]]::new([string[]](& $words $Name))
     if (-not $have.Count) { return '' }
     # Not one of the removal apps (sweep 2.80.32: "Remove KeePass Password Safe" was offered for KeePass on devices).
-    $fit = @(@($Apps) | Where-Object { $_ -and $_.appName -and [string]$_.appName -notmatch '^Remove ' } | ForEach-Object {
-            $an = [string]$_.appName
-            $need = if ($null -ne $Cache -and $Cache.ContainsKey($an)) { @($Cache[$an]) } else { @(& $words $an) }
-            if ($null -ne $Cache -and -not $Cache.ContainsKey($an)) { $Cache[$an] = $need }
-            if ($need.Count -and -not @($need | Where-Object { $have -notcontains $_ }).Count) { [pscustomobject]@{ App = [string]$_.appName; Score = $need.Count } } } | Sort-Object Score -Descending)
-    if (-not $fit.Count -or ($fit.Count -gt 1 -and $fit[0].Score -eq $fit[1].Score)) { return '' }
-    return $fit[0].App
+    $best = ''; $bestScore = 0; $tie = $false
+    foreach ($ap in @($Apps)) {
+        if (-not $ap -or -not $ap.appName) { continue }
+        $an = [string]$ap.appName; if ($an -match '^Remove ') { continue }
+        if ($null -ne $Cache -and $Cache.ContainsKey($an)) { $need = $Cache[$an] } else { $need = & $words $an; if ($null -ne $Cache) { $Cache[$an] = $need } }
+        if (-not $need.Count) { continue }
+        $all = $true; foreach ($w in $need) { if (-not $have.Contains($w)) { $all = $false; break } }
+        if (-not $all) { continue }
+        if ($need.Count -gt $bestScore) { $best = $an; $bestScore = $need.Count; $tie = $false } elseif ($need.Count -eq $bestScore) { $tie = $true }
+    }
+    if (-not $bestScore -or $tie) { return '' }
+    return $best
 }
 
 function Global:Get-SoftwareOutdated {
