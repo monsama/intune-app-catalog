@@ -394,6 +394,44 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.56: the other pages simplified - nothing cut with the side panel open, Send all waiting in the toolbar, Releases
+  // quiet where nothing runs, the device's head and list, a group's lone role count, Settings' prerequisites beside Connection.
+  {
+    const label = 'simplified pages';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: { '/api/app-check': { ok: true, findings: [], checked: [] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      const tb = await page.evaluate(() => { const b = document.querySelector('#sendAllBox .sendall'); return { inBar: !!(b && b.closest('.toolbar')), primary: !!(b && b.classList.contains('primary')) }; });
+      check(tb.inBar && !tb.primary, `${label}: Send all waiting is in the toolbar beside Send to Intune - not a second blue button`, JSON.stringify(tb));
+      await page.evaluate(() => { selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(800);
+      const cut = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.stagecol .pill, #grid .vcell .pill.newer')].filter(p => p.offsetParent && (p.scrollWidth > p.clientWidth + 1 || p.getBoundingClientRect().right > p.closest('td').getBoundingClientRect().right + 1)).map(p => p.textContent));
+      check(!cut.length, `${label}: with the side panel open a stage and a newer or pilot version show whole`, JSON.stringify(cut));
+      // Releases: no green Everyone on every row; the column says Older.
+      await page.evaluate(() => { selected.clear(); updatePanel(); showView('updates'); }); await page.waitForTimeout(900);
+      const rel = await page.evaluate(() => ({ greens: [...document.querySelectorAll('#gridBody .rollcell .pill.ok')].filter(p => p.textContent === 'Everyone').length, quiet: [...document.querySelectorAll('#gridBody .rollcell .muted')].some(x => x.textContent === 'everyone'), older: [...document.querySelectorAll('#grid th')].some(t => t.textContent.trim() === 'Older') }));
+      check(!rel.greens && rel.quiet && rel.older, `${label}: Releases says "everyone" quietly where no release runs; its column is Older`, JSON.stringify(rel));
+      // An app's check: no "Checked: ." when the answer names none.
+      await page.evaluate(() => openAppPage('Mozilla Firefox', 'overview')); await page.waitForTimeout(1200);
+      const ck = await page.evaluate(() => document.getElementById('apBody').textContent.includes('Checked: .'));
+      check(!ck, `${label}: an app's check doesn't say "Checked: ." when it names nothing`);
+      // A device: Help the user... in More; the group an app comes through under its role; short chip labels.
+      await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);
+      await page.click('#btnDevMore'); await page.waitForTimeout(200);
+      const dev = await page.evaluate(() => ({ helpOut: !!$('btnDevHelp').offsetParent, inMenu: [...document.querySelectorAll('.menu:not([hidden]) [role=menuitem]')].some(b => /Help the user/.test(b.textContent)), sum: !!$('btnDevSummary').offsetParent,
+        via: (() => { const w = document.querySelector('#devApps td.devassign .why'); return w ? getComputedStyle(w).display : ''; })(), chips: [...document.querySelectorAll('#devChips .chip')].map(c => c.firstChild.textContent.trim()) }));
+      await page.keyboard.press('Escape');
+      check(!dev.helpOut && dev.inMenu && dev.sum && dev.via === 'block' && dev.chips.includes('Not synced 7+ days'), `${label}: a device's Help the user... is in More (Error summary stays out), its app's group under the role, short chip labels`, JSON.stringify(dev));
+      // Groups: one role only - no lone "Required 17" over the table.
+      await page.evaluate(() => { showView('groups'); openGroup('intune-appgroup-win-device-standard'); }); await page.waitForTimeout(900);
+      const gr = await page.evaluate(() => { const roles = new Set([...document.querySelectorAll('#gUses tr td:nth-child(2)')].map(t => t.textContent.trim()).filter(Boolean)); return { roles: roles.size, chips: $('gRoles').hidden ? 0 : $('gRoles').children.length }; });
+      check(gr.roles > 1 ? gr.chips === gr.roles : gr.chips === 0, `${label}: a group's role counts only when it has two or more roles`, JSON.stringify(gr));
+      // Settings: Prerequisites in the column beside Connection, under the setup guide.
+      await page.evaluate(() => showView('settings')); await page.waitForTimeout(500);
+      const st = await page.evaluate(() => { const pre = $('btnPrereqCheck').closest('article'), guide = $('guideCard'); return { same: pre.parentElement === guide.parentElement, after: guide.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING ? true : false }; });
+      check(st.same && st.after, `${label}: Prerequisites sits under the setup guide, beside Connection`, JSON.stringify(st));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.55.1: one scale for buttons, pills and headings on every page, light and dark - a new rule that sets its own
   // height or heading weight shows up here.
   for (const dark of [false, true]) {

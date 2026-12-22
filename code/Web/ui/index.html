@@ -60,7 +60,7 @@
   <!-- ============ Apps ============ -->
   <section class="view" id="viewApps">
     <div class="toolbar">
-      <input type="search" id="search" placeholder="Search apps or group:name" aria-label="Search apps; group:name shows the apps assigned to a group" title="Searches names and Winget IDs. group:SG-Sales shows the apps assigned to a group whose name contains SG-Sales." autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
+      <input type="search" id="search" placeholder="Search apps" aria-label="Search apps; group:name shows the apps assigned to a group" title="Searches names and Winget IDs. group:SG-Sales shows the apps assigned to a group whose name contains SG-Sales." autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
       <select id="filter" aria-label="Show">
         <optgroup label="Show">
           <option value="all">All apps</option>
@@ -118,6 +118,7 @@
       <span class="wnote" id="whereNote" role="status"></span>
       <span class="wnote relonly" id="updNote" role="status">Apps with managed updates: what version everyone has, what is in pilot, and what's new.</span>
       <span class="spacer"></span>
+      <div id="sendAllBox"></div>
       <div class="btngroup" role="group" aria-label="The selected apps">
         <button class="btn" id="btnEditApp" disabled hidden title="Edit the selected app in the catalog (double-click a row does the same)">Edit</button>
         <button class="btn" id="btnDeploy" disabled title="Create or update the selected apps in Intune - settings, package and groups">Send to Intune</button>
@@ -143,7 +144,6 @@
       <div class="where" id="whereBar" role="group" aria-label="The catalog and Intune" hidden></div>
       <div class="viewchips where" id="viewChips" role="group" aria-label="Views - click one to show only those apps"></div>
       <div class="updbar" id="findHint" hidden><span id="findHintText" role="status"></span><button class="btn small" id="btnFindOpen" type="button" title="Every finding, also those about apps the catalog doesn't have - with the fixes">Open Checks...</button><button class="btn small" id="btnFindRun" type="button" title="Compare the catalog with Intune again">Run checks</button></div>
-      <div id="sendAllBox"></div>
     <div class="banner warn slim" id="tenantBanner" role="region" aria-label="App IDs not in this tenant" hidden>
       <span id="tenantBannerText"></span>
       <button class="btn small" id="btnTenantShow" title="Show only the apps whose App ID this tenant doesn't know">Show them</button>
@@ -169,7 +169,7 @@
           <th data-sort="sent" title="What was last sent to Intune from here, and when - the package, its settings or its groups. Hover for all three.">Sent to Intune</th>
           <th data-sort="installed" title="How many devices have it installed, failed or pending - from Intune, read at most every 10 minutes. Click a bar for the devices.">Installed</th>
           <th data-sort="rollout" class="relcol" title="Where its release stands - pilot, rings, everyone (Releases)">Rollout</th>
-          <th data-sort="older" class="relcol" title="Devices with an older version (Intune's inventory) - Bring up to date">On older versions</th>
+          <th data-sort="older" class="relcol" title="Devices on an older version (Intune's inventory) - Bring up to date">Older</th>
           <th title="Its next step - the same as on its page"><span class="sr">Next step</span></th>
         </tr></thead>
         <tbody id="gridBody"></tbody>
@@ -491,17 +491,6 @@
           <p class="formerror" id="siError" hidden></p>
           <div class="actions"><button class="btn primary" id="btnSiSave">Save</button></div>
         </article>
-        <!-- The server version brings the module in its image: nothing to check or install there. -->
-        <article class="card desktoponly">
-          <h2>Prerequisites</h2>
-          <p class="sub" id="prereqText">The Microsoft.Graph.Authentication PowerShell module, in each PowerShell this app uses.</p>
-          <ul class="prereqs" id="prereqRows"></ul>
-          <div class="actions">
-            <button class="btn" id="btnPrereqCheck" title="Look for the Microsoft Graph module in each PowerShell again">Check</button>
-            <button class="btn primary" id="btnPrereqInstall" hidden title="Install the Microsoft Graph module where it is missing (current user, from the PowerShell Gallery)">Install missing</button>
-          </div>
-          <p class="sub" data-server-text="The PowerShell modules the app needs - they come with the server version's image.">Installs from the PowerShell Gallery for your user account only - no admin rights, but internet access.</p>
-        </article>
       </div>
       <div class="col">
         <article class="card" id="guideCard">
@@ -532,6 +521,17 @@
               </section>
             </div>
           </details>
+        </article>
+        <!-- 2.80.56: under the setup guide - the column beside Connection stood empty. The server version brings the module in its image: nothing to check or install there. -->
+        <article class="card desktoponly">
+          <h2>Prerequisites</h2>
+          <p class="sub" id="prereqText">The Microsoft.Graph.Authentication PowerShell module, in each PowerShell this app uses.</p>
+          <ul class="prereqs" id="prereqRows"></ul>
+          <div class="actions">
+            <button class="btn" id="btnPrereqCheck" title="Look for the Microsoft Graph module in each PowerShell again">Check</button>
+            <button class="btn primary" id="btnPrereqInstall" hidden title="Install the Microsoft Graph module where it is missing (current user, from the PowerShell Gallery)">Install missing</button>
+          </div>
+          <p class="sub" data-server-text="The PowerShell modules the app needs - they come with the server version's image.">Installs from the PowerShell Gallery for your user account only - no admin rights, but internet access.</p>
         </article>
         <article class="card" id="checklistCard" hidden>
           <h2>Setup checklist</h2>

@@ -574,7 +574,7 @@ async function fillAppCheck(a, box) {
       (cv.items || []).length ? el('ul', { class: 'cvelist' }, ...cv.items.map(c => el('li', {}, el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: c.id }),
         el('span', { class: 'pill ' + (c.score >= 7 ? 'err' : c.score >= 4 ? 'warn' : 'info'), text: `CVSS ${c.score}` }), el('span', { class: 'muted', text: ' ' + c.text })))) : '');
   }
-  box.replaceChildren(head, el('p', { class: 'ckhead' }, el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', el('span', { class: 'muted', text: `Checked: ${(r.checked || []).join(', ')}.` })),
+  box.replaceChildren(head, el('p', { class: 'ckhead' }, el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : ''),   // 2.80.56: not "Checked: ." when the answer names none
     items.length ? el('ul', { class: 'cklist' }, ...items) : '', cve);
 }
 function panelSections(p, s, into) {
@@ -996,7 +996,7 @@ function renderWhere() {
   const io = intuneOnly(), f = $('filter').value;
   const waiting = pendingSends().names.length;
   // 2.64.0: beside the views, its own box (in the counts' row it pushed the views onto a second line).
-  $('sendAllBox').replaceChildren(waiting ? el('button', { type: 'button', class: 'btn small primary sendall', title: 'Send every app\'s changed settings, assignments and new packages to Intune - one card, a step per kind', onclick: sendAllPending, text: `Send all waiting (${waiting})` }) : '');
+  $('sendAllBox').replaceChildren(waiting ? el('button', { type: 'button', class: 'btn sendall', title: 'Send every app\'s changed settings, assignments and new packages to Intune - one card, a step per kind', onclick: sendAllPending, text: `Send all waiting (${waiting})` }) : '');
   const chip = (n, label, cls, pressed, title, onclick) => el('button', { type: 'button', class: 'wchip ' + (cls || ''), 'aria-pressed': String(!!pressed), title, onclick }, el('b', { text: String(n) }), el('span', { text: label }));
   bar.replaceChildren(
     chip(inCat, 'in the catalog', '', f === 'all' && !showIntuneOnly, 'Every app the catalog manages - click to show them all', () => { $('filter').value = 'all'; showIntuneOnly = false; renderApps(); updateViewButtons(); }),

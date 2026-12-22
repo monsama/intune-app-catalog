@@ -2984,7 +2984,8 @@ function rolloutCell(a) {
       verdict ? el('span', { class: 'pill ' + verdict[0], text: verdict[1], title: p.reason || '' }) : el('span', { class: 'muted', text: '(no counts yet)' }));
   }
   if (!u.managed) return cell(el('span', { class: 'muted', text: { winget: 'winget\'s newest', office: 'channel', store: 'Store', noversion: 'no version' }[u.refKind] || 'not managed', title: 'Updates aren\'t managed - turn them on to release versions to the pilot first' }));
-  return cell(el('span', { class: 'pill ok', text: 'Everyone' }), u.available ? el('span', { class: 'pill info newer', text: '→ ' + u.available, title: `${u.available} is ready to release` }) : '');
+  // 2.80.56: no release running - quiet words, not a green pill on every row (only a running release stands out).
+  return cell(el('span', { class: 'muted', text: 'everyone', title: 'No release running - every group has the pinned version' }), u.available ? el('span', { class: 'pill info newer', text: '→ ' + u.available, title: `${u.available} is ready to release` }) : '');
 }
 function versionCell(a) {
   const pilot = a.pilotVersion ? el('span', { class: 'pill warn newer', text: 'pilot ' + a.pilotVersion, title: `${a.pilotVersion} is released to the pilot groups. Its Versions (side panel) - Promote gives it to everyone.` }) : '';
