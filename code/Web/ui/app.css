@@ -3432,7 +3432,8 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 /* 2.80.60: badges less round - the corners of the buttons and tags (6px), not a pill. */
 .pill, #gridBody td.stagecol .pill:is(.ok, .warn, .err, .info, .muted), #apStage .pill:is(.ok, .warn, .err, .info, .muted), #dlgApp .readychip { border-radius: 6px; }
 /* 2.80.60: Apps > Uninstalls. */
-.segbtn .segn { margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; background: var(--accent-soft); color: var(--info); }
+/* 2.80.61: the same count badge as Releases' (its ::after) - one size, corner and weight. */
+.segbtn .segn { margin: 0; min-width: 18px; padding: 0 5px; border-radius: var(--r-s); font-size: 11px; font-weight: 600; line-height: 18px; text-align: center; background: var(--accent-soft); color: var(--info); }
 #unPane { padding: 16px 18px; } #unChips { margin: 8px 0 12px; display: flex; gap: 6px; flex-wrap: wrap; }
 .untable td { vertical-align: middle; } .untable td .why { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
 .untable td .gchip { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border: 1px solid var(--bd); border-radius: 6px; background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }

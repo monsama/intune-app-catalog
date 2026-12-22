@@ -637,6 +637,7 @@ async function openStdGroups(names, fromEditor, opts = {}) {
   $('stdFind').value = ''; memberDrop('std').close(); sgRenderAdd();
   const inIntune = names.some(n => { const a = apps.find(x => x.name === n); return a && a.hasAppId; });
   // Prepare deployment sends them itself, after this step.
+  $('stdOtherRow').hidden = names.length !== 1 || !!fromEditor;
   $('stdPushRow').hidden = !inIntune || !!sg.then; $('stdPush').checked = true;
   if (!$('btnStdGo').dataset.text) $('btnStdGo').dataset.text = $('btnStdGo').textContent;
   $('btnStdGo').textContent = sg.then ? 'Continue' : $('btnStdGo').dataset.text;
@@ -760,6 +761,8 @@ $('btnStdGroupsOff').addEventListener('click', () => {
 });
 
 // Closed without Continue: Prepare deployment stops there.
+// 2.80.61: other groups than its own - existing ones, on the app's Groups tab (one app only).
+$('stdOther').addEventListener('click', () => { const n = sg && sg.names.length === 1 ? sg.names[0] : ''; $('dlgStdGroups').close(); if (n) editAt(n, 'assign'); });
 $('dlgStdGroups').addEventListener('close', () => { if (sg && sg.then && !sg.went) { const t = sg.then; sg.then = null; t(null); } });
 
 // ---------------------------------------------------------------- the bar between list and group (2.38.132)

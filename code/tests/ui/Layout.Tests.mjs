@@ -218,6 +218,13 @@ try {
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
       const name = await page.evaluate(() => { const a = apps[0]; a.requiredFor = []; a.availableFor = []; a.uninstallFor = []; a.neededBy = []; a.msHint = ''; a.hasAppId = false; a.unsent = ''; a.testGroup = ''; state.configured = true; return a.name; });
+      // 2.80.61: Use other groups... - the app's Groups tab, for groups that are in Entra ID already; the dialog closes.
+      await page.evaluate(n => { window.__editAt = []; const o = editAt; editAt = (x, at) => { window.__editAt.push(x + ':' + at); }; window.__editAtOrig = o; openStdGroups([n], false); }, name);
+      await page.waitForSelector('#dlgStdGroups[open]'); await page.waitForTimeout(200);
+      const shownOther = await page.evaluate(() => !document.getElementById('stdOtherRow').hidden && document.getElementById('stdOther').getBoundingClientRect().width > 0);
+      await page.click('#stdOther'); await page.waitForTimeout(200);
+      const other = await page.evaluate(() => { const r = { open: document.getElementById('dlgStdGroups').open, at: window.__editAt.join('|') }; editAt = window.__editAtOrig; return r; });
+      check(shownOther && !other.open && other.at === name + ':assign', `${label}: Standard groups - Use other groups... opens the app's Groups tab`, JSON.stringify({ shownOther, other }));
       const flow = page.evaluate(n => makeReady([n]), name);
       await page.waitForSelector('#dlgStdGroups[open]');
       await page.click('#btnStdGo');

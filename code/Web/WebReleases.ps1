@@ -468,8 +468,7 @@ function Global:Complete-WebAdvance {
     # The counts it enters the ring with (2.73.0): the new ring is judged by what is added from here - the earlier rings'
     # installs no longer make up its minimum, nor water its failures down. Not read: judged on the totals, as before.
     $id = [string]$pilot.appId; $base = ''
-    try { $sum = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id/installSummary" }.GetNewClosure()
-        if ($sum.ok) { $base = "$([int]$sum.value.installedDeviceCount)/$([int]$sum.value.failedDeviceCount)" } } catch { $base = '' }
+    try { $sum = Get-WebReleaseCounts $id; if ($sum.ok) { $base = "$([int]$sum.counts.installed)/$([int]$sum.counts.failed)" } } catch { $base = '' }
     $pilot | Add-Member -NotePropertyName ringBase -NotePropertyValue $base -Force
     Write-WebAppFile -App $a
     Write-Log "[OK] $($a.appName) $($pilot.version) is in ring $($next + 1) of $($rings.Count) ($($rings[$next].Name)) now."
@@ -694,14 +693,28 @@ function Global:Get-WebInstallerInfo {
     return $info
 }
 
+function Global:Get-WebReleaseCounts {
+    <#
+      A release's install counts (2.80.61): Intune's installSummary - and when Intune refuses that (Bad Request for some
+      apps), counted from its install status report's device rows, the report the Devices tab reads. @{ ok; counts; error }.
+    #>
+    param([string]$Id)
+    $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$Id/installSummary" }.GetNewClosure()
+    if ($read.ok -and $read.value) {
+        $s = $read.value
+        return @{ ok = $true; counts = @{ installed = [int]$s.installedDeviceCount; failed = [int]$s.failedDeviceCount; pending = [int]$s.pendingInstallDeviceCount; notInstalled = [int]$s.notInstalledDeviceCount } }
+    }
+    $rows = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $Id -Invoke $Graph }.GetNewClosure()
+    if ($rows.ok) { return @{ ok = $true; counts = (Get-InstallCountsFromRows @(Merge-InstallStatusDeviceRows @($rows.value.Rows))); source = 'report' } }
+    return @{ ok = $false; error = $(if ($read.error) { [string]$read.error } else { [string]$rows.error }) }
+}
+
 function Global:Get-WebPilotStatus {
     # A pilot release's install counts in Intune and what the release policy says to do now (Get-ReleaseDecision).
     param($Pilot, $App)
-    $id = [string]$Pilot.appId
-    $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) & $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id/installSummary" }
-    if (-not $read.ok) { return @{ ok = $false; error = [string]$read.error } }
-    $s = $read.value
-    $counts = @{ installed = [int]$s.installedDeviceCount; failed = [int]$s.failedDeviceCount; pending = [int]$s.pendingInstallDeviceCount; notInstalled = [int]$s.notInstalledDeviceCount }
+    $c = Get-WebReleaseCounts ([string]$Pilot.appId)
+    if (-not $c.ok) { return @{ ok = $false; error = [string]$c.error } }
+    $counts = $c.counts
     $decision = Get-WebReleaseDecision -App $App -Pilot $Pilot -Counts $counts
     return @{ ok = $true; counts = $counts; action = $decision.Action; reason = $decision.Reason; ring = $decision.Ring; ringCount = $decision.RingCount; ringName = $decision.RingName; fastTrack = [bool]$decision.Rule.FastTrack }
 }

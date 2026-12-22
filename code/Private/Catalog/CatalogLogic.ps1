@@ -3782,6 +3782,23 @@ function Global:Get-UninstallGroupProgress {
     return [ordered]@{ total = $total; removed = $removed; failed = $failed; still = $still; pending = $pending; done = [bool]($total -and $removed -eq $total) }
 }
 
+function Global:Get-InstallCountsFromRows {
+    <#
+      Pure (2.80.61): an app's install counts from its install status report's device rows (State as the report shows
+      it) - what Intune's installSummary gives, when that one is refused (Bad Request for some apps): @{ installed;
+      failed; pending; notInstalled }.
+    #>
+    param($Rows)
+    $c = [ordered]@{ installed = 0; failed = 0; pending = 0; notInstalled = 0 }
+    foreach ($r in @($Rows)) {
+        if (-not $r) { continue }
+        $s = ([string]$r.State).Trim()
+        if ($s -match 'fail|error') { $c.failed++ } elseif ($s -match '^installed$') { $c.installed++ }
+        elseif ($s -match 'pending|progress|download|waiting|unknown') { $c.pending++ } else { $c.notInstalled++ }
+    }
+    return $c
+}
+
 function Global:ConvertFrom-WingetInstallerUrl {
     <#
       Pure: the installer link in "winget show" output ('' when there's none).
