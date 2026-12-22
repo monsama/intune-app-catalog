@@ -547,6 +547,21 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.63: Software read once - left while Intune is read and back, it waits for that read (it started a second one).
+  {
+    const label = 'software read once'; let calls = 0;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/software': () => { calls++; return new Promise(res => setTimeout(() => res({ ok: true, at: new Date().toISOString(), items: [{ name: 'Contoso Notes', publisher: 'Contoso', devices: 3, versions: [{ id: 'c1', version: '1.0', devices: 3 }], app: '' }] }), 2500)); } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(500);
+      await page.evaluate(() => showView('apps')); await page.waitForTimeout(500);
+      await page.evaluate(() => showView('software')); await page.waitForTimeout(3000);
+      const sw = await page.evaluate(() => [...document.querySelectorAll('#swRows tr')].map(r => r.textContent).join(' | '));
+      check(calls === 1 && /Contoso Notes/.test(sw), `${label}: left and back while it is read - one read, its rows shown`, JSON.stringify({ calls, sw }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
   // and not focusable; on a narrower window only the possible ones.
   for (const w of [1800, 1440]) {

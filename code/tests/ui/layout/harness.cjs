@@ -48,7 +48,7 @@ module.exports.open = async function (opts = {}) {
     const u = new URL(route.request().url());
     if (u.pathname.startsWith('/api/')) {
       let a = answers[u.pathname];
-      if (typeof a === 'function') a = a(JSON.parse(route.request().postData() || '{}'));
+      if (typeof a === 'function') a = await a(JSON.parse(route.request().postData() || '{}'));   // an answer can take its time (a promise)
       return route.fulfill({ contentType: 'application/json', body: JSON.stringify(a || { ok: true }) });
     }
     const f = path.join(UI, u.pathname === '/' ? 'index.html' : u.pathname);

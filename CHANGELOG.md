@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.63
+
+- Apps > Software keeps reading when you leave it, and back there it waits for that read - it started a second one (and the wait from the start). Once read, it is kept an hour: back there it shows at once.
+
 ## 2.80.62
 
 - Retired apps are in Apps > Uninstalls - its "Retired" chip: each with the date it was retired and Restore (the Retired apps dialog before). Every app on its way out - and gone - in one place; More > Retired apps opens it there.
