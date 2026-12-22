@@ -3410,12 +3410,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 /* Groups: quiet tags in the code font - a name, not a state. A pilot group a little yellow. */
 .chip.tag, .gchip { border-radius: 6px; }
 .chip.tag .t, .gchip { font-family: var(--mono); font-size: 12px; }
-/* The list's next step: on a wide window its word beside its icon (Release, Send, Promote) - an icon alone said little.
-   One width for the main steps of a column, the other steps stay icons. */
-@media (min-width: 1600px) {
-  #gridBody td.nextcol .btn.iconbtn.next.primary { width: 12.5em; min-width: 0; padding: 0 10px; display: inline-flex; gap: 6px; align-items: center; justify-content: flex-start; }
-  #gridBody td.nextcol .btn.iconbtn.next.primary .iblabel { display: inline; font-size: 12.5px; white-space: nowrap; }
-}
+/* The list's next steps stay icons (2.80.60): a named main step beside the others' icons looked mixed. */
 /* Every part of an app's page a card: its head (title, fold), its rows inside - some were lines on the page, others boxes. */
 .apbody .apsec { border: 1px solid var(--bd); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgba(0, 0, 0, .05); padding: 0 18px; }
 .apbody .apsec + .apsec { margin-top: 16px; padding-top: 0; border-top: 1px solid var(--bd); }
@@ -3434,3 +3429,22 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 .pill:is(.ok, .warn, .err, .info), #gridBody td.stagecol .pill:is(.ok, .warn, .err, .info), #apStage .pill:is(.ok, .warn, .err, .info) { color: color-mix(in srgb, var(--t) 58%, var(--fg)); }
 /* A device's apps: their badges with room for the dot on any font ("Not in Intune yet" lost its last letters). */
 #devApps .pill.fixw { --pillw: 12em; }
+/* 2.80.60: badges less round - the corners of the buttons and tags (6px), not a pill. */
+.pill, #gridBody td.stagecol .pill:is(.ok, .warn, .err, .info, .muted), #apStage .pill:is(.ok, .warn, .err, .info, .muted), #dlgApp .readychip { border-radius: 6px; }
+/* 2.80.60: Apps > Uninstalls. */
+.segbtn .segn { margin-left: 6px; padding: 0 6px; border-radius: 6px; font-size: 11px; background: var(--accent-soft); color: var(--info); }
+#unPane { padding: 16px 18px; } #unChips { margin: 8px 0 12px; display: flex; gap: 6px; flex-wrap: wrap; }
+.untable td { vertical-align: middle; } .untable td .why { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.untable td .gchip { display: inline-block; margin: 2px 4px 2px 0; padding: 2px 8px; border: 1px solid var(--bd); border-radius: 6px; background: color-mix(in srgb, var(--fg) 5%, transparent); overflow-wrap: anywhere; }
+.untable .unprog { white-space: nowrap; } .untable .unstep { text-align: right; white-space: nowrap; width: 1%; }
+.unbar { display: inline-block; position: relative; width: 120px; height: 6px; border-radius: 3px; background: var(--bd2); overflow: hidden; vertical-align: middle; margin-right: 10px; }
+.unbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ok); } .unbar b { position: absolute; top: 0; bottom: 0; background: var(--err); }
+/* 2.80.61: the list's steps in five fixed places - possible (coloured) or not (grey), nothing else. On a narrow window or
+   with the side panel open only the possible ones (the greyed would push the table past its box). */
+#gridBody td.nextcol .stage.slots { display: inline-grid; grid-template-columns: repeat(5, var(--btn-s)); gap: 4px; justify-content: end; }
+#gridBody td.nextcol .btn.iconbtn.next.on { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 60%, var(--bd)); color: var(--info); }
+#gridBody td.nextcol .btn.iconbtn.next.on:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+#gridBody td.nextcol .btn.iconbtn.next.off { background: none; border-color: var(--bd2); color: var(--muted); opacity: .35; cursor: default; }
+@media (max-width: 1599px) { #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; } #gridBody td.nextcol .btn.iconbtn.next.off { display: none; } }
+body:has(#appPanel:not([hidden])) #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; }
+body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { display: none; }

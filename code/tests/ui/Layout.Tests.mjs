@@ -104,12 +104,8 @@ try {
           check(!m.cut.length, `${label}: no text cut with "..." while its box has room for it (2.80.31)`, m.cut.join(', '));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
           if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
-            // 2.80.59: on a wide window (1600 px and more) the main step says its name beside its icon - one width for all of
-            // them; the other steps stay icons of one size.
-            const sz = await page.evaluate(() => { const by = main => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length && b.classList.contains('primary') === main).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); });
-              const named = [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next.primary .iblabel')].filter(x => x.offsetParent && getComputedStyle(x).display !== 'none').length;
-              return { main: [...new Set(by(true))], rest: [...new Set(by(false))], named }; });
-            check(sz.main.length <= 1 && sz.rest.length <= 1 && (w >= 1600 ? sz.named > 0 : sz.named === 0), `${label}: the main next steps one size (named on a wide window), the others icons of one size`, JSON.stringify(sz));
+            const sz = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+            check(sz.length && new Set(sz).size === 1, `${label}: every next-step button one icon of one size (2.80.60: no names beside them again)`, [...new Set(sz)].join(', '));
           }
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
@@ -122,7 +118,7 @@ try {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) - Math.min(...hs) <= 1, `${label}: every Updates row the same height`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
             // The tooltip of an icon: its name and what it does, on keyboard focus, inside the window.
-            const tip = await page.evaluate(async () => { const b = document.querySelector('#gridBody td.nextcol button[data-itip]'); if (!b) return null; b.focus({ focusVisible: true });
+            const tip = await page.evaluate(async () => { const b = document.querySelector('#gridBody td.nextcol button[data-itip]:not(:disabled)'); if (!b) return null; b.focus({ focusVisible: true });
               document.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); itipShow(b); const t = $('itip'); const r = t.getBoundingClientRect();
               return { shown: !t.hidden, text: t.textContent.length, inside: r.left >= 0 && r.right <= innerWidth && r.top >= 0, described: b.getAttribute('aria-describedby') === 'itipmore' }; });
             check(tip && tip.shown && tip.text > 3 && tip.inside && tip.described, `${label}: an icon's tooltip shows its name, inside the window`, JSON.stringify(tip));
@@ -132,7 +128,7 @@ try {
             const hs = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => r.getBoundingClientRect().height));
             check(hs.length && Math.max(...hs) <= Math.min(...hs) * 1.25, `${label}: every app row is one line high`, `(${Math.round(Math.min(...hs))}-${Math.round(Math.max(...hs))}px)`);
             // 2.49.2: the next-step icons are reached by Tab, and Enter on one is that step - not the list's keys.
-            const kb = await page.evaluate(() => { const b = document.querySelector('#gridBody td.nextcol button'); if (!b) return null; b.focus();
+            const kb = await page.evaluate(() => { const b = document.querySelector('#gridBody td.nextcol button:not(:disabled)'); if (!b) return null; b.focus();
               const before = selected.size; document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
               return { tab: b.tabIndex, focused: document.activeElement === b, unchanged: selected.size === before, named: !!b.getAttribute('aria-label') }; });
             check(kb && kb.tab === 0 && kb.focused && kb.unchanged && kb.named, `${label}: next steps reachable by keyboard, with a name`, JSON.stringify(kb));
@@ -496,7 +492,7 @@ try {
     const { page, errors, ctx } = await h.open({ browser, view: 'home', viewport: { width: 1440, height: 900 }, dark });
     try {
       await page.waitForTimeout(900);
-      const badge = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].filter(p => p.offsetParent).slice(0, 6).map(p => { const c = getComputedStyle(p), d = getComputedStyle(p, '::before'); return { r: parseFloat(c.borderTopLeftRadius) >= p.offsetHeight / 2 - 1, dot: d.content !== 'none' && d.width === '6px' || (d.position === 'absolute' && parseFloat(d.width) <= 8), tint: c.backgroundColor !== 'rgba(0, 0, 0, 0)' }; }), sel);
+      const badge = sel => page.evaluate(sel => [...document.querySelectorAll(sel)].filter(p => p.offsetParent).slice(0, 6).map(p => { const c = getComputedStyle(p), d = getComputedStyle(p, '::before'); return { r: Math.abs(parseFloat(c.borderTopLeftRadius) - 6) <= 1, dot: d.content !== 'none' && d.width === '6px' || (d.position === 'absolute' && parseFloat(d.width) <= 8), tint: c.backgroundColor !== 'rgba(0, 0, 0, 0)' }; }), sel);
       const home = await badge('#homeList .pill.fixw');
       await page.evaluate(() => showView('apps')); await page.waitForTimeout(900);
       const list = await badge('#gridBody td.stagecol .pill');
@@ -504,12 +500,53 @@ try {
       await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);
       const dev = await badge('#devApps .pill');
       const all = [...home, ...list, ...dev];
-      check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state a round badge with a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
+      check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state one badge - the buttons' corners (2.80.60: 6px), a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
       await page.evaluate(() => { showView('apps'); openAppPage('Mozilla Firefox', 'overview'); }); await page.waitForTimeout(1500);
       const cards = await page.evaluate(() => [...document.querySelectorAll('.apbody details.apsec')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) >= 8 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }));
       const tag = await page.evaluate(() => { const t = document.querySelector('.apoverview .chip.tag .t'); const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim(); return { font: t ? getComputedStyle(t).fontFamily : '', mono, same: !!t && getComputedStyle(t).fontFamily.replace(/["']/g, '') === mono.replace(/["']/g, '') }; });
       check(cards.length >= 3 && cards.every(Boolean) && tag.same,
         `${label}: every part of an app's page a card; a group a tag in the code font`, JSON.stringify({ cards, tag }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.60: Apps > Uninstalls - every uninstall in one place: a program taken off devices (its counts from the list), an
+  // app with an uninstall group and an app being retired (from the server), each with its progress and next step.
+  for (const dark of [false, true]) {
+    const label = `uninstalls${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: {
+      '/api/uninstalls': { ok: true, connected: true, items: [
+        { name: 'Zoom Workplace', kind: 'group', groups: ['zoom-workplace-uninstall'], inIntune: true, progress: { total: 3, removed: 2, failed: 1, still: 0, pending: 0, done: false }, note: '' },
+        { name: 'Fabrikam Timesheet', kind: 'retire', since: '2026-12-01', groups: ['g1', 'g2'], progress: { total: 101, removed: 101, failed: 0, still: 0, other: 0, done: true }, note: '' }] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      await page.evaluate(() => { apps.push({ name: 'Remove 7-Zip', hasAppId: true, requiredFor: ['sg-remove-7-zip'], groups: [] }); instCounts = { ...(instCounts || {}), 'Remove 7-Zip': { installed: 4, failed: 0, pending: 1, notInstalled: 0 } }; });
+      await page.click('#segUninstalls'); await page.waitForTimeout(900);
+      const u = await page.evaluate(() => ({ shown: !$('viewUninstalls').hidden, rows: [...document.querySelectorAll('#unRows tr')].map(r => [...r.children].map(c => c.textContent.trim()).join(' | ')), n: $('segUninstallsN').textContent,
+        steps: [...document.querySelectorAll('#unRows .unstep button')].map(b => b.textContent), fits: (() => { const b = document.querySelector('#viewUninstalls .tablewrap'); return b.scrollWidth <= b.clientWidth + 1; })() }));
+      const r7 = u.rows.find(r => r.startsWith('Remove 7-Zip')) || '', rz = u.rows.find(r => r.startsWith('Zoom')) || '', rf = u.rows.find(r => r.startsWith('Fabrikam')) || '';
+      check(u.shown && /Program off devices/.test(r7) && /4 of 5 removed/.test(r7) && /1 pending/.test(r7) && /Uninstall group/.test(rz) && /2 of 3 removed/.test(rz) && /1 failed/.test(rz) && /Retire/.test(rf) && /101 of 101 removed/.test(rf) && /done/.test(rf),
+        `${label}: a program taken off devices, an app with an uninstall group and one being retired - each with how far it is`, JSON.stringify(u.rows));
+      check(u.steps.includes('Add devices...') && u.steps.includes('See why...') && u.steps.includes('Finish retire...') && u.n === '2' && u.fits, `${label}: each its next step (Add devices, See why, Finish retire); the segment counts the running ones; the table fits`, JSON.stringify(u));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.61: every row of the Apps list the same five places for its steps - possible ones coloured, the others greyed
+  // and not focusable; on a narrower window only the possible ones.
+  for (const w of [1800, 1440]) {
+    const label = `step places ${w}px`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: w, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(800);
+      const sp = await page.evaluate(() => {
+        const rows = [...document.querySelectorAll('#gridBody tr[data-name] td.nextcol .stage.slots')];
+        const shown = st => [...st.children].filter(b => b.offsetParent);
+        const lefts = i => [...new Set(rows.map(st => st.children[i]).filter(b => b && b.offsetParent).map(b => Math.round(b.getBoundingClientRect().left)))];
+        return { rows: rows.length, counts: [...new Set(rows.map(st => shown(st).length))], places: [0, 1, 2, 3, 4].map(i => lefts(i).length), on: document.querySelectorAll('#gridBody .next.on').length,
+          offFocus: [...document.querySelectorAll('#gridBody .next.off')].every(b => b.disabled && b.tabIndex === -1), primary: document.querySelectorAll('#gridBody td.nextcol .next.primary').length,
+          looks: [...new Set([...document.querySelectorAll('#gridBody .next.on')].map(b => getComputedStyle(b).borderTopColor))].length, fits: (() => { const b = document.querySelector('#viewApps .tablewrap'); return b.scrollWidth <= b.clientWidth + 1; })() };
+      });
+      const ok = w >= 1600 ? sp.counts.length === 1 && sp.counts[0] === 5 && sp.places.every(n => n === 1) : !sp.counts.includes(5);
+      check(sp.rows > 5 && ok && sp.on > 3 && sp.offFocus && sp.primary === 0 && sp.looks === 1 && sp.fits, `${label}: ${w >= 1600 ? 'five places in every row, each in its own column' : 'only the possible steps'} - possible ones one look, the others greyed and not focusable; the table fits`, JSON.stringify(sp));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
@@ -883,7 +920,7 @@ try {
       const foot = await page.evaluate(() => {
         const btns = [...document.querySelectorAll('#dlgApp .actions > .btn')].filter(b => b.offsetParent && b.id !== 'btnAppMore').map(b => b.textContent.trim() + (b.classList.contains('primary') ? '*' : ''));
         const c = $('readyChip'), cs = getComputedStyle(c), more = $('btnAppMore').getBoundingClientRect();
-        return { btns: btns.join('|'), pill: parseFloat(cs.borderTopLeftRadius) >= c.offsetHeight / 2 - 1 && c.offsetHeight < more.height };
+        return { btns: btns.join('|'), pill: Math.abs(parseFloat(cs.borderTopLeftRadius) - 6) <= 1 && c.offsetHeight < more.height };
       });
       check(foot.btns === 'Cancel|Save|Save and send*' && foot.pill, `${label}: the footer reads Cancel, Save, Save and send (the main one last); Ready to send is a pill, lower than the buttons`, JSON.stringify(foot));
       // Assignments: a long group name whole; the notifications' note under its field.

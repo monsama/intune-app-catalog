@@ -2658,7 +2658,10 @@ if (`$entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$' -and `$entry.UninstallSt
 # Unquoted, with spaces in the path ("C:\Program Files\App\uninst.exe /S" - NSIS often writes it so): up to the first .exe.
 if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
 if (-not `$m.Success) { Write-Output "Can't read the uninstall command: `$cmd"; exit 1 }
-`$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$m.Groups[2].Value -Wait -PassThru
+# An Inno Setup uninstaller (unins000.exe - Git, Notepad++ ...): /VERYSILENT /SUPPRESSMSGBOXES (2.80.61) - its /SILENT or /S
+# showed a window or a message box nobody sees as SYSTEM, and it waited until Intune gave up.
+`$a = `$m.Groups[2].Value; if (`$m.Groups[1].Value -match '(?i)\\unins\d{3}\.exe`$') { `$a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
+`$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$a -Wait -PassThru
 if (`$p.ExitCode -in 1641, 3010) { exit `$p.ExitCode }
 # Inno Setup's and NSIS's uninstallers start a copy of themselves from the temp folder and return at once: up to five
 # minutes for the app to leave Windows' list - else the detection, run right after, still finds it and the uninstall
@@ -2692,7 +2695,10 @@ foreach (`$entry in `$entries) {
     `$m = [regex]::Match(`$cmd, '^\s*"([^"]+)"\s*(.*)`$')
     if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
     if (-not `$m.Success) { Write-Output "Can't read the uninstall command of `$(`$entry.DisplayName): `$cmd"; if (-not `$fail) { `$fail = 1 }; continue }
-    `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$m.Groups[2].Value -Wait -PassThru
+    # An Inno Setup uninstaller (unins000.exe - Git, Notepad++ ...) quite silent (2.80.61): its /SILENT or /S showed a window
+    # or a message box nobody sees as SYSTEM, and it waited until Intune gave up.
+    `$a = `$m.Groups[2].Value; if (`$m.Groups[1].Value -match '(?i)\\unins\d{3}\.exe`$') { `$a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
+    `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$a -Wait -PassThru
     if (`$p.ExitCode -in 1641, 3010) { `$reboot = `$p.ExitCode; continue }
     # Inno Setup's and NSIS's uninstallers return at once and finish from a copy - up to five minutes for the entry to go.
     for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath `$entry.PSPath); `$i++) { Start-Sleep -Seconds 5 }
@@ -3739,6 +3745,41 @@ function Global:Get-RetireProgress {
         elseif (-not $still -and -not $failed) { "Gone from all $total device(s) that reported it." }
         else { "$still of $total device(s) still have it$(if ($failed) { "; the uninstall failed on $failed" })$(if ($other) { "; $other pending or unknown" })." }
     return [ordered]@{ total = $total; still = $still; removed = $removed; failed = $failed; other = $other; done = [bool](-not $still -and -not $failed); text = $text }
+}
+
+function Global:Get-UninstallGroupProgress {
+    <#
+      Pure (2.80.60): how far an app's uninstall on its Uninstall groups' members is, from its install status rows
+      (DeviceName, UserName, State as the report shows them) and the groups' members (@{ Kind = device|user; Name; Upn }).
+      Only the members count - the app's Required devices have it installed on purpose. A member with no row yet is
+      pending; a user counts every device the report lists for that user. @{ total; removed; failed; still; pending; done }.
+    #>
+    param($Rows, $Members)
+    $byDevice = @{}; $byUser = @{}
+    foreach ($r in @($Rows)) {
+        if (-not $r) { continue }
+        $d = ([string]$r.DeviceName).ToLowerInvariant(); $u = ([string]$r.UserName).ToLowerInvariant()
+        if ($d) { $byDevice[$d] = $r }
+        if ($u) { if (-not $byUser.ContainsKey($u)) { $byUser[$u] = New-Object System.Collections.Generic.List[object] }; $byUser[$u].Add($r) }
+    }
+    $removed = 0; $failed = 0; $still = 0; $pending = 0
+    $one = { param($row) $s = ([string]$row.State).Trim()
+        if ($s -match 'fail|error') { 'failed' } elseif ($s -match '^installed$') { 'still' } elseif ($s -match 'uninstall|not installed|not applicable') { 'removed' } else { 'pending' } }
+    $seen = @{}
+    foreach ($m in @($Members)) {
+        if (-not $m) { continue }
+        $hits = @()
+        if ([string]$m.Kind -eq 'user') { foreach ($k in @(([string]$m.Upn).ToLowerInvariant(), ([string]$m.Name).ToLowerInvariant())) { if ($k -and $byUser.ContainsKey($k)) { $hits = $byUser[$k].ToArray(); break } } }
+        else { $k = ([string]$m.Name).ToLowerInvariant(); if ($k -and $byDevice.ContainsKey($k)) { $hits = @($byDevice[$k]) } }
+        if (-not $hits.Count) { $key = 'm:' + ([string]$m.Name).ToLowerInvariant(); if (-not $seen.ContainsKey($key)) { $seen[$key] = $true; $pending++ }; continue }
+        foreach ($row in $hits) {
+            $key = 'r:' + ([string]$row.DeviceName).ToLowerInvariant() + '|' + ([string]$row.UserName).ToLowerInvariant()
+            if ($seen.ContainsKey($key)) { continue }; $seen[$key] = $true
+            switch (& $one $row) { 'failed' { $failed++ } 'still' { $still++ } 'removed' { $removed++ } default { $pending++ } }
+        }
+    }
+    $total = $removed + $failed + $still + $pending
+    return [ordered]@{ total = $total; removed = $removed; failed = $failed; still = $still; pending = $pending; done = [bool]($total -and $removed -eq $total) }
 }
 
 function Global:ConvertFrom-WingetInstallerUrl {

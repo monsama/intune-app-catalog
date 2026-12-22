@@ -519,7 +519,7 @@ function updSegCount() {
 }
 // 2.80.38: the views under one menu entry - Apps | Releases | Software | Checks, and Devices | Platform scripts.
 // Checks stays a page of Apps (2.80.45: reached from the list's filter "Checks found something", Home and Run checks - no segment of its own).
-const segGroups = { apps: ['apps', 'updates', 'software', 'checks'], devices: ['devices', 'scripts'] };
+const segGroups = { apps: ['apps', 'updates', 'uninstalls', 'software', 'checks'], devices: ['devices', 'scripts'] };
 const segParent = v => Object.keys(segGroups).find(k => segGroups[k].includes(v)) || v;
 for (const b of document.querySelectorAll('.appseg .segbtn')) b.addEventListener('click', () => showView(b.dataset.seg));
 for (const seg of document.querySelectorAll('.appseg')) seg.addEventListener('keydown', e => {
@@ -609,6 +609,8 @@ function showView(v) {
   $('viewGroups').hidden = v !== 'groups';
   $('viewDevices').hidden = v !== 'devices';
   $('viewSoftware').hidden = v !== 'software';
+  $('viewUninstalls').hidden = v !== 'uninstalls';
+  if (v === 'uninstalls' && typeof openUninstalls === 'function') openUninstalls(false);
   if (v === 'software' && typeof openSoftware === 'function') openSoftware(false);
   if (v === 'devices' && typeof devShown === 'function') devShown();
   // Shown as "needs the connection" before: look again - it may have been set up since.

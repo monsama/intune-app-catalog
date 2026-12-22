@@ -355,6 +355,7 @@ $testableFunctionNames = @(
     "Test-EntraIdTokenClaims",
     "Get-RetireGroups",
     "Get-RetireProgress",
+    "Get-UninstallGroupProgress",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4296,6 +4297,45 @@ $stopNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Nam
 Assert-True ($stopNo.Count -eq 2 -and -not @($stopNo | Where-Object { $_ -notlike '*not stopping*' }).Count) "Clean-up: what runs from Windows or Common Files is never stopped" ($stopNo -join ' / ')
 $cats = @($starter | ForEach-Object { $_.category }); $runs = @(for ($i = 0; $i -lt $cats.Count; $i++) { if ($i -eq 0 -or $cats[$i] -ne $cats[$i - 1]) { $cats[$i] } })
 Assert-True (@($runs | Select-Object -Unique).Count -eq $runs.Count) "Starter set: each category's apps together (the list shows one heading per category)"
+
+# 2.80.60: an app's uninstall on its Uninstall groups - only their members count (its Required devices keep it on
+# purpose), a member with no report yet is pending, a user counts each device the report lists for them.
+$rows = @(
+    [pscustomobject]@{ DeviceName = 'PC1'; UserName = 'a@x'; State = 'Not installed' },
+    [pscustomobject]@{ DeviceName = 'PC2'; UserName = 'b@x'; State = 'Uninstall failed' },
+    [pscustomobject]@{ DeviceName = 'PC3'; UserName = 'c@x'; State = 'Installed' },
+    [pscustomobject]@{ DeviceName = 'PC9'; UserName = 'z@x'; State = 'Installed' },
+    [pscustomobject]@{ DeviceName = 'PC5'; UserName = 'u@x'; State = 'Uninstalled' },
+    [pscustomobject]@{ DeviceName = 'PC6'; UserName = 'u@x'; State = 'Installed' })
+$mem = @(@{ Kind = 'device'; Name = 'pc1' }, @{ Kind = 'device'; Name = 'PC2' }, @{ Kind = 'device'; Name = 'PC3' }, @{ Kind = 'device'; Name = 'PC4' }, @{ Kind = 'user'; Name = 'U'; Upn = 'U@x' })
+$up = Get-UninstallGroupProgress -Rows $rows -Members $mem
+Assert-True ($up.removed -eq 2 -and $up.failed -eq 1 -and $up.still -eq 2 -and $up.pending -eq 1 -and $up.total -eq 6 -and -not $up.done) "Uninstall group progress (2.80.60): only the groups' members - removed, failed, still there, no report yet; a user's every device" ($up | ConvertTo-Json -Compress)
+$up2 = Get-UninstallGroupProgress -Rows @([pscustomobject]@{ DeviceName = 'PC1'; State = 'Not installed' }) -Members @(@{ Kind = 'device'; Name = 'PC1' })
+$up3 = Get-UninstallGroupProgress -Rows @() -Members @()
+Assert-True ($up2.done -and $up2.total -eq 1 -and -not $up3.done -and $up3.total -eq 0) "Uninstall group progress: done once every member reports it gone - not with no members" ""
+
+# 2.80.61: Remove from devices - an Inno Setup uninstaller (Git's unins000.exe) runs /VERYSILENT /SUPPRESSMSGBOXES: its
+# own quiet command (/SILENT) or /S showed a window or a message box nobody sees as SYSTEM, and it waited for Intune's limit.
+# The script run with Windows' list, Start-Process and the waits stood in for; an NSIS uninstaller keeps its /S.
+$innoRun = {
+    param($List)
+    $body = (New-InstalledAppUninstallScript -DisplayName 'Git' -All) -replace '(?m)^(\s*)exit ', '$1return '
+    $script:started = New-Object System.Collections.Generic.List[string]
+    & {
+        function Get-ItemProperty { $List }
+        function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:started.Add("$FilePath|$ArgumentList"); [pscustomobject]@{ ExitCode = 0 } }
+        function Test-Path { $false }
+        function Start-Sleep { }
+        . ([scriptblock]::Create($body))
+    } | Out-Null
+    @($script:started)
+}
+$gitRun = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 'Git_is1'; PSPath = 'x'; UninstallString = '"C:\Program Files\Git\unins000.exe"'; QuietUninstallString = '"C:\Program Files\Git\unins000.exe" /SILENT' }))
+$gitRun2 = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 'Git_is1'; PSPath = 'x'; UninstallString = '"C:\Program Files\Git\unins000.exe"' }))
+$nsisRun = @(& $innoRun @([pscustomobject]@{ DisplayName = 'Git'; PSChildName = 'Git'; PSPath = 'x'; UninstallString = '"C:\Program Files\Git\uninst.exe"' }))
+Assert-True ($gitRun.Count -eq 1 -and $gitRun[0] -eq 'C:\Program Files\Git\unins000.exe|/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -and $gitRun2[0] -eq $gitRun[0] -and $nsisRun[0] -eq 'C:\Program Files\Git\uninst.exe|/S') "Remove from devices (2.80.61): an Inno Setup uninstaller quite silent - its /SILENT or none; NSIS keeps /S" (@($gitRun) + @($gitRun2) + @($nsisRun) -join ' / ')
+$oneInno = New-InstalledAppUninstallScript -DisplayName 'Git' -ExeKind ''
+Assert-True ($oneInno.Contains('unins\d{3}') -and $oneInno -match "VERYSILENT /SUPPRESSMSGBOXES") "Uninstall.ps1 for one program: an Inno Setup uninstaller quite silent too" ""
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
