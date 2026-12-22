@@ -48,6 +48,12 @@ try {
             tables: [...document.querySelectorAll('.tablewrap')].filter(x => x.offsetParent).map(x => ({ id: (x.querySelector('table') || {}).id || '', over: x.scrollWidth - x.clientWidth })),
             // A column squeezed to nothing (2.49.0: the group's details were 30px wide on a 1000px window).
             squeezed: [...document.querySelectorAll('.gsplit > *, .devsplit > *, .pfacts > *, .homegrid > *')].filter(x => x.offsetParent && !/splitter/.test(x.className) && x.getBoundingClientRect().width > 0 && x.getBoundingClientRect().width < 160 && x.offsetWidth < x.scrollWidth + 160 && getComputedStyle(x).display !== 'none' && (x.textContent || '').trim().length > 0).map(x => (x.id || x.className) + ':' + Math.round(x.getBoundingClientRect().width)),
+            // 2.80.54: in a joined group (buttons 1 px over each other), the highlighted one is on top - its own border shows on
+            // both sides, not its neighbour's. Releases' Release all (primary, first) had Promote's grey edge over its right side.
+            joined: [...document.querySelectorAll('.btngroup > .btn.primary, .setabs > .setab[aria-pressed="true"], .srcpick button[aria-checked="true"], .where .wchip[aria-pressed="true"]')].filter(b => b.offsetParent && b.getBoundingClientRect().width).map(b => {
+              const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2, at = x => { const e = document.elementFromPoint(x, y); return !e || e === b || b.contains(e) || !e.closest('.btngroup, .setabs, .srcpick, .where'); };
+              return { id: b.id || b.textContent.trim().slice(0, 20), ok: r.bottom < 0 || r.top > innerHeight || (at(r.left + 0.5) && at(r.right - 0.5)) };
+            }).filter(x => !x.ok),
             // 2.80.7: label and value of a fact row on one line - the first line of text of each, its middle, within 3px.
             kvOff: (() => {
               // The first thing shown in it: a line of text, or a field (a select's text is no text node of its own). A
@@ -93,6 +99,7 @@ try {
           }
           check(!m.squeezed.length, `${label}: no column squeezed to a sliver`, m.squeezed.join(', '));
           check(!m.boxes.length, `${label}: no card is wider than its column`, m.boxes.join(', '));
+          check(!m.joined.length, `${label}: a highlighted button in a joined group shows its border on both sides`, JSON.stringify(m.joined));
           check(!m.kvOff.length, `${label}: every fact's label on the line of its value`, JSON.stringify(m.kvOff));
           check(!m.cut.length, `${label}: no text cut with "..." while its box has room for it (2.80.31)`, m.cut.join(', '));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
@@ -310,6 +317,12 @@ try {
     try {
       await page.evaluate(() => openScriptEditor({ name: 'Mozilla Firefox', file: 'Install.ps1' }));
       await page.waitForSelector('#dlgCode[open]'); await page.waitForTimeout(300);
+      // 2.80.54: the open file's tab shows its whole blue border - the next tab (joined 1 px over it) covered its right edge.
+      const tabEdges = await page.evaluate(() => [...document.querySelectorAll('#seTabs .setab')].filter(b => b.getAttribute('aria-pressed') === 'true').map(b => {
+        const r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2;
+        return { t: b.textContent, left: document.elementFromPoint(r.left + 0.5, y) === b, right: document.elementFromPoint(r.right - 0.5, y) === b };
+      }));
+      check(tabEdges.length === 1 && tabEdges.every(x => x.left && x.right), `${label}: the open file's tab is on top of its neighbours - its blue border shows on both sides`, JSON.stringify(tabEdges));
       await page.evaluate(() => { const t = document.getElementById('seText'); t.value = t.value.replace("'1'", "'2'"); t.dispatchEvent(new Event('input')); });
       await page.waitForFunction(() => !document.getElementById('seSave').disabled, null, { timeout: 5000 }).catch(() => {});
       await page.click('#seSave'); await page.waitForTimeout(400);
@@ -330,6 +343,54 @@ try {
       const askState = await page.evaluate(() => ({ ok: document.getElementById('askOk').textContent, alt: document.getElementById('askAlt').hidden ? '' : document.getElementById('askAlt').textContent }));
       await page.click('#askOk'); await page.waitForTimeout(600);
       check(askState.ok === 'Save' && askState.alt === 'Discard' && saved.length === 2 && /SettingsVersion = '3'/.test(saved[1].text), `${label}: switching files with changes offers Save (and Discard) - Save saves first`, JSON.stringify({ askState, saved: saved.length }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.54: the detection rule as a tab beside the package's files - set apart (its own font, a dashed border), only
+  // for the app open in the editor with a script rule edited as text; switching applies it and the editor stays open.
+  for (const own of [true, false]) {
+    const label = `detection tab${own ? '' : ' (generated rule)'}`;
+    const files = { 'Install.ps1': "# install\n$SettingsVersion = '1'\nexit 0\n", 'Uninstall.ps1': '# uninstall\nexit 0\n' };
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/detection-blocks': { ok: true, own, form: own ? 'none' : 'managed', blocks: own ? [] : [{ part: 'detection', kind: 'lock', label: 'Rule', text: 'Script: winget list' }] },
+      '/api/package-script': b => files[b.file] ? { ok: true, text: files[b.file], hash: 'h', files: Object.keys(files), folder: '/data/app-packages/X' } : { ok: false, error: 'none' },
+      '/api/package-script-check': { ok: true, valid: true, errors: [] } } });
+    try {
+      await page.evaluate(() => openEditor('Mozilla Firefox')); await page.waitForSelector('#dlgApp[open]'); await page.waitForTimeout(600);
+      await page.evaluate(() => { $('xType').value = 'Script'; $('xType').dispatchEvent(new Event('change')); $('xScript').value = "if (Test-Path 'C:\\x.exe') { 'Installed' }"; refreshDetectionBlocks(); });
+      await page.waitForTimeout(500);
+      await page.evaluate(() => openScriptEditor({ name: 'Mozilla Firefox', file: 'Install.ps1' })); await page.waitForSelector('#dlgCode[open]'); await page.waitForTimeout(300);
+      const tabs = () => page.evaluate(() => [...document.querySelectorAll('#seTabs .setab')].map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join('|'));
+      const first = await tabs();
+      if (!own) {
+        check(first === 'Install.ps1*|Uninstall.ps1', `${label}: no tab while the rule is generated (shown read-only in the editor)`, first);
+        check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+        continue;
+      }
+      const look = await page.evaluate(() => {
+        const b = document.querySelector('#seTabs .setrule'), f = document.querySelector('#seTabs .setab:not(.setrule)'), prev = b.previousElementSibling;
+        const cs = getComputedStyle(b), cf = getComputedStyle(f);
+        return { font: cs.fontFamily !== cf.fontFamily, dashed: cs.borderTopStyle === 'dashed' && cf.borderTopStyle === 'solid', gap: Math.round(b.getBoundingClientRect().left - prev.getBoundingClientRect().right), round: getComputedStyle(prev).borderTopRightRadius !== '0px', title: b.title };
+      });
+      check(first === 'Install.ps1*|Uninstall.ps1|Detection rule' && look.font && look.dashed && look.gap >= 6 && look.round && /not a file/.test(look.title),
+        `${label}: beside the files, set apart - its own font, a dashed border, a gap, the last file's corner round`, JSON.stringify({ first, look }));
+      await page.click('#seTabs .setrule'); await page.waitForTimeout(400);
+      const det = await page.evaluate(() => ({ title: $('seTitle').textContent, save: $('seSave').textContent, prev: $('sePrev').hidden, text: $('seText').value, edge: (() => { const b = document.querySelector('#seTabs .setrule'), r = b.getBoundingClientRect(), y = (r.top + r.bottom) / 2; return document.elementFromPoint(r.left + 0.5, y) === b && document.elementFromPoint(r.right - 0.5, y) === b; })() }));
+      check(await tabs() === 'Install.ps1|Uninstall.ps1|Detection rule*' && det.title === 'Detection rule - Mozilla Firefox' && det.save === 'Apply' && det.prev && /x\.exe/.test(det.text) && det.edge,
+        `${label}: the rule open - its script, Apply, the files still beside it`, JSON.stringify({ tabs: await tabs(), det }));
+      // Typed in, then a file's tab: Apply or Discard asked; Apply puts it into the app and the file opens.
+      await page.evaluate(() => { const t = $('seText'); t.value += "\n# checked"; t.dispatchEvent(new Event('input')); });
+      await page.waitForFunction(() => !$('seSave').disabled, null, { timeout: 5000 }).catch(() => {});
+      await page.evaluate(() => [...document.querySelectorAll('#seTabs .setab')].find(b => b.textContent === 'Uninstall.ps1').click());
+      await page.waitForSelector('#dlgAsk[open]', { timeout: 3000 }).catch(() => {});
+      const askOk = await page.evaluate(() => $('askOk').textContent);
+      await page.click('#askOk'); await page.waitForTimeout(600);
+      const after = await page.evaluate(() => ({ open: $('dlgCode').open, title: $('seTitle').textContent, applied: /# checked/.test($('xScript').value) }));
+      check(askOk === 'Apply' && after.open && after.title === 'Uninstall.ps1 - Mozilla Firefox' && after.applied && await tabs() === 'Install.ps1|Uninstall.ps1*|Detection rule',
+        `${label}: going on to a file applies the rule (asked first) and opens the file`, JSON.stringify({ askOk, after }));
+      // The app editor closed: the tab goes (Apply has nowhere to write).
+      await page.evaluate(() => { $('dlgCode').close(); $('dlgApp').close(); openScriptEditor({ name: 'Mozilla Firefox', file: 'Install.ps1' }); }); await page.waitForTimeout(400);
+      check(await tabs() === 'Install.ps1*|Uninstall.ps1', `${label}: no tab without the app open in the editor`, await tabs());
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

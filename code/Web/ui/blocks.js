@@ -229,7 +229,7 @@ const detSoon = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeo
 $('xScript').addEventListener('input', detSoon);
 $('xType').addEventListener('change', detSoon);
 $('dlgApp').addEventListener('close', () => { if ((se.detection || se.command) && $('dlgCode') && $('dlgCode').open && !$('dlgCode').classList.contains('minimized')) $('dlgCode').close(); });
-$('dlgApp').addEventListener('close', () => { bs.instText = false; bs.detText = false; bs.inst = null; bs.det = null; bs.app = ''; bs.cseq++; });
+$('dlgApp').addEventListener('close', () => { se.filesFor = null; bs.instText = false; bs.detText = false; bs.inst = null; bs.det = null; bs.app = ''; bs.cseq++; });
 
 // ---------------------------------------------------------------- the code editor
 // A textarea over a highlighted copy of its text, with line numbers. Locked lines (the version marker the
@@ -443,17 +443,23 @@ async function openScriptEditor({ name, file, detection, command }) {
   if (se.detection) {
     // Bound to the app open in the editor now: Apply never writes into another app's detection.
     Object.assign(se, { name: '', file: '', hash: '', forApp: editingName || '', original: $('xScript').value.replace(/\r\n?/g, '\n') });
-    $('seTitle').textContent = 'Detection script';
-    $('seSub').textContent = 'Runs as SYSTEM on the device. Installed: write something to the output and exit 0. Not installed: write nothing.';
-    $('seTabs').replaceChildren();
+    $('seTitle').textContent = se.forApp ? `Detection rule - ${se.forApp}` : 'Detection rule';
+    $('seSub').textContent = "Runs as SYSTEM on the device. Installed: write something to the output and exit 0. Not installed: write nothing. Apply puts it into the app's detection rule - Save in the app editor keeps it.";
+    // 2.80.54: the package's files beside it (the app's scripts in one place) - read from the package folder when not known yet.
+    if (se.filesFor !== se.forApp) {
+      const forApp = se.forApp, f = se.forApp ? await api('/api/package-script', { name: se.forApp, file: 'Install.ps1' }) : { ok: false };
+      if (!se.detection || se.forApp !== forApp) return;
+      Object.assign(se, { files: f.ok ? f.files : [], filesFor: forApp });
+    }
+    scriptTabs(se.forApp, se.files);
   } else {
     const r = await api('/api/package-script', { name, file });
     if (!r.ok) { toast(r.error, true); return; }
     // A textarea keeps line ends as \n: compared that way, an unchanged file isn't "changed" (the server writes Windows line ends).
-    Object.assign(se, { name, file, hash: r.hash, original: r.text.replace(/\r\n?/g, '\n') });
+    Object.assign(se, { name, file, hash: r.hash, original: r.text.replace(/\r\n?/g, '\n'), files: r.files, filesFor: name });
     $('seTitle').textContent = `${file} - ${name}`;
     $('seSub').textContent = se.plain ? `In ${r.folder}. A file of the package (its setup or the app reads it) - saved in the encoding it has. Saving keeps the earlier one in Backups; the package needs building again.` : `In ${r.folder}. Runs as SYSTEM from the package folder. Saving keeps the earlier one in Backups; the package needs building again.`;
-    $('seTabs').replaceChildren(...r.files.map(f => el('button', { type: 'button', class: 'setab', 'aria-pressed': String(f === file), text: f, title: `Open ${f}`, onclick: async () => { if (f === se.file || !(await leaveScript())) return; openScriptEditor({ name, file: f }); } })));
+    scriptTabs(name, r.files);
   }
   se.want = lockedText(se.original); se.good = se.original;
   $('seText').value = se.original;
@@ -461,6 +467,19 @@ async function openScriptEditor({ name, file, detection, command }) {
   paintScript(); checkScript();
   if (!d.open) d.showModal();
   $('seText').focus(); $('seText').setSelectionRange(0, 0); $('seText').scrollTop = 0;
+}
+// The editor's tabs (2.80.54): the package's files, and the app's detection rule when it is a script edited as text - not a
+// file (it goes into the app's settings with Apply), so set apart: its own font, a dashed border. Only for the app open in
+// the app editor (Apply writes there). Switching asks first about what was typed; the rule is applied and stays open.
+function detectionTabShown(name) {
+  return !!(name && $('dlgApp').open && (editingName || '') === name && $('xType').value === 'Script' && bs.det && (bs.det.own || bs.detText));
+}
+function scriptTabs(name, files) {
+  const tabs = (files || []).map(f => el('button', { type: 'button', class: 'setab', 'aria-pressed': String(!se.detection && f === se.file), text: f, title: `Open ${f}`,
+    onclick: async () => { if ((!se.detection && f === se.file) || !(await leaveScript(true))) return; openScriptEditor({ name, file: f }); } }));
+  if (se.detection || detectionTabShown(name)) tabs.push(el('button', { type: 'button', class: 'setab setrule', 'aria-pressed': String(se.detection), text: 'Detection rule', title: 'The detection rule (app settings), not a file. Apply puts it into the app.',
+    onclick: async () => { if (se.detection || !(await leaveScript(true))) return; openScriptEditor({ detection: true }); } }));
+  $('seTabs').replaceChildren(...tabs);
 }
 // The commands mode: two tabs, one command each; what's typed in one is kept while the other is shown.
 function showCommand(which) {
@@ -474,21 +493,21 @@ function showCommand(which) {
 }
 // Unsaved changes (2.79.3): Save offered too, not only Discard - switching to Uninstall.ps1 after editing Install.ps1
 // lost the edit or meant going back to save it. True when the editor may move on (saved or discarded).
-async function leaveScript() {
+async function leaveScript(stay) {
   const same = se.command ? (se.cmds.install === se.cmdOrig.install && se.cmds.uninstall === se.cmdOrig.uninstall) : $('seText').value === se.original;
   if (same) return true;
   const what = se.command ? 'the commands' : se.detection ? 'the detection script' : se.file;
   const r = await ask(`Save your changes to ${what}?\n\nDiscard drops them.`, { ok: se.command || se.detection ? 'Apply' : 'Save', alt: 'Discard', danger: false });
   if (r === 'alt') return true;
   if (!r) return false;
-  await saveCodeEditor();
+  await saveCodeEditor({ stay });
   // The commands and the detection script close the editor once applied; a file is saved when what is shown is what was saved.
   if (!$('dlgCode').open) return false;
   return $('seText').value === se.original;
 }
 async function closeScript() { if (await leaveScript()) $('dlgCode').close(); }
 // Renamed (2.39.0 sweep): scripts.js has a saveScript too - Ctrl+S here ran the Platform scripts page's save.
-async function saveCodeEditor() {
+async function saveCodeEditor({ stay } = {}) {
   const text = $('seText').value;
   if ($('seSave').disabled) return;
   if (se.command) {
@@ -500,7 +519,8 @@ async function saveCodeEditor() {
   if (se.detection) {
     if (!$('dlgApp').open || (editingName || '') !== se.forApp) { status('The app this detection script belongs to was closed - it can no longer be applied. Copy what you need, then close.', true); return; }
     setBlockFields([['xScript', text]]);
-    se.original = text; $('dlgCode').close(); toast('Detection script applied - Save the app to keep it.');
+    // Going on to a file's tab (2.80.54): applied, and the editor stays open for the file.
+    se.original = text; if (!stay) $('dlgCode').close(); toast('Detection script applied - Save the app to keep it.');
     return;
   }
   $('seSave').disabled = true;
