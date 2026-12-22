@@ -5475,14 +5475,54 @@ function Global:Get-CveFindings {
     <#
       Pure (2.80.28): the vulnerabilities among -Items (ConvertTo-CveCacheItems) that name -Product at -Version - the
       version ranges checked here. @(@{ id; score; severity; text }), highest score first.
+      -Memo (2.80.64): a hashtable the caller keeps across versions - each product's list read once (only the entries
+      that name it, their bounds), and each bound compared with a version once: many vulnerabilities share a bound (all
+      fixed in one release). Test-CpeMatchVersion for each entry and version took 4 minutes for a tenant's software.
     #>
-    param($Items, [string]$Product, [string]$Version)
+    param($Items, [string]$Product, [string]$Version, [hashtable]$Memo = $null)
     if (-not $Version) { return @() }
-    $hits = foreach ($i in @($Items)) {
-        if (-not $i) { continue }
+    if ($null -eq $Memo) { $Memo = @{} }
+    # By the product and that very list (another list of the same product is read anew).
+    $pk = "prep`n$Product"
+    $prep = $Memo[$pk]
+    if ($null -eq $prep -or -not [object]::ReferenceEquals($prep.from, $Items)) {
+        $list = New-Object System.Collections.Generic.List[object]; $bounds = New-Object System.Collections.Generic.HashSet[string]
+        $want = $Product.ToLowerInvariant()
+        foreach ($i in @($Items)) {
+            if (-not $i) { continue }
+            $conds = New-Object System.Collections.Generic.List[object]
+            foreach ($m in @($i.matches)) {
+                # As Test-CpeMatchVersion reads one: not vulnerable, another product or part - left out here, once.
+                if (-not $m -or $m.vulnerable -eq $false) { continue }
+                $f = ([string]$m.criteria) -split ':'
+                if ($f.Count -lt 6 -or $f[2] -ne 'a' -or "$($f[3]):$($f[4])".ToLowerInvariant() -ne $want) { continue }
+                $v = $f[5] -replace '\\', ''
+                $sI = [string]$m.versionStartIncluding; $sE = [string]$m.versionStartExcluding; $eI = [string]$m.versionEndIncluding; $eE = [string]$m.versionEndExcluding
+                if ($v -eq '-' -and -not ($sI -or $sE -or $eI -or $eE)) { continue }
+                if ($v -notin '*', '-', '') { $conds.Add(@($v, '', '', '', '')); [void]$bounds.Add($v) }
+                else { $conds.Add(@('', $sI, $sE, $eI, $eE)); foreach ($b in $sI, $sE, $eI, $eE) { if ($b) { [void]$bounds.Add($b) } } }
+            }
+            if ($conds.Count) { $list.Add([pscustomobject]@{ id = [string]$i.id; score = [double]$i.score; severity = [string]$i.severity; text = [string]$i.text; conds = $conds.ToArray() }) }
+        }
+        $prep = @{ list = $list.ToArray(); bounds = @($bounds); from = $Items }
+        $Memo[$pk] = $prep
+    }
+    # Each bound against the version, both ways (Compare-AppVersionText), worked out once per version: the loop below
+    # only looks them up.
+    $vk = "cmp`n$Version"; $cv = $Memo[$vk]; if ($null -eq $cv) { $cv = @{ f = @{}; b = @{} }; $Memo[$vk] = $cv }
+    $fw = $cv.f; $bw = $cv.b
+    foreach ($b in $prep.bounds) { if (-not $fw.ContainsKey($b)) { $fw[$b] = Compare-AppVersionText $b $Version; $bw[$b] = Compare-AppVersionText $Version $b } }
+    $hits = foreach ($e in $prep.list) {
         $hit = $false
-        foreach ($m in @($i.matches)) { if (Test-CpeMatchVersion -Match $m -Product $Product -Version $Version) { $hit = $true; break } }
-        if ($hit) { [pscustomobject]@{ id = [string]$i.id; score = [double]$i.score; severity = [string]$i.severity; text = [string]$i.text } }
+        foreach ($c in $e.conds) {
+            if ($c[0]) { if ($fw[$c[0]] -eq 0) { $hit = $true; break } else { continue } }
+            if ($c[1] -and $fw[$c[1]] -notin 0, 1) { continue }
+            if ($c[2] -and $fw[$c[2]] -ne 1) { continue }
+            if ($c[3] -and $bw[$c[3]] -notin 0, 1) { continue }
+            if ($c[4] -and $bw[$c[4]] -ne 1) { continue }
+            $hit = $true; break
+        }
+        if ($hit) { [pscustomobject]@{ id = $e.id; score = $e.score; severity = $e.severity; text = $e.text } }
     }
     return @(@($hits) | Sort-Object @{ Expression = { [double]$_.score }; Descending = $true }, @{ Expression = { [string]$_.id }; Descending = $true })
 }

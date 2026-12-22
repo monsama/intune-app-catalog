@@ -761,7 +761,7 @@ function Global:Get-WebSoftware {
     # 2.80.35: each program's known vulnerabilities per version (the NVD's answers kept - no lookup here): its product, and
     # for each version how many, the highest CVSS and the first ids; the program's worst version on top.
     $cveOn = [bool]($Global:App.ReleasePolicy -and $Global:App.ReleasePolicy.CveCheck)
-    $cpeStore = Get-WebSyncedStore -Name 'software-cpe'; $cveCache = Get-WebCveCache
+    $cpeStore = Get-WebSyncedStore -Name 'software-cpe'; $cveCache = Get-WebCveCache; $cveMemo = @{}; $cveWarned = $false
     $byName = @{}; foreach ($ca in $catApps) { if (-not $byName.ContainsKey([string]$ca.appName)) { $byName[[string]$ca.appName] = $ca } }
     foreach ($it in @($items)) {
         try {
@@ -770,13 +770,14 @@ function Global:Get-WebSoftware {
             if (-not $p) { $it['cve'] = [ordered]@{ product = ''; checked = $false; max = 0.0; devices = 0; versions = [ordered]@{} }; continue }
             $worst = 0.0; $n = 0; $checked = $false; $per = [ordered]@{}
             foreach ($v in @($it.versions)) {
-                $c = Get-WebProductCves -Product $p -Version ([string]$v.version) -Cache $cveCache
+                $c = Get-WebProductCves -Product $p -Version ([string]$v.version) -Cache $cveCache -Memo $cveMemo
                 if ($c.checked) { $checked = $true }
                 if ($c.count) { $per[[string]$v.version] = [ordered]@{ count = $c.count; max = $c.max; ids = @($c.ids | Select-Object -First 5); items = @($c.items | Select-Object -First 5) }; if ($c.max -gt $worst) { $worst = [double]$c.max }; $n += [int]$v.devices }
             }
             $it['cve'] = [ordered]@{ product = $p; checked = $checked; max = $worst; devices = $n; versions = $per }
         }
-        catch { }
+        # Said in the log (2.80.64) - a program's vulnerabilities left out without a word hid a mistake here.
+        catch { if (-not $cveWarned) { $cveWarned = $true; Write-Log "[WARN] Software: the vulnerabilities of $($it.name) couldn't be worked out - $($_.Exception.Message)" } }
     }
     $took.vulnerabilities = $sw.Elapsed.TotalSeconds
     Write-Log "[INFO] Software: $(@($r.value.Apps).Count) entries, $(@($items).Count) programs - $(($took.Keys | ForEach-Object { '{0} {1:0.0} s' -f $_, $took[$_] }) -join ', ')."
