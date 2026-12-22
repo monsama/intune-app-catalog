@@ -101,7 +101,11 @@ function renderBlockBar(host, model, opts = {}) {
   // in view: before, they folded into one line, and a winget app's whole uninstall with them.
   card.classList.add('showfixed');
   let part = '';
+  // 2.80.55: the plumbing every app has the same (which PowerShell, finding winget) out of the rows - named once under them,
+  // and whole in The commands as Intune gets them. What this app runs (its install, version, uninstall) stays in view.
+  const plumbing = b => b.kind === 'lock' && (b.id === 'ps' || b.id === 'ups' || b.id === 'find'), hid = [];
   for (const b of model.blocks) {
+    if (plumbing(b)) { if (!hid.includes(b.label)) hid.push(b.label); continue; }
     if (b.part !== part) {
       // Install and Uninstall each under a heading, when the commands have both.
       if (!part && b.part === 'install' && model.blocks.some(x => x.part === 'uninstall')) card.append(el('div', { class: 'bsec', text: 'Install' }));
@@ -148,6 +152,7 @@ function renderBlockBar(host, model, opts = {}) {
       card.append(el('div', { class: 'blk list', title: tip }, lab, val));
     }
   }
+  if (hid.length) card.append(el('div', { class: 'bfixed', text: `The same for every app, not shown here: ${hid.join(', ')} - see The commands as Intune gets them.` }));
 }
 
 

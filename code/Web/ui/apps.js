@@ -1071,6 +1071,7 @@ function setEditorIcon(icon, change) {
   $('aIcon').hidden = !icon; $('aIconNone').hidden = !!icon;
   if (icon) $('aIcon').src = `data:${icon.type};base64,${icon.value}`; else $('aIcon').removeAttribute('src');
   setEnabled($('btnIconRemove'), !!icon, 'This app has no icon in the catalog.');
+  if (window.edMarkTabs) edMarkTabs();
   setEnabled($('btnIconIntune'), !!editingName && !!$('aAppId').value.trim() && !!(state && state.configured), !editingName ? 'Save the app first.' : 'Only for an app that is in Intune (with an App ID) and a connection.');
 }
 // A picked image: anything larger than 512 px is scaled down (PNG), so the file stays small; at most 750 KB.
@@ -1111,9 +1112,12 @@ $('btnIconIntune').addEventListener('click', async () => {
   setEditorIcon(r.icon, 'set'); toast('Took the icon from Intune - Save keeps it.');
 });
 $('btnIconRemove').addEventListener('click', () => setEditorIcon(null, 'remove'));
-// Choose image... and one menu for the rest (from Intune, find one, remove) - a real menu: what can't be done yet
-// says why right in it (a drop-down hid that in a tooltip, so picking it seemed to do nothing).
-foldIntoMenu(['btnIconIntune', 'btnIconFind', 'btnIconRemove'], { id: 'aIconMore', text: 'Icon \u25BE', title: 'Take the icon from Intune, find one, or remove it' });
+// One button for the icon (2.80.55): the icon itself (or ? for none) with a menu - Choose image..., from Intune, find
+// one, remove - a real menu: what can't be done yet says why right in it (a drop-down hid that in a tooltip).
+{
+  const b = foldIntoMenu(['btnIconPick', 'btnIconIntune', 'btnIconFind', 'btnIconRemove'], { id: 'aIconMore', cls: 'iconpick', left: true, text: 'Change \u25BE', title: 'Choose an image, take the icon from Intune, find one, or remove it' });
+  if (b) { b.prepend($('aIcon'), $('aIconNone')); b.setAttribute('aria-label', 'Icon - change it'); }
+}
 
 // ---------------------------------------------------------------- supersedence (editor, Deploy settings)
 let editorIntuneApps = [];
@@ -1165,7 +1169,9 @@ async function openEditor(name) {
   // 2.59.0: an app in Intune - what is changed here usually goes there too: Save and send is the main button (Save still
   // saves only, and Ctrl+S too); a new app or one not sent yet keeps Save.
   { const inIntune = !!(name && (apps.find(a => a.name === name) || {}).hasAppId);
-    $('btnSaveSendApp').classList.toggle('primary', inIntune); $('btnSaveApp').classList.toggle('primary', !inIntune); }
+    $('btnSaveSendApp').classList.toggle('primary', inIntune); $('btnSaveApp').classList.toggle('primary', !inIntune);
+    // 2.80.55: the main one last, as in every dialog - Cancel, Save, Save and send (a new app: Cancel, Save and send, Save).
+    const main = inIntune ? $('btnSaveSendApp') : $('btnSaveApp'); (inIntune ? $('btnSaveApp') : $('btnSaveSendApp')).after(main); }
   if (name) {
     const r = await api('/api/app-get', { name });
     if (!r.ok) { toast(r.error, true); return; }
@@ -1198,6 +1204,7 @@ async function openEditor(name) {
   $('dlgApp').showModal();
   if (typeof fillBtnSync === 'function') fillBtnSync();
   editorSnapshot = editorState();
+  if (window.edBaseline) edBaseline();
   $('aName').focus();
 }
 // Assignment filters: the tenant's, loaded once when the box is first used.
@@ -1600,10 +1607,11 @@ function foldIntoMenu(ids, opts = {}) {
     if (!menu.hidden) { close(); return; }
     // An item that can't be used right now says why under its name (its button's title - setEnabled puts the reason there).
     menu.replaceChildren(...btns.filter(b => !b.classList.contains('gone')).map(b => el('button', { role: 'menuitem', title: b.title, disabled: b.disabled, onclick: () => { close(); b.click(); } },
-      el('span', { text: b.textContent.trim() }), b.disabled && b.title ? el('small', { class: 'why', text: b.title }) : '')));
+      // The reason only (2.80.55): setEnabled puts it before the button's own tip - both showed, saying it twice.
+      el('span', { text: b.textContent.trim() }), b.disabled && b.title ? el('small', { class: 'why', text: b.title.split('\n')[0] }) : '')));
     // In the dialog it belongs to (2.38.67): a modal dialog covers the page, and a menu left there could not be clicked.
     const host = more.closest('dialog') || document.body; if (menu.parentElement !== host) host.append(menu);
-    const r = more.getBoundingClientRect(); placeMenu(menu, r.right, r.bottom + 4, true); more.setAttribute('aria-expanded', 'true');
+    const r = more.getBoundingClientRect(); placeMenu(menu, opts.left ? r.left : r.right, r.bottom + 4, !opts.left); more.setAttribute('aria-expanded', 'true');
   });
   menu.addEventListener('keydown', e => {
     // Not on to the dialog it sits in (2.38.71): Escape closes the menu, not the editor.

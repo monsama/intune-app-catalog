@@ -1028,7 +1028,9 @@ function renderWhere() {
   // 2.59.0: a Winget app's install, detection and requirements on one tab - all made for winget, shown as short lines with
   // Change; an own package keeps them apart (its commands and rule are what it is about).
   let merged = false;
-  const pageIs = c => { const p = pageOf.get(c); return merged && p >= 5 ? 4 : p; };
+  // 2.80.55: only the detection joins it - the requirements and dependencies keep their own part (Install & detection was
+  // the one page that scrolled, Requirements cut off at its foot).
+  const pageIs = c => { const p = pageOf.get(c); return merged && p === 5 ? 4 : p; };
   // Install & detection holds all of how it installs: the commands, the detection rule, the requirements, then the
   // dependencies and supersedence (moved under the requirements - one column, in the order they are looked at).
   const depStart = [...dLeft.children].find(c => c.tagName === 'H3' && /Dependencies/.test(c.textContent));
@@ -1080,7 +1082,7 @@ function renderWhere() {
   window.edRevealFor = msg => {
     const m = String(msg || ''), hit = [[/supersed|depend/i, 'dep'], [/detection|product code|registry|file detection/i, 'det'],
       [/install time|architecture|return code|disk|memory|processor|cpu|operating system|minimum os|restart/i, 'req']].find(([re]) => re.test(m));
-    if (hit) { unfold(hit[1]); setPage(merged ? 4 : hit[1] === 'det' ? 5 : 6); }
+    if (hit) { unfold(hit[1]); setPage(hit[1] === 'det' ? (merged ? 4 : 5) : 6); }
   };
   // A Microsoft Store app (2.38.3): no commands and no detection of its own - the Store does both; the fields went
   // on showing (empty, or a rule made for winget) while "Ready to send?" said it needs none.
@@ -1096,13 +1098,13 @@ function renderWhere() {
       // package without its detection yet) needs this tab to get its commands and detection.
       const special = st || !!(!$('aWinget').value.trim() && row && row.msHint && row.hasAppId);
       merged = !special && !!$('aWinget').value.trim();
-      bar.children[4].hidden = special; bar.children[5].hidden = special || merged; bar.children[6].hidden = special || merged;
+      bar.children[4].hidden = special; bar.children[5].hidden = special || merged; bar.children[6].hidden = special;
+      bar.children[1].hidden = true;
       bar.children[4].textContent = merged ? 'Install & detection' : 'Install';
-      if (merged && cur >= 5) setPage(4); else if (merged && cur === 4) setPage(4);
-      // Microsoft 365 and Store apps: Microsoft or the Store updates them - no Updates part either (2.38.67).
-      bar.children[1].hidden = st;
+      if (merged && cur === 5) setPage(4); else if (merged && cur === 4) setPage(4);
+      // Microsoft 365 and Store apps: Microsoft or the Store updates them - no Updates part either (2.38.67; on App since 2.80.55).
       $('dlgApp').classList.toggle('is-special', special);
-      if ((special && cur >= 4) || (st && cur === 1)) setPage(0);
+      if ((special && cur >= 4) || cur === 1) setPage(0);
     } catch (e) { }
     return st;
   };
@@ -1124,7 +1126,10 @@ function renderWhere() {
   // A winget ID typed in (a new app): its detection is made for winget - folded, unless a rule of its own was asked for.
   $('aWinget').addEventListener('input', () => { const store = storeState(); if (!$('aWinget').value.trim()) unfold('det'); else if (store || (!detOwn && !$('xType').value)) grid.classList.add('f-det'); });
   const assign = (section, start, switches) => { let p = start; for (const c of section.children) { const sw = switches.find(([test]) => test(c)); if (sw) p = sw[1]; pageOf.set(c, p); } };
+  // 2.80.55: App and Updates one part - Updates held two fields, and both pages stood two thirds empty. Its part keeps its
+  // heading (Version and updates) and is gone for a Store or Microsoft 365 app (nothing of it applies), as its tab was.
   assign(left, 0, [[c => c.id === 'aUpdHead', 1], [c => c.matches('h3.withtool'), 2]]);
+  for (const [c, p] of pageOf) if (p === 1) { c.classList.add('updpart'); pageOf.set(c, 0); }
   assign(right, 3, []);
   // 2.38.76: the detection rule its own part, after the commands (Install); requirements and dependencies after it.
   for (const c of dLeft.children) pageOf.set(c, 5);
@@ -1171,13 +1176,49 @@ function renderWhere() {
   }
   // The page a field is on, brought up - for "go to the field" links and a required field left empty.
   window.edPageFor = elm => { let n = elm; while (n && !pageOf.has(n)) n = n.parentElement; if (n && pageIs(n) !== cur) setPage(pageIs(n)); const f = elm && elm.closest('[data-fold]'); if (f) unfold(f.dataset.fold); };
-  form.addEventListener('invalid', e => { edPageFor(e.target); const d = e.target.closest('details.rawcmds'); if (d) d.open = true; }, true);
+  form.addEventListener('invalid', e => { edPageFor(e.target); for (let d = e.target.closest('details'); d && form.contains(d); d = d.parentElement.closest('details')) d.open = true; }, true);
   form.insertBefore(bar, form.querySelector('.formgrid'));
   // 2.38.75: only the parts scroll, between the tabs and the buttons - not the whole window: the scrollbar sits inside
   // it, under the close button, and the title, tabs and buttons stay where they are.
   const edBody = el('div', { class: 'edbody' });
   bar.after(edBody);
   for (let n = edBody.nextSibling; n && !(n.nodeType === 1 && n.matches('.actions.split'));) { const next = n.nextSibling; edBody.append(n); n = next; }
+  // 2.80.55: a dot on the tab of a part with a change not saved yet - red where a required field is empty. A change was
+  // somewhere behind one of up to six tabs, and Cancel only said "your changes".
+  let base = new Map();
+  const fieldsOf = () => [...form.querySelectorAll('input, textarea, select')].filter(e => e.id !== 'aMethod' && e.type !== 'file' && e.type !== 'search' && !e.closest('.blockbar'));
+  const valOf = e => e.type === 'checkbox' || e.type === 'radio' ? e.checked : e.value;
+  const pageOfField = e => { let n = e; while (n && !pageOf.has(n)) n = n.parentElement; return n ? pageIs(n) : -1; };
+  function markTabs() {
+    if (!dlg.open) return;
+    const changed = new Set(), bad = new Set();
+    for (const e of fieldsOf()) {
+      const p = pageOfField(e); if (p < 0) continue;
+      if (base.has(e) && base.get(e) !== valOf(e)) changed.add(p);
+      if (e.willValidate && !e.checkValidity()) bad.add(p);
+    }
+    if (typeof iconChange !== 'undefined' && iconChange !== 'keep') changed.add(0);
+    [...bar.children].forEach((b, i) => {
+      b.classList.toggle('dirty', changed.has(i) && !bad.has(i)); b.classList.toggle('bad', bad.has(i));
+      b.title = bad.has(i) ? 'A required field here is empty' : changed.has(i) ? 'Changed here - not saved yet' : '';
+    });
+  }
+  window.edMarkTabs = markTabs;
+  // 2.80.55: the fields most apps leave empty folded - More details (Details) and Hardware minimums (Requirements). Open on
+  // opening an app that has one set; the folded line says what is set.
+  function extraFolds(atOpen) {
+    const more = [['mOwner', 'owner'], ['mDeveloper', 'developer'], ['mPrivacyUrl', 'privacy URL'], ['mNotes', 'notes']].filter(([id]) => $(id).value.trim()).map(x => x[1]);
+    $('mMoreSum').textContent = more.length ? `- ${more.join(', ')}` : '- owner, developer, privacy URL, notes: none set';
+    const hw = [['xDisk', 'disk', ' MB'], ['xMem', 'memory', ' MB'], ['xCpus', 'CPUs', ''], ['xSpeed', 'CPU speed', ' MHz']].filter(([id]) => +($(id).value || 0) > 0).map(([id, n, u]) => `${n} ${$(id).value}${u}`);
+    $('xHwSum').textContent = hw.length ? `- ${hw.join(', ')}` : '- none';
+    if (atOpen) { $('mMoreFold').open = more.length > 0; $('xHwFold').open = hw.length > 0; }
+  }
+  window.edBaseline = () => { extraFolds(true); base = new Map(fieldsOf().map(e => [e, valOf(e)])); markTabs(); };
+  form.addEventListener('input', () => extraFolds(false)); form.addEventListener('change', () => extraFolds(false));
+  const markSoon = (() => { let t = 0; return () => { clearTimeout(t); t = setTimeout(markTabs, 120); }; })();
+  form.addEventListener('input', markSoon); form.addEventListener('change', markSoon);
+  // A chip list set by the app (Standard groups, a profile) says so with its own event - caught on its way down.
+  form.addEventListener('chipsset', markSoon, true);
   dlg.addEventListener('close', () => setPage(0));
   setPage(0);
 })();

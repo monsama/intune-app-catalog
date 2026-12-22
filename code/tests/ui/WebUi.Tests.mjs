@@ -247,7 +247,7 @@ try {
       await unnamed('the app editor'); await a11y('the app editor'); await shot('editor');
       // 2.38.3: managed updates on, the release rule opened with Change - its fields have room (they were squeezed).
       await page.evaluate(() => { const m = document.getElementById('aManaged'); m.checked = true; m.dispatchEvent(new Event('change')); });
-      await page.click('.edtab[data-i="1"]');   // 2.38.67: the release rule is under Updates
+      await page.click('.edtab[data-i="0"]');   // 2.38.67: the release rule is under Updates (on App since 2.80.55)
       await page.click('#arSum button');
       check(await page.evaluate(() => { const r = document.getElementById('arDays').getBoundingClientRect(); return r.width > 60; }), `${label}: the release rule's fields have room once opened`, String(await page.evaluate(() => document.getElementById('arDays').getBoundingClientRect().width)));
       await squeezed('the app editor (release rule open)');
@@ -1354,8 +1354,8 @@ try {
         await page.keyboard.press('Escape');
         check(await page.isVisible('#dlgApp[open]'), `${label}: closing the Winget search goes back to the editor`);
         check(await page.isChecked('#aManaged'), `${label}: a new Winget app has managed updates by default`);
-        // 2.38.67: a Winget app has one control for it - Updates > Install with (no managed tick box beside it).
-        await page.click('.edtab[data-i="1"]');
+        // 2.38.67: a Winget app has one control for it - Updates > Install with (no managed tick box beside it; on App since 2.80.55).
+        await page.click('.edtab[data-i="0"]');
         await page.waitForSelector('#aMethodRow:not([hidden])', { timeout: 10000 });
         check(await page.evaluate(() => document.getElementById('aManagedRow').hidden && document.getElementById('aMethod').value === 'Managed' && !!document.getElementById('aVerRow').offsetParent), `${label}: Updates holds the version and one choice for how versions come (no managed tick box beside it)`);
         await page.selectOption('#aMethod', 'Winget');   // this one stays unmanaged: Release is checked below to be off, and to say why
@@ -1372,10 +1372,10 @@ try {
         // 2.59.0: a Winget app has its install, detection and requirements on one tab (Install & detection) - the rule made
         // for winget and the requirements as lines with Change; Change brings the requirements' fields.
         await page.click('.edtab[data-i="4"]');
-        check(await page.evaluate(() => document.querySelector('.edtab[data-i="5"]').hidden && document.querySelector('.edtab[data-i="6"]').hidden && document.querySelector('.edtab[data-i="4"]').textContent === 'Install & detection'
-          && !document.getElementById('xType').offsetParent && /Made for winget/.test(document.querySelector('[data-sum="det"]').textContent) && !!document.querySelector('[data-sum="req"]').offsetParent && !document.getElementById('xTime').offsetParent), `${label}: a Winget app's install, detection (made for winget) and requirements (a line) on one tab`);
-        await page.click('[data-sum="req"] button');
-        check(await page.evaluate(() => !!document.getElementById('xTime').offsetParent && !!document.getElementById('xCodesRows').offsetParent), `${label}: Change brings the requirements' fields`);
+        check(await page.evaluate(() => document.querySelector('.edtab[data-i="5"]').hidden && !document.querySelector('.edtab[data-i="6"]').hidden && document.querySelector('.edtab[data-i="4"]').textContent === 'Install & detection'
+          && !document.getElementById('xType').offsetParent && /Made for winget/.test(document.querySelector('[data-sum="det"]').textContent) && !document.getElementById('xTime').offsetParent), `${label}: a Winget app's install and detection (made for winget) on one tab, the requirements on their own (2.80.55)`);
+        await page.click('.edtab[data-i="6"]');
+        check(await page.evaluate(() => !!document.getElementById('xTime').offsetParent && !!document.getElementById('xCodesRows').offsetParent), `${label}: the Requirements tab shows the requirements' fields`);
         await page.click('#xCodesRows > button');
         await page.fill('#xCodesRows .coderow:last-of-type input', '1707');
         check((await page.inputValue('#xCodes')).split('\n').includes('1707 = success'), `${label}: a return code is added as a row`, await page.inputValue('#xCodes'));
@@ -1987,10 +1987,14 @@ try {
         await page.waitForSelector('#instBlocks:not([hidden]) .brec', { timeout: 8000 });
         // 2.77.3: Delivery is on the same part as the commands - it was on Details.
         check(await page.evaluate(() => { const d = document.getElementById('edDelivery'); const on4 = !d.classList.contains('offpage'); document.querySelector('.edtab[data-i="3"]').click(); const off3 = d.classList.contains('offpage'); document.querySelector('.edtab[data-i="4"]').click(); return on4 && off3; }), `${label}: the editor's Delivery shows with the commands (Install & detection), not on Details`);
-        check(await page.evaluate(() => document.getElementById('mInstallCommand').readOnly && document.querySelectorAll('#instBlocks .blk.lock').length >= 3), `${label}: the commands show as blocks, the text read-only`);
-        // 2.38.73: the fixed parts always show (greyed), under Install and Uninstall headings; the raw commands stay folded.
-        check(await page.evaluate(() => !document.getElementById('instRaw').open && [...document.querySelectorAll('#instBlocks .blk.lock')].every(b => !!b.offsetParent) && !document.querySelector('#instBlocks .bfixed')
-          && [...document.querySelectorAll('#instBlocks .bsec')].map(h => h.textContent).join(',') === 'Install,Uninstall'), `${label}: every part of the commands shows, under Install and Uninstall; the raw commands are folded`);
+        check(await page.evaluate(() => document.getElementById('mInstallCommand').readOnly && document.querySelectorAll('#instBlocks .blk.lock').length >= 1 && document.querySelectorAll('#instBlocks .blk').length >= 3), `${label}: the commands show as blocks, the text read-only`);
+        // 2.38.73: the fixed parts show (greyed), under Install and Uninstall headings; the raw commands stay folded.
+        // 2.80.55: the plumbing every Winget app has the same (PowerShell, Find winget) named once under the rows - and whole
+        // in the raw commands.
+        check(await page.evaluate(() => !document.getElementById('instRaw').open && [...document.querySelectorAll('#instBlocks .blk.lock')].every(b => !!b.offsetParent)
+          && ![...document.querySelectorAll('#instBlocks .blab')].some(l => /PowerShell|Find winget/.test(l.textContent)) && /PowerShell, Find winget/.test((document.querySelector('#instBlocks .bfixed') || {}).textContent || '')
+          && /sysnative|powershell/i.test(document.getElementById('mInstallCommand').value)
+          && [...document.querySelectorAll('#instBlocks .bsec')].map(h => h.textContent).join(',') === 'Install,Uninstall'), `${label}: the commands' parts show under Install and Uninstall, the fixed steps named once; the raw commands are folded`);
         await unnamed('the blocks'); await shot('blocks');
         await page.selectOption('#instBlocks select.badd', '--override');
         await page.fill('#instBlocks input[aria-label="--override value"]', '/S');

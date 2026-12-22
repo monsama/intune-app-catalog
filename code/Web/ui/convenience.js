@@ -119,11 +119,36 @@ function fillProfileSelect(sel, first) {
 }
 const mergeLines = (id, add) => { const have = $(id).value.split('\n').map(s => s.trim()).filter(Boolean); for (const g of add) if (!have.some(h => h.toLowerCase() === g.toLowerCase())) have.push(g); $(id).value = have.join('\n'); };
 $('aProfile').addEventListener('focus', () => fillProfileSelect($('aProfile'), 'Apply a profile...'));
-$('aProfile').addEventListener('change', () => {
-  const p = profiles()[+$('aProfile').value]; if (!p) return;
+function applyProfile(i) {
+  const p = profiles()[i]; if (!p) return;
   mergeLines('gRequired', p.required); mergeLines('gAvailable', p.available); mergeLines('gExclude', p.exclude);
-  toast(`Profile "${p.name}" added to the groups.`); $('aProfile').value = '';
-});
+  toast(`Profile "${p.name}" added to the groups.`);
+}
+$('aProfile').addEventListener('change', () => { applyProfile(+$('aProfile').value); $('aProfile').value = ''; });
+// 2.80.55: one button to fill the groups from a template - the standard groups (added, or taken off) and the assignment
+// profiles. Standard groups... and Apply a profile... were a button and a list side by side for the same kind of step.
+{
+  const btn = el('button', { type: 'button', class: 'btn small', id: 'btnFillGroups', 'aria-haspopup': 'menu', 'aria-expanded': 'false', text: 'Fill groups \u25BE', title: "Add this app's standard groups, or an assignment profile's groups" });
+  $('btnStdGroups').before(btn);
+  const menu = el('div', { class: 'menu', role: 'menu', id: 'fillGroupsMenu' }); menu.hidden = true;
+  const close = back => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); if (back) btn.focus(); };
+  const item = (text, title, run, why) => el('button', { type: 'button', role: 'menuitem', title, disabled: !!why, onclick: () => { close(true); run(); } }, el('span', { text }), why ? el('small', { class: 'why', text: why }) : '');
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (!menu.hidden) { close(); return; }
+    const ps = profiles();
+    menu.replaceChildren(
+      item('Standard groups...', $('btnStdGroups').title, () => $('btnStdGroups').click()),
+      ...($('btnStdGroupsOff').hidden ? [] : [item('Remove standard groups...', $('btnStdGroupsOff').title, () => $('btnStdGroupsOff').click())]),
+      el('div', { class: 'mhead', text: 'Assignment profiles' }),
+      ...(ps.length ? ps.map((p, i) => item(p.name, `Add the groups of the profile ${p.name} - Required, Available and Excluded`, () => applyProfile(i)))
+        : [item('None yet', '', () => {}, 'Settings > Apps & defaults > Assignment profiles')]));
+    const host = btn.closest('dialog') || document.body; if (menu.parentElement !== host) host.append(menu);
+    const r = btn.getBoundingClientRect(); placeMenu(menu, r.left, r.bottom + 4); btn.setAttribute('aria-expanded', 'true');
+  });
+  menu.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); return; } menuStep(e, menu); });
+  document.addEventListener('click', e => { if (!menu.hidden && !menu.contains(e.target) && e.target !== btn) close(); });
+}
 $('adProfile').addEventListener('focus', () => fillProfileSelect($('adProfile'), '(none)'));
 $('adProfile').addEventListener('change', () => {
   const p = profiles()[+$('adProfile').value]; if (!p) return;

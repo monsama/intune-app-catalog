@@ -708,7 +708,12 @@ try {
       const ff = await tabsOf('Mozilla Firefox');
       await page.click('.edtab[data-i="4"]'); await page.waitForTimeout(300);
       const onOne = await page.evaluate(() => ['instBlocks', 'deploySec'].map(id => !!document.getElementById(id).offsetParent).concat([...document.querySelectorAll('#deploySec h3')].filter(h => h.offsetParent).map(h => h.textContent.trim().split(/\s/)[0])));
+      // 2.80.55: the requirements, dependencies and supersedence on their own tab - Install & detection doesn't scroll.
+      const fits4 = await page.evaluate(() => { const b = document.querySelector('#dlgApp .edbody') || document.getElementById('dlgApp'); return b.scrollHeight <= b.clientHeight + 1; });
+      await page.click('.edtab[data-i="6"]'); await page.waitForTimeout(300);
+      const onReq = await page.evaluate(() => [...document.querySelectorAll('#deploySec h3')].filter(h => h.offsetParent).map(h => h.textContent.trim().split(/\s/)[0]));
       // 2.60.0: Requirements opened by Change fold back by Collapse beside the heading.
+      await page.click('.edtab[data-i="6"]'); await page.waitForTimeout(200);
       const coll = await page.evaluate(async () => {
         const wait = () => new Promise(r => setTimeout(r, 150)), shown = s => { const e = document.querySelector(s); return !!(e && e.offsetParent); };
         document.querySelector('#deploySec [data-sum="req"] button').click(); await wait();
@@ -721,10 +726,96 @@ try {
       await page.evaluate(() => $('dlgApp').close()); await page.waitForTimeout(200);
       const fresh = await tabsOf('');
       await page.evaluate(() => $('dlgApp').close());
-      check(ff.tabs.join('|') === 'App|Updates|Assignments|Details|Install & detection' && own.tabs.length === 7 && own.tabs.includes('Detection'), `${label}: a Winget app has one Install & detection tab, an own package Install, Detection and Requirements`, JSON.stringify({ ff: ff.tabs, own: own.tabs }));
-      check(onOne[0] && onOne[1] && onOne.includes('Detection') && onOne.includes('Requirements'), `${label}: on that tab, the commands, the detection rule and the requirements`, JSON.stringify(onOne));
+      check(ff.tabs.join('|') === 'App|Assignments|Details|Install & detection|Requirements' && own.tabs.join('|') === 'App|Assignments|Details|Install|Detection|Requirements', `${label}: App holds Updates; a Winget app has one Install & detection tab, an own package Install and Detection - both a Requirements tab`, JSON.stringify({ ff: ff.tabs, own: own.tabs }));
+      check(onOne[0] && onOne[1] && onOne.includes('Detection') && !onOne.includes('Requirements') && fits4, `${label}: on that tab, the commands and the detection rule - it doesn't scroll`, JSON.stringify({ onOne, fits4 }));
+      check(onReq.join('|') === 'Requirements|Dependencies|Supersedence', `${label}: Requirements holds the requirements, dependencies and supersedence`, JSON.stringify(onReq));
       check(coll.open && coll.closed, `${label}: Requirements open with Change and fold back with Collapse`, JSON.stringify(coll));
       check(ff.main === 'Save and send' && fresh.main === 'Save', `${label}: Save and send is the main button for an app in Intune, Save for a new one`, JSON.stringify({ ff: ff.main, fresh: fresh.main }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.55: the app editor - Updates on App, a dot on a tab with changes, the footer's order, Ready to send a pill, whole
+  // group names, the notifications' note under its field, one button for the icon.
+  for (const dark of [false, true]) {
+    const label = `app editor${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: {
+      '/api/install-blocks': { ok: true, own: false, form: 'winget', blocks: [
+        { part: 'install', kind: 'lock', id: 'ps', label: 'PowerShell', text: '64-bit Windows PowerShell, no profile' },
+        { part: 'install', kind: 'lock', id: 'find', label: 'Find winget', text: 'the newest App Installer, once it starts' },
+        { part: 'install', kind: 'link', id: 'cmd', label: 'Install', text: 'winget install --id Google.Chrome -e --source winget --silent', link: 'aWinget' },
+        { part: 'uninstall', kind: 'lock', id: 'uninstall', label: 'Uninstall', text: 'winget uninstall --id Google.Chrome -e --silent' }] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      await page.evaluate(() => openEditor('Google Chrome')); await page.waitForSelector('#dlgApp[open]'); await page.waitForTimeout(800);
+      const shown = id => page.evaluate(id => !!document.getElementById(id).offsetParent, id);
+      const dots = () => page.evaluate(() => [...document.querySelectorAll('.edtab')].filter(b => !b.hidden).map(b => b.textContent + (b.classList.contains('bad') ? '!' : b.classList.contains('dirty') ? '*' : '')).join('|'));
+      const app0 = { upd: await shown('aUpdHead'), ver: await shown('aVerRow'), name: await shown('aName'), fresh: await dots() };
+      check(app0.upd && app0.ver && app0.name && app0.fresh === 'App|Assignments|Details|Install & detection|Requirements', `${label}: App holds its version and updates; no tab marked when nothing changed`, JSON.stringify(app0));
+      // A change marks its tab; an empty required field marks it red; put back, the mark goes.
+      await page.fill('#aName', 'Google Chrome X'); await page.waitForTimeout(300); const d1 = await dots();
+      await page.fill('#aName', ''); await page.waitForTimeout(300); const d2 = await dots();
+      await page.fill('#aName', 'Google Chrome'); await page.waitForTimeout(300); const d3 = await dots();
+      await page.evaluate(() => { $('gAvailable').value = $('gAvailable').value + '\nSG-ZZ-New'; }); await page.waitForTimeout(300); const d4 = await dots();
+      check(d1.startsWith('App*|') && d2.startsWith('App!|') && d3 === 'App|Assignments|Details|Install & detection|Requirements' && /Assignments\*/.test(d4),
+        `${label}: a tab with a change not saved has a dot, red for an empty required field; a chip list set by the app marks its tab`, JSON.stringify({ d1, d2, d3, d4 }));
+      const dot = await page.evaluate(() => { const b = [...document.querySelectorAll('.edtab')].find(x => x.classList.contains('dirty')); const a = getComputedStyle(b, '::after'); return { w: a.width, bg: a.backgroundColor, title: b.title }; });
+      check(dot.w === '6px' && dot.bg !== 'rgba(0, 0, 0, 0)' && /not saved/.test(dot.title), `${label}: the dot shows and says what it means`, JSON.stringify(dot));
+      // The footer: Cancel, Save, Save and send - the main one last; Ready to send a pill.
+      const foot = await page.evaluate(() => {
+        const btns = [...document.querySelectorAll('#dlgApp .actions > .btn')].filter(b => b.offsetParent && b.id !== 'btnAppMore').map(b => b.textContent.trim() + (b.classList.contains('primary') ? '*' : ''));
+        const c = $('readyChip'), cs = getComputedStyle(c), more = $('btnAppMore').getBoundingClientRect();
+        return { btns: btns.join('|'), pill: parseFloat(cs.borderTopLeftRadius) >= c.offsetHeight / 2 - 1 && c.offsetHeight < more.height };
+      });
+      check(foot.btns === 'Cancel|Save|Save and send*' && foot.pill, `${label}: the footer reads Cancel, Save, Save and send (the main one last); Ready to send is a pill, lower than the buttons`, JSON.stringify(foot));
+      // Assignments: a long group name whole; the notifications' note under its field.
+      await page.click('.edtab[data-i="2"]'); await page.waitForTimeout(300);
+      const asg = await page.evaluate(() => {
+        const cut = [...document.querySelectorAll('.groups4 .chip.tag .t')].filter(t => t.offsetParent && t.scrollWidth > t.clientWidth + 1).map(t => t.textContent);
+        const sel = $('aNotif').getBoundingClientRect(), note = document.querySelector('.notifrow .sub').getBoundingClientRect();
+        return { cut, under: note.top >= sel.bottom - 1 && Math.abs(note.left - sel.left) < 2 };
+      });
+      check(!asg.cut.length && asg.under, `${label}: group names whole in Assignments; the notifications' note under its field`, JSON.stringify(asg));
+      // The icon: one button - the icon (or ?) and Change, its menu with every way to set it.
+      await page.click('.edtab[data-i="0"]'); await page.waitForTimeout(200);
+      await page.click('#aIconMore'); await page.waitForTimeout(200);
+      const ic = await page.evaluate(() => ({ inside: !!$('aIconMore').querySelector('#aIconNone, #aIcon'), loose: ['btnIconPick', 'btnIconIntune', 'btnIconFind', 'btnIconRemove'].filter(id => !!$(id).offsetParent),
+        items: [...document.querySelectorAll('.menu:not([hidden]) [role=menuitem] > span:first-child')].map(x => x.textContent).join('|'),
+        // Opens under the button, to its right - in the dialog (right-aligned it hung out past the dialog's left edge).
+        under: (() => { const m = document.querySelector('.menu:not([hidden])'), b = $('aIconMore').getBoundingClientRect(), d = $('dlgApp').getBoundingClientRect(); const r = m.getBoundingClientRect(); return Math.abs(r.left - b.left) < 2 && r.left >= d.left; })() }));
+      await page.keyboard.press('Escape');
+      check(ic.inside && !ic.loose.length && ic.under && ic.items === 'Choose image...|From Intune|Find one|Remove', `${label}: one icon button with the icon in it; its menu holds Choose image, From Intune, Find one, Remove`, JSON.stringify(ic));
+      // 2.80.55: App ID in Intune one quiet line; the icon menu's reason said once.
+      const idl = await page.evaluate(() => { const l = document.querySelector('label.appidline'), r = l.getBoundingClientRect(), s = $('aAppLink').getBoundingClientRect(), t = l.querySelector('.lbl').getBoundingClientRect();
+        return { h: Math.round(r.height), sameLine: Math.abs((t.top + t.bottom) / 2 - (s.top + s.bottom) / 2) < 3, selW: Math.round(s.width) }; });
+      check(idl.h <= 34 && idl.sameLine && idl.selW < 240, `${label}: App ID in Intune is one line - its label, the ID and Link... beside each other`, JSON.stringify(idl));
+      await page.click('#aIconMore'); await page.waitForTimeout(200);
+      const why = await page.evaluate(() => [...document.querySelectorAll('.menu:not([hidden]) .why')].map(x => x.textContent));
+      await page.keyboard.press('Escape');
+      check(why.length === 1 && !/\n/.test(why[0]) && !/Intune keeps the one it has/.test(why[0]) && /no icon/.test(why[0]), `${label}: a greyed item in the icon menu says its reason once - not the button's own tip after it`, JSON.stringify(why));
+      // Details: the rare fields under More details - closed while empty, the line says what is set; Requirements: hardware minimums the same.
+      await page.click('.edtab[data-i="3"]'); await page.waitForTimeout(200);
+      const det = await page.evaluate(() => { const any = ['mOwner', 'mDeveloper', 'mPrivacyUrl', 'mNotes'].some(id => $(id).value.trim()); return { any, open: $('mMoreFold').open, sum: $('mMoreSum').textContent, pub: !!$('mPublisher').offsetParent && !!$('mInformationUrl').offsetParent }; });
+      await page.evaluate(() => { $('mMoreFold').open = false; $('mDeveloper').value = 'Google LLC'; $('mDeveloper').dispatchEvent(new Event('input', { bubbles: true })); }); await page.waitForTimeout(150);
+      const det2 = await page.evaluate(() => ({ sum: $('mMoreSum').textContent, shown: $('mOwner').checkVisibility() }));
+      check(det.pub && det.open === det.any && /developer/.test(det2.sum) && !det2.shown, `${label}: Details shows publisher and link; owner, developer, privacy URL and notes fold under More details - its line says which are set`, JSON.stringify({ det, det2 }));
+      await page.click('.edtab[data-i="6"]'); await page.waitForTimeout(200);
+      const hw = await page.evaluate(() => ({ open: $('xHwFold').open, sum: $('xHwSum').textContent, disk: $('xDisk').checkVisibility(), time: !!$('xTime').offsetParent }));
+      check(!hw.open && hw.sum === '- none' && !hw.disk && hw.time, `${label}: Requirements folds the hardware minimums (none set) into one line`, JSON.stringify(hw));
+      // Install & detection: the plumbing every app has named once under the rows, not a row each.
+      await page.click('.edtab[data-i="4"]'); await page.waitForTimeout(400);
+      const blk = await page.evaluate(() => ({ labs: [...document.querySelectorAll('#instBlocks .blab')].map(x => x.textContent).join('|'), fixed: (document.querySelector('#instBlocks .bfixed') || {}).textContent || '' }));
+      check(!/PowerShell|Find winget/.test(blk.labs) && /Install/.test(blk.labs) && /Uninstall/.test(blk.labs) && /PowerShell, Find winget/.test(blk.fixed), `${label}: the install's fixed steps (PowerShell, Find winget) named once under the rows`, JSON.stringify(blk));
+      // Assignments: one Fill groups menu - the standard groups and the profiles.
+      await page.click('.edtab[data-i="2"]'); await page.waitForTimeout(200);
+      await page.click('#btnFillGroups'); await page.waitForTimeout(200);
+      const fg = await page.evaluate(() => ({ items: [...document.querySelectorAll('#fillGroupsMenu [role=menuitem] > span')].map(x => x.textContent).join('|'), head: (document.querySelector('#fillGroupsMenu .mhead') || {}).textContent, old: ['btnStdGroups', 'aProfile'].filter(id => !!$(id).offsetParent) }));
+      await page.evaluate(() => [...document.querySelectorAll('#fillGroupsMenu [role=menuitem]')].find(b => b.textContent === 'Standard device').click()); await page.waitForTimeout(300);
+      const got = await page.evaluate(() => ({ req: $('gRequired').value.split('\n').includes('intune-appgroup-win-device-standard'), av: $('gAvailable').value.split('\n').includes('All-Staff'), closed: $('fillGroupsMenu').hidden }));
+      check(/^Standard groups\.\.\./.test(fg.items) && /Standard device/.test(fg.items) && fg.head === 'Assignment profiles' && !fg.old.length && got.req && got.av && got.closed,
+        `${label}: Fill groups holds the standard groups and the profiles - a profile adds its groups`, JSON.stringify({ fg, got }));
+      // A Store app: no Version and updates on App (its Updates tab was hidden).
+      await page.evaluate(() => { $('dlgApp').close(); openEditor('Company Portal'); }); await page.waitForTimeout(800);
+      check(!(await shown('aUpdHead')) && !(await shown('aVerRow')) && await shown('aName'), `${label}: a Store app's App part has no Version and updates`);
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

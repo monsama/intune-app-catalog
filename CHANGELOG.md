@@ -1,5 +1,22 @@
 # Changelog
 
+## 2.80.55
+
+- The app editor, tidied:
+  - App holds Version and updates - its own tab had two fields, and both pages stood two thirds empty. A Store or Microsoft 365 app has none of it, as before.
+  - Requirements is its own tab for a Winget app too - with the dependencies and supersedence. Install & detection was the one page that scrolled, Requirements cut off at its foot.
+  - A tab with a change not saved yet has a dot - red where a required field is empty. Cancel only said "your changes", somewhere behind up to six tabs.
+  - The footer has the main button last, as every dialog: Cancel, Save, Save and send for an app in Intune (Save and send stood between the other two); a new app ends with Save.
+  - Ready to send is a pill, not a button - it is a status (it still opens its list).
+  - Assignments: a long group name shows whole, broken at its hyphens - it was cut with ... with room below.
+  - Notifications on the device: its note under the field, not squeezed beside it.
+  - The icon: one button - the icon itself and Change - with Choose image..., From Intune, Find one and Remove in its menu (two buttons before).
+  - Details: Owner, Developer, Privacy URL and Notes under More details - open when one is set, its line says which. Description, Publisher and Information URL stay in view.
+  - Requirements: the hardware minimums (disk, memory, CPUs, CPU speed) one line - open when one is set.
+  - App ID in Intune one quiet line: its label, the ID and Link... beside each other.
+  - Assignments: Fill groups... holds the standard groups (add, or take off) and the assignment profiles - a button and a list before.
+  - Install & detection: the steps every Winget app has the same (which PowerShell, finding winget) named once under the rows - all of it is in The commands as Intune gets them.
+  - A greyed menu item says its reason once (the icon's Remove said it twice).
 ## 2.80.54
 
 - The code editor's tabs: the app's detection rule beside its package files (Install.ps1, Uninstall.ps1, ...) when it is a script - one click from the install script to the detection and back. It is no file: it goes into the app's settings with Apply, so its tab is set apart - in the page's font, with a dashed border, a little gap. Going on to a file applies what was typed (asked first, Discard drops it) and keeps the editor open. Shown for the app open in the app editor, with its detection a script of its own or edited as text (a generated one shows read-only).
