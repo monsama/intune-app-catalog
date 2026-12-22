@@ -355,6 +355,7 @@ $testableFunctionNames = @(
     "Test-EntraIdTokenClaims",
     "Get-RetireGroups",
     "Get-RetireProgress",
+    "Get-UninstallGroupProgress",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4296,6 +4297,22 @@ $stopNo = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Nam
 Assert-True ($stopNo.Count -eq 2 -and -not @($stopNo | Where-Object { $_ -notlike '*not stopping*' }).Count) "Clean-up: what runs from Windows or Common Files is never stopped" ($stopNo -join ' / ')
 $cats = @($starter | ForEach-Object { $_.category }); $runs = @(for ($i = 0; $i -lt $cats.Count; $i++) { if ($i -eq 0 -or $cats[$i] -ne $cats[$i - 1]) { $cats[$i] } })
 Assert-True (@($runs | Select-Object -Unique).Count -eq $runs.Count) "Starter set: each category's apps together (the list shows one heading per category)"
+
+# 2.80.60: an app's uninstall on its Uninstall groups - only their members count (its Required devices keep it on
+# purpose), a member with no report yet is pending, a user counts each device the report lists for them.
+$rows = @(
+    [pscustomobject]@{ DeviceName = 'PC1'; UserName = 'a@x'; State = 'Not installed' },
+    [pscustomobject]@{ DeviceName = 'PC2'; UserName = 'b@x'; State = 'Uninstall failed' },
+    [pscustomobject]@{ DeviceName = 'PC3'; UserName = 'c@x'; State = 'Installed' },
+    [pscustomobject]@{ DeviceName = 'PC9'; UserName = 'z@x'; State = 'Installed' },
+    [pscustomobject]@{ DeviceName = 'PC5'; UserName = 'u@x'; State = 'Uninstalled' },
+    [pscustomobject]@{ DeviceName = 'PC6'; UserName = 'u@x'; State = 'Installed' })
+$mem = @(@{ Kind = 'device'; Name = 'pc1' }, @{ Kind = 'device'; Name = 'PC2' }, @{ Kind = 'device'; Name = 'PC3' }, @{ Kind = 'device'; Name = 'PC4' }, @{ Kind = 'user'; Name = 'U'; Upn = 'U@x' })
+$up = Get-UninstallGroupProgress -Rows $rows -Members $mem
+Assert-True ($up.removed -eq 2 -and $up.failed -eq 1 -and $up.still -eq 2 -and $up.pending -eq 1 -and $up.total -eq 6 -and -not $up.done) "Uninstall group progress (2.80.60): only the groups' members - removed, failed, still there, no report yet; a user's every device" ($up | ConvertTo-Json -Compress)
+$up2 = Get-UninstallGroupProgress -Rows @([pscustomobject]@{ DeviceName = 'PC1'; State = 'Not installed' }) -Members @(@{ Kind = 'device'; Name = 'PC1' })
+$up3 = Get-UninstallGroupProgress -Rows @() -Members @()
+Assert-True ($up2.done -and $up2.total -eq 1 -and -not $up3.done -and $up3.total -eq 0) "Uninstall group progress: done once every member reports it gone - not with no members" ""
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

@@ -104,12 +104,8 @@ try {
           check(!m.cut.length, `${label}: no text cut with "..." while its box has room for it (2.80.31)`, m.cut.join(', '));
           // 2.51.2: every next-step button an icon of one size - none with its name beside it (on a wide window).
           if ((pg.name === 'updates' || pg.name === 'apps') && w >= 1440) {
-            // 2.80.59: on a wide window (1600 px and more) the main step says its name beside its icon - one width for all of
-            // them; the other steps stay icons of one size.
-            const sz = await page.evaluate(() => { const by = main => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length && b.classList.contains('primary') === main).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); });
-              const named = [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next.primary .iblabel')].filter(x => x.offsetParent && getComputedStyle(x).display !== 'none').length;
-              return { main: [...new Set(by(true))], rest: [...new Set(by(false))], named }; });
-            check(sz.main.length <= 1 && sz.rest.length <= 1 && (w >= 1600 ? sz.named > 0 : sz.named === 0), `${label}: the main next steps one size (named on a wide window), the others icons of one size`, JSON.stringify(sz));
+            const sz = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.nextcol .btn.iconbtn.next')].filter(b => b.offsetParent && b.getClientRects().length).map(b => { const r = b.getBoundingClientRect(); return Math.round(r.width) + 'x' + Math.round(r.height); }));
+            check(sz.length && new Set(sz).size === 1, `${label}: every next-step button one icon of one size (2.80.60: no names beside them again)`, [...new Set(sz)].join(', '));
           }
           // 2.50.0: every Updates row two lines high - the same height for all.
           if (pg.name === 'updates' && w >= 1440) {
@@ -510,6 +506,27 @@ try {
       const tag = await page.evaluate(() => { const t = document.querySelector('.apoverview .chip.tag .t'); const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim(); return { font: t ? getComputedStyle(t).fontFamily : '', mono, same: !!t && getComputedStyle(t).fontFamily.replace(/["']/g, '') === mono.replace(/["']/g, '') }; });
       check(cards.length >= 3 && cards.every(Boolean) && tag.same,
         `${label}: every part of an app's page a card; a group a tag in the code font`, JSON.stringify({ cards, tag }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.60: Apps > Uninstalls - every uninstall in one place: a program taken off devices (its counts from the list), an
+  // app with an uninstall group and an app being retired (from the server), each with its progress and next step.
+  for (const dark of [false, true]) {
+    const label = `uninstalls${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: {
+      '/api/uninstalls': { ok: true, connected: true, items: [
+        { name: 'Zoom Workplace', kind: 'group', groups: ['zoom-workplace-uninstall'], inIntune: true, progress: { total: 3, removed: 2, failed: 1, still: 0, pending: 0, done: false }, note: '' },
+        { name: 'Fabrikam Timesheet', kind: 'retire', since: '2026-12-01', groups: ['g1', 'g2'], progress: { total: 101, removed: 101, failed: 0, still: 0, other: 0, done: true }, note: '' }] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      await page.evaluate(() => { apps.push({ name: 'Remove 7-Zip', hasAppId: true, requiredFor: ['sg-remove-7-zip'], groups: [] }); instCounts = { ...(instCounts || {}), 'Remove 7-Zip': { installed: 4, failed: 0, pending: 1, notInstalled: 0 } }; });
+      await page.click('#segUninstalls'); await page.waitForTimeout(900);
+      const u = await page.evaluate(() => ({ shown: !$('viewUninstalls').hidden, rows: [...document.querySelectorAll('#unRows tr')].map(r => [...r.children].map(c => c.textContent.trim()).join(' | ')), n: $('segUninstallsN').textContent,
+        steps: [...document.querySelectorAll('#unRows .unstep button')].map(b => b.textContent), fits: (() => { const b = document.querySelector('#viewUninstalls .tablewrap'); return b.scrollWidth <= b.clientWidth + 1; })() }));
+      const r7 = u.rows.find(r => r.startsWith('Remove 7-Zip')) || '', rz = u.rows.find(r => r.startsWith('Zoom')) || '', rf = u.rows.find(r => r.startsWith('Fabrikam')) || '';
+      check(u.shown && /Program off devices/.test(r7) && /4 of 5 removed/.test(r7) && /1 pending/.test(r7) && /Uninstall group/.test(rz) && /2 of 3 removed/.test(rz) && /1 failed/.test(rz) && /Retire/.test(rf) && /101 of 101 removed/.test(rf) && /done/.test(rf),
+        `${label}: a program taken off devices, an app with an uninstall group and one being retired - each with how far it is`, JSON.stringify(u.rows));
+      check(u.steps.includes('Add devices...') && u.steps.includes('See why...') && u.steps.includes('Finish retire...') && u.n === '2' && u.fits, `${label}: each its next step (Add devices, See why, Finish retire); the segment counts the running ones; the table fits`, JSON.stringify(u));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

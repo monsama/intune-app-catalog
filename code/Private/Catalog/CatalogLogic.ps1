@@ -3741,6 +3741,41 @@ function Global:Get-RetireProgress {
     return [ordered]@{ total = $total; still = $still; removed = $removed; failed = $failed; other = $other; done = [bool](-not $still -and -not $failed); text = $text }
 }
 
+function Global:Get-UninstallGroupProgress {
+    <#
+      Pure (2.80.60): how far an app's uninstall on its Uninstall groups' members is, from its install status rows
+      (DeviceName, UserName, State as the report shows them) and the groups' members (@{ Kind = device|user; Name; Upn }).
+      Only the members count - the app's Required devices have it installed on purpose. A member with no row yet is
+      pending; a user counts every device the report lists for that user. @{ total; removed; failed; still; pending; done }.
+    #>
+    param($Rows, $Members)
+    $byDevice = @{}; $byUser = @{}
+    foreach ($r in @($Rows)) {
+        if (-not $r) { continue }
+        $d = ([string]$r.DeviceName).ToLowerInvariant(); $u = ([string]$r.UserName).ToLowerInvariant()
+        if ($d) { $byDevice[$d] = $r }
+        if ($u) { if (-not $byUser.ContainsKey($u)) { $byUser[$u] = New-Object System.Collections.Generic.List[object] }; $byUser[$u].Add($r) }
+    }
+    $removed = 0; $failed = 0; $still = 0; $pending = 0
+    $one = { param($row) $s = ([string]$row.State).Trim()
+        if ($s -match 'fail|error') { 'failed' } elseif ($s -match '^installed$') { 'still' } elseif ($s -match 'uninstall|not installed|not applicable') { 'removed' } else { 'pending' } }
+    $seen = @{}
+    foreach ($m in @($Members)) {
+        if (-not $m) { continue }
+        $hits = @()
+        if ([string]$m.Kind -eq 'user') { foreach ($k in @(([string]$m.Upn).ToLowerInvariant(), ([string]$m.Name).ToLowerInvariant())) { if ($k -and $byUser.ContainsKey($k)) { $hits = $byUser[$k].ToArray(); break } } }
+        else { $k = ([string]$m.Name).ToLowerInvariant(); if ($k -and $byDevice.ContainsKey($k)) { $hits = @($byDevice[$k]) } }
+        if (-not $hits.Count) { $key = 'm:' + ([string]$m.Name).ToLowerInvariant(); if (-not $seen.ContainsKey($key)) { $seen[$key] = $true; $pending++ }; continue }
+        foreach ($row in $hits) {
+            $key = 'r:' + ([string]$row.DeviceName).ToLowerInvariant() + '|' + ([string]$row.UserName).ToLowerInvariant()
+            if ($seen.ContainsKey($key)) { continue }; $seen[$key] = $true
+            switch (& $one $row) { 'failed' { $failed++ } 'still' { $still++ } 'removed' { $removed++ } default { $pending++ } }
+        }
+    }
+    $total = $removed + $failed + $still + $pending
+    return [ordered]@{ total = $total; removed = $removed; failed = $failed; still = $still; pending = $pending; done = [bool]($total -and $removed -eq $total) }
+}
+
 function Global:ConvertFrom-WingetInstallerUrl {
     <#
       Pure: the installer link in "winget show" output ('' when there's none).

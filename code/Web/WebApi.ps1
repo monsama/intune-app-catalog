@@ -1067,6 +1067,7 @@ function Global:Invoke-WebApi {
         '/api/package-file-delete' { return (Invoke-WithCatalogLock { Remove-WebPackageFile $Data }) }
         '/api/package-setup'    { return (Invoke-WithCatalogLock { Set-WebPackageSetup $Data }) }
         '/api/retire-status'    { return (Get-WebRetireStatus $Data) }
+        '/api/uninstalls'       { return (Get-WebUninstallOverview $Data) }
         '/api/retire-finish'    { return (Start-WebRetireFinish $Data) }
         '/api/retired-list'     { return (Get-WebRetiredApps) }
         '/api/retired-restore'  { return (Invoke-WithCatalogLock { Restore-WebRetiredApp $Data }) }

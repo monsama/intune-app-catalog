@@ -1146,6 +1146,40 @@ function Global:Get-WebRetireStatus {
     return $base
 }
 
+function Global:Get-WebUninstallOverview {
+    <#
+      Apps > Uninstalls (2.80.60): every uninstall in one place - apps being retired (how far, from every version's
+      install status) and catalog apps with an Uninstall group (only those groups' members counted). The programs taken
+      off devices ("Remove ..." apps) the page counts itself from the list's install counts.
+    #>
+    param($Data)
+    $all = @((Read-WebCatalogRecords).Apps)
+    $items = New-Object System.Collections.Generic.List[object]
+    $conn = Test-GraphCredentialsConfigured -Quiet
+    foreach ($a in $all) {
+        $name = [string]$a.appName
+        if ([string]$a.retiringSince) {
+            $st = if ($conn) { Get-WebRetireStatus @{ name = $name } } else { @{ ok = $true } }
+            $items.Add([ordered]@{ name = $name; kind = 'retire'; since = [string]$a.retiringSince; groups = @(Get-RetireGroups $a); progress = $st.progress; note = [string]$st.note; blocked = [string]$st.blocked })
+            continue
+        }
+        $un = @($a.uninstallFor | Where-Object { $_ -and ([string]$_).Trim() })
+        if (-not $un.Count) { continue }
+        $item = [ordered]@{ name = $name; kind = 'group'; groups = $un; inIntune = [bool]$a.appId; progress = $null; note = '' }
+        if ($a.appId -and $conn) {
+            $id = [string]$a.appId
+            $read = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }.GetNewClosure()
+            $mem = Get-WebExpectedInstallMembers -App ([pscustomobject]@{ requiredFor = $un; availableFor = @(); excludeFor = @($a.excludeFor) })
+            if (-not $read.ok) { $item.note = "The install status couldn't be read: $($read.error)" }
+            else { $item.progress = Get-UninstallGroupProgress -Rows @($read.value.Rows) -Members @($mem.Members) }
+            if (@($mem.Notes).Count) { $item.note = (@($item.note) + @($mem.Notes) | Where-Object { $_ }) -join ' ' }
+        }
+        elseif (-not $a.appId) { $item.note = 'Not in Intune yet - nothing is uninstalled until it is sent.' }
+        $items.Add($item)
+    }
+    return @{ ok = $true; items = $items.ToArray(); connected = [bool]$conn }
+}
+
 function Global:Get-WebRetiredFolder { return (Join-Path (Get-AppFolder -Kind Backups -Create) 'Retired') }
 
 function Global:Complete-WebRetireFinish {

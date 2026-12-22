@@ -3211,3 +3211,51 @@ async function duplicateApp(name) {
   toast(`${r.name} is a copy of ${name} - change what differs.`, false, [{ label: 'Open it', run: () => openEditor(r.name) }]);
   openEditor(r.name);
 }
+
+// ---------------------------------------------------------------- Apps > Uninstalls (2.80.60)
+// Every uninstall in one place: a program taken off devices ("Remove ..." - its install is the removal, so its installed
+// devices are the ones it is gone from), a catalog app with an Uninstall group (only those groups' members counted, read
+// by the server), an app being retired. Each with how far it is and its next step.
+let unItems = null, unOnly = '', unLoading = false;
+const isRemovalApp = a => /^Remove\s/i.test(a.name || '') && !a.wingetId && !a.office && !a.msHint;
+function unRemovalItems() {
+  return apps.filter(isRemovalApp).map(a => { const c = instCounts && instCounts[a.name];
+    const p = c ? { total: (c.installed || 0) + (c.failed || 0) + (c.pending || 0) + (c.notInstalled || 0), removed: c.installed || 0, failed: c.failed || 0, pending: (c.pending || 0) + (c.notInstalled || 0) } : null;
+    if (p) p.done = !!p.total && p.removed === p.total;
+    return { name: a.name, kind: 'removal', groups: [...(a.requiredFor || [])], inIntune: !!a.hasAppId, progress: p, note: a.hasAppId ? '' : 'Not in Intune yet - send it to take the program off its devices.' }; });
+}
+async function openUninstalls(fresh) {
+  const body = $('unRows');
+  if (unLoading) return;
+  if (!unItems || fresh) {
+    unLoading = true; body.replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading the install status from Intune...' })));
+    try { if (typeof loadInstallCounts === 'function' && !instCounts) await loadInstallCounts(false); const r = await api('/api/uninstalls', {}); unItems = r.ok ? r.items : []; if (!r.ok) toast(r.error, true); }
+    finally { unLoading = false; }
+  }
+  drawUninstalls();
+}
+function drawUninstalls() {
+  const all = [...unRemovalItems(), ...(unItems || [])];
+  const left = x => x.progress && !x.progress.done;
+  const sum = k => all.reduce((n, x) => n + ((x.progress && x.progress[k]) || 0), 0);
+  const kinds = { removal: ['info', 'Program off devices'], group: ['warn', 'Uninstall group'], retire: ['err', 'Retire'] };
+  const views = [['', `${all.filter(x => !x.progress || left(x)).length} running`], ['done', `${all.filter(x => x.progress && x.progress.done).length} done`], ['failed', `${all.filter(x => x.progress && x.progress.failed).length} with failures`]];
+  $('unChips').replaceChildren(...views.map(([k, t]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(unOnly === k), text: t, onclick: () => { unOnly = k; drawUninstalls(); } })));
+  const n = all.filter(x => !x.progress || left(x)).length; $('segUninstallsN').textContent = n ? String(n) : ''; $('segUninstallsN').hidden = !n;
+  const shown = all.filter(x => unOnly === 'done' ? x.progress && x.progress.done : unOnly === 'failed' ? x.progress && x.progress.failed : true);
+  const bar = p => { const t = Math.max(1, p.total); return el('span', { class: 'unbar', 'aria-hidden': 'true' }, el('i', { style: `width:${Math.round(100 * p.removed / t)}%` }), el('b', { style: `left:${Math.round(100 * p.removed / t)}%;width:${Math.round(100 * p.failed / t)}%` })); };
+  const step = x => {
+    const b = (text, title, run, cls) => el('button', { type: 'button', class: 'btn small' + (cls ? ' ' + cls : ''), text, title, onclick: run });
+    if (x.kind === 'retire') return x.progress && x.progress.done ? b('Finish retire...', 'Every device reports it gone - delete it from Intune and archive it', () => openRetire(x.name), 'primary') : b('Retire...', 'How far it is, device by device', () => openRetire(x.name));
+    if (x.progress && x.progress.failed) return b('See why...', 'The devices where the uninstall failed, with what Intune says', () => openStatus(x.name), 'primary');
+    if (!x.inIntune) return b('Send to Intune...', 'Nothing is uninstalled until it is in Intune', () => openDeploy([x.name]));
+    return b(x.kind === 'removal' ? 'Add devices...' : 'Groups...', x.kind === 'removal' ? 'Its group in the editor - the devices to take the program off' : 'Its uninstall groups in the editor', () => editAt(x.name, 'assign'));
+  };
+  $('unRows').replaceChildren(...(shown.length ? shown.map(x => el('tr', {},
+    el('td', {}, el('button', { type: 'button', class: 'linkish', text: x.name, title: 'Its page', onclick: () => openAppPage(x.name) }), el('span', { class: 'why', text: x.kind === 'retire' ? `being retired since ${x.since || '?'}` : x.kind === 'removal' ? 'its own uninstaller, every version' : 'its uninstall command, on these groups' })),
+    el('td', {}, el('span', { class: 'pill ' + kinds[x.kind][0], text: kinds[x.kind][1] })),
+    el('td', {}, ...(x.groups.length ? x.groups.slice(0, 3).map(g => el('span', { class: 'gchip', text: g })) : [el('span', { class: 'muted', text: '-' })]), x.groups.length > 3 ? el('span', { class: 'muted', text: ` +${x.groups.length - 3}` }) : ''),
+    el('td', { class: 'unprog' }, x.progress ? [bar(x.progress), el('span', { text: `${x.progress.removed} of ${x.progress.total} removed` }), el('span', { class: 'muted', text: [x.progress.failed ? ` · ${x.progress.failed} failed` : '', x.progress.pending ? ` · ${x.progress.pending} pending` : '', x.progress.still ? ` · ${x.progress.still} still have it` : '', x.progress.done ? ' · done' : ''].join('') })] : el('span', { class: 'muted', text: x.note || (instErr ? `not read: ${instErr}` : 'not read yet') })),
+    el('td', { class: 'unstep' }, step(x)))) : [el('tr', {}, el('td', { colspan: 5 }, el('div', { class: 'empty' }, el('h2', { text: unOnly ? 'None of these' : 'No uninstalls' }), el('p', { class: 'muted', text: 'Take a program off devices from Devices > Software (Remove from devices), or an app off some devices from its More > Remove... > Uninstall on some devices.' }))))]));
+}
+$('btnUnRefresh').addEventListener('click', () => openUninstalls(true));

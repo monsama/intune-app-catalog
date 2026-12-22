@@ -1099,6 +1099,14 @@ try {
     Check (@($hr.entries).Count -eq 4 -and @($hr.entries[0].changes | Where-Object { $_.field -eq 'appName' }).Count -eq 1 -and $hr.entries[-1].app -eq $hName) 'history: a rename keeps what happened under the old name' ($hr | ConvertTo-Json -Compress -Depth 6)
     Check (-not (Invoke-Api '/api/history-undo' @{ name = "$hName R"; id = '../x' }).ok) 'history: an id that isn''t one is refused'
     [void](Invoke-Api '/api/app-remove' @{ name = "$hName R" })
+    # 2.80.60: Apps > Uninstalls - an app with an Uninstall group is listed (not in Intune: nothing uninstalled yet, said so);
+    # one without is not.
+    $unName = 'ZZ Uninst ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
+    [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $unName; wingetId = 'Contoso.Uninst'; appId = ''; requiredFor = @('SG-A'); uninstallFor = @('SG-U'); metadata = @{ description = 'u' } } })
+    $un = Invoke-Api '/api/uninstalls'
+    $unMine = @($un.items | Where-Object { $_.name -eq $unName })[0]
+    Check ($un.ok -and $unMine -and $unMine.kind -eq 'group' -and @($unMine.groups) -contains 'SG-U' -and -not $unMine.inIntune -and $unMine.note -like 'Not in Intune yet*' -and -not @($un.items | Where-Object { @($_.groups) -contains 'SG-A' -and $_.kind -eq 'group' }).Count) 'uninstalls: an app with an Uninstall group listed with its groups; one not in Intune says so' ($un | ConvertTo-Json -Compress -Depth 5)
+    [void](Invoke-Api '/api/app-remove' @{ name = $unName })
     # Retiring: refused without an App ID or groups; an app not in Intune is archived and removed at once; Restore brings it back without groups.
     $rtName = 'ZZ Retire ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
     [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $rtName; wingetId = 'Contoso.Retire'; appId = ''; requiredFor = @('SG-A'); metadata = @{ description = 'r' } } })
