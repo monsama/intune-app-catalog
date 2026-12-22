@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.80.56
+
+- Nothing cut while there is room: with the side panel open, the Apps list's stage ("Update availa...", "Rebuild packa...") and a newer or pilot version ("ilot 1.3.0") show whole - a version and its newer one stack. Without the panel, the newer version shows whole too ("131.0.6778.10...").
+- An app's check (Before sending) no longer says "Checked: ." when the answer names nothing.
+- Apps: Send all waiting sits in the toolbar beside Send to Intune - it stood alone on a row of its own.
+- Releases: where no release runs, Rollout says "everyone" quietly - a green Everyone pill on every row hid the releases that do run. The column On older versions is Older (it broke over three lines).
+- A device: Help the user... is in More (six buttons in its head). Error summary stays beside it - its button shows when one is waiting or ready. The group an app comes through stands in small type under its role (three lines to two), and the list's chips have short labels (the sentence on hover); A user... and Software are one row of equal buttons.
+- A group: the role counts over its apps show only when there are two or more roles - "Required 17" alone repeated the table's column.
+- Settings > Connection: Prerequisites sits under the setup guide, beside Connection - that column stood empty.
 ## 2.80.55
 
 - The app editor, tidied:

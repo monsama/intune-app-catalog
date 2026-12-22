@@ -3336,3 +3336,20 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* The folded rare fields: a little room around them. */
 #mMoreFold, #xHwFold { margin-top: 12px; }
 #mMoreFold[open] > summary, #xHwFold[open] > summary { margin-bottom: 4px; }
+/* 2.80.56: nothing cut while there is room - the newer / pilot version whole (it was held to 11ch, 6ch with the side
+   panel open: "131.0.6778.10…", "ilot 1.3.0"); with the panel open a version and its newer one stack, and a stage pill
+   is as wide as its words ("Update availa…"). */
+#grid .vcell .pill.newer { max-width: none; overflow: visible; }
+body:has(#appPanel:not([hidden])) #grid .vcell { max-width: none; overflow: visible; flex-wrap: wrap; }
+body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: none; }
+body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: auto; min-width: 12.5em; max-width: none; overflow: visible; white-space: nowrap; }
+/* 2.80.56: Send all waiting in the toolbar beside Send to Intune (it stood alone on a row of its own); Releases has its own steps. */
+#viewApps .toolbar #sendAllBox .sendall { height: 34px; padding: 0 14px; font-size: 14px; border-color: var(--accent); color: var(--info); }
+#viewApps.relmode #sendAllBox { display: none; }
+/* 2.80.56: a device's app - the group it comes through in small type under its role, not beside it (three lines -> two). */
+#devApps td.devassign .why.inl { display: block; margin: 2px 0 0; font-size: 12px; }
+/* 2.80.56: Devices' list - A user... and Software one row of equal buttons under the search, the chips close under them. */
+#viewDevices .toolbar.tight { flex-wrap: wrap; }
+#viewDevices .toolbar.tight #devFind { flex: 1 1 100%; }
+#viewDevices .toolbar.tight #btnUserLookup, #viewDevices .toolbar.tight #btnSoftware { flex: 1 1 0; }
+#devChips { margin: 6px 0 4px; display: flex; flex-wrap: wrap; gap: 6px; }

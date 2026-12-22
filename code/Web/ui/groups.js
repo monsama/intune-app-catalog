@@ -372,7 +372,10 @@ function renderUses(uses) {
   const q = lc($('gUsesFilter').value.trim());
   const count = {}; for (const u of uses) count[u.role] = (count[u.role] || 0) + 1;
   $('gAppsCount').textContent = uses.length ? `(${new Set(uses.map(u => u.app)).size})` : '';
-  $('gRoles').replaceChildren(...Object.values(ROLES).filter(r => count[r]).map(r => el('span', { class: 'pill ' + (r === 'Excluded' || r === 'Uninstall' ? 'muted' : 'info'), text: `${r} ${count[r]}` })));
+  // 2.80.56: the roles' counts only when there are two or more - one alone ("Required 17") repeated the table's column.
+  const used = Object.values(ROLES).filter(r => count[r]);
+  $('gRoles').replaceChildren(...(used.length > 1 ? used : []).map(r => el('span', { class: 'pill ' + (r === 'Excluded' || r === 'Uninstall' ? 'muted' : 'info'), text: `${r} ${count[r]}` })));
+  $('gRoles').hidden = used.length < 2;
   $('gUsesFilter').hidden = uses.length < 8;
   const rows = uses.filter(u => !q || lc(u.app).includes(q));
   const tenant = u => {
@@ -1051,7 +1054,8 @@ const devNoncompliant = d => /^(noncompliant|error|conflict)$/i.test(String(d.co
 const devRev = d => { const m = /^10\.0\.(\d+)\.(\d+)/.exec(String(d.osVersion || '')); return m ? { build: +m[1], rev: +m[2] } : null; };
 let devNewestRev = {};
 const devBehind = d => { const r = devRev(d); return !!(r && devNewestRev[r.build] && r.rev < devNewestRev[r.build]); };
-const devViews = [['stale', 'Not synced for 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName],
+// 2.80.56: short labels (the whole sentence on hover) - the two chips sat on two rows of the narrow list.
+const devViews = [['stale', 'Not synced 7+ days', d => { const t = Date.parse(d.lastSync || ''); return !isNaN(t) && Date.now() - t > 7 * 864e5; }], ['nouser', 'No primary user', d => !d.user && !d.userName],
   ['lowdisk', 'Little free space', devLowDisk], ['oldbuild', 'Older Windows', devOldBuild], ['behind', 'Behind on updates', devBehind], ['noncompliant', 'Not compliant', devNoncompliant]];
 function devChips(all) {
   // The build most devices have (2.80.26) - one test PC on a newer one doesn't make every other "older".
@@ -1062,7 +1066,7 @@ function devChips(all) {
   devNewestRev = {}; { const c = {}; for (const r of all.map(devRev).filter(Boolean)) { c[r.build] = c[r.build] || {}; c[r.build][r.rev] = (c[r.build][r.rev] || 0) + 1; }
     for (const b of Object.keys(c)) devNewestRev[b] = +Object.entries(c[b]).sort((p, q) => q[1] - p[1] || q[0] - p[0])[0][0]; }
   $('devChips').replaceChildren(...devViews.map(([k, t, f]) => [k, t, all.filter(f).length]).filter(([k, , n]) => n || devOnly === k)
-    .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(devOnly === k), onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } }, t, ' ', el('span', { class: 'chipn', text: String(n) }))));
+    .map(([k, t, n]) => el('button', { type: 'button', class: 'chip', title: { stale: 'Devices that have not checked in with Intune for more than 7 days', nouser: 'Devices without a primary user' }[k] || null, 'aria-pressed': String(devOnly === k), onclick: () => { devOnly = devOnly === k ? '' : k; devSearch(); } }, t, ' ', el('span', { class: 'chipn', text: String(n) }))));
 }
 async function devLoadAll(fresh) {
   if (devAll && !fresh) return devAll;
@@ -1670,7 +1674,9 @@ async function testOnDevice(appName, deviceId) {
 }
 // 2.80.40: the device's page keeps its main steps in view (Bring up to date, Help the user, Sync now, Error summary);
 // the rest in one More menu, Reload as the round icon the other pages have.
-setTimeout(() => { foldIntoMenu(['btnDevTest', 'btnDevGroup', 'devFullLogs'], { id: 'btnDevMore', title: 'Test an app here, put it in a group, its logs in Intune' }); reloadIcon('btnDevReload'); }, 0);
+setTimeout(() => { // 2.80.56: Help the user... in More too - the head had six buttons. Error summary stays out: its button shows when one is
+// waiting or ready (a dot), which a menu would hide.
+foldIntoMenu(['btnDevTest', 'btnDevGroup', 'btnDevHelp', 'devFullLogs'], { id: 'btnDevMore', title: 'Test an app here, put it in a group, help the user, its logs in Intune' }); reloadIcon('btnDevReload'); }, 0);
 $('btnDevTest').addEventListener('click', async () => {
   if (!devCur) return;
   const id = devCur.id;
