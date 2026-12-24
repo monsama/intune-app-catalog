@@ -142,7 +142,12 @@ $answers = [ordered]@{
             @{ id = 'sw-1'; displayName = 'ZZ Tool'; version = '1.0'; publisher = 'ZZ Corp'; deviceCount = 3; platform = 'windows' },
             @{ id = 'sw-2'; displayName = 'ZZ Tool'; version = '2.0'; publisher = ''; deviceCount = 1; platform = 'windows' },
             @{ id = 'sw-3'; displayName = $linkedName; version = '1.0'; publisher = 'Vendor'; deviceCount = 8; platform = 'windows' },
-            @{ id = 'sw-4'; displayName = 'ZZ Phone App'; version = '5'; publisher = 'Phone'; deviceCount = 9; platform = 'ios' }) }
+            @{ id = 'sw-4'; displayName = 'ZZ Phone App'; version = '5'; publisher = 'Phone'; deviceCount = 9; platform = 'ios' },
+            # 2.80.70: a version in its name - one program with both versions.
+            @{ id = 'sw-5'; displayName = 'ZZ Safe 2.56'; version = '2.56'; publisher = 'ZZ'; deviceCount = 2; platform = 'windows' },
+            @{ id = 'sw-6'; displayName = 'ZZ Safe 2.61'; version = '2.61'; publisher = 'ZZ'; deviceCount = 2; platform = 'windows' },
+            # ...and one a catalog app knows by its name with the version (learned so before 2.80.32) - still its app.
+            @{ id = 'sw-7'; displayName = 'ZZ Old Named 3.1'; version = '3.1'; publisher = 'ZZ'; deviceCount = 1; platform = 'windows' }) }
     'GET beta/deviceManagement/detectedApps/sw-1/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'a@x'; lastSyncDateTime = '2026-12-01T08:00:00Z' }) }
     # Apps worth adding: the whole inventory - one app the catalog lacks, one it has.
     'GET beta/deviceManagement/detectedApps?$select=id,displayName,version,deviceCount&$top=999' = @{ value = @(
@@ -773,10 +778,15 @@ try {
     Check (-not $invName.ok) 'inventory (2.46.0): a name on devices with control characters is refused'
     $dvUser = Invoke-Api '/api/device-find' @{ query = 'three' }
     Check ($dvUser.ok -and (@($dvUser.devices).name -join ',') -eq 'PC-OLD-3' -and @($dvUser.devices)[0].user -eq 'three@example.test') 'devices (2.45.5): found by the primary user''s sign-in name - filters Intune doesn''t answer are left out' ($dvUser | ConvertTo-Json -Compress -Depth 4)
+    [void](Add-TestApp @{ appName = 'ZZ Graph Old Named'; wingetId = ''; detectedName = 'ZZ Old Named 3.1' })
     $swList = Invoke-Api '/api/software' @{ fresh = $true }
     $swTool = @($swList.items | Where-Object { $_.name -eq 'ZZ Tool' })[0]
     $swLinked = @($swList.items | Where-Object { $_.name -eq $linkedName })[0]
     $swDev = Invoke-Api '/api/software-devices' @{ id = 'sw-1' }
+    $swOld = @($swList.items | Where-Object { $_.name -like 'ZZ Old Named*' })
+    Check ($swOld.Count -eq 1 -and $swOld[0].name -eq 'ZZ Old Named' -and $swOld[0].app -eq 'ZZ Graph Old Named') 'software (sweep 2.80.70): a name on devices learned with its version still finds its app' ($swOld | ConvertTo-Json -Compress -Depth 3)
+    $swSafe = @($swList.items | Where-Object { $_.name -like 'ZZ Safe*' })
+    Check ($swSafe.Count -eq 1 -and $swSafe[0].name -eq 'ZZ Safe' -and (@($swSafe[0].versions | ForEach-Object { $_.version }) -join ',') -match '2\.56' -and @($swSafe[0].versions).Count -eq 2 -and $swSafe[0].devices -eq 4) 'software (2.80.70): a version in its name - one program with its versions, not a row each' ($swSafe | ConvertTo-Json -Compress -Depth 4)
     Check ($swList.ok -and $swTool -and $swTool.devices -eq 4 -and $swTool.publisher -eq 'ZZ Corp' -and (@($swTool.versions | ForEach-Object { $_.version }) -join ',') -eq '1.0,2.0' -and -not $swTool.app -and $swLinked.app -eq $linkedName -and -not @($swList.items | Where-Object { $_.name -eq 'ZZ Phone App' }).Count -and $swDev.ok -and @($swDev.devices).Count -eq 1 -and $swDev.devices[0].name -eq 'PC-OLD-1' -and -not (Invoke-Api '/api/software-devices' @{ id = '../x' }).ok) 'software (2.80.26): every program by name with its versions and devices, Windows only, the catalog app it is; one version''s devices' "$($swList | ConvertTo-Json -Compress -Depth 5) / $($swDev | ConvertTo-Json -Compress -Depth 4)"
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
     # 2.80.4: Sync now watched by the server - the bell's line once the device checked in.

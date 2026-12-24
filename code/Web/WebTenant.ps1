@@ -733,14 +733,20 @@ function Global:Get-WebSoftware {
         $n = ([string]$x.displayName).Trim(); if (-not $n) { continue }
         # Windows only (the inventory lists phones' apps too) - an entry that says nothing about its platform counts.
         if ([string]$x.platform -and [string]$x.platform -notmatch '^(windows|unknown)$') { continue }
+        # One program with its versions (2.80.70): a version written in its name ("KeePass Password Safe 2.61") taken off -
+        # each version was a row of its own.
+        $full = $n; $n = Get-ListedNameWithoutVersion $n
         $k = $n.ToLowerInvariant()
-        if (-not $by.ContainsKey($k)) { $by[$k] = @{ name = $n; publisher = ''; versions = New-Object System.Collections.Generic.List[object] } }
+        if (-not $by.ContainsKey($k)) { $by[$k] = @{ name = $n; publisher = ''; versions = New-Object System.Collections.Generic.List[object]; listed = New-Object System.Collections.Generic.List[string] } }
+        if ($full -ne $n -and -not $by[$k].listed.Contains($full)) { $by[$k].listed.Add($full) }
         if (-not $by[$k].publisher -and [string]$x.publisher) { $by[$k].publisher = ([string]$x.publisher).Trim() }
         $by[$k].versions.Add([ordered]@{ id = [string]$x.id; version = ([string]$x.version).Trim(); devices = [int]$x.deviceCount })
     }
     $items = @($by.Values | ForEach-Object {
             $v = $_
             $cat = Find-SoftwareCatalogApp -Name $v.name -Matchers $matchers
+            # A name on devices learned with its version (before 2.80.32) still finds it by the names as listed (sweep 2.80.70).
+            if (-not $cat) { foreach ($ln in $v.listed) { $cat = Find-SoftwareCatalogApp -Name $ln -Matchers $matchers; if ($cat) { break } } }
             $vers = @($v.versions | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.version }; Descending = $true })
             [ordered]@{ name = $v.name; publisher = $v.publisher; devices = [int]$(($vers | ForEach-Object { [int]$_.devices } | Measure-Object -Sum).Sum); versions = $vers; app = $(if ($cat) { [string]$cat.App } else { '' })
                 how = $(if ($cat) { [string]$cat.How } else { '' })
