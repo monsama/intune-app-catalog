@@ -478,13 +478,14 @@ try {
         const pil = o.querySelector('.appilot');
         const r = [...o.querySelectorAll(':scope > .pfacts > .psec')].map(x => x.getBoundingClientRect());
         return { card: !!card, ck: !!(card && card.querySelector('.apck')), tiles: tiles.join('|'), foot: foot.join('|'), pilot: pil ? pil.textContent : '', row: r.length === 3 && Math.max(...r.map(x => x.top)) - Math.min(...r.map(x => x.top)) < 2,
-          noRelease: !o.querySelector(':scope > .prelease'), noInIntuneHead: ![...o.querySelectorAll('h3')].some(h => h.textContent === 'In Intune') };
+          sentTip: (o.querySelector(':scope > .apfoot > .kv.apsent') || {}).title || '', noRelease: !o.querySelector(':scope > .prelease'), noInIntuneHead: ![...o.querySelectorAll('h3')].some(h => h.textContent === 'In Intune') };
       });
-      check(ov.card && ov.ck && ov.tiles === 'Version|Devices|Assignments' && ov.row && /In Intune/.test(ov.foot) && /Sent to Intune/.test(ov.foot) && ov.noRelease && ov.noInIntuneHead,
-        `${label}: one status card with the check in it, three tiles side by side (Version, Devices, Assignments), Intune's details at the foot`, JSON.stringify(ov));
+      check(ov.card && ov.ck && ov.tiles === 'Version|Devices|Assignments' && ov.row && /In Intune/.test(ov.foot) && !/Sent to Intune/.test(ov.foot) && /^Sent to Intune: /.test(ov.sentTip) && ov.noRelease && ov.noInIntuneHead,
+        `${label}: one status card with the check in it, three tiles side by side (Version, Devices, Assignments), In Intune at the foot - when each part was sent its tooltip (2.80.67)`, JSON.stringify(ov));
       check(/^Pilot 133\.0\.3/.test(ov.pilot) && /intune-appgroup-win-device-pilot/.test(ov.pilot) && /its own app in Intune/.test(ov.pilot), `${label}: an app in pilot shows its pilot release's groups beside its own`, ov.pilot);
       const st = await page.evaluate(() => [...document.querySelectorAll('#apsec-settings .apfact > .k')].map(x => x.textContent).join('|'));
-      check(st === 'Installs|Commands|Detection rule|Requirements|Dependencies', `${label}: Settings in five plain rows`, st);
+      // 2.80.67: a Winget app's commands are winget's own - no row of their own (Installs says winget).
+      check(st === 'Installs|Detection rule|Requirements|Dependencies', `${label}: Settings in plain rows - a Winget app's generated commands without a row`, st);
       // The side panel keeps its own layout (In Intune, the facts as before).
       await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(900);
       const sp = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#appPanel .psec > h3')].map(h => h.textContent).join('|'), tidy: !!document.querySelector('#appPanel .apstatus, #appPanel .apfoot') }));
@@ -614,6 +615,45 @@ try {
       await page.evaluate(() => { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: 'Reading...' }))); $('dlgInvNames').showModal(); }); await page.waitForTimeout(300);
       const nd = await page.evaluate(() => { const w = document.querySelector('#dlgInvNames .tablewrap'), th = w.querySelector('th'); return { focus: document.activeElement && document.activeElement.textContent.trim(), gap: Math.round(th.getBoundingClientRect().top - w.getBoundingClientRect().top), sticky: getComputedStyle(th).position }; });
       check(d.plan && !d.box && nd.focus === 'Close' && nd.gap >= 1 && nd.sticky !== 'sticky', `${label}: Names on devices - the dialogs' table, not a focus stop of its own; it opens on Close, with its top line`, JSON.stringify({ d, nd }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.67: the app page's Devices - one box for what needs attention (a line per error with its fix, the stuck devices),
+  // How to fix folded, one fix script and Try again on all in it; an explained error's rows show its code only; no Details
+  // column; the summary is the chips' tooltip.
+  {
+    const label = 'app devices box';
+    const rows = [{ device: 'PC-A1', user: 'a@x.test', state: 'Failed', error: '0x87D1041C', meaning: 'The application was not detected after installation completed successfully. Check the detection rule.', fix: 'Edit the detection rule.', deviceId: 'd1', lastSeen: '2026-12-01T09:00:00Z', lastSync: new Date().toISOString(), version: '1.0', detail: 'Install failed' },
+      { device: 'PC-A2', user: 'b@x.test', state: 'Failed', error: '0x80070643', meaning: 'Fatal error during installation.', deviceId: 'd2', version: '1.0' },
+      { device: 'PC-A3', user: 'c@x.test', state: 'Installed', version: '1.0' }];
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/install-status': { ok: true, rows, summary: '1 installed, 2 failed.', topErrors: [{ hex: '0x87D1041C', count: 1, meaning: rows[0].meaning, fix: rows[0].fix }] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => openAppPage('Mozilla Firefox', 'devices')); await page.waitForTimeout(1800);
+      const d = await page.evaluate(() => { const s = document.querySelector('#apsec-devices'); const box = s.querySelectorAll('.errsum');
+        const cells = [...s.querySelectorAll('.apdevs tbody tr')].map(r => r.children[3].textContent);
+        return { boxes: box.length, head: box[0] && box[0].querySelector('h3').textContent, fold: !!s.querySelector('.apattn details.apfix:not([open])'), fixBtn: [...s.querySelectorAll('.apattn button')].map(b => b.textContent).filter(t => /fix script|Try again on all/.test(t)).join('|'),
+          heads: [...s.querySelectorAll('.apdevs thead th')].map(t => t.textContent).join('|'), cells, summary: !!s.querySelector('.apstatrow'), tip: (s.querySelector('.apchips') || {}).title || '' }; });
+      check(d.boxes === 1 && d.head === '2 devices need attention' && d.fold && d.fixBtn === 'Copy fix script|Try again on all...' && d.heads === 'Device|State|User|Error|Version|Reported|Last sync'
+        && d.cells[0] === '0x87D1041C' && /Fatal error/.test(d.cells[1]) && !d.summary && /2 failed/.test(d.tip), `${label}: one box (a line per cause, How to fix folded, one fix script, Try again on all); an explained error is its code; no Details; the summary on the chips`, JSON.stringify(d));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.67: messages at the bottom - with a dialog open too (at the bottom left, beside it), never over its buttons.
+  {
+    const label = 'messages at the bottom';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForTimeout(500);
+      const spot = () => page.evaluate(() => { const t = $('toast'), r = t.getBoundingClientRect(), d = t.closest('dialog');
+        const over = d ? [...d.querySelectorAll('.actions')].map(x => x.getBoundingClientRect()).some(a => a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top) : false;
+        return { bottom: Math.round(innerHeight - r.bottom), centred: Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 2, over, inDialog: !!d }; });
+      await page.evaluate(() => toast('Firefox 133.0 is the current release for everyone.')); await page.waitForTimeout(200);
+      const plain = await spot();
+      await page.evaluate(() => { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: 'Reading...' }))); $('dlgInvNames').showModal(); toast('Firefox 133.0 is the current release for everyone.'); }); await page.waitForTimeout(200);
+      const dlg = await spot();
+      check(plain.bottom <= 30 && plain.centred && dlg.inDialog && dlg.bottom <= 30 && !dlg.over, `${label}: a message at the bottom - with a dialog open too, not over the dialog's buttons`, JSON.stringify({ plain, dlg }));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
