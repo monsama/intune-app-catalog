@@ -311,7 +311,7 @@ async function openOlder(name, keepLog) {
   if (r.note) notes.push(r.note);
   const ua = apps.find(x => x.name === name) || {};
   // 2.80.68: a starter app that watches winget (TeamViewer) - its scripts' minimum version decides; Update scripts first.
-  if (!r.versionDetection) notes.push(ua.watchWinget ? `${name}'s scripts want an older minimum version than winget's newest - devices between them stay as they are. Update scripts (its page) and send it first; or turn on Settings > Releases > Keep starter apps' scripts current.`
+  if (!r.versionDetection) notes.push(ua.watchWinget ? `${name}'s scripts aren't the newest${ua.starterEdited ? ' (they were changed here)' : ''} - they may want an older minimum version than winget's, and devices in between stay as they are. Update scripts (its page) and send it first${ua.starterEdited ? '' : "; or turn on Settings > Releases > Keep starter apps' scripts current"}.`
     : `${name} has no managed updates: its detection may only check that it is installed - then Intune sees the old version as installed and doesn't update it.`);
   if (!r.deployed) notes.push(`${name} isn't in Intune yet - send it first; the group takes effect then.`);
   if (r.linked) notes.push(`${r.group} is kept current for ${name} - this brings it up to date now.`);

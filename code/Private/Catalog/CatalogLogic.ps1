@@ -1314,8 +1314,11 @@ function Global:Get-StarterAutoUpdate {
       version's newer scripts (often a fix). Never when they were changed here (or may have been), the switch is off, it
       isn't in Intune yet, or outside the release window.
     #>
-    param([bool]$Current, $Edited, [string]$WingetVersion, [string]$Watch, [bool]$Auto, [bool]$InIntune, [bool]$WindowOpen, [string]$WindowReason = '')
+    # -WingetUnknown (sweep 2.80.68): it watches -Watch, but winget's version isn't known here - the scripts this version
+    # would write carry no minimum version: left alone.
+    param([bool]$Current, $Edited, [string]$WingetVersion, [string]$Watch, [bool]$Auto, [bool]$InIntune, [bool]$WindowOpen, [string]$WindowReason = '', [switch]$WingetUnknown)
     if ($Current) { return @{ Do = 'none'; Why = '' } }
+    if ($WingetUnknown) { return @{ Do = 'say'; Why = "winget's version of $Watch isn't known here yet - its scripts are left as they are (Check winget for new versions, then Update scripts)." } }
     $why = if ($WingetVersion) { "winget has $WingetVersion of $Watch" } else { 'this version of the app ships newer scripts for it' }
     if ($Edited -ne $false) { return @{ Do = 'say'; Why = "$why - its scripts $(if ($Edited) { 'were changed here' } else { 'may have been changed here (added before that was kept)' }), so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." } }
     if (-not $Auto) { return @{ Do = 'say'; Why = "$why - Update scripts and Send to Intune$(if ($WingetVersion) { ', so devices with an older one update' }) (or turn on Settings > Releases > Nightly run > Keep starter apps' scripts current)." } }

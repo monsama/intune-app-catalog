@@ -1013,6 +1013,8 @@ function Global:Start-WebOlderGroup {
     param($Data)
     $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    # Sweep 2.80.68: a starter app watching winget - its scripts are behind (or changed here), not its kind of detection.
+    if ([string]$a.watchWinget -and -not (Test-WebOlderCanUpdate $a)) { return @{ ok = $false; noVersionDetection = $true; error = "$($a.appName)'s scripts don't want winget's newest version yet - a group wouldn't update the devices in between. Update scripts (its page) and send it first, or turn on Settings > Releases > Keep starter apps' scripts current." } }
     if (-not (Test-WebOlderCanUpdate $a)) { return @{ ok = $false; noVersionDetection = $true; error = "$($a.appName)'s detection doesn't compare the version, so Intune counts an older version as installed and a group can't update those devices - turn on managed updates, or give it a detection rule that checks the version." } }
     $link = (Get-WebOlderGroupLinks)[[string]$a.appName]
     $group = ([string]$Data.group).Trim()

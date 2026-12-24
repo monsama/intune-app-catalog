@@ -662,6 +662,13 @@ try {
       await page.evaluate(() => { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: 'Reading...' }))); $('dlgInvNames').showModal(); toast('Firefox 133.0 is the current release for everyone.'); }); await page.waitForTimeout(200);
       const dlg = await spot();
       check(plain.bottom <= 30 && plain.centred && dlg.inDialog && dlg.bottom <= 30 && !dlg.over, `${label}: a message at the bottom - with a dialog open too, not over the dialog's buttons`, JSON.stringify({ plain, dlg }));
+      // Sweep 2.80.68: a dialog opened while a message shows - placed again (it lay over the dialog's buttons), and back on
+      // the page when it closes (not the dialog's spot).
+      await page.evaluate(() => { $('dlgInvNames').close(); toast('Shown before the dialog.'); $('dlgInvNames').showModal(); }); await page.waitForTimeout(600);   // after its opening animation
+      const later = await spot();
+      await page.evaluate(() => $('dlgInvNames').close()); await page.waitForTimeout(200);
+      const after = await spot();
+      check(later.inDialog && later.bottom <= 30 && !later.over && !after.inDialog && after.centred && after.bottom <= 30, `${label}: a dialog opened while a message shows - placed again; closed - back in the middle of the page`, JSON.stringify({ later, after }));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

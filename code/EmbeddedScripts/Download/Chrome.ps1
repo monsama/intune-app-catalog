@@ -23,7 +23,19 @@ function Get-ChromeEntry {
     return @(@(Get-DownloadArpEntries '^Google Chrome$') | Sort-Object { if ([string]$_.Uninstall -match '(?i)msiexec') { 1 } else { 0 } }) | Select-Object -First 1
 }
 function Test-AppInstalled { return [bool](Get-ChromeEntry) }
-function Get-AppVersion { $e = Get-ChromeEntry; if ($e) { return [string]$e.Version }; return '' }
+# 2.80.68: the higher of Windows' list and Google Update's version (pv) - Chrome updates itself and waits for a restart;
+# the update it has staged counts, so the minimum version (winget's newest) doesn't make it "not installed" meanwhile.
+function Get-AppVersion {
+    $e = Get-ChromeEntry; $v = if ($e) { [string]$e.Version } else { '' }
+    $pv = ''
+    foreach ($k in 'HKLM:\SOFTWARE\WOW6432Node\Google\Update\Clients\{8A69D345-D564-463C-AFF1-A69D9E530F96}', 'HKLM:\SOFTWARE\Google\Update\Clients\{8A69D345-D564-463C-AFF1-A69D9E530F96}') {
+        try { $x = [string](Get-ItemProperty -LiteralPath $k -Name pv -ErrorAction Stop).pv; if ($x) { $pv = $x; break } } catch { }
+    }
+    if (-not $pv) { return $v }
+    if (-not $v) { return $(if ($e) { $pv } else { '' }) }
+    try { if ([version]$pv -gt [version]$v) { return $pv } } catch { }
+    return $v
+}
 
 function Install-App([string]$File) {
     # The MSI installed for the machine, quietly; an installed Chrome is upgraded in place.

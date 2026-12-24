@@ -327,11 +327,14 @@ function placeToast() {
     || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal') && !d.classList.contains('minimized')).pop();
   const host = top || document.body;
   if (t.parentElement !== host) host.append(t);
+  // Its spot again (sweep 2.80.68): a dialog opened while it shows - it lay over the dialog's buttons; closed - it kept the dialog's spot.
+  if (!t.hidden && typeof toastSpot === 'function') toastSpot(t);
 }
 window.addEventListener('close', () => setTimeout(placeToast, 0), true);
 // A dialog opened while a toast shows: the toast moves into it (else it sits blurred under the backdrop).
 const _showModal = HTMLDialogElement.prototype.showModal;
-HTMLDialogElement.prototype.showModal = function () { _showModal.call(this); if (!$('toast').hidden) placeToast(); };
+// ...and again once its opening animation is over (sweep 2.80.68): measured while it grows in, the spot can be wrong.
+HTMLDialogElement.prototype.showModal = function () { _showModal.call(this); if (!$('toast').hidden) { placeToast(); this.addEventListener('animationend', () => { if (!$('toast').hidden) placeToast(); }, { once: true }); } };
 // 2.80.67: messages always at the bottom - with a dialog open at the bottom left, beside it (its buttons are on the
 // right); only when the dialog is so wide that it would lie over its buttons there, at the top (as all were before).
 function toastSpot(t) {

@@ -4441,6 +4441,21 @@ Assert-Equal 'True|False|True|False|False' ($ocu -join '|') "Test-WebOlderCanUpd
 $ugE = Get-UninstallGroupProgress -Rows @() -Members @()
 Assert-True ($ugE.empty -and -not $ugE.done -and $ugE.total -eq 0) "Uninstall group progress: nobody in its groups is empty, not running" ($ugE | ConvertTo-Json -Compress)
 
+# Sweep 2.80.68: a watching app whose winget version isn't known here is left alone (its scripts would lose the minimum).
+$sauU = Get-StarterAutoUpdate -Current $false -Edited $false -Watch 'Google.Chrome' -Auto $true -InIntune $true -WindowOpen $true -WingetUnknown
+Assert-True ($sauU.Do -eq 'say' -and $sauU.Why -match "winget's version of Google\.Chrome isn't known") "Get-StarterAutoUpdate: winget's version unknown - left alone, said" $sauU.Why
+# Sweep 2.80.68: Chrome's version is the higher of Windows' list and Google Update's (an update staged until the restart
+# counts) - the minimum version doesn't make a Chrome that updated itself "not installed".
+$chV = & {
+    . (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts/Download/Chrome.ps1')
+    $script:arp = '131.0.6778.86'; $script:pv = '131.0.6778.140'
+    function Get-DownloadArpEntries { param($p) if ($script:arp) { [pscustomobject]@{ Version = $script:arp; Uninstall = 'setup.exe --uninstall' } } }
+    function Get-ItemProperty { param($LiteralPath, $Name, $ErrorAction) if ($script:pv -and $LiteralPath -like '*WOW6432Node*') { [pscustomobject]@{ pv = $script:pv } } else { throw 'none' } }
+    $a = Get-AppVersion; $script:pv = '130.0.1.1'; $b = Get-AppVersion; $script:pv = ''; $c = Get-AppVersion; $script:arp = ''; $script:pv = '131.0.6778.140'; $d = Get-AppVersion
+    @($a, $b, $c, $d)
+}
+Assert-Equal '131.0.6778.140|131.0.6778.86|131.0.6778.86|' ($chV -join '|') "Chrome's version: a staged update counts (the higher), an older pv doesn't, none without Chrome listed"
+
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
 Assert-True (-not (Test-InstallerFileHeader -Bytes ([byte[]](0x50, 0x4B, 3, 4, 0, 0, 0, 0)) -Extension '.exe') -and -not (Test-InstallerFileHeader -Bytes ([Text.Encoding]::ASCII.GetBytes('<html><body>')) -Extension '.msi') -and -not (Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0, 0, 0, 0, 0, 0)) -Extension '.msi')) "Installer header: a .zip, an HTML page, an .exe for an .msi - refused"

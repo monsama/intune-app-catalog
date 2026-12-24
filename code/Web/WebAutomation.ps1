@@ -397,21 +397,26 @@ function Global:Invoke-ManagedUpdateRun {
                     if ($ss0 -and -not $ss0.current) {
                         $ss = $ss0
                         $wv = if ([string]$a.watchWinget -and $Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
-                        $wv = if ($wv) { $wv } else { 'the newer scripts' }
-                        $raise = [bool]$a.watchWinget -and $wv -ne 'the newer scripts'
+                        # Sweep 2.80.68: a watching app whose winget version isn't known here - the scripts this version would write
+                        # carry no minimum version at all: left alone, said.
+                        if ([string]$a.watchWinget -and -not $wv) { & $say $a.appName 'available' (Get-StarterAutoUpdate -Current $false -Edited $ss0.edited -Watch ([string]$a.watchWinget) -WingetUnknown).Why; continue }
+                        # A raised minimum only when the scripts it has want an older one; else this version's fix.
+                        $haveMin = [regex]::Match([string]$(try { [System.IO.File]::ReadAllText((Join-Path (Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $a.appName)) 'Install.ps1')) } catch { '' }), "(?m)^\`$MinVersion = '([^']*)'").Groups[1].Value
+                        $raise = [bool]($wv -and $haveMin -ne $wv)
+                        $what = if ($raise) { "$wv of $($a.watchWinget)" } else { 'its newer scripts' }
                         $act = Get-StarterAutoUpdate -Current $false -Edited $ss.edited -WingetVersion $(if ($raise) { $wv } else { '' }) -Watch ([string]$a.watchWinget) -Auto ([bool]$policy.AutoWatchScripts) -InIntune ([bool]$a.appId) -WindowOpen ([bool]$window.Open) -WindowReason ([string]$window.Reason)
                         if ($true) {
                             if ($act.Do -ne 'update') { & $say $a.appName 'available' $act.Why }
                             else {
                                 $su = Update-WebStarterScripts @{ name = [string]$a.appName }
-                                if (-not $su.ok) { & $say $a.appName 'failed' "Updating its scripts for $wv failed: $($su.error)"; $failed++ }
+                                if (-not $su.ok) { & $say $a.appName 'failed' "Updating $what failed: $($su.error)"; $failed++ }
                                 else {
                                     $bt = Wait-WebStepJob (Start-WebPackage @{ names = @([string]$a.appName) })
-                                    if (-not $bt.ok) { & $say $a.appName 'failed' "Its scripts are updated for $wv, but building its package failed: $($bt.error) - Send to Intune builds and sends it."; $failed++ }
+                                    if (-not $bt.ok) { & $say $a.appName 'failed' "Its scripts are updated ($what), but building its package failed: $($bt.error) - Send to Intune builds and sends it."; $failed++ }
                                     else {
                                         $sn = Wait-WebStepJob (Start-WebDeploy @{ name = [string]$a.appName })
                                         if ($sn.ok) { & $say $a.appName 'raised' $(if ($raise) { "Its scripts now want $wv of $($a.watchWinget) at least, and are in Intune - devices with an older one update." } else { "Its newer scripts (this version of the app's) are in, built and sent to Intune." }) }
-                                        else { & $say $a.appName 'failed' "Its scripts are updated for $wv and built, but sending failed: $($sn.error) - Send to Intune tries again."; $failed++ }
+                                        else { & $say $a.appName 'failed' "Its scripts are updated ($what) and built, but sending failed: $($sn.error) - Send to Intune tries again."; $failed++ }
                                     }
                                 }
                             }
