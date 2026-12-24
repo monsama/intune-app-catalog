@@ -4081,6 +4081,12 @@ $sw = @((Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wing
     (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = ''; metadata = [pscustomobject]@{} })),
     (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = 'TeamViewer.TeamViewer'; metadata = [pscustomobject]@{ starterId = 'IntuneAppCatalog.Download.TeamViewer' } })))
 Assert-True ($sw[0] -eq 'TeamViewer.TeamViewer' -and $sw[1] -eq 'TeamViewer.TeamViewer.QuickSupport' -and $sw[2] -eq '' -and $sw[3] -eq '') "Get-StarterWatchWinget (2.63.0): a starter app fetched from its vendor watches its winget package - by its starter ID or its script; not an app of the same name, nor a Winget app" ($sw -join ' | ')
+# 2.80.68: Google Chrome (from Google) watches winget's Google.Chrome too - its older installs in Releases, Bring up to date;
+# its Chrome script reads the installed version, so the minimum version in its scripts is checked on the device.
+$chW = Get-StarterWatchWinget ([pscustomobject]@{ appName = 'Google Chrome'; wingetId = ''; metadata = [pscustomobject]@{ starterId = 'IntuneAppCatalog.Download.Chrome' } })
+$chScript = Get-Content -Raw (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts/Download/Chrome.ps1')
+Assert-True ($chW -eq 'Google.Chrome' -and $chScript -match 'function Get-AppVersion') "Google Chrome from Google watches Google.Chrome, and its script reads the installed version (the minimum version is checked)" $chW
+
 # 2.38.71: the organisation is read field by field - a "O=TeamViewer..." inside another field's quoted value, a second
 # organisation or one with more after it don't pass (a self-signed certificate with such a subject matched before).
 $dlSpoof = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -Name Action -Value 'Detect'; . (Join-Path $dlDir 'TeamViewer.ps1'); . (Join-Path $dlDir 'Common.ps1')
@@ -4415,6 +4421,40 @@ Assert-Equal 'none|update|update|say|say|say|say|say' ($sau -join '|') "Get-Star
 $sauW = Get-StarterAutoUpdate -Current $false -Edited $false -WingetVersion '15.61.3' -Watch 'TeamViewer.TeamViewer' -Auto $false -InIntune $true -WindowOpen $true
 $sauF = Get-StarterAutoUpdate -Current $false -Edited $false -Auto $false -InIntune $true -WindowOpen $true
 Assert-True ($sauW.Why -match 'winget has 15\.61\.3 of TeamViewer\.TeamViewer' -and $sauW.Why -match 'devices with an older one update' -and $sauF.Why -match 'ships newer scripts' -and $sauF.Why -match "Keep starter apps' scripts current") "Get-StarterAutoUpdate: says which kind and where the switch is" ($sauW.Why + ' / ' + $sauF.Why)
+
+# 2.80.68: Bring up to date for a starter app that watches winget (TeamViewer) - its detection wants its scripts' minimum
+# version: it updates older devices once that is winget's newest (its scripts current), not before; others as before.
+$grAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebGroups.ps1'), [ref]$null, [ref]$null)
+$ocu = & {
+    . ([scriptblock]::Create($grAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Global:Test-WebOlderCanUpdate' }, $true).Extent.Text))
+    function Get-WebStarterScriptState { param($App) @{ current = ($App.appName -eq 'TV current') } }
+    function Test-VersionDetectionRule { param($Rule) 'presence only' }
+    @((Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'TV current'; watchWinget = 'TeamViewer.TeamViewer' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'TV behind'; watchWinget = 'TeamViewer.TeamViewer' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Managed'; managedUpdates = $true; wingetId = 'X.Y' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Winget'; wingetId = 'X.Y' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Script'; metadata = [pscustomobject]@{ detectionRule = $null } })))
+}
+Assert-Equal 'True|False|True|False|False' ($ocu -join '|') "Test-WebOlderCanUpdate: a winget-watching starter app once its scripts are current; managed yes; plain winget and presence-only no"
+
+# 2.80.68: an uninstall group with nobody in it is empty - nothing to do (it counted as running).
+$ugE = Get-UninstallGroupProgress -Rows @() -Members @()
+Assert-True ($ugE.empty -and -not $ugE.done -and $ugE.total -eq 0) "Uninstall group progress: nobody in its groups is empty, not running" ($ugE | ConvertTo-Json -Compress)
+
+# Sweep 2.80.68: a watching app whose winget version isn't known here is left alone (its scripts would lose the minimum).
+$sauU = Get-StarterAutoUpdate -Current $false -Edited $false -Watch 'Google.Chrome' -Auto $true -InIntune $true -WindowOpen $true -WingetUnknown
+Assert-True ($sauU.Do -eq 'say' -and $sauU.Why -match "winget's version of Google\.Chrome isn't known") "Get-StarterAutoUpdate: winget's version unknown - left alone, said" $sauU.Why
+# Sweep 2.80.68: Chrome's version is the higher of Windows' list and Google Update's (an update staged until the restart
+# counts) - the minimum version doesn't make a Chrome that updated itself "not installed".
+$chV = & {
+    . (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts/Download/Chrome.ps1')
+    $script:arp = '131.0.6778.86'; $script:pv = '131.0.6778.140'
+    function Get-DownloadArpEntries { param($p) if ($script:arp) { [pscustomobject]@{ Version = $script:arp; Uninstall = 'setup.exe --uninstall' } } }
+    function Get-ItemProperty { param($LiteralPath, $Name, $ErrorAction) if ($script:pv -and $LiteralPath -like '*WOW6432Node*') { [pscustomobject]@{ pv = $script:pv } } else { throw 'none' } }
+    $a = Get-AppVersion; $script:pv = '130.0.1.1'; $b = Get-AppVersion; $script:pv = ''; $c = Get-AppVersion; $script:arp = ''; $script:pv = '131.0.6778.140'; $d = Get-AppVersion
+    @($a, $b, $c, $d)
+}
+Assert-Equal '131.0.6778.140|131.0.6778.86|131.0.6778.86|' ($chV -join '|') "Chrome's version: a staged update counts (the higher), an older pv doesn't, none without Chrome listed"
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

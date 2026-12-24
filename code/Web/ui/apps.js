@@ -2957,7 +2957,8 @@ function olderHint(a, full) {
   if (full && !u) return el('span', { class: 'muted', text: '-' });
   if (!u || !u.older || !Number(u.older.devices)) return '';
   // Only where Releases offers it (sweep 2.80.41): a package whose detection doesn't compare versions can't be updated this way.
-  if (!u.deployed || !(u.managed || (u.refKind === 'package' && !u.detectionProblem))) return '';
+  // A starter app that watches a winget package (2.80.68: TeamViewer) too - its detection wants its scripts' minimum version.
+  if (!u.deployed || !(u.managed || (u.refKind === 'package' && !u.detectionProblem) || u.refKind === 'watch')) return '';
   return el('button', { type: 'button', class: 'linkbtn olderhint', text: full ? nWord(Number(u.older.devices), 'device') : `${u.older.devices} older`, title: `${nWord(Number(u.older.devices), 'device')} with an older version (Intune's inventory) - Bring up to date`, onclick: e => { e.stopPropagation(); openOlder(a.name); } });
 }
 // 2.80.44: Releases in the Apps list - where an app's release stands: the version in release with its ring and verdict,
@@ -2979,7 +2980,8 @@ function rolloutCell(a) {
   if (!p && u.managed && u.delivery === 'package') notes.push(el('span', { class: 'relnote', text: 'as a package', title: 'Its installer is in its Intune package (downloaded here and checked against winget\'s SHA256) - the devices don\'t run winget for it.' }));
   if (typeof updNotes === 'function') for (const x of updNotes(u)) if (x.classList.contains('pill') && !/^\+\d+ more$/.test(x.textContent)) notes.push(el('span', { class: 'relnote', text: x.textContent, title: x.title }));
   if ((u.previous || []).length) notes.push(el('span', { class: 'relnote', text: 'replaces ' + u.previous[u.previous.length - 1] + (u.previous.length > 1 ? ` +${u.previous.length - 1}` : ''), title: 'Superseded versions (roll back goes to the last): ' + u.previous.join(', ') }));
-  const line = el('span', { class: 'rl2' }, ...(notes.length > 2 ? [notes[0], el('span', { class: 'relnote more', text: `+${notes.length - 1} more`, title: notes.slice(1).map(x => x.textContent + ': ' + x.title).join('\n\n') })] : notes.length ? notes : [el('span', { class: 'relnote', text: '\u00a0' })]));
+  // No note (2.80.68): no empty second line - a lone line sat at the top of the row, the other columns in its middle.
+  const line = !notes.length ? '' : el('span', { class: 'rl2' }, ...(notes.length > 2 ? [notes[0], el('span', { class: 'relnote more', text: `+${notes.length - 1} more`, title: notes.slice(1).map(x => x.textContent + ': ' + x.title).join('\n\n') })] : notes.length ? notes : [el('span', { class: 'relnote', text: '\u00a0' })]));
   const cell = (...first) => el('span', { class: 'rollcell' }, el('span', { class: 'rl1' }, ...first), line);
   if (p) {
     const verdict = { promote: ['ok', 'ready'], advance: ['ok', 'ready for next ring'], wait: ['muted', 'waiting'], hold: ['warn', 'on hold'] }[p.action];
@@ -3243,15 +3245,17 @@ async function openUninstalls(fresh) {
 }
 function drawUninstalls() {
   const all = [...unRemovalItems(), ...(unItems || [])];
-  const left = x => x.progress && !x.progress.done;
+  // Running (2.80.68): work left - an uninstall group with nobody in it isn't (it counted, and the tab said 3 for one).
+  const left = x => x.progress && !x.progress.done && !x.progress.empty && x.progress.total > 0;
   const sum = k => all.reduce((n, x) => n + ((x.progress && x.progress[k]) || 0), 0);
   const kinds = { removal: ['info', 'Program off devices'], group: ['warn', 'Uninstall group'], retire: ['err', 'Retire'], retired: ['muted', 'Retired'] };
-  const views = [['', `${all.filter(x => !x.progress || left(x)).length} running`], ['done', `${all.filter(x => x.progress && x.progress.done).length} done`], ['failed', `${all.filter(x => x.progress && x.progress.failed).length} with failures`], ['retired', `${(unRetired || []).length} retired`]];
+  const nRun = all.filter(x => !x.progress || left(x)).length;
+  const views = [['', `All ${all.length}`], ['running', `${nRun} running`], ['done', `${all.filter(x => x.progress && x.progress.done).length} done`], ['failed', `${all.filter(x => x.progress && x.progress.failed).length} with failures`], ['retired', `${(unRetired || []).length} retired`]];
   $('unChips').replaceChildren(...views.map(([k, t]) => el('button', { type: 'button', class: 'chip', 'aria-pressed': String(unOnly === k), text: t, onclick: () => { unOnly = k; drawUninstalls(); } })));
-  const n = all.filter(x => !x.progress || left(x)).length; $('segUninstallsN').textContent = n ? String(n) : ''; $('segUninstallsN').hidden = !n;
+  const n = nRun; $('segUninstallsN').textContent = n ? String(n) : ''; $('segUninstallsN').hidden = !n;
   // Retired (2.80.62): the apps retired already - archived, out of Intune; Restore brings one back (the Retired apps dialog before).
   const retiredRows = (unRetired || []).map(x => ({ kind: 'retired', name: x.name || x.id, id: x.id, since: x.retired, groups: [], progress: null, done: true }));
-  const shown = unOnly === 'retired' ? retiredRows : all.filter(x => unOnly === 'done' ? x.progress && x.progress.done : unOnly === 'failed' ? x.progress && x.progress.failed : true);
+  const shown = unOnly === 'retired' ? retiredRows : all.filter(x => unOnly === 'running' ? !x.progress || left(x) : unOnly === 'done' ? x.progress && x.progress.done : unOnly === 'failed' ? x.progress && x.progress.failed : true);
   const bar = p => { const t = Math.max(1, p.total); return el('span', { class: 'unbar', 'aria-hidden': 'true' }, el('i', { style: `width:${Math.round(100 * p.removed / t)}%` }), el('b', { style: `left:${Math.round(100 * p.removed / t)}%;width:${Math.round(100 * p.failed / t)}%` })); };
   const step = x => {
     const b = (text, title, run, cls) => el('button', { type: 'button', class: 'btn small' + (cls ? ' ' + cls : ''), text, title, onclick: run });
@@ -3265,7 +3269,7 @@ function drawUninstalls() {
     el('td', {}, x.kind === 'retired' ? el('span', { text: x.name }) : el('button', { type: 'button', class: 'linkish', text: x.name, title: 'Its page', onclick: () => openAppPage(x.name) }), el('span', { class: 'why', text: x.kind === 'retired' ? `retired ${x.since || ''} - archived, out of Intune` : x.kind === 'retire' ? `being retired since ${x.since || '?'}` : x.kind === 'removal' ? 'its own uninstaller, every version' : 'its uninstall command, on these groups' })),
     el('td', {}, el('span', { class: 'pill ' + kinds[x.kind][0], text: kinds[x.kind][1] })),
     el('td', {}, ...(x.groups.length ? x.groups.slice(0, 3).map(g => el('span', { class: 'gchip', text: g })) : [el('span', { class: 'muted', text: '-' })]), x.groups.length > 3 ? el('span', { class: 'muted', text: ` +${x.groups.length - 3}` }) : ''),
-    el('td', { class: 'unprog' }, x.progress ? [bar(x.progress), el('span', { text: `${x.progress.removed} of ${x.progress.total} removed` }), el('span', { class: 'muted', text: [x.progress.failed ? ` · ${x.progress.failed} failed` : '', x.progress.pending ? ` · ${x.progress.pending} pending` : '', x.progress.still ? ` · ${x.progress.still} still have it` : '', x.progress.done ? ' · done' : ''].join('') })] : el('span', { class: 'muted', text: x.note || (instErr ? `not read: ${instErr}` : 'not read yet') })),
+    el('td', { class: 'unprog' }, x.progress && x.progress.empty ? el('span', { class: 'muted', text: 'nobody in its uninstall group', title: 'Nothing to uninstall - add devices or users to its uninstall group (Groups...)' }) : x.progress ? [bar(x.progress), el('span', { text: `${x.progress.removed} of ${x.progress.total} removed` }), el('span', { class: 'muted', text: [x.progress.failed ? ` · ${x.progress.failed} failed` : '', x.progress.pending ? ` · ${x.progress.pending} pending` : '', x.progress.still ? ` · ${x.progress.still} still have it` : '', x.progress.done ? ' · done' : ''].join('') })] : el('span', { class: 'muted', text: x.note || (instErr ? `not read: ${instErr}` : 'not read yet') })),
     el('td', { class: 'unstep' }, step(x)))) : [el('tr', {}, el('td', { colspan: 5 }, el('div', { class: 'empty' }, el('h2', { text: unOnly ? 'None of these' : 'No uninstalls' }), el('p', { class: 'muted', text: 'Take a program off devices from Devices > Software (Remove from devices), or an app off some devices from its More > Remove... > Uninstall on some devices.' }))))]));
 }
 $('btnUnRefresh').addEventListener('click', () => openUninstalls(true));

@@ -170,6 +170,9 @@ function el(tag, attrs = {}, ...kids) {
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    // Set through the DOM (2.80.68): the server's page allows no style attribute (style-src 'self') - the Uninstalls
+    // bars and Software's version width were dropped there.
+    else if (k === 'style') { if (v) n.style.cssText = v; }
     else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
   }
   for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(String(k)));
@@ -324,11 +327,14 @@ function placeToast() {
     || [...document.querySelectorAll('dialog[open]')].filter(d => d.matches(':modal') && !d.classList.contains('minimized')).pop();
   const host = top || document.body;
   if (t.parentElement !== host) host.append(t);
+  // Its spot again (sweep 2.80.68): a dialog opened while it shows - it lay over the dialog's buttons; closed - it kept the dialog's spot.
+  if (!t.hidden && typeof toastSpot === 'function') toastSpot(t);
 }
 window.addEventListener('close', () => setTimeout(placeToast, 0), true);
 // A dialog opened while a toast shows: the toast moves into it (else it sits blurred under the backdrop).
 const _showModal = HTMLDialogElement.prototype.showModal;
-HTMLDialogElement.prototype.showModal = function () { _showModal.call(this); if (!$('toast').hidden) placeToast(); };
+// ...and again once its opening animation is over (sweep 2.80.68): measured while it grows in, the spot can be wrong.
+HTMLDialogElement.prototype.showModal = function () { _showModal.call(this); if (!$('toast').hidden) { placeToast(); this.addEventListener('animationend', () => { if (!$('toast').hidden) placeToast(); }, { once: true }); } };
 // 2.80.67: messages always at the bottom - with a dialog open at the bottom left, beside it (its buttons are on the
 // right); only when the dialog is so wide that it would lie over its buttons there, at the top (as all were before).
 function toastSpot(t) {
@@ -840,8 +846,17 @@ function relaxCuts(table) {
   if (!moved) break;
   }
 }
+// The side panel shown, hidden or resized (sweep 2.80.68): the Apps list's texts let out for its width before go back at once and
+// are measured again - on a slower machine the list kept them and ran 324px past its box with the panel open.
+function relaxOnPanel() {
+  const p = document.getElementById('appPanel'); if (!p || p._relaxWatch) return; p._relaxWatch = true;
+  const reset = () => { const g = document.getElementById('grid'); if (!g) return; for (const e of g.querySelectorAll('[data-relaxed]')) { e.style.maxWidth = ''; delete e.dataset.relaxed; } relaxSoon(g); };
+  if (typeof MutationObserver === 'function') new MutationObserver(reset).observe(p, { attributes: true, attributeFilter: ['hidden'] });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(reset).observe(p);
+}
 function relaxSoon(table) {
   if (!table) return;
+  if (table.id === 'grid') relaxOnPanel();
   // The drawing it follows also wakes the watcher below - that one waits, this one runs (sweep 2.80.32: twice per draw).
   table._relaxAt = Date.now(); clearTimeout(table._relaxT);
   requestAnimationFrame(() => relaxCuts(table));
@@ -849,7 +864,9 @@ function relaxSoon(table) {
   if (box && !relaxBoxes.has(box)) {
     relaxBoxes.add(box);
     // Again when its box changes size (the window, a side panel) or its cells change after drawing (counts read later).
-    const again = () => { if (Date.now() - (table._relaxAt || 0) < 300) return; clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), 120); };
+    // Within 300 ms of a relax: put off to after them, not dropped (sweep 2.80.68: the side panel opening right after a
+    // click's redraw kept the texts let out for the wide list - it ran 324px past its box on a slower machine).
+    const again = () => { const since = Date.now() - (table._relaxAt || 0); clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), since < 300 ? 320 - since : 120); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(again).observe(box);
     if (typeof MutationObserver === 'function') new MutationObserver(again).observe(table, { childList: true, subtree: true, characterData: true });
     // A column shown or hidden (View options, 2.80.47): the room it frees goes to the cut texts - its class changes, not its size.

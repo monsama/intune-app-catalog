@@ -1314,8 +1314,11 @@ function Global:Get-StarterAutoUpdate {
       version's newer scripts (often a fix). Never when they were changed here (or may have been), the switch is off, it
       isn't in Intune yet, or outside the release window.
     #>
-    param([bool]$Current, $Edited, [string]$WingetVersion, [string]$Watch, [bool]$Auto, [bool]$InIntune, [bool]$WindowOpen, [string]$WindowReason = '')
+    # -WingetUnknown (sweep 2.80.68): it watches -Watch, but winget's version isn't known here - the scripts this version
+    # would write carry no minimum version: left alone.
+    param([bool]$Current, $Edited, [string]$WingetVersion, [string]$Watch, [bool]$Auto, [bool]$InIntune, [bool]$WindowOpen, [string]$WindowReason = '', [switch]$WingetUnknown)
     if ($Current) { return @{ Do = 'none'; Why = '' } }
+    if ($WingetUnknown) { return @{ Do = 'say'; Why = "winget's version of $Watch isn't known here yet - its scripts are left as they are (Check winget for new versions, then Update scripts)." } }
     $why = if ($WingetVersion) { "winget has $WingetVersion of $Watch" } else { 'this version of the app ships newer scripts for it' }
     if ($Edited -ne $false) { return @{ Do = 'say'; Why = "$why - its scripts $(if ($Edited) { 'were changed here' } else { 'may have been changed here (added before that was kept)' }), so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." } }
     if (-not $Auto) { return @{ Do = 'say'; Why = "$why - Update scripts and Send to Intune$(if ($WingetVersion) { ', so devices with an older one update' }) (or turn on Settings > Releases > Nightly run > Keep starter apps' scripts current)." } }
@@ -3342,7 +3345,9 @@ function Global:Get-DownloadAppSet {
             why = 'On users'' PCs: the user starts it and gives support the ID - nothing runs in the background. Downloaded from TeamViewer when it installs, put in Program Files with a Start menu and desktop shortcut.'
             notes = 'Downloads TeamViewerQS_x64.exe from download.teamviewer.com when it installs (the PC must reach it) and uses it only when it is signed by TeamViewer: put in C:\Program Files\TeamViewer QuickSupport, with shortcuts in the Start menu and on the desktop. It is the version of the day it was installed - Uninstall and install it again (or a new release of this app) for a newer one. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-TeamViewerQS.log.' }
         # 2.65.0: Chrome from Google - its winget manifest lags behind Google's MSI (0x8A150011 until it caught up).
-        [ordered]@{ id = 'IntuneAppCatalog.Download.Chrome'; name = 'Google Chrome'; files = @('Chrome.ps1', 'Common.ps1'); kind = 'download'; publisher = 'Google'; category = 'Browsers'
+        # 2.80.68: it watches winget's Google.Chrome - its scripts want that version at least (an older Chrome gets the newest
+        # MSI), and Releases shows the older installs with Bring up to date. winget lags behind Google: never too high.
+        [ordered]@{ id = 'IntuneAppCatalog.Download.Chrome'; name = 'Google Chrome'; files = @('Chrome.ps1', 'Common.ps1'); kind = 'download'; publisher = 'Google'; watch = 'Google.Chrome'; category = 'Browsers'
             why = 'Chrome''s enterprise MSI for all users, downloaded from Google when it installs - not through winget, whose manifest lags behind each new Chrome (installs failed with "installer hash mismatch" meanwhile). Chrome updates itself afterwards; manage it by policy.'
             notes = 'Downloads googlechromestandaloneenterprise64.msi from dl.google.com when it installs (the PC must reach it) and installs it only when it is signed by Google LLC, for all users. Chrome updates itself afterwards - set its updates and settings by policy (Intune settings catalog, Google Chrome). The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-GoogleChrome.log.' }
     )
@@ -3823,7 +3828,8 @@ function Global:Get-UninstallGroupProgress {
         }
     }
     $total = $removed + $failed + $still + $pending
-    return [ordered]@{ total = $total; removed = $removed; failed = $failed; still = $still; pending = $pending; done = [bool]($total -and $removed -eq $total) }
+    # empty (2.80.68): nobody in its groups - nothing to do, not running.
+    return [ordered]@{ total = $total; removed = $removed; failed = $failed; still = $still; pending = $pending; done = [bool]($total -and $removed -eq $total); empty = [bool](-not $total) }
 }
 
 function Global:Get-InstallCountsFromRows {

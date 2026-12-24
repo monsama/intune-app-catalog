@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.80.68
+
+- Releases and the Apps list show the older installs of a starter app that watches winget (TeamViewer, QuickSupport), with Bring up to date - its page found them, the list left them out (only managed updates and own packages were offered). Its detection wants the minimum version its scripts carry, so it updates older devices once that is winget's newest; before that, Bring up to date says to update its scripts first (or turn on Keep starter apps' scripts current). A device's Bring up to date takes them too.
+- Google Chrome (from Google) watches winget's Google.Chrome as TeamViewer watches its package: its scripts want that version at least, and Releases shows its older installs with Bring up to date. winget lags behind Google - never too high. Once after the update it shows "Newer scripts" (the minimum version goes in): Update scripts and send, or the nightly run with Keep starter apps' scripts current.
+- Releases and the Apps list: a rollout of one line ("everyone", "not managed") sits in the middle of its row, as the other columns - an empty second line kept it at the top.
+- Apps > Uninstalls: an uninstall group with nobody in it says "nobody in its uninstall group" (not "0 of 0 removed") and isn't counted as running - the tab said 3 for one. Its chips: All, running, done, with failures, retired.
+- Sweep: a message showing when a dialog opens is placed again (it lay over the dialog's buttons), and back in the middle of the page when the dialog closes.
+- Sweep: the nightly run leaves a watching app's scripts alone while winget's version of its package isn't known here (they would have been written without a minimum version); its texts say a fix from a raised minimum apart.
+- Sweep: Bring up to date for a watching app whose scripts are behind says so (not "turn on managed updates").
+- Google Chrome's version on a device is the higher of Windows' list and Google Update's - an update Chrome staged until its restart counts, so the minimum version doesn't make it "not installed" meanwhile. To be confirmed on a PC with a pending Chrome update.
+- Sweep: the Apps list's cut texts go back and are measured again when the side panel opens, closes or changes width - texts let out for the wide list stayed, and the list ran past its box with the panel open (seen on a slower machine).
+- The progress bars (Uninstalls) and Software's version column width show on the server - the page there allows no style attribute, and they were set that way (empty bars). The layout tests now load the page with the server's style rule.
+
 ## 2.80.67
 
 - The app page is simpler, with less text:

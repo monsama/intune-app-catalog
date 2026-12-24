@@ -144,8 +144,13 @@ try {
             if (w === 1440) {
               // Until the panel is open (2.69.0: a fixed 400 ms was too short on a slow CI runner), then a moment for the layout.
               await page.click('#gridBody tr[data-name] td.stagecol', { position: { x: 4, y: 8 } });
-              await page.waitForFunction(() => !$('appPanel').hidden, null, { timeout: 5000 }).catch(() => { }); await page.waitForTimeout(200);
-              const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'); return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth }; });
+              await page.waitForFunction(() => !$('appPanel').hidden, null, { timeout: 5000 }).catch(() => { }); await page.waitForTimeout(700);   // its relax after the redraw (2.80.68)
+              const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'), r = t.getBoundingClientRect().right;
+                // What runs past it, when something does (2.80.68: only a CI runner showed it) - the widest offenders and the columns.
+                const past = t.scrollWidth - t.clientWidth > 2 ? [...t.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r + 2 && e.getBoundingClientRect().width).map(e => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(e.getBoundingClientRect().right - r)}:${(e.textContent || '').trim().slice(0, 24)}`).slice(0, 8) : [];
+                const cols = [...document.querySelectorAll('#grid thead th')].filter(x => x.offsetParent).map(x => `${(x.textContent || '').trim().slice(0, 10)}:${Math.round(x.getBoundingClientRect().width)}`);
+                const wideIn = t.scrollWidth - t.clientWidth > 2 ? [...document.querySelectorAll('#gridBody td.name *, #gridBody td:first-child *, #grid thead th:first-child *')].map(e => [e, e.getBoundingClientRect().width]).filter(([, w]) => w > 260).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([e, w]) => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(w)}:${getComputedStyle(e).whiteSpace}:${(e.textContent || '').trim().slice(0, 40)}`) : [];
+                return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth, box: t.clientWidth, cols, wideIn, past: past.slice(0, 3) }; });
               check(pan.open && pan.over <= 2, `${label}: with the side panel open the list fits`, JSON.stringify(pan));
               await page.keyboard.press('Escape'); await page.evaluate(() => { selected.clear(); syncSel(); updatePanel && updatePanel(); });
             }
@@ -524,7 +529,9 @@ try {
     const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, dark, answers: {
       '/api/uninstalls': { ok: true, connected: true, items: [
         { name: 'Zoom Workplace', kind: 'group', groups: ['zoom-workplace-uninstall'], inIntune: true, progress: { total: 3, removed: 2, failed: 1, still: 0, pending: 0, done: false }, note: '' },
-        { name: 'Fabrikam Timesheet', kind: 'retire', since: '2026-12-01', groups: ['g1', 'g2'], progress: { total: 101, removed: 101, failed: 0, still: 0, other: 0, done: true }, note: '' }] },
+        { name: 'Fabrikam Timesheet', kind: 'retire', since: '2026-12-01', groups: ['g1', 'g2'], progress: { total: 101, removed: 101, failed: 0, still: 0, other: 0, done: true }, note: '' },
+        // 2.80.68: an uninstall group with nobody in it - nothing to do, not running.
+        { name: 'Contoso Printer', kind: 'group', groups: ['contoso-printer-uninstall'], inIntune: true, progress: { total: 0, removed: 0, failed: 0, still: 0, pending: 0, done: false, empty: true }, note: '' }] },
       // 2.80.62: the apps retired already - the Retired chip (the Retired apps dialog before), Restore on each.
       '/api/retired-list': { ok: true, apps: [{ id: 'r1', name: 'Contoso Legacy Viewer', retired: '2026-11-03' }] },
       '/api/retired-restore': b => ({ ok: b.id === 'r1', name: 'Contoso Legacy Viewer', error: 'no' }) } });
@@ -537,6 +544,12 @@ try {
       const r7 = u.rows.find(r => r.startsWith('Remove 7-Zip')) || '', rz = u.rows.find(r => r.startsWith('Zoom')) || '', rf = u.rows.find(r => r.startsWith('Fabrikam')) || '';
       check(u.shown && /Program off devices/.test(r7) && /4 of 5 removed/.test(r7) && /1 pending/.test(r7) && /Uninstall group/.test(rz) && /2 of 3 removed/.test(rz) && /1 failed/.test(rz) && /Retire/.test(rf) && /101 of 101 removed/.test(rf) && /done/.test(rf),
         `${label}: a program taken off devices, an app with an uninstall group and one being retired - each with how far it is`, JSON.stringify(u.rows));
+      // 2.80.68: an empty group says so (not "0 of 0 removed") and isn't counted; the bars show (set through the DOM - the
+      // page allows no style attribute).
+      const ex = await page.evaluate(() => { const r = [...document.querySelectorAll('#unRows tr')].find(t => t.textContent.startsWith('Contoso Printer'));
+        const zoom = [...document.querySelectorAll('#unRows tr')].find(t => t.textContent.startsWith('Zoom')); const i = zoom && zoom.querySelector('.unbar i');
+        return { empty: r ? r.querySelector('.unprog').textContent : '', bar: i ? Math.round(i.getBoundingClientRect().width) : -1, chips: [...document.querySelectorAll('#unChips .chip')].map(c => c.textContent).join('|') }; });
+      check(ex.empty === 'nobody in its uninstall group' && ex.bar > 40 && /^All 4\|2 running/.test(ex.chips), `${label}: an uninstall group with nobody in it says so and isn't running; the progress bars show`, JSON.stringify(ex));
       check(u.steps.includes('Add devices...') && u.steps.includes('See why...') && u.steps.includes('Finish retire...') && u.n === '2' && u.fits, `${label}: each its next step (Add devices, See why, Finish retire); the segment counts the running ones; the table fits`, JSON.stringify(u));
       // Retired: its chip, the app with its date and Restore; nothing counted as running. More > Retired apps opens it here.
       const rt = await page.evaluate(async () => { showView('apps'); await openRetired(); await new Promise(r => setTimeout(r, 600));
@@ -654,6 +667,26 @@ try {
       await page.evaluate(() => { $('ndRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, text: 'Reading...' }))); $('dlgInvNames').showModal(); toast('Firefox 133.0 is the current release for everyone.'); }); await page.waitForTimeout(200);
       const dlg = await spot();
       check(plain.bottom <= 30 && plain.centred && dlg.inDialog && dlg.bottom <= 30 && !dlg.over, `${label}: a message at the bottom - with a dialog open too, not over the dialog's buttons`, JSON.stringify({ plain, dlg }));
+      // Sweep 2.80.68: a dialog opened while a message shows - placed again (it lay over the dialog's buttons), and back on
+      // the page when it closes (not the dialog's spot).
+      await page.evaluate(() => { $('dlgInvNames').close(); toast('Shown before the dialog.'); $('dlgInvNames').showModal(); }); await page.waitForTimeout(600);   // after its opening animation
+      const later = await spot();
+      await page.evaluate(() => $('dlgInvNames').close()); await page.waitForTimeout(200);
+      const after = await spot();
+      check(later.inDialog && later.bottom <= 30 && !later.over && !after.inDialog && after.centred && after.bottom <= 30, `${label}: a dialog opened while a message shows - placed again; closed - back in the middle of the page`, JSON.stringify({ later, after }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.68: a rollout cell of one line ("everyone", "not managed") in the middle of its row, as the other columns - an
+  // empty second line kept it at the top.
+  {
+    const label = 'rollout one line';
+    const { page, errors, ctx } = await h.open({ browser, view: 'updates', viewport: { width: 1800, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(1200);
+      const r = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name] .rollcell')].filter(c => !c.querySelector('.rl2')).slice(0, 6).map(c => {
+        const row = c.closest('tr').getBoundingClientRect(), x = c.getBoundingClientRect(); return Math.round((x.top + x.bottom) / 2 - (row.top + row.bottom) / 2); }));
+      check(r.length > 0 && r.every(d => Math.abs(d) <= 2), `${label}: a one-line rollout cell in the middle of its row`, JSON.stringify(r));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

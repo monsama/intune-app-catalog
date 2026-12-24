@@ -235,6 +235,8 @@ function Global:Get-WebUpdatesOverview {
         $tried = if ($cur) { $cur.installed + $cur.failed + $cur.pending + $cur.notInstalled } else { 0 }
         [ordered]@{ name = [string]$a.appName; kind = $(if ($a.wingetId) { 'winget' } elseif ($rf.Kind -eq 'office') { 'office' } else { 'package' }); deployed = [bool]$a.appId; current = $current
             managed = [bool]$a.managedUpdates; refKind = $rf.Kind; reference = $rf.Version; referenceWhat = $rf.What; watch = [string]$a.watchWinget
+            # 2.80.68: whether Bring up to date updates its older devices (its detection compares the version).
+            olderCanUpdate = $(if ($rf.Kind -eq 'watch') { [bool](Test-WebOlderCanUpdate $a) } else { $null })
             installed = $(if ($cur) { $cur.installed } else { $null }); failed = $(if ($cur) { $cur.failed } else { $null }); pending = $(if ($cur) { $cur.pending } else { $null })
             notInstalled = $(if ($cur) { $cur.notInstalled } else { $null }); onCurrentPercent = $(if ($tried) { [Math]::Round(100.0 * $cur.installed / $tried, 1) } else { $null })
             pilot = $(if ($pilot) { [ordered]@{ version = [string]$pilot.version; at = [string]$pilot.at; installed = $(if ($pc) { $pc.installed } else { $null }); failed = $(if ($pc) { $pc.failed } else { $null }); pending = $(if ($pc) { $pc.pending } else { $null })
