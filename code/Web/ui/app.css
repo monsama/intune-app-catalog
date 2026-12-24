@@ -3452,9 +3452,8 @@ body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { d
 .vline { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .vline .devmark { margin-left: 0; }
 
-/* 2.80.67: the app page simplified - short tiles as high as their content, one box for what needs attention, its lines
+/* 2.80.67: the app page simplified - one box for what needs attention, its lines
    with their buttons on the right, How to fix folded. */
-.apoverview > .pfacts { align-items: start; }
 .apoverview .apsent { cursor: help; }
 .apattn h3 { margin: 0 0 6px; }
 .apattn .apline { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }

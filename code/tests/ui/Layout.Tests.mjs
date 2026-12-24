@@ -647,7 +647,7 @@ try {
     try {
       await page.waitForTimeout(500);
       const spot = () => page.evaluate(() => { const t = $('toast'), r = t.getBoundingClientRect(), d = t.closest('dialog');
-        const over = d ? [...d.querySelectorAll('.actions')].map(x => x.getBoundingClientRect()).some(a => a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top) : false;
+        const over = d ? [...d.querySelectorAll('.actions button')].map(x => x.getBoundingClientRect()).some(a => a.left < r.right && a.right > r.left && a.top < r.bottom && a.bottom > r.top) : false;
         return { bottom: Math.round(innerHeight - r.bottom), centred: Math.abs((r.left + r.right) / 2 - innerWidth / 2) < 2, over, inDialog: !!d }; });
       await page.evaluate(() => toast('Firefox 133.0 is the current release for everyone.')); await page.waitForTimeout(200);
       const plain = await spot();

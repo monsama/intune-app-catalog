@@ -335,7 +335,7 @@ function toastSpot(t) {
   t.classList.remove('tleft', 'ttop');
   const d = t.closest('dialog'); if (!d) return;
   t.classList.add('tleft');
-  const tr = t.getBoundingClientRect(), acts = [...d.querySelectorAll('.actions, .wctl')].map(x => x.getBoundingClientRect()).filter(r => r.width && r.height);
+  const tr = t.getBoundingClientRect(), acts = [...d.querySelectorAll('.actions button, .actions .btn, .wctl button')].filter(x => x.offsetParent).map(x => x.getBoundingClientRect()).filter(r => r.width && r.height);
   if (acts.some(r => r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top)) { t.classList.remove('tleft'); t.classList.add('ttop'); }
 }
 function toast(msg, isErr, actions) {
