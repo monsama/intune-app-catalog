@@ -10,6 +10,7 @@
 - Sweep: the nightly run leaves a watching app's scripts alone while winget's version of its package isn't known here (they would have been written without a minimum version); its texts say a fix from a raised minimum apart.
 - Sweep: Bring up to date for a watching app whose scripts are behind says so (not "turn on managed updates").
 - Google Chrome's version on a device is the higher of Windows' list and Google Update's - an update Chrome staged until its restart counts, so the minimum version doesn't make it "not installed" meanwhile. To be confirmed on a PC with a pending Chrome update.
+- Sweep: a list's cut texts are measured again when its box changes right after a redraw (the side panel opening on a click) - that change was dropped, and the texts let out for the wide list ran past it.
 - The progress bars (Uninstalls) and Software's version column width show on the server - the page there allows no style attribute, and they were set that way (empty bars). The layout tests now load the page with the server's style rule.
 
 ## 2.80.67

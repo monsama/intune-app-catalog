@@ -855,7 +855,9 @@ function relaxSoon(table) {
   if (box && !relaxBoxes.has(box)) {
     relaxBoxes.add(box);
     // Again when its box changes size (the window, a side panel) or its cells change after drawing (counts read later).
-    const again = () => { if (Date.now() - (table._relaxAt || 0) < 300) return; clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), 120); };
+    // Within 300 ms of a relax: put off to after them, not dropped (sweep 2.80.68: the side panel opening right after a
+    // click's redraw kept the texts let out for the wide list - it ran 324px past its box on a slower machine).
+    const again = () => { const since = Date.now() - (table._relaxAt || 0); clearTimeout(table._relaxT); table._relaxT = setTimeout(() => relaxCuts(table), since < 300 ? 320 - since : 120); };
     if (typeof ResizeObserver === 'function') new ResizeObserver(again).observe(box);
     if (typeof MutationObserver === 'function') new MutationObserver(again).observe(table, { childList: true, subtree: true, characterData: true });
     // A column shown or hidden (View options, 2.80.47): the room it frees goes to the cut texts - its class changes, not its size.
