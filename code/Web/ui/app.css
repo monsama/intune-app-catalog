@@ -3466,3 +3466,7 @@ body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { d
    only when the dialog's buttons are there. */
 .toast.tleft { left: 18px; transform: none; }
 .toast.ttop { bottom: auto; top: 6px; }
+
+/* Sweep 2.80.68: with the side panel open the names keep their cap, also against a width let out for the wide list before
+   (relaxCuts) - on a slower machine that stayed, and the list ran 324px past its box. */
+body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw !important; }
