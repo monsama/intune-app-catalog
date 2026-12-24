@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.80.72
+
+- One look on every page (a measured audit of every page and the Settings sections):
+  - The app page's cards are as square as every other card (they had round corners - the app's look is square since 2.80.37).
+  - The section headings of a device's and a group's page ("Groups (8)", "Catalog apps", "Members") are the app page's section size - they had the browser's own.
+  - Every filter chip is one height (Uninstalls' and the app page's were 2px lower than Software's and Devices'); the group chips one size (a device's were larger).
+  - The toolbar's Send all waiting is the size of the buttons beside it; a stage button in the list ("Changes to send") as bold as the other badges.
+- A layout test measures this on every page, light and dark - a new rule that leaves the scale shows up.
+
 ## 2.80.71
 
 - Apps > Software's "looks like ..." from a tenant's list:

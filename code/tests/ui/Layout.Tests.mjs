@@ -517,7 +517,7 @@ try {
       const all = [...home, ...list, ...dev];
       check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state one badge - the buttons' corners (2.80.60: 6px), a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
       await page.evaluate(() => { showView('apps'); openAppPage('Mozilla Firefox', 'overview'); }); await page.waitForTimeout(1500);
-      const cards = await page.evaluate(() => [...document.querySelectorAll('.apbody details.apsec')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) >= 8 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }));
+      const cards = await page.evaluate(() => [...document.querySelectorAll('.apbody details.apsec')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) <= 3 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }));
       const tag = await page.evaluate(() => { const t = document.querySelector('.apoverview .chip.tag .t'); const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim(); return { font: t ? getComputedStyle(t).fontFamily : '', mono, same: !!t && getComputedStyle(t).fontFamily.replace(/["']/g, '') === mono.replace(/["']/g, '') }; });
       check(cards.length >= 3 && cards.every(Boolean) && tag.same,
         `${label}: every part of an app's page a card; a group a tag in the code font`, JSON.stringify({ cards, tag }));
@@ -703,6 +703,38 @@ try {
         const ps = [...ids.map(i => document.getElementById(i)), document.querySelector('#devEmpty p'), document.querySelector('#groupEmpty p')].filter(Boolean);
         return ps.map(p => ({ words: p.textContent.trim().split(/\s+/).length, tip: (p.title || '').split(/\s+/).length })); });
       check(r.length === 6 && r.every(x => x.words <= 16 && x.tip > x.words), `${label}: each hint one short line, the whole of it on hover`, JSON.stringify(r));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.72: one look on every page - measured: cards square (the app page's had 10px), section headings in the scale (the
+  // device's and group's had the browser's 16.38px), filter chips one height, tag chips one size, buttons 12 or 13px, every
+  // badge as bold.
+  for (const dark of [false, true]) {
+    const label = `one look audit${dark ? ' dark' : ''}`;
+    const { page, errors, ctx } = await h.open({ browser, view: 'home', viewport: { width: 1500, height: 900 }, dark });
+    try {
+      await page.waitForTimeout(800);
+      const probe = () => page.evaluate(() => {
+        const vis = e => e.offsetParent && e.getBoundingClientRect().width > 0, px = v => Math.round(parseFloat(v) * 100) / 100;
+        const r = { card: [], h3: [], fchip: [], tchip: [], btn: [], pillw: [] };
+        for (const e of document.querySelectorAll('.card, .panel, .apsec, .gcard')) if (vis(e)) r.card.push(px(getComputedStyle(e).borderTopLeftRadius));
+        for (const e of document.querySelectorAll('h3')) if (vis(e)) r.h3.push(px(getComputedStyle(e).fontSize));
+        for (const e of document.querySelectorAll('.chip:not(.tag)')) if (vis(e)) r.fchip.push(Math.round(e.getBoundingClientRect().height));
+        for (const e of document.querySelectorAll('.chip.tag')) if (vis(e)) r.tchip.push(Math.round(e.getBoundingClientRect().height) + '/' + getComputedStyle(e).fontSize);
+        for (const e of document.querySelectorAll('button.btn')) if (vis(e) && e.textContent.trim() !== '×') r.btn.push(px(getComputedStyle(e).fontSize));
+        for (const e of document.querySelectorAll('.pill')) if (vis(e)) r.pillw.push(getComputedStyle(e).fontWeight);
+        return r; });
+      const all = { card: [], h3: [], fchip: [], tchip: [], btn: [], pillw: [] };
+      const take = async () => { const r = await probe(); for (const k of Object.keys(all)) all[k].push(...r[k]); };
+      for (const v of ['home', 'apps', 'updates', 'uninstalls', 'software', 'groups', 'devices']) { await page.evaluate(v => showView(v), v); await page.waitForTimeout(700); await take(); }
+      await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1100); await take();
+      await page.evaluate(() => { showView('groups'); openGroup('intune-appgroup-win-device-standard'); }); await page.waitForTimeout(800); await take();
+      await page.evaluate(() => openAppPage(apps[0].name, 'overview')); await page.waitForTimeout(1400); await take();
+      for (const sct of ['connection', 'defaults', 'updates']) { await page.evaluate(sct => { showView('settings'); showSettings(sct); }, sct); await page.waitForTimeout(500); await take(); }
+      const set = a => [...new Set(a)];
+      const res = { card: set(all.card), h3: set(all.h3), fchip: set(all.fchip), tchip: set(all.tchip), btn: set(all.btn), pillw: set(all.pillw) };
+      check(res.card.every(x => x <= 3) && res.h3.every(x => [11, 13, 14, 16].includes(x)) && res.fchip.length === 1 && res.tchip.length === 1 && res.btn.every(x => [12, 13].includes(x)) && res.pillw.length === 1,
+        `${label}: cards square, headings in the scale, filter chips one height, tag chips one size, buttons 12/13px, badges one weight`, JSON.stringify(res));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
