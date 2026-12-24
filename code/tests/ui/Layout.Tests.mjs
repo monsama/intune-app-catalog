@@ -145,7 +145,11 @@ try {
               // Until the panel is open (2.69.0: a fixed 400 ms was too short on a slow CI runner), then a moment for the layout.
               await page.click('#gridBody tr[data-name] td.stagecol', { position: { x: 4, y: 8 } });
               await page.waitForFunction(() => !$('appPanel').hidden, null, { timeout: 5000 }).catch(() => { }); await page.waitForTimeout(700);   // its relax after the redraw (2.80.68)
-              const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'); return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth }; });
+              const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'), r = t.getBoundingClientRect().right;
+                // What runs past it, when something does (2.80.68: only a CI runner showed it) - the widest offenders and the columns.
+                const past = t.scrollWidth - t.clientWidth > 2 ? [...t.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r + 2 && e.getBoundingClientRect().width).map(e => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(e.getBoundingClientRect().right - r)}:${(e.textContent || '').trim().slice(0, 24)}`).slice(0, 8) : [];
+                const cols = [...document.querySelectorAll('#grid thead th')].filter(x => x.offsetParent).map(x => `${(x.textContent || '').trim().slice(0, 10)}:${Math.round(x.getBoundingClientRect().width)}`);
+                return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth, box: t.clientWidth, cols, past }; });
               check(pan.open && pan.over <= 2, `${label}: with the side panel open the list fits`, JSON.stringify(pan));
               await page.keyboard.press('Escape'); await page.evaluate(() => { selected.clear(); syncSel(); updatePanel && updatePanel(); });
             }
