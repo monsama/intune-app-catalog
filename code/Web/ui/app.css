@@ -3470,3 +3470,13 @@ body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { d
 /* Sweep 2.80.68: with the side panel open the names keep their cap, also against a width let out for the wide list before
    (relaxCuts) - on a slower machine that stayed, and the list ran 324px past its box. */
 body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw !important; }
+
+/* 2.80.72: one look across the pages (a measured audit) - the app page's cards as square as every other card; the device's
+   and group's section headings the app page's section size (they had the browser's 1.17em); every filter chip one height;
+   tag chips one size; the toolbar's Send all the size of the buttons beside it; a stage button as bold as the other badges. */
+.apbody .apsec { border-radius: var(--r-l); }
+#devDetail h3, #groupDetail h3 { font-size: var(--h-title); }
+.chip:not(.tag) { display: inline-flex; align-items: center; min-height: 25px; box-sizing: border-box; line-height: 1.2; }
+.chip.tag { font-size: 12px; min-height: 26px; box-sizing: border-box; }
+#viewApps .toolbar #sendAllBox .sendall { font-size: 13px; }
+button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
