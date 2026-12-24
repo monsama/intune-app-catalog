@@ -3,6 +3,10 @@
 ## 2.80.68
 
 - Releases and the Apps list show the older installs of a starter app that watches winget (TeamViewer, QuickSupport), with Bring up to date - its page found them, the list left them out (only managed updates and own packages were offered). Its detection wants the minimum version its scripts carry, so it updates older devices once that is winget's newest; before that, Bring up to date says to update its scripts first (or turn on Keep starter apps' scripts current). A device's Bring up to date takes them too.
+- Google Chrome (from Google) watches winget's Google.Chrome as TeamViewer watches its package: its scripts want that version at least, and Releases shows its older installs with Bring up to date. winget lags behind Google - never too high. Once after the update it shows "Newer scripts" (the minimum version goes in): Update scripts and send, or the nightly run with Keep starter apps' scripts current.
+- Releases and the Apps list: a rollout of one line ("everyone", "not managed") sits in the middle of its row, as the other columns - an empty second line kept it at the top.
+- Apps > Uninstalls: an uninstall group with nobody in it says "nobody in its uninstall group" (not "0 of 0 removed") and isn't counted as running - the tab said 3 for one. Its chips: All, running, done, with failures, retired.
+- The progress bars (Uninstalls) and Software's version column width show on the server - the page there allows no style attribute, and they were set that way (empty bars). The layout tests now load the page with the server's style rule.
 
 ## 2.80.67
 

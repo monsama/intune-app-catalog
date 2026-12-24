@@ -54,7 +54,9 @@ module.exports.open = async function (opts = {}) {
     const f = path.join(UI, u.pathname === '/' ? 'index.html' : u.pathname);
     if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
     const type = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.svg') ? 'image/svg+xml' : 'text/html';
-    return route.fulfill({ contentType: type, body: fs.readFileSync(f) });
+    // The page as the server sends it (2.80.68): no style attribute is applied (style-src 'self') - a bar or width set
+    // that way showed here and was dropped on the server.
+    return route.fulfill({ contentType: type, body: fs.readFileSync(f), headers: type === 'text/html' ? { 'Content-Security-Policy': "style-src 'self'" } : {} });
   });
   await page.addInitScript(([v, dark]) => { try { localStorage.setItem('view', v); if (dark) localStorage.setItem('theme', 'dark'); } catch (e) { } }, [opts.view || 'apps', !!opts.dark]);
   await page.goto('http://ui.test/#t=' + '0'.repeat(32));

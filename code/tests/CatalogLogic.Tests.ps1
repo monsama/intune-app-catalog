@@ -4081,6 +4081,12 @@ $sw = @((Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wing
     (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = ''; metadata = [pscustomobject]@{} })),
     (Get-StarterWatchWinget ([pscustomobject]@{ appName = 'TeamViewer'; wingetId = 'TeamViewer.TeamViewer'; metadata = [pscustomobject]@{ starterId = 'IntuneAppCatalog.Download.TeamViewer' } })))
 Assert-True ($sw[0] -eq 'TeamViewer.TeamViewer' -and $sw[1] -eq 'TeamViewer.TeamViewer.QuickSupport' -and $sw[2] -eq '' -and $sw[3] -eq '') "Get-StarterWatchWinget (2.63.0): a starter app fetched from its vendor watches its winget package - by its starter ID or its script; not an app of the same name, nor a Winget app" ($sw -join ' | ')
+# 2.80.68: Google Chrome (from Google) watches winget's Google.Chrome too - its older installs in Releases, Bring up to date;
+# its Chrome script reads the installed version, so the minimum version in its scripts is checked on the device.
+$chW = Get-StarterWatchWinget ([pscustomobject]@{ appName = 'Google Chrome'; wingetId = ''; metadata = [pscustomobject]@{ starterId = 'IntuneAppCatalog.Download.Chrome' } })
+$chScript = Get-Content -Raw (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts/Download/Chrome.ps1')
+Assert-True ($chW -eq 'Google.Chrome' -and $chScript -match 'function Get-AppVersion') "Google Chrome from Google watches Google.Chrome, and its script reads the installed version (the minimum version is checked)" $chW
+
 # 2.38.71: the organisation is read field by field - a "O=TeamViewer..." inside another field's quoted value, a second
 # organisation or one with more after it don't pass (a self-signed certificate with such a subject matched before).
 $dlSpoof = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -Name Action -Value 'Detect'; . (Join-Path $dlDir 'TeamViewer.ps1'); . (Join-Path $dlDir 'Common.ps1')
@@ -4430,6 +4436,10 @@ $ocu = & {
       (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Script'; metadata = [pscustomobject]@{ detectionRule = $null } })))
 }
 Assert-Equal 'True|False|True|False|False' ($ocu -join '|') "Test-WebOlderCanUpdate: a winget-watching starter app once its scripts are current; managed yes; plain winget and presence-only no"
+
+# 2.80.68: an uninstall group with nobody in it is empty - nothing to do (it counted as running).
+$ugE = Get-UninstallGroupProgress -Rows @() -Members @()
+Assert-True ($ugE.empty -and -not $ugE.done -and $ugE.total -eq 0) "Uninstall group progress: nobody in its groups is empty, not running" ($ugE | ConvertTo-Json -Compress)
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

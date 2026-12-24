@@ -170,6 +170,9 @@ function el(tag, attrs = {}, ...kids) {
     if (k === 'class') n.className = v;
     else if (k === 'text') n.textContent = v;
     else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    // Set through the DOM (2.80.68): the server's page allows no style attribute (style-src 'self') - the Uninstalls
+    // bars and Software's version width were dropped there.
+    else if (k === 'style') { if (v) n.style.cssText = v; }
     else if (v !== false && v != null) n.setAttribute(k, v === true ? '' : v);
   }
   for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : document.createTextNode(String(k)));
