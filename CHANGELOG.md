@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.80.71
+
+- Apps > Software's "looks like ..." from a tenant's list:
+  - Words many programs share (desktop, service, manager, agent, driver, update ...) don't make a match alone - "Windows desktop defaults" was offered for every "... Desktop ..." program (Desktop Runtime, Threema, ChatGPT, IP Desktop Softphone).
+  - A version in the app's name must be the program's: "Python 3.15" isn't offered for Python 3.12 or the Python Launcher.
+  - A catalog app that has its program already isn't offered for others - its components were ("TeamViewer Meeting", "Arctic Wolf Agent Containment", "Lenovo Vantage Service"). Link one by hand when it is the same app (Belongs to a catalog app).
+- Apps > Software: a winget package older than a version on devices of the same program doesn't make it "outdated" - an abandoned Firefox package said "96.0 in winget" next to Firefox 70.
+
 ## 2.80.70
 
 - A number in an app's name counts when the app looks for its name on devices: "Microsoft 365 Copilot" (the Store app, formerly Office) was offered "Copilot" / Microsoft.Copilot - Windows' Copilot app, another one - in Software ("looks like") and on its page ("Is it one of these?"). A version isn't such a number.

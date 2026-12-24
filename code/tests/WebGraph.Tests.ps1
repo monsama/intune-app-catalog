@@ -147,7 +147,9 @@ $answers = [ordered]@{
             @{ id = 'sw-5'; displayName = 'ZZ Safe 2.56'; version = '2.56'; publisher = 'ZZ'; deviceCount = 2; platform = 'windows' },
             @{ id = 'sw-6'; displayName = 'ZZ Safe 2.61'; version = '2.61'; publisher = 'ZZ'; deviceCount = 2; platform = 'windows' },
             # ...and one a catalog app knows by its name with the version (learned so before 2.80.32) - still its app.
-            @{ id = 'sw-7'; displayName = 'ZZ Old Named 3.1'; version = '3.1'; publisher = 'ZZ'; deviceCount = 1; platform = 'windows' }) }
+            @{ id = 'sw-7'; displayName = 'ZZ Old Named 3.1'; version = '3.1'; publisher = 'ZZ'; deviceCount = 1; platform = 'windows' },
+            # 2.80.71: a component of a catalog app that has its program already - not offered as that app.
+            @{ id = 'sw-8'; displayName = "$linkedName Meeting"; version = '1.0'; publisher = 'Vendor'; deviceCount = 1; platform = 'windows' }) }
     'GET beta/deviceManagement/detectedApps/sw-1/managedDevices' = @{ value = @(@{ id = $md1; deviceName = 'PC-OLD-1'; userPrincipalName = 'a@x'; lastSyncDateTime = '2026-12-01T08:00:00Z' }) }
     # Apps worth adding: the whole inventory - one app the catalog lacks, one it has.
     'GET beta/deviceManagement/detectedApps?$select=id,displayName,version,deviceCount&$top=999' = @{ value = @(
@@ -785,6 +787,8 @@ try {
     $swDev = Invoke-Api '/api/software-devices' @{ id = 'sw-1' }
     $swOld = @($swList.items | Where-Object { $_.name -like 'ZZ Old Named*' })
     Check ($swOld.Count -eq 1 -and $swOld[0].name -eq 'ZZ Old Named' -and $swOld[0].app -eq 'ZZ Graph Old Named') 'software (sweep 2.80.70): a name on devices learned with its version still finds its app' ($swOld | ConvertTo-Json -Compress -Depth 3)
+    $swComp = @($swList.items | Where-Object { $_.name -eq "$linkedName Meeting" })
+    Check ($swComp.Count -eq 1 -and -not $swComp[0].app -and -not $swComp[0].suggest) 'software (2.80.71): a component of an app that has its program already is not offered as that app' ($swComp | ConvertTo-Json -Compress -Depth 3)
     $swSafe = @($swList.items | Where-Object { $_.name -like 'ZZ Safe*' })
     Check ($swSafe.Count -eq 1 -and $swSafe[0].name -eq 'ZZ Safe' -and (@($swSafe[0].versions | ForEach-Object { $_.version }) -join ',') -match '2\.56' -and @($swSafe[0].versions).Count -eq 2 -and $swSafe[0].devices -eq 4) 'software (2.80.70): a version in its name - one program with its versions, not a row each' ($swSafe | ConvertTo-Json -Compress -Depth 4)
     Check ($swList.ok -and $swTool -and $swTool.devices -eq 4 -and $swTool.publisher -eq 'ZZ Corp' -and (@($swTool.versions | ForEach-Object { $_.version }) -join ',') -eq '1.0,2.0' -and -not $swTool.app -and $swLinked.app -eq $linkedName -and -not @($swList.items | Where-Object { $_.name -eq 'ZZ Phone App' }).Count -and $swDev.ok -and @($swDev.devices).Count -eq 1 -and $swDev.devices[0].name -eq 'PC-OLD-1' -and -not (Invoke-Api '/api/software-devices' @{ id = '../x' }).ok) 'software (2.80.26): every program by name with its versions and devices, Windows only, the catalog app it is; one version''s devices' "$($swList | ConvertTo-Json -Compress -Depth 5) / $($swDev | ConvertTo-Json -Compress -Depth 4)"

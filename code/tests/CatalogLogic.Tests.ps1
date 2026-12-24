@@ -4467,6 +4467,16 @@ Assert-Equal 'Microsoft 365 Copilot' ($numInv -join '|') "Is it one of these?: n
 $nwv = @((Get-ListedNameWithoutVersion 'KeePass Password Safe 2.61'), (Get-ListedNameWithoutVersion 'IrfanView 4.76 (64-bit)'), (Get-ListedNameWithoutVersion 'Microsoft 365 Apps'), (Get-ListedNameWithoutVersion '7-Zip 24.08'), (Get-ListedNameWithoutVersion 'Python 3.12.4'))
 Assert-Equal 'KeePass Password Safe|IrfanView 4.76 (64-bit)|Microsoft 365 Apps|7-Zip|Python' ($nwv -join '|') "Get-ListedNameWithoutVersion: only a version at the end goes"
 
+# 2.80.71: from a tenant's Software list - "Windows desktop defaults" offered for every "... Desktop ..." program (one word
+# left, "desktop"); "Python 3.15" offered for Python 3.12 (another product beside it). Neither now; KeePass still found.
+$sgA = @([pscustomobject]@{ appName = 'Windows desktop defaults' }, [pscustomobject]@{ appName = 'Python 3.15' }, [pscustomobject]@{ appName = 'KeePass' }, [pscustomobject]@{ appName = 'Python 3.12' })
+$sgR = @('IP Desktop Softphone', 'Microsoft Windows Desktop Runtime - 8.0.11 (x86)', 'OpenAI.ChatGPT-Desktop', 'Python 3.12.10 (64-bit)', 'Python Launcher', 'KeePass Password Safe 2.61') | ForEach-Object { Get-SoftwareLinkSuggestion -Name $_ -Apps $sgA }
+Assert-Equal '|||Python 3.12|KeePass' (($sgR[0..2] -join '|') + '|' + $sgR[3] + '|' + $sgR[5]) "Software suggestion: no app for a shared word alone (desktop); a version in the app's name must match (3.12 not 3.15); KeePass still"
+Assert-Equal '' $sgR[4] "Software suggestion: Python Launcher isn't Python 3.15 (or 3.12)"
+# A winget package older than a version on devices lags - no "outdated" by it (2.80.71: an abandoned Firefox package said 96.0).
+$lagO = Get-SoftwareOutdated -Versions @(@{ version = '70.0'; devices = 2 }, @{ version = '146.0.1'; devices = 29 }) -WingetVersion '96.0'
+Assert-True ($lagO.Lags -and $lagO.Outdated -eq 0) "Get-SoftwareOutdated: a winget version older than one on devices lags, counts nothing"
+
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
 Assert-True (-not (Test-InstallerFileHeader -Bytes ([byte[]](0x50, 0x4B, 3, 4, 0, 0, 0, 0)) -Extension '.exe') -and -not (Test-InstallerFileHeader -Bytes ([Text.Encoding]::ASCII.GetBytes('<html><body>')) -Extension '.msi') -and -not (Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0, 0, 0, 0, 0, 0)) -Extension '.msi')) "Installer header: a .zip, an HTML page, an .exe for an .msi - refused"

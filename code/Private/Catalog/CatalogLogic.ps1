@@ -5684,7 +5684,10 @@ function Global:Get-SoftwareLinkSuggestion {
     #>
     # -Cache: a hashtable kept across calls (an app's words worked out once, not for each of hundreds of programs).
     param([string]$Name, [object[]]$Apps, [hashtable]$Cache = $null)
-    $common = @('microsoft', 'windows', 'app', 'apps', 'the', 'for', 'and', 'client', 'software', 'tool', 'tools', 'edition', 'bit', 'x64', 'x86', 'version', 'setup', 'installer', 'runtime', 'default', 'defaults', 'remove', 'settings', 'config')
+    # 2.80.71: words many programs share - "Windows desktop defaults" left only "desktop", and every "... Desktop ..." program
+    # (Desktop Runtime, Threema Desktop, ChatGPT Desktop) was offered it.
+    $common = @('microsoft', 'windows', 'app', 'apps', 'the', 'for', 'and', 'client', 'software', 'tool', 'tools', 'edition', 'bit', 'x64', 'x86', 'version', 'setup', 'installer', 'runtime', 'default', 'defaults', 'remove', 'settings', 'config',
+        'desktop', 'service', 'services', 'manager', 'agent', 'driver', 'drivers', 'update', 'updater', 'assistant', 'launcher', 'plugin', 'plugins', 'components', 'support', 'utility', 'utilities', 'center', 'control', 'panel', 'helper')
     # A number of three digits or more is a word too (2.80.70: "Microsoft 365 Copilot" needs 365 - plain "Copilot", another
     # app, was offered for it); a version (with dots) isn't.
     # Plain loops and sets (2.80.61): the pipelines took about 5 ms a program - a minute for a tenant's 10 000 entries,
@@ -5695,6 +5698,8 @@ function Global:Get-SoftwareLinkSuggestion {
         , $set.ToArray() }
     $have = [System.Collections.Generic.HashSet[string]]::new([string[]](& $words $Name))
     if (-not $have.Count) { return '' }
+    # A version in the app's name (2.80.71: "Python 3.15") must be the program's too - Python 3.12 is another product beside it.
+    $nameVers = @([regex]::Matches([string]$Name, '\d+\.\d+') | ForEach-Object { $_.Value })
     # Not one of the removal apps (sweep 2.80.32: "Remove KeePass Password Safe" was offered for KeePass on devices).
     $best = ''; $bestScore = 0; $tie = $false
     foreach ($ap in @($Apps)) {
@@ -5702,6 +5707,8 @@ function Global:Get-SoftwareLinkSuggestion {
         $an = [string]$ap.appName; if ($an -match '^Remove ') { continue }
         if ($null -ne $Cache -and $Cache.ContainsKey($an)) { $need = $Cache[$an] } else { $need = & $words $an; if ($null -ne $Cache) { $Cache[$an] = $need } }
         if (-not $need.Count) { continue }
+        $av = [regex]::Match($an, '(?<![\d.])\d+\.\d+').Value
+        if ($av -and -not @($nameVers | Where-Object { $_ -eq $av -or $_.StartsWith("$av.") -or ("$_.").StartsWith("$av.") }).Count) { continue }
         $all = $true; foreach ($w in $need) { if (-not $have.Contains($w)) { $all = $false; break } }
         if (-not $all) { continue }
         if ($need.Count -gt $bestScore) { $best = $an; $bestScore = $need.Count; $tie = $false } elseif ($need.Count -eq $bestScore) { $tie = $true }

@@ -742,16 +742,25 @@ function Global:Get-WebSoftware {
         if (-not $by[$k].publisher -and [string]$x.publisher) { $by[$k].publisher = ([string]$x.publisher).Trim() }
         $by[$k].versions.Add([ordered]@{ id = [string]$x.id; version = ([string]$x.version).Trim(); devices = [int]$x.deviceCount })
     }
+    # Each program's catalog app first (2.80.71): a catalog app that has its program already isn't offered for others - its
+    # components ("TeamViewer Meeting", "Arctic Wolf Agent Containment", "Lenovo Vantage Service") were.
+    $catOf = @{}
+    foreach ($v in $by.Values) {
+        $cat = Find-SoftwareCatalogApp -Name $v.name -Matchers $matchers
+        # A name on devices learned with its version (before 2.80.32) still finds it by the names as listed (sweep 2.80.70).
+        if (-not $cat) { foreach ($ln in $v.listed) { $cat = Find-SoftwareCatalogApp -Name $ln -Matchers $matchers; if ($cat) { break } } }
+        $catOf[$v.name] = $cat
+    }
+    $hasProgram = @{}; foreach ($c in $catOf.Values) { if ($c) { $hasProgram[[string]$c.App] = $true } }
+    $sugApps = @($catApps | Where-Object { -not $hasProgram.ContainsKey([string]$_.appName) })
     $items = @($by.Values | ForEach-Object {
             $v = $_
-            $cat = Find-SoftwareCatalogApp -Name $v.name -Matchers $matchers
-            # A name on devices learned with its version (before 2.80.32) still finds it by the names as listed (sweep 2.80.70).
-            if (-not $cat) { foreach ($ln in $v.listed) { $cat = Find-SoftwareCatalogApp -Name $ln -Matchers $matchers; if ($cat) { break } } }
+            $cat = $catOf[$v.name]
             $vers = @($v.versions | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.version }; Descending = $true })
             [ordered]@{ name = $v.name; publisher = $v.publisher; devices = [int]$(($vers | ForEach-Object { [int]$_.devices } | Measure-Object -Sum).Sum); versions = $vers; app = $(if ($cat) { [string]$cat.App } else { '' })
                 how = $(if ($cat) { [string]$cat.How } else { '' })
                 # Not matched: a catalog app it looks like (offered, linked once someone says so); one of Windows' own packages.
-                suggest = $(if ($cat) { '' } else { Get-SoftwareLinkSuggestion -Name $v.name -Apps $catApps -Cache $wordCache })
+                suggest = $(if ($cat) { '' } else { Get-SoftwareLinkSuggestion -Name $v.name -Apps $sugApps -Cache $wordCache })
                 windows = [bool]$(if ($cat) { $false } else { Test-WindowsOwnPackage -Name $v.name -Publisher $v.publisher }) }
         } | Sort-Object @{ Expression = { $_.devices }; Descending = $true }, @{ Expression = { $_.name } })
     $took.matching = $sw.Elapsed.TotalSeconds; $sw.Restart()
@@ -762,9 +771,14 @@ function Global:Get-WebSoftware {
         if (Test-WingetIndexUsable) {
             $base = @{}; foreach ($it in @($items | Where-Object { -not $_.app })) { $base[[string]$it.name] = (Get-ListedBaseName ([string]$it.name)) }
             $found = Find-WingetIndexByNames -Names @($base.Values)
+            # 2.80.71: every version on devices of programs with the same name ("Mozilla Firefox 70.0 (x64 de)", "Mozilla Firefox
+            # (x64 de)") - a winget package older than one of them lags (an abandoned one said "96.0 in winget" for Firefox 70).
+            $allVers = @{}; foreach ($it in @($items | Where-Object { -not $_.app })) { $bk = ([string]$base[[string]$it.name]).ToLowerInvariant(); if (-not $allVers.ContainsKey($bk)) { $allVers[$bk] = New-Object System.Collections.Generic.List[object] }; foreach ($vv in @($it.versions)) { $allVers[$bk].Add($vv) } }
             foreach ($it in @($items | Where-Object { -not $_.app })) {
-                $w = $found[([string]$base[[string]$it.name]).ToLowerInvariant()]; if (-not $w) { continue }
-                $od = Get-SoftwareOutdated -Versions @($it.versions) -WingetVersion ([string]$w.Version)
+                $bk = ([string]$base[[string]$it.name]).ToLowerInvariant()
+                $w = $found[$bk]; if (-not $w) { continue }
+                $od = Get-SoftwareOutdated -Versions @($allVers[$bk]) -WingetVersion ([string]$w.Version)
+                if (-not $od.Lags) { $od = Get-SoftwareOutdated -Versions @($it.versions) -WingetVersion ([string]$w.Version) }
                 $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version; lags = [bool]$od.Lags }; $it['outdated'] = [int]$od.Outdated
             }
             $wingetRead = $true
