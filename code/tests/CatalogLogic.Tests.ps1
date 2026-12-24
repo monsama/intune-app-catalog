@@ -359,6 +359,7 @@ $testableFunctionNames = @(
     "Get-InstallCountsFromRows",
     "Get-ListedMajorName",
     "Get-StarterAutoUpdate",
+    "Get-ListedNameWithoutVersion",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4455,6 +4456,16 @@ $chV = & {
     @($a, $b, $c, $d)
 }
 Assert-Equal '131.0.6778.140|131.0.6778.86|131.0.6778.86|' ($chV -join '|') "Chrome's version: a staged update counts (the higher), an older pv doesn't, none without Chrome listed"
+
+# 2.80.70: a number in an app's name counts - "Microsoft 365 Copilot" isn't plain "Copilot" (another app) - in both the
+# Software suggestion and the app page's "Is it one of these?"; a version in a listed name is taken off (one program).
+$m365 = @([pscustomobject]@{ appName = 'Microsoft 365 Copilot' }, [pscustomobject]@{ appName = 'KeePass' })
+$numSug = @((Get-SoftwareLinkSuggestion -Name 'Copilot' -Apps $m365), (Get-SoftwareLinkSuggestion -Name 'Microsoft 365 Copilot' -Apps $m365), (Get-SoftwareLinkSuggestion -Name 'KeePass Password Safe 2.61' -Apps $m365))
+Assert-Equal '|Microsoft 365 Copilot|KeePass' ($numSug -join '|') "Software suggestion: a number in the app's name must be there (365); KeePass still found"
+$numInv = @(Get-InventoryNameSuggestions -Entries @([pscustomobject]@{ displayName = 'Microsoft.Copilot'; deviceCount = 5 }, [pscustomobject]@{ displayName = 'Microsoft 365 Copilot'; deviceCount = 1 }) -AppName 'Microsoft 365 Copilot' -WingetId '9WZDNCRD29V9' | ForEach-Object { $_.name })
+Assert-Equal 'Microsoft 365 Copilot' ($numInv -join '|') "Is it one of these?: not Microsoft.Copilot for Microsoft 365 Copilot"
+$nwv = @((Get-ListedNameWithoutVersion 'KeePass Password Safe 2.61'), (Get-ListedNameWithoutVersion 'IrfanView 4.76 (64-bit)'), (Get-ListedNameWithoutVersion 'Microsoft 365 Apps'), (Get-ListedNameWithoutVersion '7-Zip 24.08'), (Get-ListedNameWithoutVersion 'Python 3.12.4'))
+Assert-Equal 'KeePass Password Safe|IrfanView 4.76 (64-bit)|Microsoft 365 Apps|7-Zip|Python' ($nwv -join '|') "Get-ListedNameWithoutVersion: only a version at the end goes"
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

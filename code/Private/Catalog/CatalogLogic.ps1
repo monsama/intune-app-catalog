@@ -1205,7 +1205,9 @@ function Global:Get-InventoryNameSuggestions {
         @(([string]$t).ToLowerInvariant() -split '[^a-z0-9+#]+' | Where-Object { $_ -and $_.Length -ge 2 -and $_ -notmatch '^\d+$' -and $noise -notcontains $_ } | Select-Object -Unique)
     }
     $want = @(& $words $AppName)
-    # The package's own name ("Mozilla.Firefox" -> firefox) as a second way to look.
+    # A number the app's name has (2.80.70: "Microsoft 365 Copilot", "Office 2016") - not a version - must be there too:
+    # "Microsoft.Copilot", another app, was offered for Microsoft 365 Copilot.
+    $mustNum = @([regex]::Matches([string]$AppName, '(?<![\d.])\d{3,}(?![\d.])') | ForEach-Object { $_.Value } | Select-Object -Unique)
     $pkg = @(if ($WingetId -match '\.') { & $words ((([string]$WingetId) -split '\.' | Select-Object -Skip 1) -join ' ') })
     if (-not $want.Count -and -not $pkg.Count) { return @() }
     $by = @{}
@@ -1217,6 +1219,7 @@ function Global:Get-InventoryNameSuggestions {
         $appShare = if ($want.Count) { @($want | Where-Object { $have -contains $_ }).Count / $want.Count } else { 0 }
         $hitPkg = $pkg.Count -and -not @($pkg | Where-Object { $have -notcontains $_ }).Count
         if ($appShare -lt 0.6 -and -not $hitPkg) { continue }
+        if (-not $hitPkg -and @($mustNum | Where-Object { $n -notmatch "(?<![\d.])$_(?![\d.])" }).Count) { continue }
         $score = [Math]::Max($appShare, $(if ($hitPkg) { 1 } else { 0 }))
         if (-not $by.ContainsKey($n)) { $by[$n] = @{ devices = 0; score = $score } }
         $by[$n].devices += [int]$e.deviceCount
@@ -1325,6 +1328,16 @@ function Global:Get-StarterAutoUpdate {
     if (-not $InIntune) { return @{ Do = 'say'; Why = "$why - it isn't in Intune yet: Update scripts, then send it." } }
     if (-not $WindowOpen) { return @{ Do = 'say'; Why = "$why - its scripts are updated and sent in the release window: $WindowReason." } }
     return @{ Do = 'update'; Why = $why }
+}
+
+function Global:Get-ListedNameWithoutVersion {
+    # Pure (2.80.70): a listed name without the version written at its end - "KeePass Password Safe 2.61" is "KeePass
+    # Password Safe" - Software shows one program with its versions, not one row per version. Nothing else is taken off
+    # ("(x64)", "(64-bit)", a year): those can be other programs.
+    param([string]$Name)
+    $n = ([string]$Name).Trim()
+    $b = ($n -replace '\s+v?\d+(\.\d+)+[a-z]?\s*$', '').Trim()
+    if ($b) { return $b } else { return $n }
 }
 
 function Global:Get-ListedMajorName {
@@ -5672,11 +5685,13 @@ function Global:Get-SoftwareLinkSuggestion {
     # -Cache: a hashtable kept across calls (an app's words worked out once, not for each of hundreds of programs).
     param([string]$Name, [object[]]$Apps, [hashtable]$Cache = $null)
     $common = @('microsoft', 'windows', 'app', 'apps', 'the', 'for', 'and', 'client', 'software', 'tool', 'tools', 'edition', 'bit', 'x64', 'x86', 'version', 'setup', 'installer', 'runtime', 'default', 'defaults', 'remove', 'settings', 'config')
+    # A number of three digits or more is a word too (2.80.70: "Microsoft 365 Copilot" needs 365 - plain "Copilot", another
+    # app, was offered for it); a version (with dots) isn't.
     # Plain loops and sets (2.80.61): the pipelines took about 5 ms a program - a minute for a tenant's 10 000 entries,
     # while Software said Intune answered slowly.
     $skip = [System.Collections.Generic.HashSet[string]]::new([string[]]$common)
     $words = { param($t) $set = [System.Collections.Generic.List[string]]::new()
-        foreach ($m in [regex]::Matches(([string]$t).ToLowerInvariant(), '[a-z][a-z0-9+]{2,}')) { $w = $m.Value; if (-not $skip.Contains($w) -and -not $set.Contains($w)) { $set.Add($w) } }
+        foreach ($m in [regex]::Matches(([string]$t).ToLowerInvariant(), '[a-z][a-z0-9+]{2,}|(?<![\d.])\d{3,}(?![\d.])')) { $w = $m.Value; if (-not $skip.Contains($w) -and -not $set.Contains($w)) { $set.Add($w) } }
         , $set.ToArray() }
     $have = [System.Collections.Generic.HashSet[string]]::new([string[]](& $words $Name))
     if (-not $have.Count) { return '' }

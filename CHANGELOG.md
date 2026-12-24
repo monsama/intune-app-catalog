@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.70
+
+- A number in an app's name counts when the app looks for its name on devices: "Microsoft 365 Copilot" (the Store app, formerly Office) was offered "Copilot" / Microsoft.Copilot - Windows' Copilot app, another one - in Software ("looks like") and on its page ("Is it one of these?"). A version isn't such a number.
+- Apps > Software: a program with its version in its name ("KeePass Password Safe 2.56", "... 2.61") is one row with its versions - each version was a row of its own. Only a version at the end of the name goes: "(x64)", "(64-bit)" or a year stay (those can be other programs).
+- Sweep: a catalog app whose name on devices was learned with its version (before 2.80.32) still finds its program in Software, now that the version is taken off the program's name.
+
 ## 2.80.69
 
 - Less text:
