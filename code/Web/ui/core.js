@@ -846,8 +846,17 @@ function relaxCuts(table) {
   if (!moved) break;
   }
 }
+// The side panel shown, hidden or resized (sweep 2.80.68): the Apps list's texts let out for its width before go back at once and
+// are measured again - on a slower machine the list kept them and ran 324px past its box with the panel open.
+function relaxOnPanel() {
+  const p = document.getElementById('appPanel'); if (!p || p._relaxWatch) return; p._relaxWatch = true;
+  const reset = () => { const g = document.getElementById('grid'); if (!g) return; for (const e of g.querySelectorAll('[data-relaxed]')) { e.style.maxWidth = ''; delete e.dataset.relaxed; } relaxSoon(g); };
+  if (typeof MutationObserver === 'function') new MutationObserver(reset).observe(p, { attributes: true, attributeFilter: ['hidden'] });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(reset).observe(p);
+}
 function relaxSoon(table) {
   if (!table) return;
+  if (table.id === 'grid') relaxOnPanel();
   // The drawing it follows also wakes the watcher below - that one waits, this one runs (sweep 2.80.32: twice per draw).
   table._relaxAt = Date.now(); clearTimeout(table._relaxT);
   requestAnimationFrame(() => relaxCuts(table));
