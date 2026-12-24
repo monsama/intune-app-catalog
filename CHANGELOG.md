@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.68
+
+- Releases and the Apps list show the older installs of a starter app that watches winget (TeamViewer, QuickSupport), with Bring up to date - its page found them, the list left them out (only managed updates and own packages were offered). Its detection wants the minimum version its scripts carry, so it updates older devices once that is winget's newest; before that, Bring up to date says to update its scripts first (or turn on Keep starter apps' scripts current). A device's Bring up to date takes them too.
+
 ## 2.80.67
 
 - The app page is simpler, with less text:

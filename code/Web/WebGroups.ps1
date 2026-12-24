@@ -955,6 +955,9 @@ function Global:Test-WebOlderCanUpdate {
     param($App)
     if ($App.managedUpdates) { return $true }
     if ($App.wingetId -or ($App.office -and -not $App.wingetId)) { return $false }
+    # 2.80.68: a starter app fetched from its vendor that watches a winget package (TeamViewer) - its detection wants the
+    # minimum version its scripts carry: it updates an older device once that is winget's newest (its scripts current).
+    if ([string]$App.watchWinget) { $ss = $null; try { $ss = Get-WebStarterScriptState $App } catch { }; return [bool]($ss -and $ss.current) }
     return -not [string](Test-VersionDetectionRule $(if ($App.metadata) { $App.metadata.detectionRule }))
 }
 

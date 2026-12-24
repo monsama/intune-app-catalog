@@ -4416,6 +4416,21 @@ $sauW = Get-StarterAutoUpdate -Current $false -Edited $false -WingetVersion '15.
 $sauF = Get-StarterAutoUpdate -Current $false -Edited $false -Auto $false -InIntune $true -WindowOpen $true
 Assert-True ($sauW.Why -match 'winget has 15\.61\.3 of TeamViewer\.TeamViewer' -and $sauW.Why -match 'devices with an older one update' -and $sauF.Why -match 'ships newer scripts' -and $sauF.Why -match "Keep starter apps' scripts current") "Get-StarterAutoUpdate: says which kind and where the switch is" ($sauW.Why + ' / ' + $sauF.Why)
 
+# 2.80.68: Bring up to date for a starter app that watches winget (TeamViewer) - its detection wants its scripts' minimum
+# version: it updates older devices once that is winget's newest (its scripts current), not before; others as before.
+$grAst = [System.Management.Automation.Language.Parser]::ParseFile((Join-Path (Split-Path -Parent $PSScriptRoot) 'Web/WebGroups.ps1'), [ref]$null, [ref]$null)
+$ocu = & {
+    . ([scriptblock]::Create($grAst.Find({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Global:Test-WebOlderCanUpdate' }, $true).Extent.Text))
+    function Get-WebStarterScriptState { param($App) @{ current = ($App.appName -eq 'TV current') } }
+    function Test-VersionDetectionRule { param($Rule) 'presence only' }
+    @((Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'TV current'; watchWinget = 'TeamViewer.TeamViewer' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'TV behind'; watchWinget = 'TeamViewer.TeamViewer' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Managed'; managedUpdates = $true; wingetId = 'X.Y' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Winget'; wingetId = 'X.Y' })),
+      (Test-WebOlderCanUpdate ([pscustomobject]@{ appName = 'Script'; metadata = [pscustomobject]@{ detectionRule = $null } })))
+}
+Assert-Equal 'True|False|True|False|False' ($ocu -join '|') "Test-WebOlderCanUpdate: a winget-watching starter app once its scripts are current; managed yes; plain winget and presence-only no"
+
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"
 Assert-True (-not (Test-InstallerFileHeader -Bytes ([byte[]](0x50, 0x4B, 3, 4, 0, 0, 0, 0)) -Extension '.exe') -and -not (Test-InstallerFileHeader -Bytes ([Text.Encoding]::ASCII.GetBytes('<html><body>')) -Extension '.msi') -and -not (Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0, 0, 0, 0, 0, 0)) -Extension '.msi')) "Installer header: a .zip, an HTML page, an .exe for an .msi - refused"

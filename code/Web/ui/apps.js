@@ -2957,7 +2957,8 @@ function olderHint(a, full) {
   if (full && !u) return el('span', { class: 'muted', text: '-' });
   if (!u || !u.older || !Number(u.older.devices)) return '';
   // Only where Releases offers it (sweep 2.80.41): a package whose detection doesn't compare versions can't be updated this way.
-  if (!u.deployed || !(u.managed || (u.refKind === 'package' && !u.detectionProblem))) return '';
+  // A starter app that watches a winget package (2.80.68: TeamViewer) too - its detection wants its scripts' minimum version.
+  if (!u.deployed || !(u.managed || (u.refKind === 'package' && !u.detectionProblem) || u.refKind === 'watch')) return '';
   return el('button', { type: 'button', class: 'linkbtn olderhint', text: full ? nWord(Number(u.older.devices), 'device') : `${u.older.devices} older`, title: `${nWord(Number(u.older.devices), 'device')} with an older version (Intune's inventory) - Bring up to date`, onclick: e => { e.stopPropagation(); openOlder(a.name); } });
 }
 // 2.80.44: Releases in the Apps list - where an app's release stands: the version in release with its ring and verdict,
