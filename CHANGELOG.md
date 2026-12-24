@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.80.69
+
+- Less text:
+  - A device's page: the group an app comes through is its role's tooltip - written under it only where it isn't the group most of its apps come through (that line under every row was most of the page); an error reads as its code and the first clause of its meaning (the whole and the fix on hover); Other software's intro is one line.
+  - Settings: the hints on group names, favourites, profiles, release rings, alerts and the NVD are one line each - the whole text on hover.
+  - Devices and Groups with nothing picked: "Search for a PC on the left." / "Pick a group on the left - or search Entra ID." - the rest on hover.
+
 ## 2.80.68
 
 - Releases and the Apps list show the older installs of a starter app that watches winget (TeamViewer, QuickSupport), with Bring up to date - its page found them, the list left them out (only managed updates and own packages were offered). Its detection wants the minimum version its scripts carry, so it updates older devices once that is winget's newest; before that, Bring up to date says to update its scripts first (or turn on Keep starter apps' scripts current). A device's Bring up to date takes them too.

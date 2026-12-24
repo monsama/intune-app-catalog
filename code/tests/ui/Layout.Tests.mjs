@@ -430,9 +430,11 @@ try {
       await page.evaluate(() => { showView('devices'); devSearch(); openDevicePage('d1'); }); await page.waitForTimeout(1200);
       await page.click('#btnDevMore'); await page.waitForTimeout(200);
       const dev = await page.evaluate(() => ({ helpOut: !!$('btnDevHelp').offsetParent, inMenu: [...document.querySelectorAll('.menu:not([hidden]) [role=menuitem]')].some(b => /Help the user/.test(b.textContent)), sum: !!$('btnDevSummary').offsetParent,
-        via: (() => { const w = document.querySelector('#devApps td.devassign .why'); return w ? getComputedStyle(w).display : ''; })(), chips: [...document.querySelectorAll('#devChips .chip')].map(c => c.firstChild.textContent.trim()) }));
+        // 2.80.69: the group on the role's tooltip, written under it only where it isn't the usual one (a block then).
+        via: (() => { const cells = [...document.querySelectorAll('#devApps td.devassign')], lines = cells.map(c => c.querySelector('.why')).filter(Boolean);
+          return cells.length > 2 && cells.every(c => /^via /.test(c.querySelector('.pill').title)) && lines.length > 0 && lines.length < cells.length / 2 && lines.every(w => getComputedStyle(w).display === 'block') ? 'ok' : JSON.stringify({ cells: cells.length, lines: lines.length }); })(), chips: [...document.querySelectorAll('#devChips .chip')].map(c => c.firstChild.textContent.trim()) }));
       await page.keyboard.press('Escape');
-      check(!dev.helpOut && dev.inMenu && dev.sum && dev.via === 'block' && dev.chips.includes('Not synced 7+ days'), `${label}: a device's Help the user... is in More (Error summary stays out), its app's group under the role, short chip labels`, JSON.stringify(dev));
+      check(!dev.helpOut && dev.inMenu && dev.sum && dev.via === 'ok' && dev.chips.includes('Not synced 7+ days'), `${label}: a device's Help the user... is in More (Error summary stays out), its app's group on the role (under it where it isn't the usual one), short chip labels`, JSON.stringify(dev));
       // Groups: one role only - no lone "Required 17" over the table.
       await page.evaluate(() => { showView('groups'); openGroup('intune-appgroup-win-device-standard'); }); await page.waitForTimeout(900);
       const gr = await page.evaluate(() => { const roles = new Set([...document.querySelectorAll('#gUses tr td:nth-child(2)')].map(t => t.textContent.trim()).filter(Boolean)); return { roles: roles.size, chips: $('gRoles').hidden ? 0 : $('gRoles').children.length }; });
@@ -687,6 +689,20 @@ try {
       const r = await page.evaluate(() => [...document.querySelectorAll('#gridBody tr[data-name] .rollcell')].filter(c => !c.querySelector('.rl2')).slice(0, 6).map(c => {
         const row = c.closest('tr').getBoundingClientRect(), x = c.getBoundingClientRect(); return Math.round((x.top + x.bottom) / 2 - (row.top + row.bottom) / 2); }));
       check(r.length > 0 && r.every(d => Math.abs(d) <= 2), `${label}: a one-line rollout cell in the middle of its row`, JSON.stringify(r));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.69: less text - the Settings hints and the empty pages say it in a line, the rest on hover (nothing gone).
+  {
+    const label = 'short hints';
+    const { page, errors, ctx } = await h.open({ browser, view: 'devices', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForTimeout(600);
+      const r = await page.evaluate(() => {
+        const ids = ['rpStdNameHint', 'favGroupsHint', 'pilotGroupsHint', 'alertHint'];
+        const ps = [...ids.map(i => document.getElementById(i)), document.querySelector('#devEmpty p'), document.querySelector('#groupEmpty p')].filter(Boolean);
+        return ps.map(p => ({ words: p.textContent.trim().split(/\s+/).length, tip: (p.title || '').split(/\s+/).length })); });
+      check(r.length === 6 && r.every(x => x.words <= 16 && x.tip > x.words), `${label}: each hint one short line, the whole of it on hover`, JSON.stringify(r));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

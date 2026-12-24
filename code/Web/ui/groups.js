@@ -972,7 +972,9 @@ function devShown() {
   const off = typeof state !== 'undefined' && state && !state.configured && !state.testMode;
   $('devEmpty').querySelector('h2').textContent = off ? 'Devices needs the connection' : 'Pick a device';
   const p = $('devEmpty').querySelector('p');
-  p.textContent = off ? 'Devices, their groups and their apps are read from Intune and Entra ID - set up the connection first.' : 'Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune\'s inventory finds of them on it: up to date, older, or not there.';
+  // 2.80.69: one line - the rest on hover.
+  p.textContent = off ? 'Devices, their groups and their apps are read from Intune and Entra ID - set up the connection first.' : 'Search for a PC on the left.';
+  p.title = off ? '' : 'You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune\'s inventory finds of them on it: up to date, older, or not there.';
   let b = $('btnDevSetup'); if (!b) { b = el('button', { type: 'button', class: 'btn primary', id: 'btnDevSetup', text: 'Set up the connection', onclick: () => $('connBadge').click() }); p.after(b); }
   b.hidden = !off;
   if (!devCur && !off) $('devFind').focus();
@@ -1388,9 +1390,13 @@ async function openDevicePage(id) {
   // What needs a look first (2.50.0): not found, still there, older - then the rest by name; the count of each above.
   const rank = x => { const c = state_(x)[0]; return c === 'err' ? 0 : c === 'warn' ? 1 : 2; };
   const rows = (r.assigned || []).slice().sort((p, q) => rank(p) - rank(q) || String(p.app).localeCompare(String(q.app)));
+  const viaN = new Map(); for (const x of rows) { const k = (x.via || []).join(', '); viaN.set(k, (viaN.get(k) || 0) + 1); }
+  const usualVia = rows.length > 2 ? [...viaN.entries()].sort((p, q) => q[1] - p[1])[0][0] : null;
   $('devApps').replaceChildren(...(rows.length ? rows.map(x => { const st = state_(x); return el('tr', {},
     el('td', {}, el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `Open ${x.app}'s page`, onclick: () => openAppPage(x.app) })),
-    el('td', { class: 'devassign' }, el('span', { class: 'pill ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role }), el('span', { class: 'why inl', text: 'via ' + x.via.join(', ') })),
+    // 2.80.69: the group it comes through on the role's tooltip - written under it only when it isn't the group most of
+    // its apps come through (that line under every row was most of the page's text).
+    el('td', { class: 'devassign' }, el('span', { class: 'pill ' + (x.role === 'Excluded' || x.role === 'Uninstall' ? 'muted' : 'info'), text: x.role, title: 'via ' + x.via.join(', ') }), x.via.join(', ') !== usualVia ? el('span', { class: 'why inl', text: 'via ' + x.via.join(', ') }) : ''),
     el('td', { class: 'mono', text: x.found || '-' }), el('td', { class: 'mono', text: x.current || '-' }),
     el('td', { class: 'devinv' }, el('span', { class: 'pill fixw ' + st[0], text: st[1] })),
     el('td', { class: 'devstate', 'data-app': x.app }, x.inIntune && x.role !== 'Excluded' ? el('span', { class: 'muted', text: '…' }) : el('span', { class: 'muted', text: '-' }))); })
@@ -1459,7 +1465,8 @@ function devStatesShow(r, part) {
       cls === 'err' && apps.some(a => a.name === td.dataset.app) ? el('button', { type: 'button', class: 'linkbtn', text: 'Failed devices', title: `Open ${td.dataset.app}'s page at its failed devices`, onclick: () => openStatus(td.dataset.app) }) : '',
       // Intune's routine note (2.80.36: "Superseded applications are detected.") only in the tooltip - not on every row.
       s.detail && !s.error && !/superseded applications are detected/i.test(s.detail) ? el('span', { class: 'why', text: s.detail }) : '',
-      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
+      // Its error short (2.80.69): the code and its meaning's first clause - the whole of it and the fix on hover.
+      s.error ? el('span', { class: 'why', text: `${s.error}${s.meaning ? ' - ' + (typeof apShortMeaning === 'function' ? apShortMeaning(s.meaning) : s.meaning) : ''}`, title: [`${s.error}${s.meaning ? ' - ' + s.meaning : ''}`, s.fix].filter(Boolean).join('\n\n') }) : '');
   }
   devAppCount();
   devOlderButton(new Set([...$('devApps').querySelectorAll('td.devinv .pill')].filter(p => ['Inventory behind', 'Not listed'].includes(p.textContent)).map(p => p.closest('tr').querySelector('td.devstate').dataset.app)));
