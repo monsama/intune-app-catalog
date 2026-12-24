@@ -149,7 +149,8 @@ try {
                 // What runs past it, when something does (2.80.68: only a CI runner showed it) - the widest offenders and the columns.
                 const past = t.scrollWidth - t.clientWidth > 2 ? [...t.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r + 2 && e.getBoundingClientRect().width).map(e => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(e.getBoundingClientRect().right - r)}:${(e.textContent || '').trim().slice(0, 24)}`).slice(0, 8) : [];
                 const cols = [...document.querySelectorAll('#grid thead th')].filter(x => x.offsetParent).map(x => `${(x.textContent || '').trim().slice(0, 10)}:${Math.round(x.getBoundingClientRect().width)}`);
-                return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth, box: t.clientWidth, cols, past }; });
+                const wideIn = t.scrollWidth - t.clientWidth > 2 ? [...document.querySelectorAll('#gridBody td.name *, #gridBody td:first-child *, #grid thead th:first-child *')].map(e => [e, e.getBoundingClientRect().width]).filter(([, w]) => w > 260).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([e, w]) => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(w)}:${getComputedStyle(e).whiteSpace}:${(e.textContent || '').trim().slice(0, 40)}`) : [];
+                return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth, box: t.clientWidth, cols, wideIn, past: past.slice(0, 3) }; });
               check(pan.open && pan.over <= 2, `${label}: with the side panel open the list fits`, JSON.stringify(pan));
               await page.keyboard.press('Escape'); await page.evaluate(() => { selected.clear(); syncSel(); updatePanel && updatePanel(); });
             }
