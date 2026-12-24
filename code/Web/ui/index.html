@@ -284,7 +284,7 @@
       </div>
       <div class="gsplitter" id="groupSplitter" role="separator" aria-orientation="vertical" aria-controls="groupList" aria-label="Width of the group list - drag, or use the arrow keys" tabindex="0" title="Drag to make the group list wider or narrower (double-click: back to the default)"></div>
       <section class="panel" id="groupPane">
-        <div class="empty" id="groupEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c2.8 0 5 2.2 5 5"/></svg><h2>Pick a group</h2><p>The groups your apps are assigned to are listed on the left, with whether Entra ID has them. Pick one to see its apps and members, or search all of Entra ID on the left. New group starts a new one.</p></div>
+        <div class="empty" id="groupEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c2.8 0 5 2.2 5 5"/></svg><h2>Pick a group</h2><p title="The groups your apps are assigned to are listed on the left, with whether Entra ID has them. Pick one to see its apps and members, or search all of Entra ID on the left. New group starts a new one.">Pick a group on the left - or search Entra ID.</p></div>
         <div id="groupDetail" hidden>
           <div class="ghead">
             <h2 id="gName"></h2>
@@ -345,7 +345,7 @@
       </div>
       <div class="gsplitter" id="devSplitter" role="separator" aria-orientation="vertical" aria-controls="devFound" aria-label="Width of the device list - drag, or use the arrow keys" tabindex="0" title="Drag to make the device list wider or narrower (double-click: back to the default)"></div>
       <section class="panel" id="devPane">
-        <div class="empty" id="devEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h2>Pick a device</h2><p>Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.</p></div>
+        <div class="empty" id="devEmpty"><svg class="emptyicon" viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg><h2>Pick a device</h2><p title="Search for a PC on the left. You see its user and last sync, the groups it is in, the catalog apps those groups give it - and what Intune's inventory finds of them on it: up to date, older, or not there.">Search for a PC on the left.</p></div>
         <div id="userDetail" hidden>
           <div class="gcardhead"><h2 id="usrName"></h2><span class="spacer"></span><button class="btn" id="btnUserAnother">Another user...</button></div>
           <p class="muted" id="usrMeta" role="status"></p>
@@ -365,7 +365,7 @@
           <h3>Catalog apps <span class="muted" id="devAppCount"></span></h3>
           <div class="tablewrap"><table class="plan"><thead><tr><th>App</th><th>Assignment</th><th>On the device</th><th>Catalog</th><th title="What Intune's inventory finds on the device, compared with the catalog's version">Inventory</th><th title="What Intune itself reports for this app on this device - installed, failed (with the error explained), pending">Intune</th></tr></thead><tbody id="devApps"></tbody><tbody id="devOther" class="devother"></tbody></table></div>
           <div class="hrow"><h3>Other software on it <span class="muted" id="devSwCount"></span></h3><span class="viewchips" id="devSwWin"></span><input type="search" class="apfilter" id="devSwFilter" placeholder="Filter by name or publisher" aria-label="Filter the software on this device" autocomplete="off"></div>
-          <p class="muted small">What Intune's inventory lists on it besides the catalog apps above - renewed about once a week and after a restart.</p>
+          <p class="muted small" title="What Intune's inventory lists on it besides the catalog apps above - renewed about once a week and after a restart.">Besides the catalog apps - Intune's inventory, renewed about weekly.</p>
           <div class="tablewrap"><table class="plan"><thead><tr><th>Name</th><th>Version</th><th>Publisher</th><th>In the catalog</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="devSoftware"></tbody></table></div>
         </div>
       </section>
@@ -594,7 +594,7 @@
           <!-- 2.80.39: every group name the catalog makes, in one place - standard groups and update groups. -->
           <h3>Group names</h3>
           <label class="full" title="The names an app's standard groups get (the editor: Standard groups...). {app} is the app's name in lower case, words joined by dashes; {role} is install, uninstall or available; {target} is device (install, uninstall) or user (available).">Name of standard groups<input id="rpStdName" placeholder="{app}-{role}" aria-describedby="rpStdNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
-          <p class="muted small" id="rpStdNameHint">{app} becomes the app's name, {role} install, uninstall or available, {target} device or user ("test" for Test on a device) - 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>. Your own scheme, e.g. intune-win-{target}-{app}-{role}.</p>
+          <p class="muted small" id="rpStdNameHint" title="{app} becomes the app's name, {role} install, uninstall or available, {target} device or user (&quot;test&quot; for Test on a device) - 7-Zip's Required group: 7-zip-install. Your own scheme, e.g. intune-win-{target}-{app}-{role}.">{app}, {role}, {target} - 7-Zip's Required group: <span class="mono" id="rpStdNameEx">7-zip-install</span>.</p>
           <label class="full" title="The name a new group for devices with an older version gets (Bring up to date - an app's devices with an older version, or a device's apps). {app} is the app's name in lower case, words joined by dashes. Groups made before keep their names.">Name of new update groups<input id="rpOlderName" placeholder="{app}-update" aria-describedby="rpOlderNameHint" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <p class="muted small" id="rpOlderNameHint">{app} becomes the app's name, e.g. 7-Zip gives <span class="mono" id="rpOlderNameEx">7-zip-update</span>. Put your own naming scheme around it, e.g. sg-{app}-update.</p>
           <p class="formerror" id="defaultsError" hidden></p>
@@ -615,13 +615,13 @@
         </article>
         <article class="card">
           <h2>Favourite groups</h2>
-          <p class="sub" id="favGroupsHint">Offered first wherever a group is chosen. Groups &gt; Favourites lists them too - right-click a group there to add or remove it.</p>
+          <p class="sub" id="favGroupsHint" title="Offered first wherever a group is chosen. Groups > Favourites lists them too - right-click a group there to add or remove it.">Offered first wherever a group is chosen.</p>
           <textarea autocomplete="off" id="favGroups" aria-labelledby="favGroupsHint" rows="4" class="full" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea>
           <div class="actions"><button class="btn primary" id="btnSaveFavs" title="Save the favourite groups">Save</button></div>
         </article>
         <article class="card">
           <h2>Assignment profiles</h2>
-          <p class="sub">Named sets of groups - "Apply a profile" in the editor and in Add apps fills them in at once. Groups separated by commas.</p>
+          <p class="sub" title="Named sets of groups - &quot;Apply a profile&quot; in the editor and in Add apps fills them in at once. Groups separated by commas.">Named sets of groups, filled in at once (Apply a profile).</p>
           <div id="profRows" class="profrows"></div>
           <p class="profdef"><label class="inline" title="Add apps and a new app in the editor start with this profile's groups">New apps get <select id="profDefault" aria-label="The profile new apps get"><option value="">(none)</option></select></label></p>
           <div class="actions"><button class="btn" id="btnProfAdd" title="Another profile">Add a profile</button><button class="btn primary" id="btnProfSave" title="Save the profiles">Save</button></div>
@@ -634,7 +634,7 @@
       <div class="col">
         <article class="card">
           <h2>Managed updates</h2>
-          <p class="sub" id="pilotGroupsHint">Apps with managed updates install a fixed version. A new version goes to the release rings one after the other (Required), then to everyone when it's promoted. <b>Ring 1 is the pilot</b> - the few test devices that get every new version first. Groups that Entra ID doesn't have yet are created when used.</p>
+          <p class="sub" id="pilotGroupsHint" title="Apps with managed updates install a fixed version. A new version goes to the release rings one after the other (Required), then to everyone when it's promoted. Ring 1 is the pilot - the few test devices that get every new version first. Groups that Entra ID doesn't have yet are created when used."><b>Ring 1 is the pilot</b> - the test devices that get every new version first.</p>
           <div class="ringrow pilotrow">
             <span class="muted rnum">Ring 1</span>
             <input class="rname" value="Pilot" readonly tabindex="-1" aria-label="Ring 1 name (always the pilot)" title="Ring 1 is always the pilot">
@@ -743,7 +743,7 @@
       <div class="col">
         <article class="card">
           <h2>Alerts</h2>
-          <p class="sub" id="alertHint">After each run, a message to a Teams channel (a Workflows webhook: in the channel, ... &gt; Workflows &gt; "Post to a channel when a webhook request is received") and/or an email, sent with Graph from a mailbox you name (the app registration needs Mail.Send).</p>
+          <p class="sub" id="alertHint" title="After each run, a message to a Teams channel (a Workflows webhook: in the channel, ... > Workflows > &quot;Post to a channel when a webhook request is received&quot;) and/or an email, sent with Graph from a mailbox you name (the app registration needs Mail.Send).">After each run, to a Teams channel (webhook) and/or by email.</p>
           <label class="inline">Send <select id="alLevel"><option value="off">no alerts</option><option value="attention">when something needs a look - failed, on hold, ready, released or promoted</option><option value="summary">a short summary after every run - counts, and only the apps something happened to</option><option value="always">after every run, every app</option></select></label>
           <label class="full" title="Saved on this PC and never shown again - paste a new one to change it" data-server-title="Saved on the server and never shown again - paste a new one to change it">Teams webhook address <input id="alWebhook" type="password" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <label class="chk"><input type="checkbox" id="alClearHook">Remove the saved webhook</label>
@@ -765,10 +765,10 @@
       <div class="col">
         <article class="card">
           <h2>Known vulnerabilities</h2>
-          <p class="sub">The nightly run asks the NVD (National Vulnerability Database) for the products of the catalog's apps and of the programs on your devices. An app's page and Devices &gt; Software show what it found; CVSS 7 or more is in the report and alerted when new.</p>
+          <p class="sub" title="The nightly run asks the NVD (National Vulnerability Database) for the products of the catalog's apps and of the programs on your devices. An app's page and Devices > Software show what it found; CVSS 7 or more is in the report and alerted when new.">The nightly run looks up known vulnerabilities in the NVD - CVSS 7 or more is reported and alerted.</p>
           <label class="chk" title="The NVD (National Vulnerability Database, services.nvd.nist.gov) asked once a week per product for the versions in Intune; an app's page lists them, and one of CVSS 7 or more is in the report and alerted when new. Products are guessed from the winget ID (Google.Chrome: google:chrome) - an app's page sets another"><input type="checkbox" id="rpCve">Look up known vulnerabilities of the versions in Intune (NVD)</label>
           <label class="full subopt fieldw" data-needs="rpCve" title="A free key from the NVD (nvd.nist.gov/developers/request-an-api-key): 50 lookups in 30 seconds instead of 5 - every program on your devices in one night. Kept on this computer, never shown again">NVD API key <span class="muted" id="rpNvdState">(optional)</span><input id="rpNvdKey" type="password" class="full" autocomplete="off" spellcheck="false" placeholder="Paste the key the NVD mailed you"></label>
-          <p class="sub subopt">Without a key the NVD answers 5 lookups in 30 seconds - about 40 products a night. With a free key: 50 - about 400. <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">Get a free key</a></p>
+          <p class="sub subopt" title="Without a key the NVD answers 5 lookups in 30 seconds - about 40 products a night. With a free key: 50 - about 400. Get a free key">About 40 products a night without a key, 400 with one. <a href="https://nvd.nist.gov/developers/request-an-api-key" target="_blank" rel="noopener">Get a free key</a></p>
           <label class="chk subopt" data-needs="rpCve" id="rpNvdClearRow" hidden><input type="checkbox" id="rpNvdClear">Remove the saved NVD API key</label>
           <div class="actions"><button class="btn" id="btnNvdTest" title="Ask the NVD once with the key pasted (or the one saved) - nothing is saved">Test the key</button><button class="btn primary" id="btnSaveSecurity" title="Save the vulnerability lookup and the NVD API key">Save</button></div>
         </article>
