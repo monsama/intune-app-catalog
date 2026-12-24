@@ -358,6 +358,7 @@ $testableFunctionNames = @(
     "Get-UninstallGroupProgress",
     "Get-InstallCountsFromRows",
     "Get-ListedMajorName",
+    "Get-StarterAutoUpdate",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4397,6 +4398,23 @@ Assert-Equal '^7-Zip(\s+((version|ver\.?)\s*)?(v?\d[\w.\-]*|\([^)]*\)))*\s*$' (G
 # merged, not the last row deciding; a device that is a member and its user's device counted once.
 $ugp = Get-UninstallGroupProgress -Rows @([pscustomobject]@{ DeviceName = 'PC-U1'; UserName = 'ann@x.test'; State = 'Not installed' }, [pscustomobject]@{ DeviceName = 'PC-U1'; UserName = ''; State = 'Install pending' }) -Members @(@{ Kind = 'device'; Name = 'PC-U1' }, @{ Kind = 'user'; Name = 'Ann'; Upn = 'ann@x.test' })
 Assert-True ($ugp.total -eq 1 -and $ugp.removed -eq 1 -and $ugp.pending -eq 0) "Uninstall group progress: a device listed twice is one device, counted once (as a member and as its user's)" ($ugp | ConvertTo-Json -Compress)
+
+# 2.80.67: Keep starter apps' scripts current - the nightly run puts a starter app's newer scripts in (this version's
+# fixes, or winget's newer version of the one it watches) only when they weren't changed here, the switch is on, it is in
+# Intune and the release window is open; else it says why.
+$sau = @(
+    (Get-StarterAutoUpdate -Current $true -Edited $false -Auto $true -InIntune $true -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $false -Auto $true -InIntune $true -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $false -WingetVersion '15.61.3' -Watch 'TeamViewer.TeamViewer' -Auto $true -InIntune $true -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $true -Auto $true -InIntune $true -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $null -Auto $true -InIntune $true -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $false -Auto $false -InIntune $true -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $false -Auto $true -InIntune $false -WindowOpen $true).Do,
+    (Get-StarterAutoUpdate -Current $false -Edited $false -Auto $true -InIntune $true -WindowOpen $false -WindowReason 'weekdays only').Do)
+Assert-Equal 'none|update|update|say|say|say|say|say' ($sau -join '|') "Get-StarterAutoUpdate: newer scripts (a fix or a newer minimum) put in only when not changed here, switched on, in Intune, in the window"
+$sauW = Get-StarterAutoUpdate -Current $false -Edited $false -WingetVersion '15.61.3' -Watch 'TeamViewer.TeamViewer' -Auto $false -InIntune $true -WindowOpen $true
+$sauF = Get-StarterAutoUpdate -Current $false -Edited $false -Auto $false -InIntune $true -WindowOpen $true
+Assert-True ($sauW.Why -match 'winget has 15\.61\.3 of TeamViewer\.TeamViewer' -and $sauW.Why -match 'devices with an older one update' -and $sauF.Why -match 'ships newer scripts' -and $sauF.Why -match "Keep starter apps' scripts current") "Get-StarterAutoUpdate: says which kind and where the switch is" ($sauW.Why + ' / ' + $sauF.Why)
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

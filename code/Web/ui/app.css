@@ -2027,7 +2027,6 @@ dialog .wctl { z-index: 6; }
 /* Dialog window controls level with the dialog's title. */
 dialog .wctl { top: 17px; }
 /* With a dialog open, messages show at the top - at the bottom they lay across the dialog's buttons. */
-body:has(dialog[open]) .toast { bottom: auto; }
 /* Group fields as high as the inputs next to them (34px). */
 .chipbox { min-height: 34px; }
 .ringrow .rname { height: 34px; }
@@ -2548,7 +2547,6 @@ details.advanced[open] > summary { border-bottom: 1px solid var(--bd2); margin-b
 .trendflat { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 /* 2.44.0: one look across the pages. */
 /* A message while a dialog is open: at the very top, above the dialog - the big dialogs start below it (not over their title or buttons). */
-body:has(dialog[open]) .toast { top: 6px; }
 dialog.wide:not(.maxed), dialog.addapps:not(.maxed), dialog#dlgApp:not(.maxed) { margin-top: max(5vh, 54px); }
 /* A primary button that can't be pressed now: plainly greyed out, not a faded blue that looks broken. */
 .btn.primary:disabled { background: var(--surface); border-color: var(--bd); color: var(--muted); box-shadow: none; filter: none; opacity: 1; }
@@ -3453,3 +3451,18 @@ body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { d
 /* 2.80.61: words and a pill on one middle line (Software's versions and "x in winget"). */
 .vline { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .vline .devmark { margin-left: 0; }
+
+/* 2.80.67: the app page simplified - one box for what needs attention, its lines
+   with their buttons on the right, How to fix folded. */
+.apoverview .apsent { cursor: help; }
+.apattn h3 { margin: 0 0 6px; }
+.apattn .apline { display: flex; align-items: center; gap: 8px; margin: 4px 0; flex-wrap: wrap; }
+.apattn .apline .aplt { flex: 1 1 24em; min-width: 0; }
+.apattn .apfix { margin: 6px 0 2px; }
+.apattn .apfix > summary { cursor: pointer; color: var(--accent); font-size: var(--fs-s, 13px); }
+.apattn .apfix p { margin: 6px 0; }
+.apattn .apfoot2 { margin-top: 8px; }
+/* 2.80.67: messages at the bottom with a dialog open too - at the bottom left, beside the dialog (toastSpot); at the top
+   only when the dialog's buttons are there. */
+.toast.tleft { left: 18px; transform: none; }
+.toast.ttop { bottom: auto; top: 6px; }

@@ -329,6 +329,15 @@ window.addEventListener('close', () => setTimeout(placeToast, 0), true);
 // A dialog opened while a toast shows: the toast moves into it (else it sits blurred under the backdrop).
 const _showModal = HTMLDialogElement.prototype.showModal;
 HTMLDialogElement.prototype.showModal = function () { _showModal.call(this); if (!$('toast').hidden) placeToast(); };
+// 2.80.67: messages always at the bottom - with a dialog open at the bottom left, beside it (its buttons are on the
+// right); only when the dialog is so wide that it would lie over its buttons there, at the top (as all were before).
+function toastSpot(t) {
+  t.classList.remove('tleft', 'ttop');
+  const d = t.closest('dialog'); if (!d) return;
+  t.classList.add('tleft');
+  const tr = t.getBoundingClientRect(), acts = [...d.querySelectorAll('.actions button, .actions .btn, .wctl button')].filter(x => x.offsetParent).map(x => x.getBoundingClientRect()).filter(r => r.width && r.height);
+  if (acts.some(r => r.left < tr.right && r.right > tr.left && r.top < tr.bottom && r.bottom > tr.top)) { t.classList.remove('tleft'); t.classList.add('ttop'); }
+}
 function toast(msg, isErr, actions) {
   activity(`${stamp()} ${isErr ? '[FAILED] ' : ''}${msg}`);
   const t = $('toast');
@@ -340,6 +349,7 @@ function toast(msg, isErr, actions) {
   t.replaceChildren(el('span', { text: msg }), ...acts.map(a => el('button', { class: 'btn small', text: a.label, onclick: () => { t.hidden = true; a.run(); } })),
     el('button', { type: 'button', class: 'tclose', text: '×', 'aria-label': 'Close the message', title: 'Close', onclick: () => { t.hidden = true; clearTimeout(toastTimer); } }));
   t.className = 'toast' + (isErr ? ' err' : '') + (acts.length ? ' withacts' : ''); t.hidden = false;
+  toastSpot(t);
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, acts.length ? 12000 : isErr ? 20000 : 4000);
 }
 

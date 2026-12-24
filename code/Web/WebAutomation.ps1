@@ -391,13 +391,17 @@ function Global:Invoke-ManagedUpdateRun {
                     # 2.64.0: a starter set script app that watches a winget package (TeamViewer fetched from TeamViewer): its
                     # scripts carry winget's newest as the minimum version devices should have - brought up to date and sent
                     # when the switch is on (in the release window), else said. Scripts changed here are never replaced by itself.
-                    if ([string]$a.watchWinget) {
-                        $ss = $null; try { $ss = Get-WebStarterScriptState $a } catch { }
-                        $wv = if ($Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
-                        if ($ss -and -not $ss.current -and $wv) {
-                            if ($ss.edited -ne $false) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts $(if ($ss.edited) { 'were changed here' } else { 'may have been changed here (added before that was kept)' }), so they aren't updated by itself: Update scripts (its page) shows what changes, then Send to Intune." }
-                            elseif (-not $policy.AutoWatchScripts) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - Update scripts and Send to Intune, so devices with an older one update (or turn on Settings > Releases > Nightly run > Keep download apps' minimum version current)." }
-                            elseif (-not $window.Open) { & $say $a.appName 'available' "winget has $wv of $($a.watchWinget) - its scripts are updated and sent in the release window: $($window.Reason)." }
+                    # 2.80.67: any starter app with newer scripts - this version's fixes too, not only a newer minimum version - by
+                    # the same switch (Keep starter apps' scripts current).
+                    $ss0 = $null; try { $ss0 = Get-WebStarterScriptState $a } catch { }
+                    if ($ss0 -and -not $ss0.current) {
+                        $ss = $ss0
+                        $wv = if ([string]$a.watchWinget -and $Global:App.WingetLatest) { [string]$Global:App.WingetLatest[([string]$a.watchWinget).ToLowerInvariant()] } else { '' }
+                        $wv = if ($wv) { $wv } else { 'the newer scripts' }
+                        $raise = [bool]$a.watchWinget -and $wv -ne 'the newer scripts'
+                        $act = Get-StarterAutoUpdate -Current $false -Edited $ss.edited -WingetVersion $(if ($raise) { $wv } else { '' }) -Watch ([string]$a.watchWinget) -Auto ([bool]$policy.AutoWatchScripts) -InIntune ([bool]$a.appId) -WindowOpen ([bool]$window.Open) -WindowReason ([string]$window.Reason)
+                        if ($true) {
+                            if ($act.Do -ne 'update') { & $say $a.appName 'available' $act.Why }
                             else {
                                 $su = Update-WebStarterScripts @{ name = [string]$a.appName }
                                 if (-not $su.ok) { & $say $a.appName 'failed' "Updating its scripts for $wv failed: $($su.error)"; $failed++ }
@@ -406,7 +410,7 @@ function Global:Invoke-ManagedUpdateRun {
                                     if (-not $bt.ok) { & $say $a.appName 'failed' "Its scripts are updated for $wv, but building its package failed: $($bt.error) - Send to Intune builds and sends it."; $failed++ }
                                     else {
                                         $sn = Wait-WebStepJob (Start-WebDeploy @{ name = [string]$a.appName })
-                                        if ($sn.ok) { & $say $a.appName 'raised' "Its scripts now want $wv of $($a.watchWinget) at least, and are in Intune - devices with an older one update." }
+                                        if ($sn.ok) { & $say $a.appName 'raised' $(if ($raise) { "Its scripts now want $wv of $($a.watchWinget) at least, and are in Intune - devices with an older one update." } else { "Its newer scripts (this version of the app's) are in, built and sent to Intune." }) }
                                         else { & $say $a.appName 'failed' "Its scripts are updated for $wv and built, but sending failed: $($sn.error) - Send to Intune tries again."; $failed++ }
                                     }
                                 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.80.67
+
+- The app page is simpler, with less text:
+  - Devices: one box for what needs attention - a line per cause with its fix button, How to fix folded, one fix script (the retry and the reset are one) and Try again on all; the summary sentence is the chips' tooltip; an error the box explains shows as its code in the rows (the meaning on hover); the Details column is the state's tooltip.
+  - Versions: "Not managed - winget's newest at install time, not updated afterwards." instead of a paragraph (what managed updates do is the button's tooltip); the repeated "Devices get ..." line and Earlier versions in the catalog are gone - History and restore (Activity) has them.
+  - Settings: a Winget app's generated commands have no row of their own (Installs says winget); Detection rule reads "installed when winget lists it".
+  - Overview: when each part was sent to Intune is the tooltip of In Intune, not a line of dates.
+  - Test: one line ("Test on one PC first - it goes into <group>."), the rest in its tooltip.
+- Messages are at the bottom with a dialog open too - at the bottom left, beside the dialog; at the top only when the dialog's buttons are there.
+- Settings > Releases > Keep starter apps' scripts current (was: Keep download apps' minimum version current): the nightly run puts in, builds and sends any starter app's newer scripts - this version's fixes too, not only winget's newer version for TeamViewer - in the release window. Scripts changed here and apps not in Intune yet are left alone and said; Home says where the switch is.
+
 ## 2.80.66
 
 - Sweep: the nightly run read the Software list kept on disk (2.80.63) instead of Intune - it looked up the vulnerabilities of an old list, weeks old when nobody opened Software. Only the page takes the kept list now (and reads anew behind it).

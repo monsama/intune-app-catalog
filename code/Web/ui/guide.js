@@ -471,6 +471,9 @@ function apOverviewTidy(p, a, s) {
     if (h && h.textContent === 'In Intune') {
       h.textContent = 'Devices'; sec.classList.add('apdev');
       for (const kv of [...sec.children]) if (['In Intune', 'Sent to Intune', 'Last check'].includes(kOf(kv))) foot.append(kv);
+      // 2.80.67: when each part was sent - the tooltip of In Intune, not a line of dates of its own.
+      const sent = [...foot.children].find(kv => kOf(kv) === 'Sent to Intune'), inI = [...foot.children].find(kv => kOf(kv) === 'In Intune');
+      if (sent && inI) { const v = (sent.querySelector(':scope > :not(.k)') || sent).textContent.trim(); inI.title = `Sent to Intune: ${v}`; inI.classList.add('apsent'); sent.remove(); }
       if (sec.children.length < 2) sec.append(el('p', { class: 'muted', text: a.hasAppId ? 'Not read from Intune yet.' : 'Not in Intune yet - once it is sent, its devices show here.' }));
     }
     if (h && h.textContent === 'Assignments' && a.pilotVersion) {
@@ -545,8 +548,9 @@ async function panelRollout(a, box) {
     const can = !!a.hasAppId && ((a.wingetId && !isStoreId(a.wingetId)) || (!a.wingetId && !a.office && !a.msHint));
     box.replaceChildren(el('p', { class: 'muted', text: !a.hasAppId ? 'Not in Intune yet - send it first; then its versions can be released to the pilot groups and rings first.'
         : a.office || (a.wingetId && isStoreId(a.wingetId)) || a.msHint ? 'Microsoft or the Store updates it - there are no versions to release from here.'
-        : `Its updates aren't managed: ${updatesText(a, false)}. With managed updates devices install exactly one version, and a new one goes to the pilot groups first, then the rings, then everyone.` }),
-      can || extra().length ? el('div', { class: 'pacts' }, can ? btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true) : '', ...extra()) : '');
+        // 2.80.67: one clause - what managed updates do is the button's tooltip.
+        : `Not managed - ${updatesText(a, false)}.` }),
+      can || extra().length ? el('div', { class: 'pacts' }, can ? btn('Turn on managed updates...', 'Pin one version; new ones go out only when you release them - to the pilot groups first, then the rings, then everyone', () => updManagedOn(a.name, a.wingetId ? 'winget' : 'package'), true) : '', ...extra()) : '');
     return;
   }
   // Managed, but not in Intune yet (or no version pinned): nothing is rolled out - what comes first is said.
@@ -1761,6 +1765,8 @@ function staleMark(state, seen, synced) {
   const d = staleDays(seen, synced); if (!d) return '';
   return el('span', { class: 'stale', text: 'Old', title: `Reported ${d} days ago and not since${synced ? ` - the device last synced ${fmtWhen(synced)}` : ''}. Intune keeps the last state it got: it may no longer be true. A sync on the device (Company Portal > Sync) or a new install attempt renews it.` });
 }
+// 2.80.67: an error's meaning in one short clause - its first sentence, up to the first dash or colon.
+function apShortMeaning(m) { const t = String(m || '').split(/(?<=\.)\s|\s-\s|:\s/)[0].replace(/\.$/, '').trim(); return t.length > 90 ? t.slice(0, 88).replace(/\s+\S*$/, '') + '...' : t; }
 function apDetail(d) { const t = String(d || '').trim(); return !t || /^(E?0+|Detail 0+|0x0+|N?-?\d{6,})$/i.test(t) ? '' : t; }
 function openAppPage(name, tab) {
   const a = apps.find(x => x.name === name); if (!a) { toast(`${name} isn't in the catalog.`, true); return; }
@@ -1933,6 +1939,8 @@ async function apRenderPart(a, seq, body, tab) {
     // Only both ways (groups of its own as well) - a dependency with no group came only with the app.
     const wayChips = nb.length && ownGets(a).length ? el('div', { class: 'apchips', role: 'group', 'aria-label': 'Show devices by how it came' }, ...[['', 'Any way'], ['dep', `With ${nb.join(', ')} ${nDep}`], ['group', `By its groups ${r.rows.length - nDep}`]]
       .map(([k, t]) => { const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === way), text: t, onclick: () => { way = k; limit = 100; for (const c of b.parentElement.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; })) : '';
+    // 2.80.67: the errors the box explains - their rows show the code only.
+    const boxed = new Set((r.topErrors || []).map(e => String(e.hex || '').toLowerCase()));
     const draw = () => {
       const q = filter.value.trim().toLowerCase();
       // 2.79.4: a dependency's PCs by the way it came - with an app that needs it, or by its own groups.
@@ -1950,13 +1958,14 @@ async function apRenderPart(a, seq, body, tab) {
           onclick: async e => { const btn = e.currentTarget; btn.disabled = true; const s = await api('/api/device-sync', { id: x.deviceId, name: x.device || '' }); if (s.ok) apSynced.add(x.deviceId);
             toast(s.ok ? `${x.device || 'The device'} asked to check in now - it reports its state within minutes. A failed install is tried again once Intune's 24-hour wait since the failure is over (Try again on all devices skips it).` : s.error, !s.ok); btn.textContent = s.ok ? 'Asked' : 'Sync'; btn.disabled = s.ok; } }) : '';
         const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
-        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state }), sync, isStuck(x, a) ? el('button', { type: 'button', class: 'btn small stuckbtn', text: 'Stuck?...', title: `${x.device || 'This device'} checked in after its last state here and it didn't change - Intune's agent there may keep a broken state (a sync doesn't change it). Restart the PC; if it stays, run the reset script there - click to copy it.`, onclick: () => copyResetScript(a) })
+        return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state, title: apDetail(x.detail) || null }), sync, isStuck(x, a) ? el('button', { type: 'button', class: 'btn small stuckbtn', text: 'Stuck?...', title: `${x.device || 'This device'} checked in after its last state here and it didn't change - Intune's agent there may keep a broken state (a sync doesn't change it). Restart the PC; if it stays, run the reset script there - click to copy it.`, onclick: () => copyResetScript(a) })
           // 2.80.36: a failed one - tried again on that PC now, not in 24 hours (the same reset, copied).
-          : /fail|error/i.test(String(x.state || '')) && a.appId ? el('button', { type: 'button', class: 'btn small retryhere', text: 'Retry now...', title: `Intune tries a failed install again only after 24 hours. Copies a script for ${x.device || 'the PC'}: run it there as administrator, and the agent tries again within minutes. Fix the cause first (the error says what it is).`, onclick: () => copyResetScript(a) }) : ''), el('td', { class: 'muted', text: apDetail(x.detail) }), el('td', { class: 'wrapany', text: x.user || '' }),
-          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error }) : '', x.meaning ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
+          : /fail|error/i.test(String(x.state || '')) && a.appId ? el('button', { type: 'button', class: 'btn small retryhere', text: 'Retry now...', title: `Intune tries a failed install again only after 24 hours. Copies a script for ${x.device || 'the PC'}: run it there as administrator, and the agent tries again within minutes. Fix the cause first (the error says what it is).`, onclick: () => copyResetScript(a) }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
+          // 2.80.67: an error the box above explains - its code only (the meaning on hover); others with their meaning.
+          el('td', {}, x.error ? el('span', { class: 'mono', text: x.error, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') || null }) : '', x.meaning && !boxed.has(String(x.error || '').split(' ')[0].toLowerCase()) ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
           // 2.80.7: its last sync with Intune - after Sync now (and Refresh), whether it checked in yet.
           el('td', { class: 'nowrap', title: x.lastSync ? 'When the device last checked in with Intune' : 'Not read for this device' }, x.lastSync ? fmtWhen(x.lastSync) : '')); })
-        : [el('tr', {}, el('td', { colspan: 8, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
+        : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
     };
     const more = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { limit = Infinity; draw(); } });
     filter.addEventListener('input', () => { limit = 100; draw(); }); draw();
@@ -1969,18 +1978,27 @@ async function apRenderPart(a, seq, body, tab) {
     } });
     // Try again on all devices (2.80.20) - beside Refresh, for any app with a package in Intune.
     const retryAll = canRetryApp(a) ? el('button', { type: 'button', class: 'btn small', text: 'Try again on all devices...', title: "Its package uploaded again: devices where it failed or got stuck (waiting for a report) try it at their next check-in, without Intune's 24-hour wait after a failure. Devices that have it only check it again.", onclick: () => retryApp(a, '') }) : '';
-    body.replaceChildren(el('div', { class: 'hrow apstatrow' }, el('p', { class: 'muted', text: statusSummaryText(r) }), refresh, retryAll),
-      // Why installs fail - the most common errors, explained (what the install status dialog had).
-      // 2.80.26: devices that look stuck - said once above the list, with the reset script.
-      ...(() => { const n = r.rows.filter(x => isStuck(x, a)).length; return n ? [el('div', { class: 'errsum' }, el('h3', { text: `${nWord(n, 'device')} may be stuck` }), el('p', { text: `${n === 1 ? 'It' : 'They'} checked in more than a day after ${n === 1 ? 'its' : 'their'} last state for ${a.name}, and it didn't move - Intune's agent there keeps a broken state; a sync or Try again doesn't change that. Restart the PC first; if it stays, run the reset script on it (as administrator).` }), el('button', { type: 'button', class: 'btn small errfix', text: 'Copy reset script', onclick: () => copyResetScript(a) }))] : []; })(),
-      ...(r.topErrors || []).length ? [el('div', { class: 'errsum' }, el('h3', { text: 'Why installs fail' }), el('ul', {}, ...r.topErrors.map(e => el('li', {}, el('strong', { text: `${e.count} × ${e.hex}` }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix || '' }),
-        // Its fix one click away (2.54.0): an error about the detection rule opens the editor there.
-        ...errFixes(a, e)))), ...(a.appId ? [el('p', { class: 'muted' }, 'Intune tries again by itself after 24 hours. Sooner on one PC: ', el('button', { type: 'button', class: 'btn small errfix', text: 'Copy retry script', title: 'Run it on the PC in PowerShell as administrator - the agent tries the apps again within minutes', onclick: () => copyResetScript(a) }))] : []))] : [],
-      el('div', { class: 'apfilterrow' }, chips, wayChips, filter), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'Details', 'User', 'Error', 'Version', 'Reported', 'Last sync'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
+    // 2.80.67: one box for what needs attention - a line per cause (the errors, the devices that look stuck), "How to fix"
+    // folded, one script (the retry and the reset are one), Try again on all. The summary is the chips' tooltip.
+    const nStuck = r.rows.filter(x => isStuck(x, a)).length, errs = r.topErrors || [];
+    const nNeed = new Set(r.rows.filter(x => kindOf(x) === 'failed' || isStuck(x, a)).map(x => x.device || x.deviceId)).size;
+    chips.title = statusSummaryText(r);
+    const fixes = errs.filter(e => e.fix);
+    const box = errs.length || nStuck ? [el('div', { class: 'errsum apattn' },
+      el('h3', { text: `${nWord(Math.max(nNeed, 1), 'device')} need${Math.max(nNeed, 1) === 1 ? 's' : ''} attention` }),
+      ...errs.map(e => el('div', { class: 'apline' }, el('span', { class: 'aplt' }, el('strong', { text: `${e.count} × ` }), el('span', { class: 'mono', text: e.hex }), ` ${apShortMeaning(e.meaning)}`), ...errFixes(a, e).filter(b => !/try again on all/i.test(b.textContent)))),
+      nStuck ? el('div', { class: 'apline' }, el('span', { class: 'aplt' }, el('strong', { text: `${nWord(nStuck, 'device')} ` }), 'no progress for over a day - restart it first.')) : '',
+      fixes.length || nStuck ? el('details', { class: 'apfix' }, el('summary', { text: 'How to fix' }), ...fixes.map(e => el('p', {}, el('span', { class: 'mono', text: e.hex }), ` ${e.meaning || ''} `, el('span', { class: 'muted', text: e.fix }))),
+        nStuck ? el('p', { text: `No progress for over a day: Intune's agent there keeps a broken state - a sync or Try again doesn't change that. Restart the PC first; if it stays, run the fix script on it (as administrator).` }) : '') : '',
+      el('div', { class: 'apline apfoot2' }, el('span', { class: 'aplt muted' }, 'Intune tries again by itself after 24 hours.'),
+        a.appId ? el('button', { type: 'button', class: 'btn small errfix', text: 'Copy fix script', title: 'Run it on the PC in PowerShell as administrator - the agent tries the apps again within minutes (and a stuck one starts over)', onclick: () => copyResetScript(a) }) : '',
+        retryAll ? (retryAll.classList.add('primary'), retryAll.textContent = 'Try again on all...', retryAll) : ''))] : [];
+    body.replaceChildren(...box,
+      el('div', { class: 'apfilterrow' }, chips, wayChips, filter, el('span', { class: 'spacer' }), box.length ? '' : retryAll, refresh), el('div', { class: 'tablewrap' }, el('table', { class: 'plan apdevs' }, el('thead', {}, el('tr', {}, ...['Device', 'State', 'User', 'Error', 'Version', 'Reported', 'Last sync'].map(h => el('th', { text: h })))), tbody)), el('div', { class: 'actions' }, more));
     return;
   }
   if (tab === 'versions') {
-    const [g, b] = await Promise.all([api('/api/app-get', { name: a.name }), api('/api/app-backups', { name: a.name })]);
+    const g = await api('/api/app-get', { name: a.name });
     if (seq !== apSeq) return;
     const rel = (g.ok && g.app.releases) || [];
     const stateWord = { pilot: 'In pilot', current: 'Everyone', superseded: 'Superseded', rolledback: 'Rolled back', withdrawn: 'Withdrawn' };
@@ -1988,14 +2006,9 @@ async function apRenderPart(a, seq, body, tab) {
     body.replaceChildren(
       el('h3', { text: 'On devices (Intune\'s inventory)' }), inv,
       el('h3', { text: 'In Intune' }),
-      el('p', { class: 'muted', text: a.version ? `Devices get ${a.version}${a.managed ? ' (pinned - managed updates)' : ''}.` : a.wingetId ? 'The newest winget version.' : 'No version set.' }),
       rel.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Version' }), el('th', { text: 'State' }), el('th', { text: 'Since' }))),
         el('tbody', {}, ...[...rel].reverse().map(x => el('tr', {}, el('td', { class: 'mono', text: x.version }), el('td', {}, el('span', { class: 'pill ' + (x.state === 'pilot' ? 'warn' : x.state === 'current' ? 'ok' : 'muted'), text: stateWord[x.state] || x.state })), el('td', { text: x.at ? fmtWhen(x.at) : '' }))))))
-        : el('p', { class: 'muted small', text: a.managed ? 'No release made from here yet.' : 'Releases are for apps with managed updates - this one is updated by sending it again.' }),
-      el('h3', { text: 'Earlier versions in the catalog' }),
-      b.ok && b.backups.length ? el('div', { class: 'tablewrap' }, el('table', { class: 'plan' }, el('thead', {}, el('tr', {}, el('th', { text: 'Saved' }), el('th', { text: 'What changed since' }))),
-        el('tbody', {}, ...b.backups.slice(0, 30).map(x => el('tr', {}, el('td', { text: backupWhen(x) }), el('td', { text: x.changed.length ? x.changed.map(c => fieldLabel[c] || c).join(', ') : 'nothing - same as now' }))))))
-        : el('p', { class: 'muted small', text: 'None kept yet - one is kept each time it is saved.' }));
+        : el('p', { class: 'muted small', text: a.managed ? 'No release made from here yet.' : 'Releases are for apps with managed updates - this one is updated by sending it again.' }));
     await apInventory(a, inv, seq);
     return;
   }
@@ -2008,7 +2021,7 @@ async function apRenderPart(a, seq, body, tab) {
     const det = d.detection || {}, store = x.wingetId && isStoreId(x.wingetId);
     // In the words the Overview and the editor use (2.52.0) - not raw keys and codes.
     const detText = { Script: 'Script', Msi: `MSI product code ${det.productCode || ''}`, File: `File ${[det.path, det.name].filter(Boolean).join('\\')}`, Registry: `Registry ${det.keyPath || ''}${det.valueName ? ' > ' + det.valueName : ''}` }[det.type]
-      || (store ? 'The Store\'s own' : x.wingetId ? 'Made for winget - installed when winget lists it' : x.office ? 'Microsoft 365 Apps\' own' : 'None yet');
+      || (store ? 'The Store\'s own' : x.wingetId ? 'installed when winget lists it' : x.office ? 'Microsoft 365 Apps\' own' : 'None yet');
     const codeWord = { success: 'Success', softReboot: 'Success - restart later', hardReboot: 'Success - restart now', retry: 'Retry', failed: 'Failed' };
     const osLabel = k => ((prefs && prefs.minOsChoices) || []).find(o => o.value === k)?.label || k;
     const src = store ? `Microsoft Store: ${x.wingetId}` : x.wingetId ? `winget: ${x.wingetId}` : x.office ? 'Microsoft 365 Apps' : 'Custom installer (Packages folder)';
@@ -2027,6 +2040,8 @@ async function apRenderPart(a, seq, body, tab) {
       ['Requirements', [[(d.architecture || []).join(', '), d.minOSKey ? osLabel(d.minOSKey) : ''].filter(Boolean).join(' - ') || 'none', codes.length ? nWord(codes.length, 'return code') : 'Intune\'s return codes'].join(' · '), 'requirements', false, codes.join(', ')],
       ['Dependencies', (d.dependencies || []).join(', ') || 'none', 'dependencies'],
     ];
+    // 2.80.67: the commands only when they are its own - winget's are made from its Winget ID (said in Installs).
+    if (x.wingetId && !store && (!m.installCommand || winCmd(m.installCommand)) && (!m.uninstallCommand || winCmd(m.uninstallCommand))) rows.splice(1, 1);
     body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono, tip]) => el('div', { class: 'apfact' },
       el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: tip || v }),
       stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) })))));
@@ -2066,7 +2081,8 @@ async function apRenderPart(a, seq, body, tab) {
       const b = el('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === only), text: `${t} ${n[k]}`, onclick: () => { only = k; alimit = 25; for (const c of chips.children) c.setAttribute('aria-pressed', String(c === b)); draw(); } }); return b; }));
     draw();
     body.replaceChildren(...(entries.length ? [el('div', { class: 'apfilterrow' }, chips), table] : [none]),
-      el('div', { class: 'actions' }, amore, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } })));
+      el('div', { class: 'actions' }, amore, el('button', { class: 'btn', text: 'History and restore...', title: 'Every change field by field - compare an earlier version, undo a change or put it back (the editor\'s History)', onclick: async () => { await openEditor(a.name); $('btnAppHistory').click(); } }),
+        el('span', { class: 'muted small', text: 'earlier saved versions are there too' })));
     return;
   }
   if (tab === 'test') {
@@ -2074,7 +2090,8 @@ async function apRenderPart(a, seq, body, tab) {
     if (seq !== apSeq) return;
     const group = sg.ok ? sg.apps[0].testFor : '';
     const assigned = (a.requiredFor || []).some(x => x.toLowerCase() === group.toLowerCase());
-    const head = [el('p', { text: `Test it on one PC before anyone else gets it - through Intune, exactly as everyone will. The PC goes into ${group || 'its test group'}, which becomes a Required group of the app, and Intune installs it there at the next check-in.` }),
+    // 2.80.67: one line - the whole of it in the tooltip.
+    const head = [el('p', { title: `Through Intune, exactly as everyone will get it: the PC goes into ${group || 'its test group'}, which becomes a Required group of the app, and Intune installs it there at the next check-in.` }, 'Test on one PC first - it goes into ', el('span', { class: 'gchip', text: group || 'its test group' }), '.'),
       el('div', { class: 'actions' }, el('button', { class: 'btn primary', text: 'Test on a device...', disabled: (a.msHint && !a.wingetId) || null, title: a.msHint && !a.wingetId ? "Microsoft's own app in Intune - test it through its groups there." : '', onclick: () => testOnDevice(a.name) }),
         assigned ? el('button', { class: 'btn', text: 'End the test...', title: `Take ${group} off the app - the PCs in it keep what is installed`, onclick: async () => {
           if (!(await ask(`End the test of ${a.name}?\n\n${group} is taken off its Required groups${a.hasAppId ? ' and its groups are sent to Intune' : ''}. The PCs in it keep what was installed; the group stays in Entra ID.`, { ok: 'End the test' }))) return;
@@ -2083,7 +2100,7 @@ async function apRenderPart(a, seq, body, tab) {
           if (a.hasAppId) sendGroupsNow([a.name]);
           await loadApps(); toast(`The test of ${a.name} is ended.`);
         } }) : '')];
-    if (!assigned || !group) { body.replaceChildren(...head, el('p', { class: 'muted', text: 'No test running - no PC is in its test group as a Required group.' })); return; }
+    if (!assigned || !group) { body.replaceChildren(...head, el('p', { class: 'muted small', text: 'No test running.' })); return; }
     const [gd, st] = await Promise.all([api('/api/group-get', { name: group }), a.hasAppId ? api('/api/install-status', { name: a.name, fresh: apFresh }) : Promise.resolve({ ok: false })]);
     if (seq !== apSeq) return;
     const members = gd.ok && gd.found ? gd.members.filter(m => m.type === 'Device') : [];
