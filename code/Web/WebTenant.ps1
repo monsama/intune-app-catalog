@@ -876,13 +876,17 @@ function Global:Add-WebRemovalApp {
     if ([string]$Data.publisher -match '^CN=' -or $n -match '^[A-Za-z0-9]+(\.[A-Za-z0-9\-]+)+$') { return @{ ok = $false; error = "$n is a Microsoft Store / MSIX package - it isn't in Windows' list of programs this removes from. Windows' own apps: Remove Windows extras (Add apps > Recommended); a Store app: add it from the Store (Add apps) and assign it to Uninstall." } }
     # By its name without the version (sweep 2.80.32): "7-Zip 24.09 (x64)" said "Removed" on a device that had updated to 25.01.
     $base = Get-ListedBaseName $n
-    $app = "Remove $base"; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    # 2.80.79: only the versions older than -olderThan, and only where that one is there too (left behind by an update).
+    $older = ([string]$Data.olderThan).Trim()
+    if ($older -and $older -notmatch '^\d[0-9A-Za-z.+\-]{0,30}$') { return @{ ok = $false; error = 'That is not a version.' } }
+    $app = if ($older) { "Remove old $base (before $older)" } else { "Remove $base" }; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    $desc = if ($older) { "Takes the versions of $base older than $older off the devices it is assigned to - only where $older or newer is there too (an update left the old one behind), each by its own uninstaller, silently. Installed once none of them is left." } else { "Takes $base off the devices it is assigned to - its own uninstaller, silently (every version and entry Windows lists). Installed once Windows lists $base no more." }
     # 2.80.34: there already (from an earlier device) - that one is used; its devices are added to its group.
     $have = @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.appName -ieq $app }) | Select-Object -First 1
     if ($have) { return @{ ok = $true; name = [string]$have.appName; existing = $true } }
-    $r = Add-WebScriptApp @{ name = $app; version = ''; description = "Takes $base off the devices it is assigned to - its own uninstaller, silently (every version and entry Windows lists). Installed once Windows lists $base no more."
-        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $base -ExeKind '' -All); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
-        detectScript = (New-RemovedAppDetectionScript -DisplayName $base) }
+    $r = Add-WebScriptApp @{ name = $app; version = ''; description = $desc
+        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $base -ExeKind '' -All -OlderThan $older); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
+        detectScript = (New-RemovedAppDetectionScript -DisplayName $base -OlderThan $older) }
     if ($r.ok) { Write-Log "[OK] $($r.name) added - assign it to the group of the devices $n should go from, then send it." }
     return $r
 }

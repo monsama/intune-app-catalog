@@ -3476,3 +3476,8 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw !importan
 .chip.tag { font-size: 12px; min-height: 26px; box-sizing: border-box; }
 #viewApps .toolbar #sendAllBox .sendall { font-size: 13px; }
 button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
+
+/* 2.80.79: Bring up to date - how far the devices put in the group got; the old copies an update left behind. */
+.olprogress { margin: 4px 0 8px; font-size: 13px; }
+.olleft { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-m); background: var(--warn-bg); color: var(--fg); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.olleft #olLeftText { flex: 1 1 320px; }

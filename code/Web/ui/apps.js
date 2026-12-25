@@ -480,9 +480,8 @@ function renderApps() {
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
       sentCell(a), installCell(a), el('td', { class: 'relcol' }, rolloutCell(a)), el('td', { class: 'relcol num' }, olderHint(a, true)), el('td', { class: 'nextcol' }, nextStepCell(a)));
-    tr.addEventListener('click', e => selectRow(a.name, e));
-    // Double-click opens the editor (back in 2.51.2 - 2.50.0 opened the app's page, which is the name's link).
-    tr.addEventListener('dblclick', () => openEditor(a.name));
+    // 2.80.79: a click opens the app's page (there is no side panel); Ctrl or Shift selects, as the checkboxes do.
+    tr.addEventListener('click', e => { if (e.target.closest('button, a, input, select, label, .chip, [contenteditable]')) return; selectRow(a.name, e); if (!e.ctrlKey && !e.metaKey && !e.shiftKey) openAppPage(a.name, 'overview'); });
     return tr;
   }), ...(typeof intuneOnlyRows === 'function' && !rel ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.

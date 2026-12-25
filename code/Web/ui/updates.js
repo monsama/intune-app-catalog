@@ -295,6 +295,13 @@ async function openOlder(name, keepLog) {
     (inst ? ` ${inst} of them ${inst === 1 ? 'has' : 'have'} ${r.current} installed already, by Intune's install status - the inventory just hasn't caught up.` : '') +
     ((n => devs.length && inEntra < devs.length ? ` ${inEntra} can be put in a group${n ? ` (${n} ${n === 1 ? 'isn\'t' : 'aren\'t'} in Entra ID)` : ''}.` : '')(devs.filter(d => !d.entraId).length));
   document.querySelector('#dlgOlder .olgroup').hidden = false;
+  // 2.80.79: how far the devices put in the group got, and the ones an update left an old copy on.
+  const pg = r.progress || {};
+  $('olProgress').hidden = !pg.tracked;
+  if (pg.tracked) $('olProgress').textContent = `Put in the group: ${nWord(pg.tracked, 'device')} - ${[pg.updated ? `${pg.updated} up to date` : '', pg.installed ? `${pg.installed} installed (the inventory catches up within days)` : '', pg.failed ? `${pg.failed} failed` : '', pg.pending ? `${pg.pending} ${pg.statusKnown ? 'waiting' : 'not reported yet'}` : ''].filter(Boolean).join(', ') || 'none reported yet'}.`;
+  const left = devs.filter(d => d.leftover);
+  $('olLeft').hidden = !left.length;
+  if (left.length) $('olLeftText').textContent = `${nWord(left.length, 'device')} ${left.length === 1 ? 'has' : 'have'} ${r.current} or newer and still an old copy beside it - an update installed next to it (an old MSI) or a copy one user installed. Putting ${left.length === 1 ? 'it' : 'them'} in the group doesn't help.`;
   olderRows(null);
   $('olGroup').value = r.group;
   // A group the app is Required for already (2.38.100): its devices can go there instead of a group of their own.
@@ -378,12 +385,13 @@ function olderRows(keep) {
   // only some starts with none of the others ticked - tick them to add them later.
   const tick = d => { const c = el('input', { type: 'checkbox', class: 'olpick', 'aria-label': `Put ${d.name || 'this device'} in the group` });
     // Installed already (2.38.110): Intune says the current version is on it - only the inventory is behind. Not put in.
-    c.dataset.id = d.installed ? '' : d.entraId || ''; c.checked = !d.installed && !!d.entraId && (d.inGroup || (was.size && was.has(d.entraId) ? was.get(d.entraId) : !r.only)); c.disabled = !d.entraId || !!d.inGroup || !!d.installed;
-    c.title = d.installed ? 'Intune says the current version is installed - its inventory shows it within about a day' : !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
+    const skip = d.installed || d.leftover;
+    c.dataset.id = skip ? '' : d.entraId || ''; c.checked = !skip && !!d.entraId && (d.inGroup || (was.size && was.has(d.entraId) ? was.get(d.entraId) : !r.only)); c.disabled = !d.entraId || !!d.inGroup || !!skip;
+    c.title = d.leftover ? `It has ${d.newVersion} too - the old one was left behind: Remove the old ones... above` : d.installed ? 'Intune says the current version is installed - its inventory shows it within about a day' : !d.entraId ? 'Not in Entra ID - a group can\'t hold it' : d.inGroup ? 'In the group already' : 'Put it in the group';
     c.addEventListener('change', olderCount); return c; };
   $('olRows').replaceChildren(...(devs.length ? devs.map(d => el('tr', {},
     el('td', { class: 'sel' }, tick(d)),
-    el('td', {}, d.id ? el('button', { type: 'button', class: 'linkbtn', text: d.name || '(no name)', title: `Every catalog app with an older version on ${d.name || 'it'} - its own Bring up to date`, onclick: () => { $('dlgOlder').close(); openDevice({ id: d.id, name: d.name }); } }) : (d.name || '(no name)'), d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory behind', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
+    el('td', {}, d.id ? el('button', { type: 'button', class: 'linkbtn', text: d.name || '(no name)', title: `Every catalog app with an older version on ${d.name || 'it'} - its own Bring up to date`, onclick: () => { $('dlgOlder').close(); openDevice({ id: d.id, name: d.name }); } }) : (d.name || '(no name)'), d.leftover ? el('span', { class: 'pill warn ingroup', text: 'old copy left', title: `${d.newVersion} is on it too - the update installed beside ${d.version}, or one user has a copy of their own. Remove the old ones... takes it off.` }) : d.state === 'failed' && d.inGroup ? el('span', { class: 'pill err ingroup', text: 'failed', title: 'Intune\'s install status: the update failed on it - its Devices list on the app page says why (Retry now)' }) : d.installed ? el('span', { class: 'pill ok ingroup', text: 'installed - inventory behind', title: `Intune's install status says ${r.current} is installed; its inventory (refreshed about once a day) still lists ${d.version}.${d.inGroup ? ' The nightly run takes it out of the group.' : ''}` }) : d.inGroup ? el('span', { class: 'pill info ingroup', text: 'in the group' }) : ''), el('td', { text: d.user || '-' }), el('td', { class: 'mono', text: d.version }),
     el('td', { text: d.lastSync ? fmtWhen(d.lastSync) : '-' }),
     el('td', {}, d.entraId ? el('span', { class: 'pill ok', text: 'yes' }) : el('span', { class: 'pill warn', text: 'no', title: 'Not in Entra ID (or it couldn\'t be read) - a group can\'t hold it' }))))
     : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: 'No device reports an older version any more.' }))]));
@@ -448,6 +456,19 @@ function olderGo(confirmExisting) {
     else done();
   }, { path: '/api/older-group', log: 'olLog', startText: `Putting the devices in ${group}...`, onStartError: s => { $('btnOlderGo').disabled = false; return onStartError(s); }, wait: true, onWait });
 }
+// 2.80.79: the old copies an update left behind - "Remove old <app> (before <current>)" for those devices only; it takes
+// an old version off only where the current one is there too.
+$('btnOlderLeftover').addEventListener('click', async () => {
+  const r = olderData; if (!r) return;
+  const ids = (r.devices || []).filter(d => d.leftover).map(d => d.id);
+  if (!ids.length) return;
+  if (!(await ask(`Remove the old ${r.app} from ${nWord(ids.length, 'device')}?\n\nA script app "Remove old ${r.detectedName || r.app} (before ${r.current})" takes the versions older than ${r.current} off them - each by its own uninstaller, silently, and only where ${r.current} or newer is there too: the only copy is never removed. The devices go into its group, then it is sent.`, { ok: 'Remove the old ones', danger: false }))) return;
+  $('dlgOlder').close();
+  const a = await api('/api/software-remove', { name: r.detectedName || r.app, publisher: r.publisher || '', olderThan: r.current });
+  if (!a.ok) { toast(a.error, true); return; }
+  await loadApps();
+  await targetDevices(a.name, 'requiredFor', ids);
+});
 $('btnOlderCsv').addEventListener('click', () => {
   const r = olderData; if (!r) return;
   // A cell starting with = + - @ is read as a formula by Excel - a device or user name could carry one.
