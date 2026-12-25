@@ -693,6 +693,30 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.80: the navigation collapsed to icons - its toggle (remembered, the table gets the room), and by itself under
+  // 1400 px until someone chooses.
+  {
+    const label = 'navigation collapsed';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      const state = () => page.evaluate(() => ({ mini: document.documentElement.classList.contains('navmini'), side: Math.round(document.querySelector('.topbar').getBoundingClientRect().width),
+        table: Math.round(document.querySelector('#grid').closest('.tablewrap').getBoundingClientRect().width), pressed: $('btnNavToggle').getAttribute('aria-pressed'),
+        names: getComputedStyle(document.querySelector('#tabApps .tl') || document.querySelector('#tabApps')).position, tip: $('tabApps').title, kept: localStorage.getItem('navMini') }));
+      const open1 = await state();
+      await page.click('#btnNavToggle'); await page.waitForTimeout(400);
+      const mini = await state();
+      await page.reload(); await page.waitForTimeout(1200);
+      const again = await state();
+      await page.click('#btnNavToggle'); await page.waitForTimeout(400);
+      const back = await state();
+      await page.evaluate(() => localStorage.removeItem('navMini')); await page.setViewportSize({ width: 1300, height: 900 }); await page.waitForTimeout(400);
+      const auto = await state();
+      check(!open1.mini && mini.mini && mini.side < 90 && mini.table > open1.table + 100 && mini.pressed === 'true' && mini.names === 'absolute' && mini.tip === 'Apps' && mini.kept === '1'
+        && again.mini && !back.mini && back.kept === '0' && auto.mini, `${label}: the toggle collapses it to icons (names as tooltips, the table wider), remembered; under 1400 px by itself`, JSON.stringify({ open1, mini, again, back, auto }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.79: Installed - every device that has it by the inventory (current against older, older opening Bring up to date),
   // Intune's own count under it; without inventory numbers the Intune count as before.
   {

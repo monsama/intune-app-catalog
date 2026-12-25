@@ -124,8 +124,11 @@ try {
             if (!shown(e)) continue;
             const r = e.getBoundingClientRect();
             if (r.width < 2) continue;
-            for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+            for (let a = e.parentElement, fixedBelow = getComputedStyle(e).position === 'fixed'; a && a !== document.body; a = a.parentElement) {
+              // 2.80.80: above a fixed box (a toast shown while a dialog is open) nothing clips it - its box is the window.
+              if (fixedBelow) break;
               const ox = getComputedStyle(a).overflowX;
+              if (getComputedStyle(a).position === 'fixed' && ox !== 'hidden' && ox !== 'clip') { fixedBelow = true; continue; }
               if (ox !== 'hidden' && ox !== 'clip') continue;
               const ar = a.getBoundingClientRect();
               if (r.right > ar.right + 1 || r.left < ar.left - 1) { out.push(`${name(e)} "${(e.textContent || e.value || '').trim().slice(0, 16)}" is cut off by ${name(a)} (${Math.round(r.right - ar.right)}px)`); break; }
