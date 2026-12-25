@@ -404,7 +404,10 @@ try {
       const tb = await page.evaluate(() => { const b = document.querySelector('#sendAllBox .sendall'); return { inBar: !!(b && b.closest('.toolbar')), primary: !!(b && b.classList.contains('primary')) }; });
       check(tb.inBar && !tb.primary, `${label}: Send all waiting is in the toolbar beside Send to Intune - not a second blue button`, JSON.stringify(tb));
       await page.evaluate(() => { selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(800);
-      const cut = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.stagecol .pill, #grid .vcell .pill.newer')].filter(p => p.offsetParent && (p.scrollWidth > p.clientWidth + 1 || p.getBoundingClientRect().right > p.closest('td').getBoundingClientRect().right + 1)).map(p => p.textContent));
+      // 2.80.79: the stage whole; a long newer version may be cut (…) - its tooltip has all of it.
+      const longV = await page.evaluate(() => [...document.querySelectorAll('#grid .vcell .pill.newer')].filter(p => p.offsetParent && p.scrollWidth > p.clientWidth + 1 && !(p.title || p.closest('[title]'))).map(p => p.textContent));
+      check(!longV.length, `${label}: a long newer version cut short has a tooltip with all of it`, JSON.stringify(longV));
+      const cut = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.stagecol .pill')].filter(p => p.offsetParent && (p.scrollWidth > p.clientWidth + 1 || p.getBoundingClientRect().right > p.closest('td').getBoundingClientRect().right + 1)).map(p => p.textContent));
       check(!cut.length, `${label}: with an app selected a stage and a newer or pilot version show whole`, JSON.stringify(cut));
       // Releases: no green Everyone on every row; the column says Older.
       await page.evaluate(() => { selected.clear(); updatePanel(); showView('updates'); }); await page.waitForTimeout(900);
