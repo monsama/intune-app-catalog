@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.80.74
+
+- Retry now (a failed install in an app's Devices list) sets it up on the device itself: a temporary platform script for that one device clears the app's saved state there (its result and Intune's 24-hour wait - this app only, for the device and each user) and restarts the Intune agent a minute later, which then tries the app again within minutes. It runs at the device's next check-in (the device is asked to check in now too); the bell says when it ran. The script and its group are removed when done (after 24 hours without a run too); the agent's restart is a one-time scheduled task that removes itself, expires, and is removed by the next run if it couldn't. Copy script is still there in the question, to run it on the PC yourself.
+- No new permission: the error summary's (platform scripts and groups).
+
+## 2.80.73
+
+- Fix: Apps > Software showed no newer versions from winget ("winget's index couldn't be read for newer versions - Argument types do not match") since 2.80.71 - the versions of a program's names were handed on in a form PowerShell couldn't bind. "Outdated" and "x in winget" are back.
+- The tests now read Software with a winget index too (the server's way on Linux) - the path that broke had none.
+
 ## 2.80.72
 
 - One look on every page (a measured audit of every page and the Settings sections):
