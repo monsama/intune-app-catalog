@@ -526,8 +526,7 @@ function Global:Start-WebPackage {
     $own = @($catalog.Apps | Where-Object { (Test-AppIsUncommon -App $_) -and -not $_.office })
     if ($names.Count) { $own = @($own | Where-Object { $names -contains $_.appName }) }
     if ($names.Count -and $own.Count -eq 0) { return @{ ok = $false; error = 'None of the chosen apps has a custom installer to package - Winget apps use the shared package.' } }
-    $params = @{ InputFolder = (Get-AppFolder -Kind Packages -Create); Force = $true; ToolPath = (Get-PackagingToolPath) }
-    if ((Get-PackagerChoice) -eq 'builtin') { $params.BuiltIn = $true }
+    $params = @{ InputFolder = (Get-AppFolder -Kind Packages -Create); Force = $true; BuiltIn = $true }
     $folders = @($own | ForEach-Object { Get-SafeFileNameForApp -Name $_.appName })
     # The setup file chosen for an app (one in a subfolder too): Package takes it instead of guessing.
     $chosen = [ordered]@{}

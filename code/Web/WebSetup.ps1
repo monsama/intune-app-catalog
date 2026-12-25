@@ -75,37 +75,6 @@ function Global:Get-WebDiagnostics {
     return @{ ok = $true; sections = $sections.ToArray() }
 }
 
-function Global:Get-WebPrerequisites {
-    # The Graph module in each PowerShell this app uses (a few seconds: Windows PowerShell is asked separately).
-    $rows = @(Get-GraphModuleStatus | ForEach-Object { [ordered]@{ name = [string]$_.Name; version = [string]$_.Version; problem = [string]$_.Problem; exe = [string]$_.Exe } })
-    return @{ ok = $true; module = (Get-GraphModuleName); rows = $rows; allInstalled = (@($rows | Where-Object { -not $_.version }).Count -eq 0) }
-}
-
-function Global:Start-WebPrerequisiteInstall {
-    <#
-      Installs the module, for the user only, into one PowerShell that's
-      missing it - the page installs them one after another. -exe must be
-      one of the PowerShells Get-GraphModuleStatus lists.
-    #>
-    param($Data)
-    $exe = [string]$Data.exe
-    $known = @(Get-GraphModuleStatus | Where-Object { -not $_.Version } | ForEach-Object { [string]$_.Exe })
-    if ($known -notcontains $exe) { return @{ ok = $false; error = 'Nothing to install there.' } }
-    $Global:App.GraphModuleHereConfirmed = $false
-    return (Start-WebStepJob -ScriptContent (Get-GraphModuleInstallScript) -Name 'prereq' -ConfigJson '' -ResultPath '' -Parameters @{} -Exe $exe -Kind "Install $(Get-GraphModuleName)")
-}
-
-function Global:Start-WebWingetModuleInstall {
-    <#
-      Installs Microsoft's WinGet PowerShell module (Microsoft.WinGet.Client) for this user, into the PowerShell
-      running the app - the one that asks winget (Test-WingetClientModule). From Home's "Install it".
-    #>
-    if ($Global:App.TestGraph) { return @{ ok = $false; error = 'Not in test mode.' } }
-    if (Test-WingetClientModule) { return @{ ok = $false; error = 'The WinGet module is installed already.' } }
-    $exe = (Get-OwnPowerShellPath)
-    return (Start-WebStepJob -ScriptContent (Get-GraphModuleInstallScript -ModuleName 'Microsoft.WinGet.Client') -Name 'prereq' -ConfigJson '' -ResultPath '' -Parameters @{} -Exe $exe -Kind 'Install Microsoft.WinGet.Client' -After @{ Kind = 'wingetmodule' })
-}
-
 function Global:Get-WebAllLocalCertificates {
     # Every certificate in CurrentUser\My and LocalMachine\My, for Delete local certificate - expired and keyless ones too.
     $now = Get-Date
@@ -126,24 +95,11 @@ function Global:Remove-WebLocalCertificate {
     $store = [string]$Data.store
     if ($thumb -notmatch '^[0-9A-Fa-f]{40}$') { return @{ ok = $false; error = 'That is not a certificate thumbprint.' } }
     if ($store -notin 'CurrentUser', 'LocalMachine') { return @{ ok = $false; error = 'Unknown certificate store.' } }
-    # Linux (the container): the user's .NET store - there is no Cert: drive.
-    if ($IsLinux -or $IsMacOS) {
-        $c = Find-AppStoreCertificate $thumb -Store CurrentUser
-        if (-not $c) { return @{ ok = $false; error = "No certificate $thumb in the store." } }
-        $st = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', [System.Security.Cryptography.X509Certificates.StoreLocation]::CurrentUser)
-        try { $st.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite); $st.Remove($c) } finally { $st.Close() }
-        Write-Log "[OK] Certificate $thumb deleted from the store."
-        return @{ ok = $true }
-    }
-    $path = "Cert:\$store\My\$thumb"
-    if (-not (Test-Path -LiteralPath $path)) { return @{ ok = $false; error = "No certificate $thumb in $store\My." } }
-    # -DeleteKey: the private key goes too - without it Windows removes the
-    # certificate and leaves its key file behind.
-    try { Remove-Item -LiteralPath $path -DeleteKey -Force -ErrorAction Stop }
-    catch {
-        $hint = if ($store -eq 'LocalMachine') { ' Deleting from LocalMachine\My usually needs the app started as administrator.' } else { '' }
-        return @{ ok = $false; error = "Couldn't delete it: $($_.Exception.Message)$hint" }
-    }
-    Write-Log "[OK] Certificate $thumb deleted from $store\My (Entra ID keeps its copy)."
+    # The container's .NET store (CurrentUser) - there is no Cert: drive.
+    $c = Find-AppStoreCertificate $thumb -Store CurrentUser
+    if (-not $c) { return @{ ok = $false; error = "No certificate $thumb in the store." } }
+    $st = New-Object System.Security.Cryptography.X509Certificates.X509Store('My', [System.Security.Cryptography.X509Certificates.StoreLocation]::CurrentUser)
+    try { $st.Open([System.Security.Cryptography.X509Certificates.OpenFlags]::ReadWrite); $st.Remove($c) } finally { $st.Close() }
+    Write-Log "[OK] Certificate $thumb deleted from the store."
     return @{ ok = $true }
 }

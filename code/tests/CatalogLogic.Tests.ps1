@@ -91,7 +91,6 @@ $testableFunctionNames = @(
     # Security: secrets out of logs, folder paths (Helpers.ps1, AppFolders.ps1)
     "Protect-LogText",
     "Get-GroupLookupUris",
-    "Get-AppWindowPreferencesJson",
     "Test-AppFolderPath",
     "Get-WingetShowVerdict",
     "Compare-AppVersionText",
@@ -115,8 +114,6 @@ $testableFunctionNames = @(
     "Get-SetupStarterItem",
     "Get-ScriptStarterAppSet",
     # Who signed a file (Packaging.ps1, 2.38.71): the organisation read field by field
-    "Get-CertificateOrganization",
-    "Test-MicrosoftSignature",
     "Test-InstallerFileHeader",
     "Get-ListedBaseName",
     # 2.36.0: what doesn't fit together in a package, winget's SHA256
@@ -3696,15 +3693,6 @@ $quoted = [Uri]::UnescapeDataString(@(Get-GroupLookupUris -Names @("O'Brien Team
 Assert-True ($quoted -like "*('O''Brien Team')*") "Group lookup: a quote in a name is doubled for OData" $quoted
 Assert-Equal 0 @(Get-GroupLookupUris -Names @()).Count "Group lookup: no names, no requests"
 
-# The app window's browser profile settings
-$fresh = Get-AppWindowPreferencesJson -Existing '' | ConvertFrom-Json
-Assert-True ($fresh.translate.enabled -eq $false -and $fresh.credentials_enable_service -eq $false -and $fresh.profile.password_manager_enabled -eq $false) "Window preferences: translation and the password manager off"
-Assert-True ($fresh.autofill.enabled -eq $false -and $fresh.autofill.profile_enabled -eq $false -and $fresh.sync.requested -eq $false) "Window preferences: autofill and sync off"
-Assert-True ($fresh.browser.enable_spellchecking -eq $false -and $fresh.spellcheck.use_spelling_service -eq $false) "Window preferences: spelling correction off"
-$kept = Get-AppWindowPreferencesJson -Existing '{"profile":{"name":"X","password_manager_enabled":true},"extensions":{"ui":1},"translate":"odd"}' | ConvertFrom-Json
-Assert-True ($kept.profile.name -eq 'X' -and $kept.extensions.ui -eq 1 -and $kept.profile.password_manager_enabled -eq $false -and $kept.translate.enabled -eq $false) "Window preferences: what the browser stored stays, ours is set (even over an odd value)"
-$unreadable = Get-AppWindowPreferencesJson -Existing '{not json' | ConvertFrom-Json
-Assert-True ($unreadable.translate.enabled -eq $false) "Window preferences: an unreadable file is replaced, not a failure"
 
 # -----------------------------------------------------------------
 # The built-in packager: a package it builds is read by the upload code
@@ -4094,8 +4082,6 @@ $dlSpoof = & { Set-Variable -Name DownloadLoadOnly -Value $true; Set-Variable -N
     @('CN="Evil, O=TeamViewer GmbH", O=Evil Ltd, C=US', 'OU="x, O=TeamViewer Germany GmbH", O=Evil', 'O="TeamViewer GmbH, Evil"', 'CN=x, O=TeamViewer GmbH, O=Evil', 'CN=x, O=TeamViewer GmbH + OU=y, O=Evil') | ForEach-Object { Test-DownloadSigner $_ }
     Test-DownloadSigner 'CN=TeamViewer GmbH, O="TeamViewer GmbH", C=DE' }
 Assert-True (-not @($dlSpoof[0..4] | Where-Object { $_ }).Count -and $dlSpoof[5]) "TeamViewer download: a vendor name inside another field, a second organisation or extra text isn't TeamViewer's certificate" ($dlSpoof -join ',')
-$msSig = { param($s) [pscustomobject]@{ Status = 'Valid'; SignerCertificate = [pscustomobject]@{ Subject = $s } } }
-Assert-True ((Test-MicrosoftSignature (& $msSig 'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US')) -and -not (Test-MicrosoftSignature (& $msSig 'CN=x, OU="a, O=Microsoft Corporation, b", O=Evil')) -and -not (Test-MicrosoftSignature (& $msSig 'CN=x, O="Microsoft Corporation, Evil"'))) "Test-MicrosoftSignature: Microsoft's own organisation only, not the name inside another field"
 foreach ($d in $dlSet) {
     $txt = (@($d.files) | ForEach-Object { Get-Content -LiteralPath (Join-Path $dlDir $_) -Raw }) -join "`n"
     $pe = $null; [void][System.Management.Automation.Language.Parser]::ParseInput("`$Action = 'Install'`n" + $txt, [ref]$null, [ref]$pe)

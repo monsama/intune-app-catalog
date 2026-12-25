@@ -129,34 +129,6 @@ function Global:Find-WebAppIcon {
 
 # ---------------------------------------------------------------- detection from an app on this PC
 
-function Global:Get-WebInstalledApps {
-    # The apps Windows lists on this PC (Uninstall keys: 64-bit, 32-bit, the user's), for "detection from an installed app".
-    if (-not ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop')) { return @{ ok = $true; apps = @(); note = 'Only on Windows.' } }
-    $hives = @(@{ H = 'HKLM'; P = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' }, @{ H = 'HKLM-WOW'; P = 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' }, @{ H = 'HKCU'; P = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' })
-    $list = foreach ($h in $hives) {
-        foreach ($e in @(Get-ItemProperty -Path $h.P -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName })) {
-            [ordered]@{ name = [string]$e.DisplayName; version = [string]$e.DisplayVersion; publisher = [string]$e.Publisher; key = [string]$e.PSChildName; hive = $h.H }
-        }
-    }
-    return @{ ok = $true; apps = @($list | Sort-Object { $_.name }) }
-}
-
-function Global:Get-WebDetectionFromInstalled {
-    # The detection rule for one installed app (ConvertTo-DetectionFromInstalled), in the editor's form.
-    param($Data)
-    $hive = switch ([string]$Data.hive) { 'HKCU' { 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' } 'HKLM-WOW' { 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall' } default { 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall' } }
-    $key = [string]$Data.key
-    if ($key -notmatch '^[^\\/:*?"<>|]{1,200}$') { return @{ ok = $false; error = 'Not an installed app.' } }
-    $e = Get-ItemProperty -LiteralPath (Join-Path $hive $key) -ErrorAction SilentlyContinue
-    if (-not $e) { return @{ ok = $false; error = "It isn't listed any more." } }
-    $exe = $null
-    $icon = ([string]$e.DisplayIcon -replace ',\s*-?\d+$', '').Trim('"', ' ')
-    $cand = if ($icon -match '\.exe$' -and $icon -notmatch 'unins|uninst|setup|installer') { $icon } elseif ($e.InstallLocation) { @(Get-ChildItem -LiteralPath ([string]$e.InstallLocation) -Filter '*.exe' -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'unins|uninst|setup|update|crash' } | Sort-Object Length -Descending | Select-Object -First 1 | ForEach-Object { $_.FullName }) | Select-Object -First 1 } else { $null }
-    if ($cand -and (Test-Path -LiteralPath $cand)) { $v = ([string](Get-Item -LiteralPath $cand).VersionInfo.FileVersion).Trim() -replace ',\s*', '.' -replace '\s.*$', ''; if ($v) { $exe = @{ Path = [string]$cand; Version = $v } } }
-    $d = ConvertTo-DetectionFromInstalled @{ Key = $key; WindowsInstaller = $e.WindowsInstaller; DisplayVersion = $e.DisplayVersion; Hive = [string]$Data.hive; MainExe = $exe }
-    return (ConvertTo-WebDetectionForm $d)
-}
-
 function Global:ConvertTo-WebDetectionForm {
     # A detection rule from ConvertTo-DetectionFromInstalled, in the editor's form: @{ ok; detection; text }.
     param($d)
@@ -226,10 +198,6 @@ function Global:Get-WebAttention {
         })
     if ($bare.Count) { & $add 'info' "$(Format-Count ($bare.Count) 'app') with details missing" ((@($bare | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($bare.Count -gt 5) { ', ...' } else { '' }) + " - no publisher, description or information link yet. winget knows them: fill them in (only empty fields, never the version).") 'do:filldetails' }
     if ($notDeployed.Count) { & $add 'info' "$(Format-Count ($notDeployed.Count) 'app') not in Intune yet" ((@($notDeployed | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($notDeployed.Count -gt 5) { ', ...' })) 'do:makeready' @($notDeployed | ForEach-Object { $_.appName }) }
-    # winget.exe answers in Windows' display language; its text is read in several languages, but Microsoft's WinGet module is exact in all of them.
-    if (-not $Global:App.TestGraph -and @($apps | Where-Object { $_.wingetId -and -not (Test-StoreProductId ([string]$_.wingetId)) }).Count -and (Get-UICulture).TwoLetterISOLanguageName -ne 'en' -and (Get-Command winget.exe -ErrorAction SilentlyContinue) -and -not (Test-WingetClientModule)) {
-        & $add 'info' 'Install the WinGet PowerShell module' "Windows here isn't in English, so winget's answers are read from translated text. For exact answers in any language, install Microsoft's WinGet module (for your user only, from the PowerShell Gallery) - Install it does it." 'do:wingetmodule'
-    }
     # 2.51.0: winget commands of an earlier form - right after Autopilot they failed at once (0x8007007B) instead of waiting.
     $olderCmd = @(Get-WebWingetOlderCommands $apps)
     if ($olderCmd.Count) { & $add 'warn' "$(Format-Count ($olderCmd.Count) 'winget app') with an older install command" ((@($olderCmd | Select-Object -First 5 | ForEach-Object { $_.App.appName }) -join ', ') + $(if ($olderCmd.Count -gt 5) { ', ...' }) + " - on a device just set up (Autopilot) they can fail at once with 0x8007007B when winget isn't ready yet. Today's command waits until winget answers.") 'do:wingetcommands' }
@@ -362,12 +330,8 @@ function Global:Get-WebAttention {
     $summary = $null
     if ($part -ne 'local') { $i = Get-WebAttentionIntune -Fresh $true; foreach ($x in @($i.items)) { $items.Add($x) }; $summary = $i.summary }
     # Getting started: the setup steps in order - Home shows them until every one is done.
-    $tool = Get-PackagingToolPath
     $setup = @(
         [ordered]@{ done = $configured; title = 'Connect to Intune'; text = 'The app registration, its certificate and a test sign-in.'; go = 'settings:connection' }
-        # Packaging is a step only when there is something to do: IntuneWinAppUtil.exe chosen and not here. The shared
-        # Winget package builds itself (Initialize-SharedWingetPackage) - no step for it.
-        $(if ((Get-PackagerChoice) -eq 'tool' -and -not ($tool -and (Test-Path -LiteralPath $tool))) { [ordered]@{ done = $false; title = 'Packaging'; text = 'IntuneWinAppUtil.exe is chosen and not here - download it, or switch to the built-in packager (Settings > Storage).'; go = 'settings:packaging' } })
         [ordered]@{ done = [bool]@($Global:App.PilotGroups).Count; title = 'Choose the pilot groups'; text = 'A few test devices that get new versions first.'; go = 'settings:updates' }
         [ordered]@{ done = [bool]$apps.Count; title = 'Add your first apps'; text = 'From winget, an installer or a script - or the apps already in Intune (Checks).'; go = 'add' }
         [ordered]@{ done = [bool]@($apps | Where-Object { $_.appId }).Count; title = 'Send them to Intune'; text = 'Select apps on the Apps page and Send to Intune.'; go = 'apps:notdeployed' }
@@ -624,7 +588,7 @@ function Global:Set-WebAssignments {
 function Global:Read-WebPackageList {
     <#
       Winget packages to add from a list: a "winget export" file's text
-      (-json), or this PC's own apps (-thisPc: winget export run here).
+      (-json) - another PC's apps, from the winget export script (PC helpers).
       Each with whether the catalog has it. @{ ok; items = @(@{ id; inCatalog }) }.
     #>
     param($Data)
@@ -654,16 +618,6 @@ function Global:Read-WebPackageList {
             languagePresets = @(Get-LanguagePresets | ForEach-Object { [ordered]@{ id = $_.id; label = $_.label } }) }
     }
     $json = [string]$Data.json
-    if ($Data.thisPc) {
-        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("winget-export-" + [guid]::NewGuid().ToString('N') + ".json")
-        try {
-            $r = Invoke-Winget -Arguments @('export', '-o', $tmp, '--accept-source-agreements', '--disable-interactivity') -TimeoutSeconds 180
-            if (-not (Test-Path -LiteralPath $tmp)) { return @{ ok = $false; error = "winget export didn't write a list (exit code $($r.ExitCode))." } }
-            $json = Get-Content -LiteralPath $tmp -Raw
-        }
-        catch { return @{ ok = $false; error = $_.Exception.Message } }
-        finally { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue }
-    }
     if ($json.Length -gt 5MB) { return @{ ok = $false; error = 'That file is too large.' } }
     $p = ConvertFrom-WingetExportJson $json
     if ($p.Error) { return @{ ok = $false; error = $p.Error } }
@@ -691,7 +645,6 @@ function Global:Get-WebAppUpdate {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $p = @{ Uri = "https://api.github.com/repos/$repo/releases/latest"; Headers = @{ 'User-Agent' = 'IntuneAppCatalog'; Accept = 'application/vnd.github+json' }; TimeoutSec = 10; ErrorAction = 'Stop' }
-        if ($PSVersionTable.PSEdition -eq 'Desktop') { $p.UseBasicParsing = $true }
         $r = Invoke-RestMethod @p
         $o = Get-AppUpdateOffer -Current ([string]$Global:App.AppVersion) -Tag ([string]$r.tag_name) -Body ([string]$r.body)
         $answer = @{ ok = $true; newer = $o.Newer; version = $o.Version; notes = $o.Notes; url = "https://github.com/$repo/releases/latest" }
@@ -708,10 +661,9 @@ function Global:Get-WebAbout {
       -CheckNow also asks GitHub for a newer release.
     #>
     param($Data)
-    $server = [bool](Test-WebServerMode)
+    $server = $true
     $os = try { [string][System.Runtime.InteropServices.RuntimeInformation]::OSDescription } catch { [string][Environment]::OSVersion }
     $apps = try { @((Read-WebCatalogRecords).Apps).Count } catch { 0 }
-    $folders = @(foreach ($k in @(Get-AppFolderKinds)) { try { [ordered]@{ label = [string]$k.Label; path = [string](Get-AppFolder -Kind $k.Key) } } catch { } })
     $upd = if ($Data -and $Data.checkNow) { Get-WebAppUpdate -Now } elseif ($Global:App.AppUpdateCache) { $Global:App.AppUpdateCache.Answer } else { $null }
     return @{
         ok          = $true
@@ -723,7 +675,6 @@ function Global:Get-WebAbout {
         autoCheck   = [bool]$Global:App.CheckForUpdates
         update      = $upd
         repo        = [string]$Global:App.ReleaseRepo
-        # Paths of the server's data volume mean nothing to the admin's browser - shown on the desktop app only.
         folders     = $(if ($server) { @() } else { $folders })
     }
 }

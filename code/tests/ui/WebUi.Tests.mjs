@@ -1342,7 +1342,7 @@ try {
         await page.click('#btnPickCertMenu');
         await page.waitForSelector('#dlgCertsLocal[open]');
         await page.waitForFunction(() => !/Reading/.test(document.getElementById('certsLocalRows').textContent));
-        check(await page.evaluate(() => !document.getElementById('dlgPickCert') && !document.getElementById('btnCertsLocal') && document.querySelectorAll('#certMenu button').length === 6
+        check(await page.evaluate(() => !document.getElementById('dlgPickCert') && !document.getElementById('btnCertsLocal') && document.querySelectorAll('#certMenu button').length === 5 && !document.getElementById('btnCertFolder')
           && [...document.querySelectorAll('#certsLocalRows tr')].every(tr => tr.querySelector('td[colspan]') || (tr.querySelector('[data-cert-use]') && tr.querySelector('.danger')))),
           `${label}: the certificates are one list with Use and Delete on each row; the menu has one entry for it`);
         await unnamed('the certificates dialog'); await a11y('the certificates dialog');
@@ -1801,7 +1801,7 @@ try {
             const w = apps.find(a => a.wingetId && !isStoreId(a.wingetId)); r.w = !!w;
             if (w) { selected.clear(); selected.add(w.name); catActions.fillall(); r.fill = [...document.querySelectorAll('#chList [data-choice]')].map(b => b.dataset.choice); $('dlgChoose').close(); selected.clear(); }
             return r; });
-          check(cm.keys.join() === 'tenantsetup,matrix,suggest,export,import,wingetcheck,fillall,retired,reload,folder' && cm.exp.join() === 'csv,library' && cm.imp.join() === 'csv,library' && (!cm.w || cm.fill.join() === 'selected,all'),
+          check(cm.keys.join() === 'tenantsetup,matrix,suggest,export,import,wingetcheck,fillall,retired,reload' && cm.exp.join() === 'csv,library' && cm.imp.join() === 'csv,library' && (!cm.w || cm.fill.join() === 'selected,all'),
             `${label}: Whole catalog is shorter - Export... and Import... choose CSV or library, Fill in details asks selected or all`, JSON.stringify(cm));
           // Every app at a glance: the grid and the install status are tabs of one another.
           const gl = await page.evaluate(async () => { await openMatrix(); const r = { mx: $('dlgMatrix').open, tabs: document.querySelectorAll('#dlgMatrix [data-glance], #dlgOverview [data-glance]').length, any: apps.some(a => a.hasAppId) && !!(state && state.configured), focus: document.activeElement && document.activeElement.id, ti: [...document.querySelectorAll('#dlgMatrix [data-glance]')].map(b => b.tabIndex).join() };

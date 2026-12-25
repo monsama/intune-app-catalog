@@ -1589,10 +1589,6 @@ body.loginpage { display: grid; place-items: center; min-height: 100vh; padding:
 .loginnote { margin: 0; font-size: 12px; color: var(--muted); }
 
 /* ---- The server version (the container): what only works on a Windows PC is left out, what replaces it shown ---- */
-.serveronly { display: none !important; }
-.servermode .serveronly { display: revert !important; }
-.servermode .actions.serveronly { display: flex !important; }
-.servermode .desktoponly { display: none !important; }
 #dlgPfx label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); margin-top: 10px; }
 
 /* Detection from an app on a PC (server version) */

@@ -50,14 +50,8 @@ function ask(text, { ok = '', danger = null, input = null, alt = '', check = nul
 // Asks for a line of text: the text, or null when cancelled.
 const askText = (text, value = '', ok = '') => ask(text, { input: value, ok, danger: false });
 
-// Buy me a coffee: in the person's own browser, not the app window.
+// Buy me a coffee: in a tab of its own.
 $('btnCoffee').addEventListener('click', async () => { const r = await api('/api/open', { target: 'coffee' }); if (!r.ok) toast(r.error || 'Could not open the browser.', true); });
-
-// Opens one of the app's folders in Explorer and says so - or why not.
-async function openFolder(target) {
-  const r = await api('/api/open', { target });
-  toast(r.ok ? (r.path ? `Opened ${r.path} in Explorer.` : 'Opened.') : (r.error || 'Could not open the folder.'), !r.ok);
-}
 
 // Enables or disables a button; disabled, its tooltip says why first, then
 // what it does. The usual tooltip is kept in data-tip.
@@ -66,18 +60,12 @@ function setEnabled(b, on, why) {
   b.disabled = !on;
   b.title = on || !why ? b.dataset.tip : why + (b.dataset.tip ? '\n' + b.dataset.tip : '');
 }
-const TOKEN = (() => {
-  let t = '';
-  try {
-    const m = /[#&]t=([0-9a-f]{32})/.exec(location.hash || '');
-    if (m) { t = m[1]; sessionStorage.setItem('iacTok', t); history.replaceState(null, '', location.pathname + location.search); }
-    else t = sessionStorage.getItem('iacTok') || '';
-  } catch (e) { /* storage blocked: the token only lives for this page */ }
-  return t;
-})();
+// The session's token, as the sign-in page left it.
+const TOKEN = (() => { try { return sessionStorage.getItem('iacTok') || ''; } catch (e) { return ''; } })();
 
-// The server version (the container) has a sign-in; the desktop app's page gets its token from the app window.
-let SERVER = false, signingOut = false;
+// The server version (2.80.76: the only one) - a sign-in.
+let signingOut = false;
+document.documentElement.classList.add('servermode');
 function goSignIn(why) {
   if (signingOut) return; signingOut = true;
   try { sessionStorage.removeItem('iacTok'); } catch (e) { }
@@ -86,10 +74,6 @@ function goSignIn(why) {
 (async () => {
   try {
     const h = await (await fetch('/api/hello', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })).json();
-    if (!h || !h.server) return;
-    SERVER = true; document.documentElement.classList.add('servermode');
-    // The status bar may have said "This PC" already - the state can come back before this answer.
-    { const vm = document.getElementById('verMode'); if (vm && vm.textContent) vm.textContent = ' · Server'; }
     if (!TOKEN) { goSignIn(''); return; }
     // Sign out: top right, next to coffee and theme.
     const b = document.createElement('button');
@@ -98,13 +82,10 @@ function goSignIn(why) {
     b.addEventListener('click', async () => { await api('/api/logout'); goSignIn('signedout'); });
     api('/api/signin-settings').then(r => { if (r && r.ok && r.signedInAs) b.title = `Sign out ${r.signedInAs}${r.upn ? ` (${r.upn})` : ''}`; });
     const bar = document.getElementById('pageBtns'); if (bar) bar.append(b);
-    // Words for the server: "this machine" is the server here (data-server-text/-title/-placeholder/-empty).
-    for (const [attr, set] of [['serverText', (n, v) => { n.textContent = v; }], ['serverTitle', (n, v) => { n.title = v; }], ['serverPlaceholder', (n, v) => { n.placeholder = v; }], ['serverEmpty', (n, v) => { n.dataset.empty = v; }]])
-      for (const n of document.querySelectorAll(`[data-${attr.replace(/[A-Z]/g, c => '-' + c.toLowerCase())}]`)) set(n, n.dataset[attr]);
     // What a Windows PC does comes as a download here (PC helpers).
     // Anything drawn before this answer came (the setup guide, from /api/state) is drawn again for the server.
     if (typeof renderSetupSteps === 'function') renderSetupSteps();
-  } catch (e) { /* the desktop app, or no answer: nothing to do here */ }
+  } catch (e) { /* no answer: the ping says the server can't be reached */ }
 })();
 
 // A file an answer brought (base64) saved by the browser - the PC helper scripts, a .cer.
@@ -123,7 +104,7 @@ async function api(path, body = {}) {
     // A change to groups (2.72.0): the Apps list's reach marks and the members kept are read again.
     if (j && j.ok && /^\/api\/(group-job|batch-groups|replace-group)$/.test(path) && typeof groupsChanged === 'function') groupsChanged();
     // The server version: the session ended (taken over by a sign-in elsewhere, idle, signed out) - back to sign-in.
-    if (j && j.error === 'bad token') { if (j.reason) { goSignIn(j.reason); return j; } if (SERVER) { goSignIn(''); return j; } showDead(); }
+    if (j && j.error === 'bad token') { goSignIn(j.reason || ''); return j; }
     // "deployed": the apps an answer offers to push to. One whose App ID the
     // connected tenant doesn't have (a copied catalog) would only fail there.
     if (j && Array.isArray(j.deployed) && typeof tenantState === 'function') j.deployed = j.deployed.filter(n => { const a = apps.find(x => x.name === n); return !a || tenantState(a) !== 'missing'; });
@@ -361,10 +342,10 @@ function toast(msg, isErr, actions) {
 
 // ---------------------------------------------------------------- liveness
 let pingFails = 0;
-// The server version (2.38.43): no script to start again - the container restarts (an update) and comes back, so the
-// note says that and goes by itself once the server answers again. The desktop app's server is gone for good.
+// 2.38.43: the container restarts (an update) and comes back - the note says that and goes by itself once the server
+// answers again.
 function showDead() {
-  $('deadNote').textContent = SERVER ? 'The server can\'t be reached right now - trying again (it may be restarting after an update).' : 'The app\'s server has stopped. Start IntuneDeployment.ps1 -Web again.';
+  $('deadNote').textContent = 'The server can\'t be reached right now - trying again (it may be restarting after an update).';
   $('deadNote').hidden = false;
 }
 setInterval(async () => {
@@ -701,7 +682,7 @@ async function loadState() {
   if (!r.ok) { toast(r.error || 'Could not read the app state.', true); return; }
   state = r;
   $('ver').textContent = 'v' + r.version;
-  $('verMode').textContent = SERVER ? ' · Server' : ' · This PC';
+  $('verMode').textContent = ' · Server';
   document.title = 'Intune App Catalog ' + r.version;
   // 2.80.14: What's new - once after an update (the version this browser saw last), a link to its changelog section.
   try {

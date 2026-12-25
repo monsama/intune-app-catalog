@@ -61,7 +61,8 @@ module.exports.open = async function (opts = {}) {
     return route.fulfill({ contentType: type, body: fs.readFileSync(f), headers: type === 'text/html' ? { 'Content-Security-Policy': "style-src 'self'" } : {} });
   });
   await page.addInitScript(([v, dark]) => { try { localStorage.setItem('view', v); if (dark) localStorage.setItem('theme', 'dark'); } catch (e) { } }, [opts.view || 'apps', !!opts.dark]);
-  await page.goto('http://ui.test/#t=' + '0'.repeat(32));
+  await page.addInitScript(() => { try { sessionStorage.setItem('iacTok', '0'.repeat(64)); } catch (e) { } });
+  await page.goto('http://ui.test/');
   await page.waitForTimeout(900);
   return { browser, page, errors, ctx };
 };

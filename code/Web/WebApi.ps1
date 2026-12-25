@@ -199,11 +199,10 @@ function Global:Start-WebStepJob {
       Runs one of the app's step scripts (code\EmbeddedScripts) through the
       step runner, with the Graph and
       assignment helpers dot-sourced first - and registers it as a job the
-      page polls (/api/job-poll). -ShowWindow for the steps that sign a
-      person in (WAM needs a window). -After: what to do with the result
+      page polls (/api/job-poll). -After: what to do with the result
       once it has succeeded (see Complete-WebJob).
     #>
-    param([string]$ScriptContent, [string]$Name, [string]$ConfigJson, [string]$ResultPath, [string]$Kind, [switch]$ShowWindow, [hashtable]$After = @{},
+    param([string]$ScriptContent, [string]$Name, [string]$ConfigJson, [string]$ResultPath, [string]$Kind, [hashtable]$After = @{},
         # A step that takes its own parameters (Package.ps1) instead of -ConfigPath; @{} for none.
         [hashtable]$Parameters = $null,
         # Another PowerShell than the default one the steps use (installing the Graph module into each).
@@ -214,12 +213,8 @@ function Global:Start-WebStepJob {
         [string]$BusyApp = '')
     $tag = [guid]::NewGuid().ToString('N')
     $configPath = Join-Path $env:TEMP ".intunepkg_$($Name)_config_$tag.json"
-    # The server version (the container): the app's own folder is read-only - the step files go on the data volume.
-    # On a PC (2.38.16): this user's own TEMP, not the app folder - a folder others can write to (one made right under
-    # C:\ is) would let them swap the script between writing and running it, and it runs with the Intune certificate.
-    $stepDir = Join-Path $env:TEMP 'IntuneAppCatalog-steps'
-    if (-not (Test-WebServerMode) -and -not (Test-Path -LiteralPath $stepDir)) { [void](New-Item -ItemType Directory -Path $stepDir -Force) }
-    if (Test-WebServerMode) { $stepDir = Join-Path $Global:App.RootPath 'data\run'; if (-not (Test-Path -LiteralPath $stepDir)) { [void](New-Item -ItemType Directory -Path $stepDir -Force) } }
+    # The container's app folder is read-only - the step files go on the data volume.
+    $stepDir = Join-Path $Global:App.RootPath 'data\run'; if (-not (Test-Path -LiteralPath $stepDir)) { [void](New-Item -ItemType Directory -Path $stepDir -Force) }
     $scriptPath = Join-Path $stepDir ".intunepkg_embedded_$($Name)_$tag.ps1"
     $helperPath = Join-Path $stepDir ".intunepkg_graphlog_$tag.ps1"
     $logPath = Join-Path $env:TEMP "intunepkg_$tag.log"
@@ -232,10 +227,8 @@ function Global:Start-WebStepJob {
         $stepParams = if ($null -ne $Parameters) { $Parameters } else { @{ ConfigPath = $configPath } }
         $spec = @{ Script = $scriptPath; Parameters = $stepParams; GraphHelper = $helperPath; LogFile = $logPath }
         $psi = if ($Exe) { New-AppStepStartInfo -Exe $Exe -Spec $spec } else { New-AppStepStartInfo -Spec $spec }
-        Set-WindowsPowerShellEnvironment -StartInfo $psi
         $psi.EnvironmentVariables['INTUNEPACKAGER_GRAPH_LOG'] = $(if ($Global:App.DetailedGraphLog) { 'detailed' } else { 'summary' })
-        $psi.CreateNoWindow = -not $ShowWindow
-        if ($ShowWindow) { $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Minimized }
+        $psi.CreateNoWindow = $true
         $psi.WorkingDirectory = $Global:App.RootPath
         $proc = [System.Diagnostics.Process]::Start($psi)
     }
@@ -581,7 +574,6 @@ function Global:Complete-WebJob {
     switch ($After.Kind) {
         'grouprename' { return (Complete-WebGroupRename -After $After) }
         # Looked for again: winget is asked through the module from now on.
-        'wingetmodule' { $Global:App.WingetClientModule = $null; return @{ ok = $true; module = [bool](Test-WingetClientModule) } }
         'groupsaved' { return (Complete-WebGroupSaved -After $After -Result $Result) }
         'retire' { return (Complete-WebRetire -After $After) }
         'pilotassigned' {
@@ -797,68 +789,16 @@ function Global:Get-WebJobPoll {
 }
 
 function Global:Open-WebUrl {
-    # A web page: in the browser of this PC - or, the server version, in the admin's (the page opens it).
+    # A web page - in the admin's browser: the page opens the address it gets back.
     param([string]$Url)
-    if (Test-WebServerMode) { return @{ ok = $true; url = $Url } }
-    Start-Process $Url
-    return @{ ok = $true }
-}
-
-function Global:Open-WebFolder {
-    <#
-      Shows a folder in Explorer, in front. Started by this server - a
-      background process - Explorer's window would otherwise open behind the
-      app window (Windows doesn't let a background process take the
-      foreground), and the button looks like it did nothing. A window already
-      showing the folder is reused. Returns @{ ok; error }.
-    #>
-    param([string]$Path)
-    if (Test-WebServerMode) { return @{ ok = $false; error = "That folder is on the server (the data volume): $Path" } }
-    if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Container)) { return @{ ok = $false; error = "The folder doesn't exist: $Path" } }
-    $full = (Resolve-Path -LiteralPath $Path).ProviderPath.TrimEnd('\')
-    if (-not ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop')) { return @{ ok = $false; error = "Opening folders needs Windows Explorer. The folder is $full" } }
-    try {
-        if (-not ('Iac.Foreground' -as [type])) {
-            Add-Type -Namespace 'Iac' -Name 'Foreground' -MemberDefinition @'
-[DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
-[DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hWnd);
-[DllImport("user32.dll")] public static extern void keybd_event(byte bVk, byte bScan, uint dwFlags, UIntPtr dwExtraInfo);
-'@
-        }
-        $shell = New-Object -ComObject Shell.Application
-        $find = {
-            foreach ($w in @($shell.Windows())) {
-                try { if ($w.Document -and $w.Document.Folder -and ([string]$w.Document.Folder.Self.Path).TrimEnd('\') -ieq $full) { return $w } } catch { }
-            }
-            return $null
-        }
-        $window = & $find
-        if (-not $window) {
-            Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$full`""
-            for ($i = 0; $i -lt 30 -and -not $window; $i++) { Start-Sleep -Milliseconds 100; $window = & $find }
-        }
-        if ($window) {
-            $hwnd = [IntPtr]([int64]$window.HWND)
-            if ([Iac.Foreground]::IsIconic($hwnd)) { [void][Iac.Foreground]::ShowWindow($hwnd, 9) }   # SW_RESTORE
-            # A key press (Alt, down and up) is what lets a background process hand the foreground over.
-            [Iac.Foreground]::keybd_event(0x12, 0, 0, [UIntPtr]::Zero); [Iac.Foreground]::keybd_event(0x12, 0, 2, [UIntPtr]::Zero)
-            [void][Iac.Foreground]::SetForegroundWindow($hwnd)
-        }
-        return @{ ok = $true; path = $full }
-    }
-    catch {
-        # Explorer can still open it the plain way, even if bringing it forward failed.
-        try { Start-Process -FilePath 'explorer.exe' -ArgumentList "`"$full`""; return @{ ok = $true; path = $full } }
-        catch { return @{ ok = $false; error = "Couldn't open $full`: $($_.Exception.Message)" } }
-    }
+    return @{ ok = $true; url = $Url }
 }
 
 function Global:Open-WebTarget {
     <#
-      Opens something outside the browser window: Entra's API permissions
-      page, the catalog, scripts or certificates folder, Entra. A
-      fixed list - nothing from the request is started as given.
+      A page to open outside the app (Entra's API permissions page, Entra, the app in Intune, the project's pages) - its
+      address, for the admin's browser. A fixed list - nothing from the request is opened as given. (2.80.76: the
+      folders went with the desktop app - they are on the server's data volume.)
     #>
     param($Data)
     switch ([string]$Data.target) {
@@ -867,9 +807,6 @@ function Global:Open-WebTarget {
             if (-not $url) { return @{ ok = $false; error = 'Fill in the Client (Application) ID first.' } }
             return (Open-WebUrl $url)
         }
-        'catalog-folder' { return (Open-WebFolder (Get-AppFolder -Kind Catalog -Create)) }
-        'logs-folder' { return (Open-WebFolder (Get-AppFolder -Kind Logs -Create)) }
-        'reports-folder' { $rd = Join-Path (Get-AppFolder -Kind Logs -Create) 'reports'; if (-not (Test-Path -LiteralPath $rd)) { [void](New-Item -ItemType Directory -Path $rd -Force) }; return (Open-WebFolder $rd) }
         'entra-home' { return (Open-WebUrl 'https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade/quickStartType~/null/sourceType/Microsoft_AAD_IAM') }
         'coffee' { return (Open-WebUrl 'https://buymeacoffee.com/monsama') }
         'intune-app' {
@@ -887,19 +824,6 @@ function Global:Open-WebTarget {
             # 2.80.14: What's new after an update - straight to that version's section (GitHub's anchor: its digits).
             if ([string]$Data.target -eq 'changelog' -and [string]$Data.version -match '^\d+(\.\d+){1,3}$') { $tail += '#' + ([string]$Data.version -replace '\D', '') }
             return (Open-WebUrl "https://github.com/$repo$tail")
-        }
-        'scripts-folder' { return (Open-WebFolder (Get-AppFolder -Kind Scripts -Create)) }
-        'package-folder' {
-            $a = (Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name } | Select-Object -First 1
-            if (-not $a) { return @{ ok = $false; error = 'No such app.' } }
-            $pf = Join-Path (Get-AppFolder -Kind Packages -Create) (Get-SafeFileNameForApp -Name $a.appName)
-            if (-not (Test-Path -LiteralPath $pf)) { return @{ ok = $false; error = "$pf doesn't exist." } }
-            return (Open-WebFolder $pf)
-        }
-        'certificates-folder' {
-            $folder = Join-Path $Global:App.RootPath 'data\certificates'
-            if (-not (Test-Path -LiteralPath $folder)) { [void](New-Item -ItemType Directory -Path $folder -Force) }
-            return (Open-WebFolder $folder)
         }
         default { return @{ ok = $false; error = 'Unknown target.' } }
     }
@@ -983,13 +907,12 @@ function Global:Invoke-WebApi {
         '/api/certs-local'      { return (Get-WebLocalCertificates) }
         '/api/cert-new'         { return (New-WebCertificate $Data) }
         '/api/cert-import'      { return (Import-WebPfx $Data) }
-        '/api/signin-settings'  { if (-not (Test-WebServerMode)) { return @{ ok = $false; error = 'The desktop app has no sign-in.' } }; return (Get-WebSignInSettings) }
-        '/api/signin-save'      { if (-not (Test-WebServerMode)) { return @{ ok = $false; error = 'The desktop app has no sign-in.' } }; return (Save-WebSignInSettings $Data) }
+        '/api/signin-settings'  { return (Get-WebSignInSettings) }
+        '/api/signin-save'      { return (Save-WebSignInSettings $Data) }
         '/api/cert-file'        { return (Get-WebCertificateFile $Data) }
         '/api/cert-export-pfx'  { return (Export-WebPfx $Data) }
         '/api/test-connection'  { return (Invoke-WebTestConnection $Data) }
         '/api/connection-status' { return (Get-WebConnectionStatus) }
-        '/api/job-start'        { return (Start-WebCertJob $Data) }
         '/api/job-poll'         { return (Get-WebJobPoll $Data) }
         '/api/jobs'             { return (Get-WebRunningJobs) }
         '/api/permission-choice' { return (Get-WebPermissionChoice) }
@@ -1074,8 +997,6 @@ function Global:Invoke-WebApi {
         '/api/group-suggest'    { return (Find-WebGroupSuggestions $Data) }
         '/api/group-check'      { return (Test-WebGroupNames $Data) }
         '/api/icon-find'        { return (Find-WebAppIcon $Data) }
-        '/api/installed-apps'   { return (Get-WebInstalledApps) }
-        '/api/detection-from-installed' { return (Get-WebDetectionFromInstalled $Data) }
         '/api/entra-script'     { return (Get-WebEntraScript $Data) }
         '/api/installed-script' { return (Get-WebInstalledAppsScript) }
         '/api/detection-from-paste' { return (Get-WebDetectionFromPaste $Data) }
@@ -1099,8 +1020,6 @@ function Global:Invoke-WebApi {
         '/api/add-office'       { return (Invoke-WithCatalogLock { Add-WebOfficeFromDialog $Data }) }
         '/api/add-psadt'        { return (Invoke-WithCatalogLock { Add-WebPsadtApp $Data }) }
         '/api/inventory-suggestions' { return (Get-WebInventorySuggestions) }
-        '/api/unattended-status' { return (Get-WebUnattendedStatus) }
-        '/api/unattended-script' { return (New-WebUnattendedScript) }
         '/api/inventory-names'  { return (Find-WebInventoryNames) }
         '/api/unpin-fix'        { return (Repair-WebLeftoverPins) }
         '/api/weekly-digest'    { return (Send-WebWeeklyDigest) }
@@ -1154,9 +1073,6 @@ function Global:Invoke-WebApi {
         '/api/csv-import'       { return $(if ($Data.preview) { Import-WebCatalogCsv $Data } else { Invoke-WithCatalogLock { Import-WebCatalogCsv $Data } }) }
         '/api/diagnostics'      { return (Get-WebDiagnostics) }
         '/api/about'            { return (Get-WebAbout $Data) }
-        '/api/prereqs'          { return (Get-WebPrerequisites) }
-        '/api/prereq-install'   { return (Start-WebPrerequisiteInstall $Data) }
-        '/api/winget-module-install' { return (Start-WebWingetModuleInstall) }
         '/api/certs-all'        { return (Get-WebAllLocalCertificates) }
         '/api/cert-delete-local' { return (Remove-WebLocalCertificate $Data) }
         '/api/packaging'        { return (Get-WebPackaging) }

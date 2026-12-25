@@ -429,7 +429,6 @@
       <div class="btngroup" role="group" aria-label="All scripts">
         <button class="btn" id="btnScriptsSave" title="Reads every script in Intune in full - body and groups - and keeps a local copy of each. Only reads Intune.">Save local copies</button>
         <button class="btn" id="btnScriptsReload" title="Read the scripts from Intune and the local folder again">Reload</button>
-        <button class="desktoponly btn" id="btnScriptsFolder" title="Open the folder with the local copies in Explorer">Open folder</button>
       </div>
       <button class="btn primary" id="btnScriptNew" title="Write a new platform script - saved locally or created in Intune">New script</button>
     </div>
@@ -464,20 +463,16 @@
           <label>Tenant ID<input id="fTenant" spellcheck="false" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" autocorrect="off" autocapitalize="off"></label>
           <label>Client (Application) ID<input id="fClient" spellcheck="false" autocomplete="off" placeholder="00000000-0000-0000-0000-000000000000" autocorrect="off" autocapitalize="off"></label>
           <label>Certificate thumbprint
-            <span class="inputrow"><input id="fThumb" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"><button class="btn" id="btnPickCert" hidden title="Pick a certificate from this machine's certificate store" data-server-title="Pick a certificate from the server's store">Choose...</button><button class="btn" id="btnCertMenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="certMenu" title="Create, import, download or delete a certificate">Certificate &#9662;</button></span>
+            <span class="inputrow"><input id="fThumb" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"><button class="btn" id="btnPickCert" hidden title="Pick a certificate from the server's store">Choose...</button><button class="btn" id="btnCertMenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="certMenu" title="Create, import, download or delete a certificate">Certificate &#9662;</button></span>
           </label>
           <p class="certstatus" id="certStatus"></p>
           <div class="entrarow">
-            <span class="entralabel">In Entra ID <span class="muted desktoponly">(you sign in)</span></span>
+            <span class="entralabel">In Entra ID </span>
             <div class="actions">
-              <button class="btn serveronly" id="btnEntraScript" title="A script for a Windows PC: you sign in there, it adds this certificate and the API permissions to the app registration">Entra setup script...</button>
-              <button class="btn desktoponly" id="btnUpload" title="Add this certificate to the app registration in Entra ID (you sign in)">Upload this certificate</button>
-              <button class="btn desktoponly" id="btnAddPerms" title="Add the Graph application permissions to the app registration (you sign in); an admin then grants consent">Add required permissions...</button>
-              <button class="btn desktoponly" id="btnCheckCerts" title="List the certificates the app registration has in Entra ID (you sign in)">Check certificates</button>
+              <button class="btn" id="btnEntraScript" title="A script for a Windows PC: you sign in there, it adds this certificate and the API permissions to the app registration">Entra setup script...</button>
               <button class="btn" id="btnOpenEntra" title="Open the app registration's API permissions page to grant admin consent">Grant consent...</button>
             </div>
-            <p class="hint serveronly">The script runs on a Windows PC: you sign in there, it adds the certificate and the API permissions to the app registration.</p>
-            <ul class="entracerts desktoponly" id="entraCerts"></ul>
+            <p class="hint">The script runs on a Windows PC: you sign in there, it adds the certificate and the API permissions to the app registration.</p>
           </div>
           <div class="actions">
             <button class="btn primary" id="btnSave" title="Save the connection settings">Save</button>
@@ -486,7 +481,7 @@
           </div>
           <div class="result" id="testResult" hidden></div>
         </article>
-        <article class="card serveronly" id="signInCard">
+        <article class="card" id="signInCard">
           <h2>Sign-in</h2>
           <p class="sub">Who may open this app. With Microsoft, Entra ID asks for the password and the second factor (your MFA and Conditional Access rules apply) - and the history says who changed what.</p>
           <label class="chk"><input type="checkbox" id="siEntra">Sign in with Microsoft (Entra ID)</label>
@@ -533,16 +528,6 @@
           </details>
         </article>
         <!-- 2.80.56: under the setup guide - the column beside Connection stood empty. The server version brings the module in its image: nothing to check or install there. -->
-        <article class="card desktoponly">
-          <h2>Prerequisites</h2>
-          <p class="sub" id="prereqText">The Microsoft.Graph.Authentication PowerShell module, in each PowerShell this app uses.</p>
-          <ul class="prereqs" id="prereqRows"></ul>
-          <div class="actions">
-            <button class="btn" id="btnPrereqCheck" title="Look for the Microsoft Graph module in each PowerShell again">Check</button>
-            <button class="btn primary" id="btnPrereqInstall" hidden title="Install the Microsoft Graph module where it is missing (current user, from the PowerShell Gallery)">Install missing</button>
-          </div>
-          <p class="sub" data-server-text="The PowerShell modules the app needs - they come with the server version's image.">Installs from the PowerShell Gallery for your user account only - no admin rights, but internet access.</p>
-        </article>
         <article class="card" id="checklistCard" hidden>
           <h2>Setup checklist</h2>
           <ol class="checklist" id="checklist"></ol>
@@ -701,13 +686,8 @@
           </div>
           <div id="runList" class="runlist" aria-live="polite"></div>
           <ul id="healthList" class="healthlist" aria-live="polite" hidden></ul>
-          <h3 class="desktoponly">Run while nobody is signed in</h3>
-          <ul id="unattSteps" class="desktoponly healthlist"></ul>
           <div class="actions">
-            <button class="desktoponly btn" id="btnUnattScript" title="Writes a script that copies the certificate to the computer's store and sets the tasks to run whether you are signed in or not - you run it as administrator">Create the setup script</button>
-            <button class="desktoponly btn" id="btnUnattReload" title="Check again">Check again</button>
           </div>
-          <p class="desktoponly sub" id="unattNote" hidden></p>
           <h3>Every night, too</h3>
           <p class="sub">Besides releases - each only when ticked.</p>
           <h4 class="seth">Intune</h4>
@@ -716,7 +696,7 @@
           <h4 class="seth">Download apps</h4>
           <label class="chk" title="Script apps of the starter set (TeamViewer, clean-ups, settings ...): when this version of the app ships newer scripts for them (often a fix), or winget has a newer version of one that fetches the newest from its vendor (so devices with an older one update), the nightly run puts the newer scripts in, builds and sends them - in the release window. Scripts changed here are left alone; apps not in Intune yet too."><input type="checkbox" id="rpWatchScripts">Keep starter apps' scripts current</label>
           <h4 class="seth">Test tenant</h4>
-          <label class="full fieldw" title="A test tenant's catalog folder (a share both PCs reach): Winget apps here are released by themselves only in a version that is promoted there. Empty: no test tenant">Test tenant's catalog folder <span class="muted">(optional)</span><input id="rpGate" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\intune-test\app-data" data-server-placeholder="e.g. /app/data/test-tenant (a folder the server reaches)"></label>
+          <label class="full fieldw" title="A test tenant's catalog folder (a share both PCs reach): Winget apps here are released by themselves only in a version that is promoted there. Empty: no test tenant">Test tenant's catalog folder <span class="muted">(optional)</span><input id="rpGate" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. /app/data/test-tenant (a folder the server reaches)"></label>
           <div class="actions"><button class="btn primary" id="btnSaveNightly" title="Save what the nightly run does besides releases">Save</button></div>
         </article>
       </div>
@@ -732,7 +712,6 @@
           <div class="actions">
             <button class="btn" id="btnMonthly" title="Last month's report, from the nightly runs - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create last month's report</button>
             <button class="btn" id="btnWeekly" title="This week's summary of what needs a look - downloaded here as HTML, also kept in Logs\reports and sent when alerts are set up">Create this week's summary</button>
-            <button class="desktoponly btn" id="btnReports" title="Open the folder with every run's report (HTML and JSON)">Open reports folder</button>
           </div>
           <h3 class="seth">By themselves</h3>
           <label class="chk" title="On the first run of a month: last month's report (released, promoted, withdrawn, held; devices on the current version) in Logs\reports, sent by email / Teams when alerts are set up"><input type="checkbox" id="rpMonthly">Monthly report</label>
@@ -745,7 +724,7 @@
           <h2>Alerts</h2>
           <p class="sub" id="alertHint" title="After each run, a message to a Teams channel (a Workflows webhook: in the channel, ... > Workflows > &quot;Post to a channel when a webhook request is received&quot;) and/or an email, sent with Graph from a mailbox you name (the app registration needs Mail.Send).">After each run, to a Teams channel (webhook) and/or by email.</p>
           <label class="inline">Send <select id="alLevel"><option value="off">no alerts</option><option value="attention">when something needs a look - failed, on hold, ready, released or promoted</option><option value="summary">a short summary after every run - counts, and only the apps something happened to</option><option value="always">after every run, every app</option></select></label>
-          <label class="full" title="Saved on this PC and never shown again - paste a new one to change it" data-server-title="Saved on the server and never shown again - paste a new one to change it">Teams webhook address <input id="alWebhook" type="password" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
+          <label class="full" title="Saved on the server and never shown again - paste a new one to change it">Teams webhook address <input id="alWebhook" type="password" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off"></label>
           <label class="chk"><input type="checkbox" id="alClearHook">Remove the saved webhook</label>
           <div class="policy two">
             <label>Email from <span class="muted">(mailbox)</span><input id="alFrom" type="email" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. intune-reports@contoso.com"></label>
@@ -788,16 +767,7 @@
       <div class="col">
         <article class="card">
           <h2>Packaging</h2>
-          <p class="certstatus" id="pkgTool"></p>
-          <div class="row desktoponly"><label for="pkgPackager">Build packages with</label>
-            <select id="pkgPackager" title="Built in needs no download; IntuneWinAppUtil.exe is Microsoft's tool">
-              <option value="auto">Automatic - IntuneWinAppUtil.exe when it's there, built in otherwise</option>
-              <option value="builtin">Built in (no download)</option>
-              <option value="tool">IntuneWinAppUtil.exe (Microsoft's tool)</option>
-            </select></div>
-          <div class="actions desktoponly">
-            <button class="btn" id="btnGetTool" title="Download IntuneWinAppUtil.exe from Microsoft (its signature is checked)">Download packaging tool</button>
-          </div>
+          <p class="certstatus ok">Packages are built by the app itself - nothing to download.</p>
           <!-- 2.38.60: the shared package and the packages folders each in a part of their own, with their own button. -->
           <h3>Shared Winget package</h3>
           <p class="certstatus" id="pkgShared"></p>
@@ -815,17 +785,11 @@
           <p class="sub">Every night a zip of the catalog's app files in the Backups folder (the last 30 kept).</p>
           <label class="chk" title="A zip of the catalog's app files in the Backups folder, the last 30 kept"><input type="checkbox" id="rpBackup">Back up the catalog</label>
           <label class="chk subopt" data-needs="rpBackup" title="Only for a git repository you created yourself in the catalog folder: it's run with its hooks, fsmonitor and filters off, and not at all when its .git belongs to someone else"><input type="checkbox" id="rpBackupGit">... and commit the app files to the catalog folder's git repository</label>
-          <label class="full subopt fieldw" data-needs="rpBackup" title="The backup zip copied here too (the last 30 kept) - a share or another disk, so a lost server or disk keeps its catalog. Empty: only the Backups folder">... and copy it to <span class="muted">(optional, a second place)</span><input id="rpBackupCopy" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. \\fileserver\backup\intune-app-catalog" data-server-placeholder="e.g. /mnt/backup/intune-app-catalog (a folder the server reaches)"></label>
+          <label class="full subopt fieldw" data-needs="rpBackup" title="The backup zip copied here too (the last 30 kept) - a share or another disk, so a lost server or disk keeps its catalog. Empty: only the Backups folder">... and copy it to <span class="muted">(optional, a second place)</span><input id="rpBackupCopy" class="full" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. /mnt/backup/intune-app-catalog (a folder the server reaches)"></label>
           <div class="actions"><button class="btn primary" id="btnSaveBackup" title="Save the nightly backup">Save</button></div>
         </article>
       </div>
       <div class="col">
-        <article class="card desktoponly">
-          <h2>Folders</h2>
-          <p class="sub">Leave a box empty to use the default (shown greyed out).</p>
-          <div id="folderList"></div>
-          <div class="actions"><button class="btn primary" id="btnSaveFolders" title="Save the folders - empty boxes use the default">Save</button></div>
-        </article>
       </div>
     </div>
     </div>
@@ -834,8 +798,8 @@
       <div class="col">
         <article class="card">
           <h2>Diagnostics</h2>
-          <p class="sub" data-server-text="The server's setup, the catalog itself, and how it lines up with Intune. Only reads.">This machine's setup, the catalog itself, and how it lines up with Intune. Only reads.</p>
-          <div class="actions"><button class="btn" id="btnDiag" title="Check this machine, the catalog and the link to Intune - reads only" data-server-title="Check the server, the catalog and the link to Intune - reads only">Run diagnostics</button></div>
+          <p class="sub">The server's setup, the catalog itself, and how it lines up with Intune. Only reads.</p>
+          <div class="actions"><button class="btn" id="btnDiag" title="Check the server, the catalog and the link to Intune - reads only">Run diagnostics</button></div>
           <pre class="log diag" id="diagLog" tabindex="0" role="log" hidden></pre>
         </article>
       </div>
@@ -878,13 +842,6 @@
             <button class="linkbtn" type="button" data-about="security" title="How to report a security problem privately">Security policy</button>
             <button class="linkbtn" type="button" data-about="license" title="The license text">License</button>
           </div>
-        </article>
-      </div>
-      <div class="col wide">
-        <article class="card" id="aboutFoldersCard" hidden>
-          <h2>Folders</h2>
-          <p class="sub">Where this app keeps its files - Settings &gt; Storage changes them.</p>
-          <dl class="about" id="aboutFolders"></dl>
         </article>
       </div>
     </div>
@@ -947,15 +904,13 @@
   <hr>
   <div class="mhead" role="presentation">This catalog</div>
   <button role="menuitem" data-cact="reload" title="Read the catalog folder again - for changes made outside the app">Reload</button>
-  <button role="menuitem" class="desktoponly" data-cact="folder" title="Open the folder with one JSON file per app in Explorer">Open catalog folder</button>
 </div>
 <div class="menu" id="certMenu" role="menu" hidden>
-  <button role="menuitem" id="btnPickCertMenu" title="This machine's certificates: use one for the connection, or delete one you no longer need" data-server-title="The server's certificates: use one for the connection, or delete one you no longer need" data-server-text="Certificates on the server...">Certificates on this machine...</button>
-  <button role="menuitem" id="btnNewCert" title="Create a self-signed certificate on this machine for the app registration" data-server-title="Create a self-signed certificate on the server for the app registration">Create new certificate...</button>
-  <button role="menuitem" class="serveronly" id="btnPfxImport" title="Use the certificate you already have: a .pfx file with its private key">Import a .pfx...</button>
-  <button role="menuitem" class="serveronly" id="btnCerDownload" title="The chosen certificate's public part (.cer) - what the app registration in Entra ID takes">Download .cer</button>
+  <button role="menuitem" id="btnPickCertMenu" title="The server's certificates: use one for the connection, or delete one you no longer need">Certificates on the server...</button>
+  <button role="menuitem" id="btnNewCert" title="Create a self-signed certificate on the server for the app registration">Create new certificate...</button>
+  <button role="menuitem" id="btnPfxImport" title="Use the certificate you already have: a .pfx file with its private key">Import a .pfx...</button>
+  <button role="menuitem" id="btnCerDownload" title="The chosen certificate's public part (.cer) - what the app registration in Entra ID takes">Download .cer</button>
   <button role="menuitem" id="btnPfxExport" title="The chosen certificate with its private key, as a password-protected .pfx - to move the connection to another machine or keep a copy">Export with private key (.pfx)...</button>
-  <button role="menuitem" class="desktoponly" id="btnCertFolder" title="Open the folder with the exported .cer files in Explorer">Open certificates folder</button>
 </div>
 <div class="menu" id="groupMenu" role="menu" hidden>
   <button role="menuitem" data-gact="open" title="Show the group's apps and members">Open</button>
@@ -1252,8 +1207,7 @@
       <div class="formgrid">
         <section>
           <h3>Detection rule <button type="button" class="help" data-help="detection" aria-label="What is a detection rule?">?</button></h3>
-          <button type="button" class="desktoponly btn" id="btnDetFromPc" title="Pick the app from the ones installed on this PC - its MSI product code, its program file's version, or its Uninstall entry">From an app on this PC...</button>
-          <button type="button" class="btn serveronly" id="btnDetFromPaste" title="Run a small script on a Windows PC with the app installed, pick the app, paste what it copies - the detection rule is made from it">From an app on a PC...</button>
+          <button type="button" class="btn" id="btnDetFromPaste" title="Run a small script on a Windows PC with the app installed, pick the app, paste what it copies - the detection rule is made from it">From an app on a PC...</button>
           <label>Type<select id="xType"><option value="">(none - an app with a custom package needs one)</option><option value="Script">Script</option><option value="Msi">MSI product code</option><option value="File">File or folder</option><option value="Registry">Registry</option></select></label>
           <div data-det="Script"><div class="blockbar" id="detBlocks" role="group" aria-label="Detection script as blocks" hidden></div><details class="rawcmds" id="detRaw"><summary>The script <span class="muted">as Intune gets it</span></summary><label>Detection script <span class="muted">(writes output and exits 0 when installed)</span><textarea autocomplete="off" id="xScript" rows="20" class="monotext" spellcheck="false" autocorrect="off" autocapitalize="off"></textarea></label></details></div>
           <div data-det="Msi"><label>Product code<input autocomplete="off" id="xProductCode" class="mono" spellcheck="false" placeholder="{00000000-0000-0000-0000-000000000000}" autocorrect="off" autocapitalize="off"></label>
@@ -1541,19 +1495,17 @@
     <ul class="replist" id="amList"></ul>
   </section>
   <section class="asec" id="asec-list" role="tabpanel" aria-labelledby="atab-list" hidden>
-    <p class="sub desktoponly">Add many Winget apps at once: from a <code>winget export</code> file (another PC's apps - <code>winget export -o apps.json</code> there), or from the apps on this PC.</p>
-    <p class="sub serveronly">Add many Winget apps at once: from a <code>winget export</code> file - <b>Script for a PC's apps</b> makes one on a Windows PC.</p>
+    <p class="sub">Add many Winget apps at once: from a <code>winget export</code> file - <b>Script for a PC's apps</b> makes one on a Windows PC.</p>
     <div class="toolbar tight">
       <button class="btn" id="btnAlStarter" title="Apps organisations deploy - browsers, 7-Zip, a PDF reader, VLC, Java and more, by category - nothing ticked, the usual ones marked common">Recommended apps</button>
       <button class="btn" id="btnAlFile" title="A JSON file made by winget export">Choose an export file...</button>
-      <button class="btn serveronly" id="btnAlScript" title="A script for a Windows PC: winget export of that PC's apps, into a file to choose here">Script for a PC's apps...</button>
-      <button class="desktoponly btn" id="btnAlThisPc" title="Runs winget export here and lists what it finds">Read this PC's apps</button>
+      <button class="btn" id="btnAlScript" title="A script for a Windows PC: winget export of that PC's apps, into a file to choose here">Script for a PC's apps...</button>
       <input type="file" id="alFile" accept=".json,application/json" hidden>
       <span class="muted" id="alNote" aria-live="polite"></span>
     </div>
     <label class="alsearch" id="alSearchRow" hidden><span class="sr">Search the list</span><input type="search" id="alSearch" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="Search the list - name, ID, category or what it is for (e.g. pdf, vpn, lenovo)"></label>
     <label class="chk" title="Install a fixed version (winget's current one) and release new versions to the pilot groups first (with none set: to all its assigned groups at once)"><input type="checkbox" id="alManaged">Managed updates for the Winget apps (pin winget's current version)</label>
-    <div class="tablewrap" tabindex="0" aria-label="Packages in the list" data-empty="Recommended apps, an export file or this PC's apps - the packages appear here to pick from." data-server-empty="Recommended apps or an export file - the packages appear here to pick from.">
+    <div class="tablewrap" tabindex="0" aria-label="Packages in the list" data-empty="Recommended apps or an export file - the packages appear here to pick from.">
       <table class="grid" id="alGrid"><thead><tr><th class="chk"><input type="checkbox" id="alAll" aria-label="Pick every package not in the catalog"></th><th>Winget ID</th><th>In the catalog</th></tr></thead><tbody id="alRows"></tbody></table>
     </div>
   </section>
@@ -1567,16 +1519,6 @@
   </div>
   <p class="formerror" id="addError" hidden></p>
   <div class="actions end"><span class="spacer"></span><button class="btn" id="btnAddCancel">Cancel</button><button class="btn" id="btnAddSend" disabled title="Add it, build its package if it has one, then show what is ready - and send that to Intune with its groups">Add and send...</button><button class="btn primary" id="btnAddGo" disabled>Add</button></div>
-</dialog>
-
-<dialog id="dlgInstalled" class="wide" aria-labelledby="inTitle">
-  <h2 id="inTitle">Detection from an app on this PC</h2>
-  <p class="sub">Pick the app as Windows lists it here. Its detection rule is filled into the editor - check it, then save.</p>
-  <input type="search" id="inFilter" class="full" placeholder="Filter by name or publisher" aria-label="Filter the installed apps" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off">
-  <div class="tablewrap" tabindex="0" aria-label="Apps installed on this PC">
-    <table class="grid"><thead><tr><th>App</th><th>Version</th><th>Publisher</th><th><span class="sr">Use</span></th></tr></thead><tbody id="inRows"></tbody></table>
-  </div>
-  <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 
 <dialog id="dlgDevice" class="wide" aria-labelledby="dvTitle">
@@ -1828,15 +1770,15 @@
 
 <dialog id="dlgWinget" class="wide" aria-labelledby="dlgWingetTitle">
   <h2 id="dlgWingetTitle">Find a Winget package</h2>
-  <div class="toolbar tight"><input type="search" id="wgQuery" placeholder="App or publisher name" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Search winget"><button class="btn" id="btnWgSearch" title="Search winget's sources (needs winget on this machine)" data-server-title="Search winget's package index">Search</button></div>
+  <div class="toolbar tight"><input type="search" id="wgQuery" placeholder="App or publisher name" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" aria-label="Search winget"><button class="btn" id="btnWgSearch" title="Search winget's package index">Search</button></div>
   <p class="sub" id="wgNote">Searches winget's sources. Pick the package to use its ID.</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>Name</th><th>Winget ID</th><th>Version</th><th>Source</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="wgRows"></tbody></table></div>
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>
 
 <dialog id="dlgCertsLocal" class="wide" aria-labelledby="dlgCertsLocalTitle">
-  <h2 id="dlgCertsLocalTitle" data-server-text="Certificates on the server">Certificates on this machine</h2>
-  <p class="sub" data-server-text="The server's store (on its data volume). Use takes one for the connection - only one with a private key that hasn't expired can sign in. Deleting removes the certificate and its private key from the server only - Entra ID keeps its copy.">CurrentUser\My and LocalMachine\My. Use takes one for the connection - only one with a private key that hasn't expired can sign in. Deleting removes the certificate and its private key from this machine only - Entra ID keeps its copy (Check certificates there deletes that).</p>
+  <h2 id="dlgCertsLocalTitle">Certificates on the server</h2>
+  <p class="sub">The server's store (on its data volume). Use takes one for the connection - only one with a private key that hasn't expired can sign in. Deleting removes the certificate and its private key from the server only - Entra ID keeps its copy.</p>
   <div class="tablewrap short"><table class="plan"><thead><tr><th>Subject</th><th>Store</th><th>Thumbprint</th><th>Expires</th><th><span class="sr">Actions</span></th></tr></thead><tbody id="certsLocalRows"></tbody></table></div>
   <div class="actions end"><button class="btn" data-close>Close</button></div>
 </dialog>

@@ -596,10 +596,6 @@ function Global:Get-WebHealthChecks {
     $apps = @((Read-WebCatalogRecords).Apps | Where-Object { $_.managedUpdates })
     if (@($apps | Where-Object { $_.wingetId }).Count) { [void](Initialize-SharedWingetPackage) }
     if (@($apps | Where-Object { $_.wingetId }).Count -and -not (Test-Path -LiteralPath (Get-SharedPackagePath))) { & $add 'warn' "The shared Winget package (init.intunewin) is missing - Winget releases can't be created. Settings > Storage builds it." }
-    if (@($apps | Where-Object { -not $_.wingetId -and $_.autoRelease }).Count) {
-        $tool = Get-PackagingToolPath
-        if ((Get-PackagerChoice) -eq 'tool' -and (-not $tool -or -not (Test-Path -LiteralPath $tool))) { & $add 'warn' "The packaging tool (IntuneWinAppUtil.exe) is missing - custom packages can't be built. Settings > Storage downloads it, or switch to the built-in packager." }
-    }
     try {
         $root = [System.IO.Path]::GetPathRoot((Get-AppFolder -Kind Catalog))
         if ($root) { $free = (New-Object System.IO.DriveInfo($root)).AvailableFreeSpace; if ($free -lt 1GB) { & $add 'warn' "Only $([Math]::Round($free / 1MB)) MB free on $root." } }
@@ -1230,7 +1226,6 @@ function Global:Start-WebUpdateRun {
     if ($Data.planOnly) { $runArgs += '-PlanOnly' }
     try {
         $start = @{ FilePath = $exe; ArgumentList = $runArgs; PassThru = $true }
-        if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $start.WindowStyle = 'Hidden' }
         $p = Start-Process @start
         Write-Log "[INFO] Managed updates run started$(if ($Data.planOnly) { ' (plan only)' }) - process $($p.Id)."
         return @{ ok = $true; pid = $p.Id }
@@ -1238,13 +1233,9 @@ function Global:Start-WebUpdateRun {
     catch { return @{ ok = $false; error = "Couldn't start the run: $($_.Exception.Message)" } }
 }
 
-function Global:Get-WebUpdateTaskName { 'Intune App Catalog - managed updates' }
-function Global:Get-WebFastTrackTaskName { 'Intune App Catalog - fast-track updates' }
-
 function Global:Get-WebUpdateSchedule {
-    # The nightly scheduled task, if there is one: @{ supported; exists; runAt; user }.
-    # Asking Task Scheduler is slow (a second or more the first time), and Home asks on every load - kept for a
-    # minute; Set-WebUpdateSchedule forgets it.
+    # The nightly run's schedule (the server's own, Invoke-WebServerSchedule): @{ supported; exists; runAt; user; state }.
+    # Kept for a minute (Home asks on every load); Set-WebUpdateSchedule forgets it.
     $c = $Global:App.ScheduleCache
     if ($c -and ([DateTime]::UtcNow - $c.At).TotalSeconds -lt 60) { return $c.Value }
     $v = Get-WebUpdateScheduleNow
@@ -1253,156 +1244,32 @@ function Global:Get-WebUpdateSchedule {
 }
 
 function Global:Get-WebUpdateScheduleNow {
-    # The server version (the container): its own schedule (Invoke-WebServerSchedule), kept in the settings.
-    if (Test-WebServerMode) { return @{ supported = $true; exists = [bool]$Global:App.ReleasePolicy.ServerSchedule; runAt = [string]$Global:App.ReleasePolicy.RunAt; user = 'the server'; state = $(if ($Global:App.ReleasePolicy.ServerSchedule) { 'Ready' } else { '' }); server = $true; offsetMinutes = [int]([DateTimeOffset]::Now.Offset.TotalMinutes) } }
-    if (-not ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') -or -not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) { return @{ supported = $false; exists = $false } }
-    $t = Get-ScheduledTask -TaskName (Get-WebUpdateTaskName) -ErrorAction SilentlyContinue
-    if (-not $t) { return @{ supported = $true; exists = $false } }
-    $at = @($t.Triggers | Where-Object { $_.StartBoundary } | Select-Object -First 1 | ForEach-Object { ([datetime]$_.StartBoundary).ToString('HH:mm') })
-    return @{ supported = $true; exists = $true; runAt = [string]$(if ($at.Count) { $at[0] }); user = [string]$t.Principal.UserId; state = [string]$t.State }
+    # The server's own schedule (Invoke-WebServerSchedule), kept in the settings.
+    return @{ supported = $true; exists = [bool]$Global:App.ReleasePolicy.ServerSchedule; runAt = [string]$Global:App.ReleasePolicy.RunAt; user = 'the server'; state = $(if ($Global:App.ReleasePolicy.ServerSchedule) { 'Ready' } else { '' }); server = $true; offsetMinutes = [int]([DateTimeOffset]::Now.Offset.TotalMinutes) }
 }
 
 function Global:Set-WebUpdateSchedule {
     <#
-      Creates (or changes) the scheduled task that runs managed updates every
-      night at -runAt, as the signed-in user (whose certificate store holds
-      the connection's certificate), or removes it (-on false).
+      Turns the nightly run on at -runAt (HH:mm) or off (-on false) - the server's own schedule (Invoke-WebServerSchedule),
+      kept in the settings. (2.80.76: the Windows scheduled tasks went with the desktop app.)
     #>
     param($Data)
     $Global:App.ScheduleCache = $null
-    $now = Get-WebUpdateSchedule
-    $Global:App.ScheduleCache = $null
-    if (Test-WebServerMode) {
-        if ($Data.on -and [string]$Data.runAt -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { return @{ ok = $false; error = 'The time must be HH:mm (24 hours), e.g. 03:00.' } }
-        $Global:App.ReleasePolicy.ServerSchedule = [bool]$Data.on
-        if ($Data.on) {
-            $Global:App.ReleasePolicy.RunAt = [string]$Data.runAt
-            # Switched on (or moved) to a time already past today: today's run counts as done - the first run is
-            # at that time tomorrow, not within the next half minute.
-            $at = [datetime]::ParseExact("$((Get-Date).ToString('yyyy-MM-dd')) $($Data.runAt)", 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
-            if ((Get-Date) -ge $at) { $Global:App.ServerScheduleDoneToday = Get-Date }
-        }
-        try { [void](Write-SettingsFile) } catch { }
-        Write-Log "[OK] Nightly run $(if ($Data.on) { "every day at $($Global:App.ReleasePolicy.RunAt) (the server's own schedule)" } else { 'turned off' })."
-        $Global:App.ScheduleCache = $null; return @{ ok = $true; schedule = (Get-WebUpdateSchedule) }
+    if ($Data.on -and [string]$Data.runAt -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { return @{ ok = $false; error = 'The time must be HH:mm (24 hours), e.g. 03:00.' } }
+    $Global:App.ReleasePolicy.ServerSchedule = [bool]$Data.on
+    if ($Data.on) {
+        $Global:App.ReleasePolicy.RunAt = [string]$Data.runAt
+        # Switched on (or moved) to a time already past today: today's run counts as done - the first run is
+        # at that time tomorrow, not within the next half minute.
+        $at = [datetime]::ParseExact("$((Get-Date).ToString('yyyy-MM-dd')) $($Data.runAt)", 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+        if ((Get-Date) -ge $at) { $Global:App.ServerScheduleDoneToday = Get-Date }
     }
-    if (-not $now.supported) { return @{ ok = $false; error = 'Scheduled tasks are only available on Windows.' } }
-    $name = Get-WebUpdateTaskName
-    if (-not $Data.on) {
-        if ($now.exists) { Unregister-ScheduledTask -TaskName $name -Confirm:$false -ErrorAction Stop }
-        if (Get-ScheduledTask -TaskName (Get-WebFastTrackTaskName) -ErrorAction SilentlyContinue) { Unregister-ScheduledTask -TaskName (Get-WebFastTrackTaskName) -Confirm:$false -ErrorAction SilentlyContinue }
-        Write-Log "[OK] Removed the scheduled task '$name'."
-        $Global:App.ScheduleCache = $null; return @{ ok = $true; schedule = (Get-WebUpdateSchedule) }
-    }
-    $runAt = [string]$Data.runAt
-    if ($runAt -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { return @{ ok = $false; error = 'The time must be HH:mm (24 hours), e.g. 03:00.' } }
-    $script = Join-Path $Global:App.RootPath 'IntuneDeployment.ps1'
-    $exe = (Get-OwnPowerShellPath)
-    try {
-        $action = New-ScheduledTaskAction -Execute $exe -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" -RunUpdates" -WorkingDirectory $Global:App.RootPath
-        $trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($runAt, 'HH:mm', [Globalization.CultureInfo]::InvariantCulture))
-        $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 3) -MultipleInstances IgnoreNew
-        [void](Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Description 'Releases and promotes managed app updates (Intune App Catalog). Report: Logs\reports.' -Force -ErrorAction Stop)
-        # Fast-track releases are judged in hours: a second task looks at only those, every two hours (quiet when there is none).
-        $fastAction = New-ScheduledTaskAction -Execute $exe -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`" -RunUpdates -FastTrackOnly" -WorkingDirectory $Global:App.RootPath
-        $fastTrigger = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(7) -RepetitionInterval (New-TimeSpan -Hours 2)
-        $fastSettings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) -MultipleInstances IgnoreNew
-        [void](Register-ScheduledTask -TaskName (Get-WebFastTrackTaskName) -Action $fastAction -Trigger $fastTrigger -Settings $fastSettings -Description 'Promotes fast-track (urgent) app releases once they are ready (Intune App Catalog).' -Force -ErrorAction Stop)
-    }
-    catch { return @{ ok = $false; error = "Couldn't create the scheduled task: $($_.Exception.Message)" } }
-    $Global:App.ReleasePolicy.RunAt = $runAt
     try { [void](Write-SettingsFile) } catch { }
-    Write-Log "[OK] Scheduled task '$name': every day at $runAt, as $env:USERNAME."
+    Write-Log "[OK] Nightly run $(if ($Data.on) { "every day at $($Global:App.ReleasePolicy.RunAt) (the server's own schedule)" } else { 'turned off' })."
     $Global:App.ScheduleCache = $null; return @{ ok = $true; schedule = (Get-WebUpdateSchedule) }
 }
 
-# ---------------------------------------------------------------- running unattended
-
-function Global:Get-WebUnattendedStatus {
-    <#
-      Can the nightly task run while nobody is signed in? It can when the
-      task logs on without a password (S4U) and the certificate is in the
-      computer's store (LocalMachine\My) - a task without a signed-in user
-      can't use the user's own private keys. @{ supported; ready; steps }.
-    #>
-    $sch = Get-WebUpdateSchedule
-    if (-not $sch.supported) { return @{ ok = $true; supported = $false; ready = $false; steps = @([ordered]@{ done = $false; text = 'Scheduled tasks need Windows.' }) } }   # each step as the page reads them (it said "To do undefined")
-    $found = Get-WebConnectionCertificate
-    $logon = ''
-    if ($sch.exists) { try { $logon = [string](Get-ScheduledTask -TaskName (Get-WebUpdateTaskName)).Principal.LogonType } catch { } }
-    $steps = New-Object System.Collections.Generic.List[object]
-    $steps.Add([ordered]@{ done = [bool]$sch.exists; text = $(if ($sch.exists) { "The nightly task exists (every day at $($sch.runAt))." } else { 'Schedule the nightly task first (above).' }) })
-    $inMachine = [bool]($found -and $found.Store -like '*LocalMachine*')
-    $steps.Add([ordered]@{ done = $inMachine; text = $(if (-not $found) { 'The connection certificate is not on this PC.' } elseif ($inMachine) { 'The certificate is in the computer''s store (LocalMachine\My).' } else { 'The certificate is in your own store only (CurrentUser\My) - a task without a signed-in user can''t use it.' }) })
-    $s4u = $logon -eq 'S4U'
-    $steps.Add([ordered]@{ done = $s4u; text = $(if ($s4u) { 'The tasks run whether you are signed in or not (no password stored).' } else { "The tasks run only while you are signed in$(if ($logon) { " (logon: $logon)" })." }) })
-    return @{ ok = $true; supported = $true; ready = [bool]($sch.exists -and $inMachine -and $s4u); steps = $steps.ToArray() }
-}
-
-function Global:New-WebUnattendedScript {
-    <#
-      Writes a script for an administrator (Logs\unattended-setup.ps1): it
-      copies the connection certificate into the computer's store, lets
-      this user read its private key, and sets both scheduled tasks to run
-      whether the user is signed in or not (S4U - no password stored).
-      Nothing here runs it: it needs "Run as administrator".
-    #>
-    $sch = Get-WebUpdateSchedule
-    if (-not $sch.supported) { return @{ ok = $false; error = 'Scheduled tasks need Windows.' } }
-    if (-not $sch.exists) { return @{ ok = $false; error = 'Schedule the nightly task first.' } }
-    $thumb = ([string]$Global:App.GraphCertificateThumbprint) -replace '[^0-9A-Fa-f]', ''
-    if (-not $thumb) { return @{ ok = $false; error = 'Set up the connection first.' } }
-    $user = "$env:USERDOMAIN\$env:USERNAME"
-    $tasks = @((Get-WebUpdateTaskName), (Get-WebFastTrackTaskName))
-    $q = { param($s) ConvertTo-PsLiteral $s }
-    $script = @"
-# Intune App Catalog - run the nightly tasks while nobody is signed in.
-# Written by the app on $((Get-Date).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)). Run it once, in PowerShell started with "Run as administrator".
-#Requires -RunAsAdministrator
-`$ErrorActionPreference = 'Stop'
-`$thumb = $(& $q $thumb)
-`$user = $(& $q $user)
-`$tasks = @($(($tasks | ForEach-Object { & $q $_ }) -join ', '))
-
-# 1. The certificate into the computer's store (skipped when it is there already).
-if (-not (Test-Path "Cert:\LocalMachine\My\`$thumb")) {
-    `$cert = Get-Item "Cert:\CurrentUser\My\`$thumb"
-    `$pfx = Join-Path `$env:TEMP ("intunecat-" + [guid]::NewGuid().ToString('N') + '.pfx')
-    `$pw = ConvertTo-SecureString ([guid]::NewGuid().ToString('N')) -AsPlainText -Force
-    try {
-        Export-PfxCertificate -Cert `$cert -FilePath `$pfx -Password `$pw | Out-Null
-        Import-PfxCertificate -FilePath `$pfx -CertStoreLocation Cert:\LocalMachine\My -Password `$pw | Out-Null
-    }
-    catch { throw "Couldn't copy the certificate (`$(`$_.Exception.Message)). If its private key can't be exported, import the original .pfx into the computer's store (certlm.msc > Personal > Import) and run this script again." }
-    finally { Remove-Item -LiteralPath `$pfx -Force -ErrorAction SilentlyContinue }
-    Write-Host 'Copied the certificate to LocalMachine\My.'
-}
-
-# 2. This user may read its private key.
-`$machine = Get-Item "Cert:\LocalMachine\My\`$thumb"
-`$keyName = `$null
-try { `$keyName = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey(`$machine).Key.UniqueName } catch { }
-if (-not `$keyName) { try { `$keyName = `$machine.PrivateKey.CspKeyContainerInfo.UniqueKeyContainerName } catch { } }
-`$keyFile = @("`$env:ProgramData\Microsoft\Crypto\Keys\`$keyName", "`$env:ProgramData\Microsoft\Crypto\RSA\MachineKeys\`$keyName") | Where-Object { `$keyName -and (Test-Path -LiteralPath `$_) } | Select-Object -First 1
-if (`$keyFile) { icacls `$keyFile /grant "`${user}:R" | Out-Null; Write-Host "`$user may read the private key." }
-else { Write-Warning "The private key file wasn't found - in certlm.msc, right-click the certificate > All Tasks > Manage Private Keys, and give `$user Read." }
-
-# 3. The tasks run whether the user is signed in or not, without a stored password.
-`$principal = New-ScheduledTaskPrincipal -UserId `$user -LogonType S4U -RunLevel Limited
-foreach (`$t in `$tasks) {
-    if (Get-ScheduledTask -TaskName `$t -ErrorAction SilentlyContinue) { Set-ScheduledTask -TaskName `$t -Principal `$principal | Out-Null; Write-Host "Task '`$t': runs whether `$user is signed in or not." }
-}
-Write-Host 'Done. Check it once: sign out, wait for the next run (or start the task from Task Scheduler), then look at Settings > Releases > Nightly run.'
-"@
-    # In this user's own profile - not the Logs folder, which can be a share: an administrator runs this file.
-    $dir = Join-Path $(if ($env:LOCALAPPDATA) { $env:LOCALAPPDATA } else { [System.IO.Path]::GetTempPath() }) 'IntuneAppCatalog'
-    if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
-    $path = Join-Path $dir 'unattended-setup.ps1'
-    [System.IO.File]::WriteAllText($path, $script, (New-Object System.Text.UTF8Encoding($true)))
-    $hash = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
-    Write-Log "[INFO] Wrote $path (SHA256 $hash) - run it as administrator to let the nightly tasks run while nobody is signed in."
-    return @{ ok = $true; path = $path; sha256 = $hash }
-}
+# ---------------------------------------------------------------- health
 
 function Global:Get-WebHealth {
     # Settings > Managed updates > Check health now.

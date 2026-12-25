@@ -793,7 +793,7 @@ function showPkgInfo() {
     : el('span', { class: 'pkgacts' },
       el('button', { type: 'button', class: 'btn small' + (i && i.found ? '' : ' primary'), id: 'btnAppInstaller', text: i && i.found ? 'Upload another...' : 'Upload an installer or .zip...', title: 'An .msi or .exe, or a .zip of its folder - it goes into the app\'s packages folder', onclick: () => $('aInstallerFile').click() }),
       el('button', { type: 'button', class: 'btn small', id: 'btnAppFolder', text: 'Upload a folder...', title: 'A whole folder - the installer with its other files (transforms, config files); all of it goes into the package', onclick: () => $('aInstallerFolder').click() }),
-      SERVER || !(i && i.folder) ? '' : el('span', { class: 'muted', text: `or put the files in ${i.folder}` }));
+      '');
   let text;
   // 2.62.3: a script app says so even with an .exe among its files (an MCPR folder for the clean-up) - that isn't its installer.
   if (script || !i || !i.found) {
@@ -1710,7 +1710,7 @@ const catActions = {
   overview: () => !(state && state.configured) ? toast('Set up the connection in Settings first.', true) : !apps.some(a => a.hasAppId) ? toast('No app in the catalog is in Intune yet.', true) : openOverview(),
   replaceall: () => apps.some(a => (a.groups || []).length) ? openReplace({}) : toast('No app is assigned to a group.', true), retired: () => openRetired(), suggest: () => openSuggest(), matrix: () => openMatrix(), wingetcheck: () => checkWingetVersions(),
   recent: () => openActivity('changes'), undo: () => undoLast(),
-  reload: () => { loadApps(); loadState(); }, folder: () => openFolder('catalog-folder') };
+  reload: () => { loadApps(); loadState(); } };
 catMenu.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   catMenu.hidden = true; $('btnMore').setAttribute('aria-expanded', 'false');
@@ -1781,17 +1781,16 @@ async function uninstallOnSomeDevices(name) {
 }
 // 2.80.39: Reports - every report and export in one list; each item runs what its own button did.
 function openReports() {
-  const d = $('dlgReports'), server = document.documentElement.classList.contains('servermode');
+  const d = $('dlgReports');
   const item = (title, text, label, run, off) => el('li', {}, el('div', { class: 'reptext' }, el('b', { text: title }), el('span', { class: 'muted', text }), off ? el('span', { class: 'muted small', text: off }) : ''),
     el('button', { type: 'button', class: 'btn small', text: label, disabled: off || null, title: off || '', onclick: async () => { d.close(); await run(); } }));
   $('reportsList').replaceChildren(
-    item('Last month', `Released, promoted, withdrawn and held; devices on the current version - as HTML, kept ${server ? 'on the server' : 'in Logs\\reports'}.`, 'Create', () => $('btnMonthly').click()),
+    item('Last month', `Released, promoted, withdrawn and held; devices on the current version - as HTML, kept on the server.`, 'Create', () => $('btnMonthly').click()),
     item('This week', 'What needs a look: new versions waiting, failed installs, changes not sent, pinned versions gone from winget.', 'Create', () => $('btnWeekly').click()),
     item('Compliance (CSV)', 'Per app with managed updates: the pinned version, how many devices have it, whether it meets the bar, the release and its ring.', 'Download',
       async () => { if (typeof loadUpdates === 'function') { await loadUpdates(false); for (let i = 0; i < 150 && updLoading; i++) await new Promise(r => setTimeout(r, 200)); } exportUpdatesCsv((updRows || []).filter(x => x.managed)); }),
     item('Install status of every app', 'Installed, failed and pending per app, from Intune.', 'Open', () => openOverview(), !apps.some(a => a.hasAppId) ? 'No app is in Intune yet.' : ''),
-    item('The catalog (CSV)', 'Every app as one row - to read in Excel, or change and import again (More > Whole catalog > Import).', 'Download', () => exportCsv(), !apps.length ? 'The catalog is empty.' : ''),
-    server ? '' : item('Reports folder', 'Every nightly run\'s report (HTML and JSON).', 'Open', () => openFolder('reports-folder')));
+    item('The catalog (CSV)', 'Every app as one row - to read in Excel, or change and import again (More > Whole catalog > Import).', 'Download', () => exportCsv(), !apps.length ? 'The catalog is empty.' : ''));
   d.showModal();
 }
 // Apps whose App ID the connected tenant doesn't know: a banner says so, with one button for all of them.

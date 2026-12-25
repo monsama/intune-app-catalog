@@ -85,7 +85,6 @@ $('btnNewCertGo').addEventListener('click', async () => {
   $('fThumb').value = r.thumbprint; $('fThumb').dispatchEvent(new Event('input'));
   toast('Certificate created. Upload it to Entra next, then Save.');
 });
-$('btnCertFolder').addEventListener('click', () => openFolder('certificates-folder'));
 // The server version: the certificate comes as a .pfx, and its .cer goes to Entra ID by hand.
 $('btnPfxImport').addEventListener('click', () => { $('pfxFile').value = ''; $('pfxPassword').value = ''; $('pfxError').hidden = true; $('dlgPfx').showModal(); });
 $('btnPfxGo').addEventListener('click', async () => {
@@ -127,12 +126,12 @@ $('btnPfxExGo').addEventListener('click', async () => {
 });
 for (const b of document.querySelectorAll('dialog [data-close]')) b.addEventListener('click', () => b.closest('dialog').close());
 
-// jobs: Entra actions that sign the user in, in a console window of their own
+// jobs: the app's steps (Send, groups, checks ...) - each in a process of its own on the server, its output followed here
 let jobRunning = false;
 // While a step runs, the buttons that start another are off; afterwards each
 // gets back the state it had before - a button its dialog had switched off
 // (Deploy's "Done", Apply before a preview) stays off.
-const jobButtonIds = ['btnCheckCerts', 'btnUpload', 'btnAddPerms', 'btnPushGo', 'btnScriptIntune', 'btnScriptLocal', 'btnGroupSave'];
+const jobButtonIds = ['btnPushGo', 'btnScriptIntune', 'btnScriptLocal', 'btnGroupSave'];
 // Working... shows while a step runs, and between a flow's steps (2.64.1) - and goes once neither is so (2.64.3: a flow's
 // last step ended while the flow was still marked running, and nothing hid it again - it stayed at Working...).
 function refreshJobChip(stepOver = !jobRunning) {
@@ -198,7 +197,7 @@ async function runJob(body, onDone, opts = {}) {
   }
   // Taken before the request: two quick clicks must not start two steps.
   jobRunning = true;
-  const start = await api(opts.path || '/api/job-start', opts.path ? body : { ...fields(), ...body });
+  const start = await api(opts.path, body);
   if (!start.ok) {
     jobRunning = false;
     // -onStartError (2.38.85): the caller handles a refusal itself (a question to confirm) - true means no toast.
@@ -224,7 +223,7 @@ function followJob(job, onDone, opts = {}) {
   const doneTo = onDone; onDone = (ok, ...rest) => { if (onCard) runCardJob('end', ok); if (doneTo) return doneTo(ok, ...rest); };
   const extra = opts.log ? $(opts.log) : null;
   const both = t => { activity(t); if (extra) { logAppend(extra, t.endsWith('\n') ? t : t + '\n'); extra.scrollTop = extra.scrollHeight; } };
-  both(`${stamp()} ${opts.startText || 'Sign in in the window that opens...'}`);
+  both(`${stamp()} ${opts.startText || 'Started...'}`);
   let offset = 0, fails = 0, chained = 0;
   const tick = async () => {
     const r = await api('/api/job-poll', { job, offset });
@@ -262,25 +261,9 @@ function followJob(job, onDone, opts = {}) {
   return true;
 }
 
-function renderEntraCerts(certs) {
-  const thumb = fields().thumbprint.toUpperCase();
-  $('entraCerts').replaceChildren(...(certs.length ? certs.map(c => el('li', { class: c.Thumbprint === thumb ? 'match' : '' },
-    el('span', { class: 'grow' }, c.DisplayName || '(no name)', ' ', el('span', { class: 't', text: c.Thumbprint })),
-    el('span', { class: 'muted', text: 'expires ' + c.Expiry }),
-    el('button', { class: 'btn small', text: 'Delete...', onclick: async () => {
-      if (!(await ask(`Remove "${c.DisplayName}" (${c.Thumbprint}) from the app registration in Entra?\n\nAnything still signing in with it stops working.`))) return;
-      runJob({ mode: 'DeleteCert', keyId: c.KeyId }, ok => { if (ok) $('btnCheckCerts').click(); });
-    } }))) : [el('li', { text: 'No certificates in Entra yet - upload this one.' })]));
-}
-$('btnCheckCerts').addEventListener('click', () => runJob({ mode: 'Check' }, (ok, res) => { if (ok) renderEntraCerts(res.certificates || []); }));
-$('btnUpload').addEventListener('click', () => {
-  if (!fields().thumbprint) { toast('Choose or create a certificate first.', true); return; }
-  runJob({ mode: 'Upload' }, ok => { if (ok) toast('Certificate added. Allow a few minutes, then Test connection - and Save.'); });
-});
-
 // permissions
-$('btnEntraScript').addEventListener('click', () => $('btnAddPerms').click());
-$('btnAddPerms').addEventListener('click', async () => {
+// The Entra setup script (2.80.76: the only way - the desktop app's sign-in window is gone): the permissions to add first.
+$('btnEntraScript').addEventListener('click', async () => {
   const r = await api('/api/permission-choice');
   if (!r.ok) { toast(r.error, true); return; }
   const item = (p, req) => el('li', {}, el('input', { type: 'checkbox', checked: true, disabled: req, 'data-perm': p.name, 'aria-label': p.name }), el('span', {}, el('span', { class: 'n', text: p.name }), el('span', { class: 'p', text: p.purpose })));
@@ -290,25 +273,19 @@ $('btnAddPerms').addEventListener('click', async () => {
 $('btnPermsGo').addEventListener('click', async () => {
   const permissions = [...document.querySelectorAll('#permList input[data-perm]')].filter(c => c.checked).map(c => c.dataset.perm);
   $('dlgPerms').close();
-  // The server version: the same step as a script for a Windows PC (you sign in there).
-  if (SERVER) {
-    const f = fields();
-    const r = await api('/api/entra-script', { tenantId: f.tenantId, clientId: f.clientId, thumbprint: f.thumbprint, permissions });
-    if (!r.ok) { toast(r.error, true); return; }
-    saveB64File(r, 'text/plain');
-    toast('Run the script on a Windows PC (right-click > Run with PowerShell) and sign in. Then grant admin consent on the page it opens, and Test connection here.');
-    return;
-  }
-  runJob({ mode: 'AddPermissions', permissions }, ok => {
-    if (ok) { api('/api/open', { target: 'entra-permissions', clientId: fields().clientId }); toast('Added. In Entra, click "Grant admin consent", then Test connection.'); }
-  });
+  // A script for a Windows PC (you sign in there): the certificate uploaded, the permissions added.
+  const f = fields();
+  const r = await api('/api/entra-script', { tenantId: f.tenantId, clientId: f.clientId, thumbprint: f.thumbprint, permissions });
+  if (!r.ok) { toast(r.error, true); return; }
+  saveB64File(r, 'text/plain');
+  toast('Run the script on a Windows PC (right-click > Run with PowerShell) and sign in. Then grant admin consent on the page it opens, and Test connection here.');
 });
 $('btnOpenEntra').addEventListener('click', async () => {
   const r = await api('/api/open', { target: 'entra-permissions', clientId: fields().clientId });
   if (!r.ok) toast(r.error, true);
 });
 
-// ---------------------------------------------------------------- settings: guide, prerequisites, diagnostics, local certificates
+// ---------------------------------------------------------------- settings: guide, diagnostics, local certificates
 // ---- Setup guide: five steps that tick themselves off from what the app
 // knows - the fields, the certificate on this machine, and the last Test
 // connection (remembered per browser: it's guidance, not state).
@@ -329,19 +306,12 @@ function renderSetupSteps() {
       acts: [el('button', { type: 'button', class: 'btn', text: 'Open App registrations', title: 'Open the Entra admin center in your browser', onclick: async () => { const r = await api('/api/open', { target: 'entra-home' }); if (!r.ok) toast(r.error, true); } })] },
     { title: 'Copy its IDs into Connection', text: 'The Application (client) ID and the Directory (tenant) ID.', done: !!(f.tenantId && f.clientId),
       acts: [el('button', { type: 'button', class: 'btn', text: 'Go to Connection', title: 'Jump to the Tenant ID field', onclick: () => { $('fTenant').scrollIntoView({ block: 'center' }); $('fTenant').focus(); } })] },
-    // The server version: the certificate is chosen, created or imported here; Entra ID gets it (and the permissions)
-    // from the Entra setup script, run on a Windows PC.
-    ...(SERVER ? [
-      { title: 'Give it a certificate', text: 'Import the .pfx the app registration already has, or create one here.', done: certOk,
-        acts: [btn('Choose...', 'btnPickCert', 'Pick a certificate from the server\'s store'), btn('Import a .pfx...', 'btnPfxImport', 'The app registration\'s certificate, with its private key'), btn('Create new...', 'btnNewCert', 'A self-signed certificate on the server')] },
-      { title: 'Add it and the API permissions in Entra ID', text: 'The Entra setup script does both on a Windows PC (you sign in there); then an admin presses Grant admin consent.', done: !!(t.entra && t.perms),
-        acts: [btn('Entra setup script...', 'btnEntraScript', 'A script for a Windows PC: adds the certificate and the permissions'), btn('Grant consent...', 'btnOpenEntra', 'Open the API permissions page in Entra')] },
-    ] : [
-    { title: 'Give it a certificate', text: 'Use one from your user or machine store, or create one - then upload it to the app registration.', done: certOk && !!t.entra,
-      acts: [btn('Use an existing one...', 'btnPickCert', 'Pick a certificate from your user or machine store'), btn('Create new...', 'btnNewCert', 'Create a self-signed certificate on this machine'), btn('Upload to Entra', 'btnUpload', 'Add the chosen certificate to the app registration (you sign in)')] },
-    { title: 'Add the API permissions', text: 'As Application permissions (not Delegated) - then an admin presses Grant admin consent in Entra.', done: !!t.perms,
-      acts: [btn('Add required permissions...', 'btnAddPerms', 'Add the permissions to the app registration (you sign in)')] },
-    ]),
+    // The certificate is chosen, created or imported here; Entra ID gets it (and the permissions) from the Entra setup
+    // script, run on a Windows PC.
+    { title: 'Give it a certificate', text: 'Import the .pfx the app registration already has, or create one here.', done: certOk,
+      acts: [btn('Choose...', 'btnPickCert', 'Pick a certificate from the server\'s store'), btn('Import a .pfx...', 'btnPfxImport', 'The app registration\'s certificate, with its private key'), btn('Create new...', 'btnNewCert', 'A self-signed certificate on the server')] },
+    { title: 'Add it and the API permissions in Entra ID', text: 'The Entra setup script does both on a Windows PC (you sign in there); then an admin presses Grant admin consent.', done: !!(t.entra && t.perms),
+      acts: [btn('Entra setup script...', 'btnEntraScript', 'A script for a Windows PC: adds the certificate and the permissions'), btn('Grant consent...', 'btnOpenEntra', 'Open the API permissions page in Entra')] },
     { title: 'Test the connection', text: 'Signs in with the settings above and lists anything still missing.', done: !!t.all,
       acts: [btn('Test connection', 'btnTest', 'Sign in and check the permissions - nothing is changed')] },
   ];
@@ -368,26 +338,6 @@ for (const id of ['fTenant', 'fClient', 'fThumb']) $(id).addEventListener('input
 $('tileChecks').addEventListener('click', () => { showView('checks'); $('btnRunChecks').click(); });
 $('tileAdd').addEventListener('click', () => { showView('apps'); $('btnAddApp').click(); });
 $('tileDiff').addEventListener('click', () => showView('checks'));
-let prereqRows = [];
-async function checkPrereqs() {
-  $('btnPrereqCheck').disabled = true; $('prereqText').textContent = 'Checking each PowerShell (a few seconds)...';
-  const r = await api('/api/prereqs');
-  $('btnPrereqCheck').disabled = false;
-  if (!r.ok) { $('prereqText').textContent = r.error; return; }
-  prereqRows = r.rows;
-  $('prereqText').textContent = r.allInstalled ? `${r.module} is installed everywhere this app needs it.` : `${r.module} is missing in ${r.rows.filter(x => !x.version).length} PowerShell(s).`;
-  $('prereqRows').replaceChildren(...r.rows.map(x => el('li', {}, el('span', { class: 'pill fixw ' + (x.version ? 'ok' : 'err'), text: x.version ? x.version : 'missing' }), el('span', { text: x.name + (x.problem ? ' - ' + x.problem : '') }))));
-  $('btnPrereqInstall').hidden = r.allInstalled;
-}
-$('btnPrereqCheck').addEventListener('click', checkPrereqs);
-$('btnPrereqInstall').addEventListener('click', async () => {
-  const missing = prereqRows.filter(x => !x.version);
-  $('btnPrereqInstall').disabled = true;
-  const done = await runEach(missing.map(x => x.exe), exe => ({ exe }), { path: '/api/prereq-install', startText: 'Installing into ' });
-  $('btnPrereqInstall').disabled = false;
-  toast(done.length === missing.length ? 'Installed.' : 'Not everything could be installed - see Activity.', done.length < missing.length);
-  checkPrereqs(); loadState();
-});
 $('btnDiag').addEventListener('click', async () => {
   const b = $('btnDiag'); b.disabled = true; b.textContent = 'Running...';
   const log = $('diagLog'); log.hidden = false; log.replaceChildren(el('span', { class: 'info', text: 'Reading...' }));
@@ -435,11 +385,6 @@ async function loadCertsLocal() {
 // ---------------------------------------------------------------- settings: packaging, checks, folders, defaults, favourites
 let prefs = null;
 function setPkgState(p) {
-  const builtIn = p.packagerInUse === 'builtin';
-  $('pkgTool').textContent = builtIn ? `Packages are built by the app itself - nothing to download.${p.toolFound ? ' IntuneWinAppUtil.exe is there too.' : ''}`
-    : p.toolFound ? `Packaging tool found${p.toolVersion ? ' (version ' + p.toolVersion + ')' : ''}.` : 'Packaging tool (IntuneWinAppUtil.exe) not downloaded yet.';
-  $('pkgTool').className = 'certstatus ' + (builtIn || p.toolFound ? 'ok' : 'warn');
-  if (p.packager) $('pkgPackager').value = p.packager;
   // Built by itself when it's missing (start, before a send, the nightly run) - the card only says it's there, and since when.
   $('pkgShared').textContent = p.sharedFound ? `init.intunewin is ready - built ${p.sharedBuilt ? fmtWhen(p.sharedBuilt) : ''}. Every Winget app deploys with it; the app builds it again by itself if it goes missing.`
     : 'init.intunewin isn\'t there yet - the app builds it by itself before the first Winget app is sent (or Build it now).';
@@ -465,9 +410,6 @@ async function loadPrefs() {
   if (!p.ok) return;
   prefs = p;
   for (const c of document.querySelectorAll('[data-check]')) c.checked = !!p.checks[c.dataset.check];
-  $('folderList').replaceChildren(...p.folders.map(f => el('div', { class: 'folder' },
-    el('label', { text: f.label }), el('div', { class: 'why', text: f.why }),
-    el('input', { 'data-folder': f.key, value: f.chosen, placeholder: f.default, spellcheck: 'false' }))));
   const d = p.defaults;
   for (const c of document.querySelectorAll('[data-arch]')) c.checked = d.architecture.includes(c.dataset.arch);
   $('dContext').value = d.installContext; $('dOwner').value = d.defaultOwner || ''; $('dWinget').value = ['Managed', 'Winget'].includes(d.wingetInstallMethod) ? d.wingetInstallMethod : 'Managed'; dWingetSaved = $('dWinget').value;
@@ -530,7 +472,6 @@ async function savePrefs(part, okText, errEl) {
   return true;
 }
 $('btnSaveChecks').addEventListener('click', () => savePrefs({ checks: Object.fromEntries([...document.querySelectorAll('[data-check]')].map(c => [c.dataset.check, c.checked])) }, 'Saved.'));
-$('btnSaveFolders').addEventListener('click', () => savePrefs({ folders: Object.fromEntries([...document.querySelectorAll('[data-folder]')].map(i => [i.dataset.folder, i.value.trim()])) }, 'Folders saved.'));
 const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), releaseRingsText: $('releaseRings').value, releasePolicy: { Days: $('rpDays').value, MaxFailedPercent: $('rpFailed').value, MinInstalled: $('rpMin').value,
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
@@ -643,19 +584,10 @@ async function packagingSetup(what, btn) {
   toast(r.ok ? (what === 'shared' ? 'The shared Winget package (init.intunewin) is built.' : (r.message || 'Done.')) : r.error, !r.ok);
   if (r.state) setPkgState(r.state);
 }
-$('pkgPackager').addEventListener('change', async () => {
-  const r = await api('/api/prefs-save', { packager: $('pkgPackager').value });
-  if (!r.ok) { toast(r.error || 'Not saved.', true); return; }
-  const k = await api('/api/packaging'); if (k.ok) setPkgState(k);
-  toast('Packager saved.');
-});
-$('btnGetTool').addEventListener('click', () => packagingSetup('tool', 'btnGetTool'));
-
 $('btnBuildShared').addEventListener('click', () => packagingSetup('shared', 'btnBuildShared'));
 
 // ---------------------------------------------------------------- managed updates: the nightly run
 async function loadUpdateRuns() {
-  loadUnattended();
   const r = await api('/api/update-runs');
   if (!r.ok) return;
   const sch = r.schedule || {};
@@ -692,7 +624,6 @@ function serverTimeNote(sch) {
 }
 function showTime(hhmm) { const m = /^(\d{1,2}):(\d{2})$/.exec(String(hhmm || '')); if (!m) return hhmm; const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
 $('btnRunReload').addEventListener('click', loadUpdateRuns);
-$('btnReports').addEventListener('click', () => openFolder('reports-folder'));
 $('btnAllReports').addEventListener('click', () => openReports());
 for (const [id, planOnly] of [['btnRunNow', false], ['btnRunPlan', true]]) $(id).addEventListener('click', async () => {
   if (!planOnly && !(await ask('Run managed updates now?\n\nAs the nightly run: promotes ready version in pilots and releases new winget versions - each only if its switch is on. It runs in its own window-less process; Reload shows the report.', { ok: 'Run now', danger: false }))) return;
@@ -710,7 +641,7 @@ $('btnUnschedule').addEventListener('click', async () => {
   toast(r.ok ? 'Scheduled task removed.' : r.error, !r.ok); loadUpdateRuns();
 });
 
-// ---------------------------------------------------------------- health, monthly report, running unattended
+// ---------------------------------------------------------------- health, monthly and weekly report
 const healthItem = (level, text) => el('li', { class: 'hl ' + level }, el('span', { class: 'pill fixw ' + (level === 'ok' ? 'ok' : level === 'warn' ? 'warn' : level === 'failed' ? 'err' : 'muted'), text: level === 'ok' ? 'OK' : level === 'warn' ? 'Look' : level === 'failed' ? 'Problem' : 'To do' }), ' ' + text);
 $('btnHealth').addEventListener('click', async () => {
   const b = $('btnHealth'); b.disabled = true; $('healthList').hidden = false; $('healthList').replaceChildren(el('li', { class: 'muted', text: 'Checking...' }));
@@ -726,7 +657,7 @@ $('btnMonthly').addEventListener('click', async () => {
     const save = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([r.html], { type: 'text/html' })); a.download = r.name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000); };
     // 2.38.20: the report comes to the browser too - downloaded at once (Logs\reports is out of reach on the server).
     if (r.ok && r.html) save();
-    toast(r.ok ? `Report for ${r.month} downloaded (${r.name})${SERVER ? '' : ' - also in ' + r.path}${r.sent.length ? ' and sent (' + r.sent.join(', ') + ')' : ''}.${r.error ? ' Sending failed: ' + r.error : ''}` : r.error, !r.ok || !!r.error, r.ok && r.html ? [{ label: 'Download again', run: save }] : []);
+    toast(r.ok ? `Report for ${r.month} downloaded (${r.name})${r.sent.length ? ' and sent (' + r.sent.join(', ') + ')' : ''}.${r.error ? ' Sending failed: ' + r.error : ''}` : r.error, !r.ok || !!r.error, r.ok && r.html ? [{ label: 'Download again', run: save }] : []);
   } finally { b.disabled = false; }
 });
 // 2.64.0: the weekly summary now - as the monthly report: downloaded, kept, sent when alerts are set up.
@@ -738,20 +669,6 @@ $('btnWeekly').addEventListener('click', async () => {
     toast(r.ok ? `Summary for ${r.week} downloaded (${nWord(r.count, 'item')})${r.sent.length ? ' and sent (' + r.sent.join(', ') + ')' : ''}.${r.error ? ' Sending failed: ' + r.error : ''}` : r.error, !r.ok || !!r.error);
   } finally { b.disabled = false; }
 });
-async function loadUnattended() {
-  const r = await api('/api/unattended-status');
-  if (!r.ok) return;
-  $('unattSteps').replaceChildren(...(r.steps || []).map(s => healthItem(s.done ? 'ok' : 'todo', s.text)));
-  setEnabled($('btnUnattScript'), r.supported && !r.ready, r.ready ? 'Everything is set already.' : 'Scheduled tasks need Windows.');
-}
-$('btnUnattReload').addEventListener('click', loadUnattended);
-$('btnUnattScript').addEventListener('click', async () => {
-  const r = await api('/api/unattended-script', {});
-  if (!r.ok) { toast(r.error, true); return; }
-  $('unattNote').hidden = false;
-  $('unattNote').replaceChildren(`Written to ${r.path}. Open PowerShell with "Run as administrator" and run it once: `, el('code', { text: `& '${r.path.replace(/'/g, "''")}'` }), ' - then Check again.');
-});
-
 // ---------------------------------------------------------------- permissions: granted vs used
 // From Home, Getting started or a page that hit a missing permission: Settings > Connection, the check run at once.
 function checkPermissionsNow() { showSettings('connection'); $('btnPermCheck').click(); $('btnPermCheck').scrollIntoView({ block: 'center' }); }
@@ -772,7 +689,6 @@ $('btnPermCheck').addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- sign-in (the server version): Sign in with Microsoft
 async function loadSignIn() {
-  if (!SERVER) return;
   const r = await api('/api/signin-settings');
   if (!r.ok) return;
   $('siEntra').checked = !!r.entra; $('siGroup').value = r.groupName || r.groupId || ''; $('siPassword').checked = r.allowPassword !== false;
@@ -814,16 +730,7 @@ async function loadAbout(checkNow) {
   const r = await api('/api/about', checkNow ? { checkNow: true } : {});
   if (!r || !r.ok) { $('aboutFacts').replaceChildren(el('dd', { text: (r && r.error) || 'Couldn\'t read the details.' })); return; }
   aboutInfo = r;
-  aboutRows($('aboutFacts'), [['Version', r.version], ['Runs as', r.server ? 'Server (Docker container)' : 'Desktop app on this PC'], ['PowerShell', r.powershell], ['System', r.os], ['Catalog', `${r.apps} app${r.apps === 1 ? '' : 's'}`]]);
-  $('aboutFoldersCard').hidden = !(r.folders || []).length;
-  aboutRows($('aboutFolders'), (r.folders || []).map(f => [f.label, f.path]), 'path');
-  // Long paths break at their separators, not in the middle of a folder name (2.38.41).
-  // Long paths (2.44.0): the start and the last folders, the middle cut - the whole path in the tooltip, and a copy button.
-  for (const dd of $('aboutFolders').querySelectorAll('dd.path')) {
-    const t = dd.textContent, parts = t.split(/(?<=[\\/])/), short = parts.length > 5 + (t.startsWith('\\\\') ? 2 : 0) ? parts.slice(0, t.startsWith('\\\\') ? 4 : 2).join('') + '…' + (t.includes('\\') ? '\\' : '/') + parts.slice(-2).join('') : t;
-    dd.title = t;
-    dd.replaceChildren(el('span', { class: 'pathtext', text: short }), el('button', { type: 'button', class: 'btn ghost iconbtn pathcopy', 'aria-label': `Copy ${t}`, title: 'Copy the full path', text: '⧉', onclick: async () => { try { await navigator.clipboard.writeText(t); toast('Copied the path.'); } catch (e) { toast('Could not copy - select the path in its tooltip.', true); } } }));
-  }
+  aboutRows($('aboutFacts'), [['Version', r.version], ['Runs as', 'Server (Docker container)'], ['PowerShell', r.powershell], ['System', r.os], ['Catalog', `${r.apps} app${r.apps === 1 ? '' : 's'}`]]);
   showAboutUpdate(r.update);
 }
 $('btnAboutCheck').addEventListener('click', async () => {
@@ -834,7 +741,7 @@ $('btnAboutRelease').addEventListener('click', () => api('/api/open', { target: 
 for (const b of document.querySelectorAll('[data-about]')) b.addEventListener('click', async () => { const r = await api('/api/open', { target: b.dataset.about }); if (!r.ok) toast(r.error || 'Could not open the browser.', true); });
 $('btnAboutCopy').addEventListener('click', async () => {
   if (!aboutInfo) return;
-  const a = aboutInfo, text = `Intune App Catalog ${a.version}\n${a.server ? 'Server (Docker)' : 'Desktop'} - PowerShell ${a.powershell}\n${a.os}\nCatalog: ${nWord(a.apps, 'app')}`;
+  const a = aboutInfo, text = `Intune App Catalog ${a.version}\nServer (Docker) - PowerShell ${a.powershell}\n${a.os}\nCatalog: ${nWord(a.apps, 'app')}`;
   try { await navigator.clipboard.writeText(text); toast('Copied the details.'); } catch (e) { toast('Couldn\'t copy - select the text instead.', true); }
 });
 // The update groups' name, shown for an example app as it is typed (2.38.102).
