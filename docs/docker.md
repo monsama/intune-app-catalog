@@ -10,7 +10,7 @@ shared HTTPS proxy.
 On the server that runs NOBS Inventory (Docker Engine with the Compose plugin):
 
     git clone https://github.com/monsama/intune-app-catalog /opt/intune-app-catalog && cd /opt/intune-app-catalog
-    sudo ICA_HOST=apps.example.ch ./deploy-ica.sh
+    sudo ICA_HOST=apps.example.ch ./deploy.sh
 
 The script
 
@@ -24,7 +24,7 @@ The script
 The DNS name must point at the server. The site uses the proxy's default certificate until it has its own -
 NOBS Inventory's `sudo ./scripts/install-cert.sh intune-catalog /path/to/apps.pem` installs one.
 
-Without NOBS Inventory's proxy: `sudo ./deploy-ica.sh --no-proxy`, and forward `https://<name>` to
+Without NOBS Inventory's proxy: `sudo ./deploy.sh --no-proxy`, and forward `https://<name>` to
 `intune-app-catalog:8080` on the Docker network `nobs-proxy` from the proxy you have.
 
 ## First steps
@@ -110,7 +110,7 @@ and refreshed every 6 hours.
 | --- | --- |
 | Update | `sudo ./scripts/update.sh` (git pull, backup, that version's image; goes back when it isn't healthy) |
 | Update to a release | `sudo ./scripts/update.sh 2.28.1` |
-| Back up | `sudo ./scripts/backup-ica.sh` -> `backup/intune-app-catalog-<time>.tar.gz` (the newest 5 are kept - `ICA_BACKUP_KEEP` - none older than 14 days; built .intunewin packages are left out, the app builds them again) - it holds the certificate's private key: keep it private |
+| Back up | `sudo ./scripts/backup.sh` -> `backup/intune-app-catalog-<time>.tar.gz` (the newest 5 are kept - `ICA_BACKUP_KEEP` - none older than 14 days; built .intunewin packages are left out, the app builds them again) - it holds the certificate's private key: keep it private |
 | Logs | `docker compose logs -f app`; the app's own: `docker exec intune-app-catalog ls /app/data/logs` |
 | Test a build | `./scripts/docker-smoke.sh` (builds, starts, checks sign-in, takeover, names, winget's index) |
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.78
+
+- The server's other scripts have the same names as the other apps too: `deploy.sh` (was `deploy-ica.sh`) and `scripts/backup.sh` (was `scripts/backup-ica.sh`). The old names still work for a while: they say the new name and run it. A `git pull` on the server brings them.
+
 ## 2.80.77
 
 - The server's update script is `scripts/update.sh` - the same name as the other apps (it was `update-ica.sh`). `update-ica.sh` still works for a while: it says the new name and runs `update.sh`. The server gets the new name with a `git pull` (or `sudo ./scripts/update-ica.sh` without a version, which pulls first).

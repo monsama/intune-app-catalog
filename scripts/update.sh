@@ -2,18 +2,18 @@
 # update.sh - Intune App Catalog to another release (default: the version in the code after git pull).
 #   sudo ./scripts/update.sh            git pull, then the image of that version
 #   sudo ./scripts/update.sh 2.28.1     that version's image
-# Backs the data up first (scripts/backup-ica.sh); goes back to the image that was running when the new one isn't healthy.
+# Backs the data up first (scripts/backup.sh); goes back to the image that was running when the new one isn't healthy.
 set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 info() { echo "[INFO]  $*"; }
 fail() { echo "[ERROR] $*" >&2; exit 1; }
-[ -f .env ] || fail "No .env here - run deploy-ica.sh first."
+[ -f .env ] || fail "No .env here - run deploy.sh first."
 if [ -z "${1:-}" ]; then git pull --ff-only; fi
 VERSION="${1:-$(grep -oE 'AppVersion = "[0-9.]+"' code/Private/AppState.ps1 | grep -oE '[0-9.]+')}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Not a version: $VERSION"
 OLD="$(grep '^ICA_IMAGE=' .env | cut -d= -f2-)"
 NEW="ghcr.io/monsama/intune-app-catalog:$VERSION"
-./scripts/backup-ica.sh
+./scripts/backup.sh
 BACKUP="$(ls -1t backup/intune-app-catalog-*.tar.gz 2>/dev/null | head -1)"
 # The release's image only: a failed pull stops here (a local build of this checkout isn't that release).
 docker pull "$NEW" || fail "$NEW could not be pulled - nothing was changed."

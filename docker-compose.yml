@@ -1,6 +1,6 @@
-# Intune App Catalog - the server version. Generated values live in ./secrets and .env (see deploy-ica.sh).
+# Intune App Catalog - the server version. Generated values live in ./secrets and .env (see deploy.sh).
 # HTTPS comes from the shared proxy of NOBS Inventory (nobs-proxy, its own Compose project): this app joins its network
-# and has a site file there (proxy/sites/intune-catalog.caddy), written by deploy-ica.sh.
+# and has a site file there (proxy/sites/intune-catalog.caddy), written by deploy.sh.
 name: intune-app-catalog
 
 services:
