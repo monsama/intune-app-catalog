@@ -1192,6 +1192,7 @@ function Global:Invoke-WebApi {
         '/api/device-sync'      { return (Invoke-WebSyncDevice $Data) }
         '/api/device-summary-start' { return (Start-WebDeviceLogSummary $Data) }
         '/api/device-summary'   { return (Get-WebDeviceLogSummary $Data) }
+        '/api/device-retry'     { return (Start-WebDeviceRetry $Data) }
         '/api/group-reach'      { return (Get-WebGroupReach $Data) }
         '/api/user-apps'        { return (Get-WebUserApps $Data) }
         '/api/sync-devices'     { return (Invoke-WebSyncReleaseDevices -Name ([string]$Data.name)) }

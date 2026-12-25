@@ -1071,6 +1071,23 @@ try {
         } finally { ask = keepAsk; window.open = wo; Object.defineProperty(navigator, 'clipboard', { value: clip, configurable: true }); }
       });
       check(help.title === 'Help the user of PC-9' && help.facts && /ABC123/.test(help.first) && /(Ctrl \+ Windows key \+ Q|Strg \+ Windows-Taste \+ Q)/.test(help.first) && help.opened.includes('mdmDeviceId/d9') && help.bad === '', `${label}: a device's page - Help the user... walks through Quick Assist, copies the message with the code, opens Remote Help in Intune; a wrong code copies nothing (2.80.30)`, JSON.stringify(help));
+      // 2.80.74: Retry now - asks first, then a platform script for that device and app; Copy script copies the reset script
+      // as before; without a device ID only the copy.
+      const rnow = await page.evaluate(async () => {
+        const keep = api, keepAsk = ask, clip = navigator.clipboard, sent = []; let asked = '', copied = '', answer = true;
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async t => { copied = t; } }, configurable: true });
+        api = (path, body) => { sent.push(path + ':' + JSON.stringify(body)); return path === '/api/device-retry' ? Promise.resolve({ ok: true, synced: true }) : keep(path, body); };
+        ask = async t => { asked = t; return answer; };
+        const a = { name: 'ZZ App', appId: 'aaaaaaaa-0000-4000-8000-0000000000aa' };
+        try {
+          await retryNow(a, { device: 'PC-R', deviceId: 'abab0000-0000-4000-8000-000000000007' });
+          const first = sent.slice(); answer = 'alt'; await retryNow(a, { device: 'PC-R', deviceId: 'abab0000-0000-4000-8000-000000000007' });
+          const copiedOnAlt = copied; copied = ''; answer = false; await retryNow(a, { device: 'PC-R', deviceId: 'abab0000-0000-4000-8000-000000000007' });
+          const cancelled = sent.length === first.length && !copied; asked = ''; await retryNow(a, { device: 'PC-X' });
+          return { title: asked === '' , first: first.join('|'), copiedOnAlt: /Restart-Service -Name IntuneManagementExtension/.test(copiedOnAlt), cancelled, noIdCopied: /aaaaaaaa-0000-4000-8000-0000000000aa/.test(copied) };
+        } finally { api = keep; ask = keepAsk; Object.defineProperty(navigator, 'clipboard', { value: clip, configurable: true }); }
+      });
+      check(rnow.first === '/api/device-retry:{"id":"abab0000-0000-4000-8000-000000000007","appId":"aaaaaaaa-0000-4000-8000-0000000000aa","app":"ZZ App"}' && rnow.copiedOnAlt && rnow.cancelled && rnow.title && rnow.noIdCopied, `${label}: Retry now - a platform script for that device and app after asking; Copy script copies; cancelled sends nothing; no device ID only copies`, JSON.stringify(rnow));
       // 2.77.0: the device page's Sync now - asks this device by its Intune ID, once; the next device has it again.
       const dsync = await page.evaluate(async () => {
         const keep = api, sent = [];
