@@ -3,7 +3,7 @@ name: release
 # Tag a commit to publish a release:
 #   git tag v1.3 && git push origin v1.3
 # A release is its entry on GitHub (the changelog) and the server version's image on ghcr.io - the only version
-# (2.80.76: the Windows desktop app's zip is gone). Servers update with scripts/update-ica.sh <version>.
+# (2.80.76: the Windows desktop app's zip is gone). Servers update with scripts/update.sh <version>.
 on:
   push:
     tags:
@@ -52,7 +52,7 @@ jobs:
           body: |
             See [CHANGELOG.md](https://github.com/monsama/intune-app-catalog/blob/main/CHANGELOG.md) for what changed.
 
-            The server version's image is `ghcr.io/monsama/intune-app-catalog:${{ steps.version.outputs.version }}` (without the v) - update a server with `./scripts/update-ica.sh <version>` (see docs/docker.md).
+            The server version's image is `ghcr.io/monsama/intune-app-catalog:${{ steps.version.outputs.version }}` (without the v) - update a server with `./scripts/update.sh <version>` (see docs/docker.md).
           draft: false
           # A test build ("v2.38.34-test") never becomes the latest release the README links to.
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}

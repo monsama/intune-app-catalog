@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.77
+
+- The server's update script is `scripts/update.sh` - the same name as the other apps (it was `update-ica.sh`). `update-ica.sh` still works for a while: it says the new name and runs `update.sh`. The server gets the new name with a `git pull` (or `sudo ./scripts/update-ica.sh` without a version, which pulls first).
+
 ## 2.80.76
 
 - **The server version (Docker) is the only version.** The Windows desktop variant - IntuneDeployment.ps1 started on a PC, with its app window - is gone; the server version never used its parts. Nothing the server version does changes. Gone with it:
