@@ -69,28 +69,13 @@ $staleId = [guid]::NewGuid().ToString('N')
 $staleRec = Join-Path $jobDir "$staleId.json"
 Set-Content -LiteralPath $staleRec -Value (@{ id = $staleId; mode = 'Create ZZ Stale Step'; step = 'createapp'; result = (Join-Path ([System.IO.Path]::GetTempPath()) ".intunepkg_createapp_result_$staleId.json"); log = ''; cleanup = @(); after = @{ Kind = 'deploy'; AppName = 'ZZ Stale Step' }; historyApps = @('ZZ Stale Step'); pid = 0; procStart = 0; owner = 0; started = (Get-Date).ToString('o') } | ConvertTo-Json -Compress) -Encoding UTF8
 
-$startArgs = @{
-    FilePath               = $hostExe
-    ArgumentList           = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$entry`"", '-Web', '-NoBrowser')
-    RedirectStandardOutput = $outFile
-    PassThru               = $true
-}
-# -WindowStyle exists only on Windows.
-if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $startArgs.WindowStyle = 'Hidden' }
-$proc = Start-Process @startArgs
+. (Join-Path $PSScriptRoot 'TestServer.ps1')
+# 2.80.76: the server version, signed in (the only version) - the address and the session's token as before.
+$started = Start-IcaTestServer -HostExe $hostExe -Entry $entry -OutFile $outFile
+$proc = $started.Proc; $url = $started.Url; $token = $started.Token
 
 try {
-    # The server prints "Open:  http://127.0.0.1:<port>/#t=<token>" once it listens.
-    $url = $null
-    $deadline = (Get-Date).AddSeconds(90)
-    while (-not $url -and (Get-Date) -lt $deadline -and -not $proc.HasExited) {
-        Start-Sleep -Milliseconds 500
-        if (Test-Path -LiteralPath $outFile) {
-            $m = Select-String -LiteralPath $outFile -Pattern 'Open:\s+(http://127\.0\.0\.1:\d+)/#t=([0-9a-f]{32})' | Select-Object -First 1
-            if ($m) { $url = $m.Matches[0].Groups[1].Value; $token = $m.Matches[0].Groups[2].Value }
-        }
-    }
-    Check ([bool]$url) 'the server starts and prints its address' "(exited: $($proc.HasExited); output: $(if (Test-Path $outFile) { Get-Content $outFile -Raw }))"
+    Check ([bool]$url) 'the server starts and its admin signs in' "(exited: $($proc.HasExited); output: $(if (Test-Path $outFile) { Get-Content $outFile -Raw }))"
     if (-not $url) { throw 'no server' }
 
     function Invoke-Raw {
@@ -103,6 +88,8 @@ try {
             $head = "$Method $Path HTTP/1.1`r`nHost: $(if ($HostHeader) { $HostHeader } else { "127.0.0.1:$port" })`r`n"
             if ($Origin) { $head += "Origin: $Origin`r`n" }
             if ($ContentType) { $head += "Content-Type: $ContentType`r`n" }
+            # The server version reads a body over 4 KB only for the open session (its token in X-ICA-Session).
+            if ($token) { $head += "X-ICA-Session: $token`r`n" }
             $head += "Content-Length: $($bodyBytes.Length)`r`nConnection: close`r`n`r`n"
             $stream = $client.GetStream()
             $headBytes = [Text.Encoding]::ASCII.GetBytes($head)
@@ -171,7 +158,7 @@ try {
     Check ($choice.ok -and @($choice.required.name) -contains 'DeviceManagementApps.ReadWrite.All') 'permission choice: the required permissions'
     Check ((Invoke-Api '/api/open' @{ target = 'calc.exe' }).ok -eq $false) 'open: only its fixed targets'
     $folderOpen = Invoke-Api '/api/open' @{ target = 'scripts-folder' }
-    Check (($folderOpen.ok -and $folderOpen.path) -or (-not $folderOpen.ok -and $folderOpen.error -like '*Explorer*')) 'open: a folder button answers with the folder it opened, or why it could not - never silence' ($folderOpen | ConvertTo-Json -Compress)
+    Check (-not $folderOpen.ok -and $folderOpen.error) 'open (2.80.76): no folder is opened on the server - said why, never silence' ($folderOpen | ConvertTo-Json -Compress)
     Check ((Invoke-Api '/api/job-start' @{ mode = 'Anything'; tenantId = 'x'; clientId = 'y' }).ok -eq $false) 'job-start: only the known actions'
     Check ((Invoke-Api '/api/no-such-thing').error -eq 'unknown') 'an unknown route says so'
     $conn = Invoke-Api '/api/connection-status'
@@ -302,7 +289,7 @@ try {
         $client = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $port)
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes($body)
-            $head = [Text.Encoding]::ASCII.GetBytes("POST /api/checks-fix HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+            $head = [Text.Encoding]::ASCII.GetBytes("POST /api/checks-fix HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nX-ICA-Session: $token`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
             $stream = $client.GetStream(); $stream.Write($head, 0, $head.Length); $stream.Write($bytes, 0, $bytes.Length); $stream.Flush()
             $text = (New-Object System.IO.StreamReader($stream)).ReadToEnd()
             $text.Substring($text.IndexOf("`r`n`r`n") + 4) | ConvertFrom-Json
@@ -561,7 +548,7 @@ try {
     Check ((@($clrFile.metadata.clearedFields) -join ',') -eq 'owner') 'editor: an emptied Owner is remembered for the next send - notes, never set, is not' ($clrFile.metadata | ConvertTo-Json -Compress)
     [void](Invoke-Api '/api/app-remove' @{ name = 'ZZClear' })
     $ab = Invoke-Api '/api/about' @{}
-    Check ($ab.ok -and $ab.version -match '^\d+\.\d+\.\d+' -and $ab.powershell -and @($ab.folders).Count -ge 3) 'about: version, PowerShell and the folders' ($ab | ConvertTo-Json -Compress -Depth 4)
+    Check ($ab.ok -and $ab.version -match '^\d+\.\d+\.\d+' -and $ab.powershell -and $ab.server -and $ab.os) 'about: version, PowerShell, the server and its system' ($ab | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/open' @{ target = 'changelog-x' }).ok) 'about: only the fixed project pages open'
     Check (-not (Invoke-Api '/api/winget-search' @{ q = 'a' }).ok) 'winget search: a one-letter search is refused'
     Check (-not (Invoke-Api '/api/checks-fix' @{ action = 'SetWingetId'; catalogName = $rn; value = 'bad id"; calc' }).ok) 'checks fix: a Winget ID winget would not accept is refused'
@@ -1277,14 +1264,14 @@ try {
     Check ($pl.ok -and @($pl.items).Count -eq 2 -and @($pl.items | Where-Object { $_.id -eq 'Vendor.ZZNew' -and -not $_.inCatalog }).Count -eq 1) 'from a list: a winget export file''s packages, each marked in the catalog or not' ($pl | ConvertTo-Json -Compress -Depth 3)
     # 2.38.10: a certificate exported with its private key - a long password, and the same certificate comes back.
     $px = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = ('CD' * 20); password = 'a-long-enough-pw' }
-    Check (-not $px.ok -and $px.error -like '*Only the connection*') '.pfx export: an unknown certificate is refused' ($px | ConvertTo-Json -Compress)
-    # 2.38.12: on a PC only the connection's certificate - not the user's own (mail, VPN, code signing) in the same store.
-    if ($IsLinux) {
-        $nc = Invoke-Api '/api/cert-new' @{ subject = 'ZZ Export Test' }
-        $pxOther = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = $nc.thumbprint; password = 'a-long-enough-pw' }
-        Check ($nc.ok -and -not $pxOther.ok -and $pxOther.error -like "*Only the connection*") '.pfx export: on a PC, a certificate that isn''t the connection''s is refused' ($pxOther | ConvertTo-Json -Compress)
-        if ($nc.ok) { [void](Invoke-Api '/api/cert-delete-local' @{ thumbprint = $nc.thumbprint; store = 'CurrentUser' }) }
-    }
+    Check (-not $px.ok -and $px.error -like '*No certificate with that thumbprint*') '.pfx export: an unknown certificate is refused' ($px | ConvertTo-Json -Compress)
+    # The server's store holds only certificates made or imported here (2.80.76: the PC's "only the connection's" rule is
+    # gone with the desktop version) - a new one is exported with its key, with a long password.
+    $nc = Invoke-Api '/api/cert-new' @{ subject = 'ZZ Export Test' }
+    $pxNew = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = $nc.thumbprint; password = 'a-long-enough-pw' }
+    $pxShort = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = $nc.thumbprint; password = 'short' }
+    Check ($nc.ok -and $pxNew.ok -and $pxNew.file -and -not $pxShort.ok) '.pfx export: a certificate made here leaves with its key - with a long password only' ($pxShort | ConvertTo-Json -Compress)
+    if ($nc.ok) { [void](Invoke-Api '/api/cert-delete-local' @{ thumbprint = $nc.thumbprint; store = 'CurrentUser' }) }
     # 2.38.13: Add apps > Microsoft Store - the search wants 2 characters, like winget's.
     $ss = Invoke-Api '/api/store-search' @{ q = 'x' }
     Check (-not $ss.ok -and $ss.error -like '*at least 2*') 'store search: too short a query is refused' ($ss | ConvertTo-Json -Compress)
@@ -1484,9 +1471,10 @@ try {
     $removed = Invoke-Api '/api/app-remove' @{ name = "$testName renamed" }
     Check ($removed.ok -and @((Invoke-Api '/api/catalog').apps.name) -notcontains "$testName renamed") 'editor: remove takes it out of the catalog'
 
-    # Quit stops it
-    [void](Invoke-Api '/api/quit')
-    Check ($proc.WaitForExit(15000)) 'quit stops the server'
+    # The server version has no Quit (the container runs until it is stopped).
+    $q = Invoke-Api '/api/quit'
+    Check (-not $q.ok -and -not $proc.HasExited) 'Quit is refused - the server runs until it is stopped'
+    Stop-IcaTestServer $proc
 }
 finally {
     if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }
