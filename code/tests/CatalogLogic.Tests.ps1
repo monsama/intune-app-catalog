@@ -4515,6 +4515,10 @@ Write-Host ""
     $script:idxRows = @([pscustomobject]@{ id = 'Vendor.One'; name = 'One'; version = '1.0' })
     $one = @(Find-WingetClientPackage -Query 'one')
     Assert-True ($one.Count -eq 1 -and $one[0].Id -eq 'Vendor.One') "winget index: one package found is one row"
+    # 2.80.75: a package renamed since - found by the name devices report, its newest version under any name.
+    function Global:Invoke-WingetIndexQuery { param($Sql) if ($Sql -match 'lower\(i\.id\) IN') { @([pscustomobject]@{ id = 'RealVNC.VNCViewer'; version = '6.22.826' }, [pscustomobject]@{ id = 'RealVNC.VNCViewer'; version = '7.15.1.18' }) } else { @([pscustomobject]@{ id = 'RealVNC.VNCViewer'; name = 'VNC Viewer'; version = '6.22.826' }, [pscustomobject]@{ id = 'RealVNC.VNCViewer'; name = 'VNC Viewer'; version = '6.10.0' }, [pscustomobject]@{ id = 'Other.Two'; name = 'Two'; version = '1.0' }, [pscustomobject]@{ id = 'Third.Two'; name = 'Two'; version = '2.0' }) } }
+    $byName = Find-WingetIndexByNames -Names @('VNC Viewer', 'Two')
+    Assert-True ($byName['vnc viewer'].Id -eq 'RealVNC.VNCViewer' -and $byName['vnc viewer'].Version -eq '7.15.1.18' -and -not $byName.ContainsKey('two')) "winget index by names: a renamed package's newest version under any name (7.15, not 6.22 under the old name); a name two packages have left out"
     # 2.80.43: a plain value over more lines (no quotes) is read whole - eDrawings' description stopped after its first line.
     $ml = ConvertFrom-WingetManifestYaml @"
 PackageIdentifier: Vendor.Draw

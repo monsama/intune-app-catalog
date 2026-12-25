@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.75
+
+- Apps > Software: "x in winget" was the OLDEST version of the package winget lists under that name, since 2.80.27 (the comparison the wrong way round) - "1.60.33 in winget" for Logitech Presentation (2.10.34). Now the newest, and by the package's newest version under any of its names - a package renamed since kept its old versions under the name devices report: "6.22 in winget" for VNC Viewer (7.15), "1.3.8.1" for UltraVNC (1.8.3.2), "96.0" for Firefox.
+
 ## 2.80.74
 
 - Retry now (a failed install in an app's Devices list) sets it up on the device itself: a temporary platform script for that one device clears the app's saved state there (its result and Intune's 24-hour wait - this app only, for the device and each user) and restarts the Intune agent a minute later, which then tries the app again within minutes. It runs at the device's next check-in (the device is asked to check in now too); the bell says when it ran. The script and its group are removed when done (after 24 hours without a run too); the agent's restart is a one-time scheduled task that removes itself, expires, and is removed by the next run if it couldn't. Copy script is still there in the question, to run it on the PC yourself.
