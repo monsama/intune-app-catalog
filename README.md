@@ -148,7 +148,7 @@ winget's package index and the app's own packager.
    or EXE, or write a PowerShell script app (see
    [docs/adding-apps.md](docs/adding-apps.md)).
 
-Updates: `./scripts/update-ica.sh <version>` on the server (it backs up
+Updates: `./scripts/update.sh <version>` on the server (it backs up
 first). Releases are listed on the
 [releases page](https://github.com/monsama/intune-app-catalog/releases).
 
