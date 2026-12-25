@@ -5,7 +5,7 @@
 <#
 .SYNOPSIS
     The unattended managed-updates run: IntuneDeployment.ps1 -RunUpdates,
-    started nightly by a Windows scheduled task (or "Run now").
+    started nightly by the server's own schedule (or "Run now").
 
     For every app with managed updates:
       - a version in pilot: ask Intune how the pilot devices did and apply
@@ -19,7 +19,7 @@
     Writes a report (HTML and JSON, Logs\reports) and the Activity log.
     -PlanOnly: decides and reports, changes nothing.
     -FastTrackOnly: only the fast-track releases (urgent ones, judged in
-    hours) - started every two hours by a second scheduled task; quiet when
+    hours) - started every two hours by the same schedule; quiet when
     there is none.
     A release that passes the rule in one release ring goes on to the next
     ('advance'), and to everyone from the last one.

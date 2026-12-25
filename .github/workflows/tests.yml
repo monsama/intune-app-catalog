@@ -21,71 +21,42 @@ concurrency:
 
 jobs:
   unit:
-    name: unit (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Linux, PowerShell 7
-            os: ubuntu-latest
-            shell: pwsh
-          - name: Windows, PowerShell 7
-            os: windows-latest
-            shell: pwsh
-          - name: Windows PowerShell 5.1
-            os: windows-latest
-            shell: powershell
-    runs-on: ${{ matrix.os }}
+    # The server version (2.80.76: the only one) runs on Linux in its container - its tests too.
+    name: unit (Linux, PowerShell 7)
+    runs-on: ubuntu-latest
     # About 2.5 minutes normally - a test that hangs (a server that never answers) fails the job instead of holding it for six hours.
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: CatalogLogic.Tests.ps1
+        run: ./code/tests/CatalogLogic.Tests.ps1
+      # Starts the server (server mode, signed in) and talks to it over HTTP.
+      - name: WebServer.Tests.ps1
+        run: ./code/tests/WebServer.Tests.ps1
+      # The pages that read Graph, against stored answers instead of a tenant.
+      - name: WebGraph.Tests.ps1
+        run: ./code/tests/WebGraph.Tests.ps1
+      # Send, read back, compare against a fake Intune that remembers; release flows end to end; a restart mid-step.
+      - name: RoundTrip.Tests.ps1
+        run: ./code/tests/RoundTrip.Tests.ps1
+      # 500 generated apps: the requests that read the whole catalog, timed.
+      - name: Scale.Tests.ps1
+        run: ./code/tests/Scale.Tests.ps1
+
+  device-scripts:
+    # What runs ON the devices (install, detection, clean-up, download scripts) runs in Windows PowerShell 5.1 there -
+    # parsed and run by it here. The pure logic's tests generate and parse those scripts.
+    name: device scripts (Windows PowerShell 5.1)
+    runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # A step's shell can't come from an expression, hence one step per shell.
-      - name: CatalogLogic.Tests.ps1 (pwsh)
-        if: matrix.shell == 'pwsh'
-        shell: pwsh
-        run: ./code/tests/CatalogLogic.Tests.ps1
       - name: CatalogLogic.Tests.ps1 (Windows PowerShell)
-        if: matrix.shell == 'powershell'
         shell: powershell
         run: ./code/tests/CatalogLogic.Tests.ps1
-      # Starts the web interface's real server and talks to it over HTTP.
-      - name: WebServer.Tests.ps1 (pwsh)
-        if: matrix.shell == 'pwsh'
-        shell: pwsh
-        run: ./code/tests/WebServer.Tests.ps1
-      - name: WebServer.Tests.ps1 (Windows PowerShell)
-        if: matrix.shell == 'powershell'
-        shell: powershell
-        run: ./code/tests/WebServer.Tests.ps1
-      # The pages that read Graph, against stored answers instead of a tenant.
-      - name: WebGraph.Tests.ps1 (pwsh)
-        if: matrix.shell == 'pwsh'
-        shell: pwsh
-        run: ./code/tests/WebGraph.Tests.ps1
-      - name: WebGraph.Tests.ps1 (Windows PowerShell)
-        if: matrix.shell == 'powershell'
-        shell: powershell
-        run: ./code/tests/WebGraph.Tests.ps1
-      # Send, read back, compare against a fake Intune that remembers; release flows end to end; a restart mid-step.
-      - name: RoundTrip.Tests.ps1 (pwsh)
-        if: matrix.shell == 'pwsh'
-        shell: pwsh
-        run: ./code/tests/RoundTrip.Tests.ps1
-      - name: RoundTrip.Tests.ps1 (Windows PowerShell)
-        if: matrix.shell == 'powershell'
-        shell: powershell
-        run: ./code/tests/RoundTrip.Tests.ps1
-      # 500 generated apps: the requests that read the whole catalog, timed.
-      - name: Scale.Tests.ps1 (pwsh)
-        if: matrix.shell == 'pwsh'
-        shell: pwsh
-        run: ./code/tests/Scale.Tests.ps1
-      - name: Scale.Tests.ps1 (Windows PowerShell)
-        if: matrix.shell == 'powershell'
-        shell: powershell
-        run: ./code/tests/Scale.Tests.ps1
-
 
   docker:
     # The server version: the image builds, starts (read-only, no rights), signs in, takes a session over,

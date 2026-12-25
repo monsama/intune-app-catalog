@@ -592,10 +592,9 @@ async function loadUpdateRuns() {
   if (!r.ok) return;
   const sch = r.schedule || {};
   $('runSchedule').dataset.base = $('runSchedule').dataset.base || $('runSchedule').textContent;
-  $('runSchedule').textContent = $('runSchedule').dataset.base + (!sch.supported ? ' (Scheduled tasks need Windows.)' : sch.exists ? ` Scheduled every day at ${showTime(sch.runAt)}${serverTimeNote(sch)}, as ${sch.user}.` : ' Not scheduled yet.');
+  $('runSchedule').textContent = $('runSchedule').dataset.base + (sch.exists ? ` Scheduled every day at ${showTime(sch.runAt)}${serverTimeNote(sch)}, by the server.` : ' Not scheduled yet.');
   if (sch.runAt) $('runAt').value = sch.runAt; else if (!$('runAt').value) $('runAt').value = (prefs && prefs.releasePolicy && prefs.releasePolicy.RunAt) || '03:00';
-  setEnabled($('btnSchedule'), !!sch.supported, 'Scheduled tasks need Windows.');
-  setEnabled($('btnUnschedule'), !!sch.exists, 'There is no scheduled task.');
+  setEnabled($('btnUnschedule'), !!sch.exists, 'The nightly run isn\'t scheduled.');
   $('btnSchedule').textContent = sch.exists ? 'Change' : 'Schedule';
   const cls = { withdrawn: 'warn', drift: 'warn', health: 'warn', devices: 'warn', 'devices known': 'muted', cve: 'err', 'cve known': 'muted', fixed: 'ok', report: 'info', advanced: 'ok', promoted: 'ok', released: 'ok', raised: 'ok', older: 'info', cleaned: 'ok', groups: 'ok', throttled: 'warn', skipped: 'warn', failed: 'err', hold: 'warn', ready: 'info', available: 'info', cleanup: 'info' };
   $('runList').replaceChildren(...(r.running ? [el('p', { class: 'muted', text: 'A run is going now - Reload shows it when it ends.' })] : []),
@@ -636,7 +635,7 @@ $('btnSchedule').addEventListener('click', async () => {
   toast(r.ok ? `Scheduled every day at ${showTime($('runAt').value)}.` : r.error, !r.ok); loadUpdateRuns();
 });
 $('btnUnschedule').addEventListener('click', async () => {
-  if (!(await ask('Remove the scheduled task?\n\nManaged updates then only run when you click Run now.'))) return;
+  if (!(await ask('Turn the nightly run off?\n\nManaged updates then only run when you click Run now.', { ok: 'Turn off' }))) return;
   const r = await api('/api/update-schedule', { on: false });
   toast(r.ok ? 'Scheduled task removed.' : r.error, !r.ok); loadUpdateRuns();
 });

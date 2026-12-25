@@ -2,15 +2,15 @@
 
 [![tests](https://github.com/monsama/intune-app-catalog/actions/workflows/tests.yml/badge.svg)](https://github.com/monsama/intune-app-catalog/actions/workflows/tests.yml)
 [![license: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue)](LICENSE)
-[![PowerShell 5.1 and 7](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-5391FE)](#requirements)
+[![PowerShell 7 in Docker](https://img.shields.io/badge/PowerShell-7%20%C2%B7%20Docker-5391FE)](#requirements)
 
 A PowerShell tool for managing Intune Win32 apps. Each app is a JSON file
 in a folder you choose (it can live in git). From there you package,
 deploy and assign the apps, and check that Intune still matches.
 
-It runs on your own machine: a small local server on `127.0.0.1` and an
-Edge or Chrome app window. Nothing is hosted anywhere, and only the window
-it opens can talk to it.
+It runs as a Linux container (Docker) on your own server, behind an HTTPS
+proxy: people open it in the browser and sign in, and the nightly run
+happens on the server. Nothing is hosted by anyone else.
 
 ![The app catalog](docs/images/apps.png)
 
@@ -39,7 +39,7 @@ it opens can talk to it.
 - **Group picker** with suggestions from favourites, the catalog and Entra
   ID; **assignment profiles**; a **groups and apps grid** for every
   assignment at once.
-- **Detection from an app installed on this PC**.
+- **Detection from an app installed on a PC** (a small script run there, its answer pasted).
 - **Add apps** three ways: **winget** (search as you type, pick several,
   each added with winget's publisher, description and links), an
   **installer** dropped on the page (an MSI's name, version and product
@@ -69,8 +69,7 @@ it opens can talk to it.
   also checks its own health, looks for drift, backs up the catalog,
   writes a monthly report and can wait for a test tenant. See
   [docs/managed-updates.md](docs/managed-updates.md).
-- **Nightly run** (`IntuneDeployment.ps1 -RunUpdates`, scheduled from
-  Settings): promotes pilot releases by a rule (days, failure %, installs),
+- **Nightly run** (the server's own schedule, turned on in Settings): promotes pilot releases by a rule (days, failure %, installs),
   releases new winget versions to pilot, and writes a report.
 - **Roll back** to the previous version, and **delete old versions** from
   Intune (one is always kept for rollback) - by hand or in the nightly run.
@@ -118,64 +117,40 @@ Who actually has an app, and which devices failed:
 
 ## Requirements
 
-- Windows 10/11 with **PowerShell 7** or **Windows PowerShell 5.1** (both
-  are supported and tested), and **Edge** or **Chrome** for the window.
-- The **Microsoft.Graph.Authentication** module - Settings > Connection >
-  Prerequisites installs it for you.
-- **winget** (the "App Installer" package) for the Winget features.
+- A Linux server with **Docker** (and Compose), reachable through an HTTPS
+  reverse proxy under a name of its own (e.g. `apps.example.com`).
 - An **Entra ID app registration** with a certificate, for app-only
   sign-in. Settings > Setup guide walks through it.
-- **init.intunewin** (the one package every Winget app deploys with) -
-  Settings > Storage builds it. Packages are built by the app
-  itself; Microsoft's **IntuneWinAppUtil.exe** is optional (the same
-  settings page downloads it, and *Build packages with* chooses).
+- A **Windows PC** now and then, for the small helper scripts the app hands
+  out: the Entra setup script (adds the certificate and the permissions,
+  you sign in there), and reading a PC's apps or an app's detection.
 
-## Download
-
-Take the zip from the [latest release](https://github.com/monsama/intune-app-catalog/releases/latest):
-it holds just what's needed to run, without the tests and CI files.
-
-Windows marks a downloaded zip as blocked. Unblock it before unpacking
-(right-click the zip > Properties > Unblock), or PowerShell refuses to run
-the scripts inside.
-
-Releases are signed when the repository has a code-signing certificate
-(the `CODE_SIGNING_PFX_BASE64` and `CODE_SIGNING_PFX_PASSWORD` secrets);
-otherwise the scripts are unsigned. A policy of `AllSigned` won't run the
-app either way: it writes its step helpers at run time.
-
-## Server version (Docker)
-
-The same app also runs as a Linux container on a server, next to NOBS Inventory and behind its HTTPS proxy:
-people open it in the browser and sign in with the admin password, and the nightly run happens on the server.
-`sudo ICA_HOST=apps.example.ch ./deploy-ica.sh` sets it up - see [docs/docker.md](docs/docker.md).
+Everything else is in the image: PowerShell 7, the Microsoft Graph module,
+winget's package index and the app's own packager.
 
 ## Getting started
 
-1. Unpack the zip somewhere other than Downloads - endpoint protection such
-   as Cortex XDR blocks scripts started from there.
-2. Run `IntuneDeployment.ps1` - double-click it, or:
-   ```powershell
-   pwsh -NoProfile -ExecutionPolicy Bypass -File .\IntuneDeployment.ps1
+1. Set it up on the server - see [docs/docker.md](docs/docker.md):
+   ```bash
+   sudo ICA_HOST=apps.example.com ./deploy-ica.sh
    ```
-   `-NoProfile` keeps modules from your PowerShell profile (Az,
-   ExchangeOnlineManagement, ...) away from the Microsoft Graph module they
-   can clash with. The app window opens; closing it stops the app.
-3. **Settings > Connection**: fill in Tenant ID, Client ID and a
-   certificate (Use an existing one... picks one from your user or machine store; Create new certificate... makes one), **Upload this
-   certificate**, **Add required permissions**, then have an admin grant
-   consent in Entra, and **Test connection**. The setup guide on that page
-   has the steps.
-4. **Settings > Storage**: **Download packaging tool**, then
-   **Build init.intunewin**.
-5. **Checks** lists the apps already in Intune - tick them and **Add to
+2. Open it in the browser and sign in with the admin password the script
+   printed.
+3. **Settings > Connection**: fill in Tenant ID and Client ID, then a
+   certificate (Create new... makes one on the server, Import a .pfx...
+   takes the one the app registration already has). **Entra setup
+   script...** downloads a script for a Windows PC that uploads the
+   certificate and adds the permissions; then an admin grants consent in
+   Entra, and **Test connection**. The setup guide on that page has the
+   steps.
+4. **Checks** lists the apps already in Intune - tick them and **Add to
    catalog**. Or **Add app**: search winget and pick several, drop an MSI
    or EXE, or write a PowerShell script app (see
    [docs/adding-apps.md](docs/adding-apps.md)).
 
-Settings > Storage > Folders points the catalog, packages, tools, scripts, logs and
-backups somewhere else; leave a box empty to keep the default beside the
-app.
+Updates: `./scripts/update-ica.sh <version>` on the server (it backs up
+first). Releases are listed on the
+[releases page](https://github.com/monsama/intune-app-catalog/releases).
 
 ## Permissions the app registration needs
 
@@ -191,7 +166,7 @@ Application permissions, with admin consent:
 | `Mail.Send` | Email alerts only - added by hand, and best limited to the sending mailbox with an application access policy |
 | `DeviceManagementConfiguration.Read.All` | Assignment filters only (looked up by name) |
 
-**Add required permissions** in Settings adds them for you, except `Mail.Send`.
+The **Entra setup script** in Settings adds them for you, except `Mail.Send`.
 `Directory.Read.All` isn't needed - the permissions above cover what the app reads. When Graph
 refuses a request, the app says which of these is likely missing.
 **Settings > Help & diagnostics > Check permissions** compares what the
@@ -216,8 +191,10 @@ pwsh -NoProfile -File code/tests/WebServer.Tests.ps1      # the real server, ove
 node code/tests/ui/WebUi.Tests.mjs                        # every page in Chromium
 ```
 
-Every push runs the logic and server tests on Linux, PowerShell 7 and
-Windows PowerShell 5.1, and the browser test on Linux.
+Every pull request runs the logic, server and browser tests on Linux (the
+server in server mode, signed in, as in its container), and the logic tests
+again in Windows PowerShell 5.1 - the version the scripts the app sends to
+the devices run in.
 
 ## License
 
@@ -233,9 +210,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See
 
 It talks to Microsoft Intune and Microsoft Entra ID through the Microsoft
 Graph API and uses the `Microsoft.Graph.Authentication` PowerShell module,
-which is Microsoft's own and carries its own license. IntuneWinAppUtil.exe
-(downloaded only when you choose it for packaging) is Microsoft's Win32
-Content Prep Tool, under its own license.
+which is Microsoft's own and carries its own license.
 
 ## What it is not
 
