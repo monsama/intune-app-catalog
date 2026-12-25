@@ -3,6 +3,7 @@
 ## 2.80.80
 
 - The navigation on the left collapses to icons: the toggle at its foot (remembered by the browser) - the names as tooltips, the counts as small badges on the icons, the tables about 160 px wider. Under 1400 px it is collapsed by itself until you choose; a medium window (under 1100 px) shows the icons anyway.
+- Tests: a toast shown while a dialog is open no longer counts as cut off by the dialog (it sits on the window) - the Batch edit check failed now and then for it.
 
 ## 2.80.79
 

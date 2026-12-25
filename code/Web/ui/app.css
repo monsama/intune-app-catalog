@@ -3496,3 +3496,4 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 /* A medium window shows the rail anyway - the toggle can't widen it there. */
 @media (min-width: 641px) and (max-width: 1099px) { .topright .navtoggle { display: none; } }
 @media (max-width: 640px) { .topright .navtoggle { display: none; } }
+.topright .navtoggle { width: var(--btn-s); height: var(--btn-s); min-width: var(--btn-s); padding: 0; }
