@@ -169,9 +169,24 @@ function Global:Find-WingetIndexByNames {
             $ids = @($g.Group | ForEach-Object { [string]$_.id } | Select-Object -Unique)
             if ($ids.Count -ne 1) { continue }
             $newest = ''
-            foreach ($r in $g.Group) { if (-not $newest -or (Compare-AppVersionText ([string]$r.version) $newest) -eq 1) { $newest = [string]$r.version } }
+            foreach ($r in $g.Group) { if (-not $newest -or (Compare-AppVersionText $newest ([string]$r.version)) -eq 1) { $newest = [string]$r.version } }
             $out[$g.Name] = @{ Id = $ids[0]; Name = [string]$g.Group[0].name; Version = $newest }
         }
+    }
+    # (2.80.75: the newest above was the OLDEST since 2.80.27 - Compare-AppVersionText is 1 when its second is newer.)
+    # The package's newest version under any of its names (2.80.75): a package renamed since ("VNC Viewer" -> "RealVNC
+    # Viewer", "Mozilla Firefox" -> "Mozilla Firefox (en-US)") kept its old versions under the name devices report - "6.22
+    # in winget" for VNC Viewer 7.15, "96.0" for Firefox.
+    $pkgIds = @($out.Values | ForEach-Object { [string]$_.Id } | Select-Object -Unique)
+    for ($i = 0; $i -lt $pkgIds.Count; $i += 200) {
+        $chunk = @($pkgIds[$i..([Math]::Min($i + 200, $pkgIds.Count) - 1)])
+        $in = (@($chunk | ForEach-Object { ConvertTo-SqlText $_.ToLowerInvariant() }) -join ',')
+        $newestOf = @{}
+        foreach ($r in @(Invoke-WingetIndexQuery "SELECT i.id AS id, v.version AS version FROM manifest m JOIN ids i ON i.rowid = m.id JOIN versions v ON v.rowid = m.version WHERE lower(i.id) IN ($in)")) {
+            $k = ([string]$r.id).ToLowerInvariant(); $v = [string]$r.version
+            if ($v -and (-not $newestOf[$k] -or (Compare-AppVersionText $newestOf[$k] $v) -eq 1)) { $newestOf[$k] = $v }
+        }
+        foreach ($e in @($out.Values)) { $n = $newestOf[([string]$e.Id).ToLowerInvariant()]; if ($n -and (Compare-AppVersionText ([string]$e.Version) $n) -eq 1) { $e.Version = $n } }
     }
     return $out
 }
