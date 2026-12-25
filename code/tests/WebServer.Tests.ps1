@@ -1455,6 +1455,15 @@ try {
     $removed = Invoke-Api '/api/app-remove' @{ name = "$testName renamed" }
     Check ($removed.ok -and @((Invoke-Api '/api/catalog').apps.name) -notcontains "$testName renamed") 'editor: remove takes it out of the catalog'
 
+    # 2.80.79: Home's most urgent - programs with serious known vulnerabilities on devices, from the Software list kept on disk.
+    $lgF = @((Invoke-Api '/api/prefs').folders | Where-Object { $_.key -eq 'Logs' })[0]
+    $swKept = Join-Path $(if ($lgF.chosen) { $lgF.chosen } else { $lgF.default }) 'software-list.json'
+    [void](New-Item -ItemType Directory -Path (Split-Path $swKept) -Force)
+    [System.IO.File]::WriteAllText($swKept, (@{ ok = $true; items = @(@{ name = 'ZZ Browser'; app = ''; cve = @{ max = 10.0; devices = 29 } }, @{ name = 'ZZ Remote'; app = 'ZZ Remote'; cve = @{ max = 9.8; devices = 6 } }, @{ name = 'ZZ Low'; app = ''; cve = @{ max = 5.0; devices = 40 } }) } | ConvertTo-Json -Depth 6))
+    $hu = Invoke-Api '/api/attention' @{ part = 'local' }
+    $huItem = @($hu.items | Where-Object { $_.go -eq 'software:vuln' }) | Select-Object -First 1
+    Check ($huItem -and $huItem.title -match '^2 programs' -and $huItem.text -match '^ZZ Browser \(CVSS 10, 29 devices, not in the catalog\), ZZ Remote \(CVSS 9\.8, 6 devices\)' -and $huItem.text -notmatch 'ZZ Low') 'Home (2.80.79): the most urgent updates - serious vulnerabilities on devices, worst first; a low one not' ($hu | ConvertTo-Json -Compress -Depth 4)
+    Remove-Item -LiteralPath $swKept -Force -ErrorAction SilentlyContinue
     # The server version has no Quit (the container runs until it is stopped).
     $q = Invoke-Api '/api/quit'
     Check (-not $q.ok -and -not $proc.HasExited) 'Quit is refused - the server runs until it is stopped'

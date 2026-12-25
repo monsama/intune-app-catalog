@@ -2678,11 +2678,47 @@ exit 0
 "@
 }
 
+function Global:Get-OlderEntriesScriptBlock {
+    <#
+      Pure (2.80.79): the lines a device script uses to find the entries of a program OLDER than -OlderThan - and only where
+      that version (or a newer one) is there too: an update that installed beside the old one (7-Zip's MSI, a copy one user
+      installed) left it behind. Where the current version isn't there, nothing counts as old - the only copy is never
+      removed. Needs $pattern and $keys; sets $older, $all, $new (the current or newer entries). PowerShell 5.1.
+    #>
+    param([string]$OlderThan)
+    $lit = ConvertTo-PsLiteral $OlderThan
+    return @'
+$older = OLDER_LIT
+# Numbers part by part (19.00.00.0 before 26.06); the version from DisplayVersion, else from the name ("7-Zip 19.00").
+function Get-IcaVersionParts([string]$v) { @([regex]::Matches($v, '\d+') | ForEach-Object { [long]$_.Value }) }
+function Test-IcaOlder([string]$a, [string]$b) {
+    $x = @(Get-IcaVersionParts $a); $y = @(Get-IcaVersionParts $b); if (-not $x.Count -or -not $y.Count) { return $false }
+    for ($i = 0; $i -lt [Math]::Max($x.Count, $y.Count); $i++) { $p = if ($i -lt $x.Count) { $x[$i] } else { 0 }; $q = if ($i -lt $y.Count) { $y[$i] } else { 0 }; if ($p -lt $q) { return $true }; if ($p -gt $q) { return $false } }
+    return $false
+}
+function Get-IcaEntryVersion($e) { if ([string]$e.DisplayVersion) { [string]$e.DisplayVersion } else { [regex]::Match([string]$e.DisplayName, '\d+(\.\d+)+').Value } }
+$all = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match $pattern })
+$new = @($all | Where-Object { $v = Get-IcaEntryVersion $_; $v -and -not (Test-IcaOlder $v $older) })
+if (-not $new.Count) { Write-Output "$older (or newer) isn't here - the only copy isn't removed."; exit 0 }
+'@.Replace('OLDER_LIT', $lit)
+}
+
 function Global:New-RemovedAppDetectionScript {
     # Pure (2.80.27): the detection of an app that removes another - "installed" (exit 0) once Windows lists nothing by
     # -DisplayName (exactly, or with a version or "(x64)" after it) in any Uninstall key; still there: not yet (exit 1).
-    param([string]$DisplayName)
+    param([string]$DisplayName, [string]$OlderThan)
     $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName)
+    if ($OlderThan) {
+        # 2.80.79: "removed" once no entry older than -OlderThan is left beside the current one (or the current isn't there).
+        return @"
+`$pattern = $pat
+`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+$(Get-OlderEntriesScriptBlock -OlderThan $OlderThan)
+if (@(`$all | Where-Object { Test-IcaOlder (Get-IcaEntryVersion `$_) `$older }).Count) { exit 1 }
+Write-Output 'Removed'
+exit 0
+"@
+    }
     return @"
 `$pattern = $pat
 # The PC's programs and (2.80.34) those installed for one user only, of the users signed in (their hives are loaded).
@@ -2697,9 +2733,9 @@ function Global:New-InstalledAppUninstallScript {
     # Pure: Uninstall.ps1 for an .exe app - runs the uninstaller Windows lists for -DisplayName (exactly, or with a version or "(x64)" after it), silently.
     # -All (sweep 2.80.32, Remove from devices): every entry Windows lists under the name, not the first only - a program
     # listed twice (64-bit and 32-bit) was still found after the install, which then failed on every device.
-    param([string]$DisplayName, [string]$ExeKind, [switch]$All)
+    param([string]$DisplayName, [string]$ExeKind, [switch]$All, [string]$OlderThan)
     $pat = ConvertTo-PsLiteral (Get-InstalledNamePattern $DisplayName)
-    if ($All) { return (New-InstalledAppUninstallAllScript -Pattern $pat) }
+    if ($All) { return (New-InstalledAppUninstallAllScript -Pattern $pat -OlderThan $OlderThan) }
     $sw = switch ($ExeKind) { 'inno' { '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' } 'nsis' { '/S' } 'burn' { '/uninstall /quiet /norestart' } 'installshield' { '/s' } default { '/S' } }
     return @"
 # Uninstalls the app: the uninstaller Windows lists for it, silently. Written by Intune App Catalog.
@@ -2732,14 +2768,17 @@ exit 0
 function Global:New-InstalledAppUninstallAllScript {
     # Pure (sweep 2.80.32): New-InstalledAppUninstallScript -All - each entry Windows lists under -Pattern (a PowerShell
     # literal) uninstalled in turn, silently; the first failure's code, else a restart's (3010/1641), else 0.
-    param([string]$Pattern)
+    param([string]$Pattern, [string]$OlderThan)
+    $sel = '`$entries = @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern })'
+    if ($OlderThan) { $sel = (Get-OlderEntriesScriptBlock -OlderThan $OlderThan) + "`r`n" + '`$entries = @(`$all | Where-Object { Test-IcaOlder (Get-IcaEntryVersion `$_) `$older })' }
+    $sel = $sel.Replace('`$', '$')
     return @"
 # Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.
 `$pattern = $Pattern
 # The PC's programs and (2.80.34) those installed for one user only, of the users signed in - as SYSTEM, HKCU is
 # SYSTEM's own, so their hives under HKEY_USERS.
 `$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-`$entries = @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern })
+$sel
 if (-not `$entries.Count) { Write-Output 'Not installed.'; exit 0 }
 `$fail = 0; `$reboot = 0
 foreach (`$entry in `$entries) {

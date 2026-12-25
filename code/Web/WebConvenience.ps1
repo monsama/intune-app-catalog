@@ -157,6 +157,28 @@ function Global:Get-WebShortGraphError {
     return $(if ($msg) { "$head - $msg" } else { $head })
 }
 
+function Global:Get-WebUrgentSoftware {
+    <#
+      2.80.79: the programs with known vulnerabilities of CVSS 7 or more on devices - from the Software list kept on disk
+      (read again only when the file changed). @(@{ name; cvss; devices; app }), worst first, then most devices.
+    #>
+    $f = Get-WebSoftwareCacheFile
+    if (-not (Test-Path -LiteralPath $f)) { return @() }
+    $t = (Get-Item -LiteralPath $f).LastWriteTimeUtc
+    $c = $Global:App.UrgentSoftware
+    if ($c -and $c.At -eq $t) { return @($c.Value) }
+    $list = @()
+    try {
+        $k = Get-Content -LiteralPath $f -Raw -Encoding UTF8 | ConvertFrom-Json
+        $list = @(@($k.items) | Where-Object { $_.cve -and [double]$_.cve.max -ge 7 -and [int]$_.cve.devices -gt 0 } |
+            ForEach-Object { [ordered]@{ name = [string]$_.name; cvss = [double]$_.cve.max; devices = [int]$_.cve.devices; app = [string]$_.app } } |
+            Sort-Object @{ Expression = { $_.cvss }; Descending = $true }, @{ Expression = { $_.devices }; Descending = $true })
+    }
+    catch { $list = @() }
+    $Global:App.UrgentSoftware = @{ At = $t; Value = $list }
+    return $list
+}
+
 function Global:Get-WebAttention {
     <#
       The Home page: what needs a look, each with where to fix it. Reads
@@ -197,6 +219,13 @@ function Global:Get-WebAttention {
             -not ($k -and $k.id -eq [string]$_.wingetId -and -not @($gaps | Where-Object { @($k.missing) -notcontains $_ }).Count)
         })
     if ($bare.Count) { & $add 'info' "$(Format-Count ($bare.Count) 'app') with details missing" ((@($bare | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($bare.Count -gt 5) { ', ...' } else { '' }) + " - no publisher, description or information link yet. winget knows them: fill them in (only empty fields, never the version).") 'do:filldetails' }
+    # 2.80.79: the most urgent updates - programs with known vulnerabilities (CVSS 7 or more) on devices, worst first and most
+    # devices next, from the Software list kept on disk (no Graph call here; Software reads it, so does the nightly run).
+    $urgent = @(Get-WebUrgentSoftware)
+    if ($urgent.Count) {
+        $txt = (@($urgent | Select-Object -First 4 | ForEach-Object { "$($_.name) (CVSS $($_.cvss), $(Format-Count $_.devices 'device')$(if (-not $_.app) { ', not in the catalog' }))" }) -join ', ') + $(if ($urgent.Count -gt 4) { ', ...' } else { '' })
+        & $add 'warn' "$(Format-Count ($urgent.Count) 'program') with serious known vulnerabilities on devices" "$txt - update them first: in the catalog, Bring up to date; not in it yet, Add to the catalog from Software." 'software:vuln'
+    }
     if ($notDeployed.Count) { & $add 'info' "$(Format-Count ($notDeployed.Count) 'app') not in Intune yet" ((@($notDeployed | Select-Object -First 5 | ForEach-Object { $_.appName }) -join ', ') + $(if ($notDeployed.Count -gt 5) { ', ...' })) 'do:makeready' @($notDeployed | ForEach-Object { $_.appName }) }
     # 2.51.0: winget commands of an earlier form - right after Autopilot they failed at once (0x8007007B) instead of waiting.
     $olderCmd = @(Get-WebWingetOlderCommands $apps)

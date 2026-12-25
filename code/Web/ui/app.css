@@ -1793,7 +1793,6 @@ body[data-view="home"] #setupBanner, body[data-view="settings"] #setupBanner { d
 #grid td.sentcol .sentitem.latest { color: var(--fg); }
 #grid td.sentcol .sentitem.latest svg { opacity: 1; }
 @media (max-width: 1400px) { #grid tr > :nth-child(7) { display: none; } }
-body:has(#appPanel:not([hidden])) #grid tr > :nth-child(7) { display: none; }
 #grid td.appidcol { color: var(--muted); white-space: nowrap; }
 .pappid { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
 .pappid code.appid { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; user-select: all; }
@@ -2122,7 +2121,6 @@ input[type=radio]:disabled { opacity: .5; cursor: default; }
 #checkGrid td .btn.small { min-width: 112px; justify-content: center; text-align: center; }
 /* Long names have more room on a wide screen before they are cut. */
 
-body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18vw); }
 /* Settings > Updates: the label and its unit on one line, number fields as wide as a number needs. */
 .policy label { display: block; }
 .policy input[type=number] { max-width: 160px; }
@@ -2140,7 +2138,6 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: min(40ch, 18v
 /* One width for the stage labels in narrower windows and with the side panel open too (2.38.99, replacing 2.38.66) -
    before, each was as wide as its words; the padding is smaller there so Pin newest still fits beside them. */
 @media (max-width: 1600px) { #gridBody td.stagecol .pill, #gridBody td.stagecol .pill.pillbtn { width: 15.5em; max-width: 15.5em; padding-right: 8px; } }
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 15.5em; max-width: 15.5em; padding-right: 8px; }
 /* Add apps on a narrow window: the tab strip scrolls - its ends fade instead of cutting a tab's name. */
 @media (max-width: 900px) { dialog.addapps .subtabs { scroll-padding-inline: 16px; } }
 /* Side panel: a label beside group chips on the chips' line (2.38.66: it sat 4px high). */
@@ -2771,15 +2768,8 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 /* 2.52.0: Updates' table is part of the page, not a short box of its own under the tiles (4 of 12 rows showed). */
 /* 2.53.0: with the side panel open the list keeps its next steps in view - App ID and Assignments go (the panel has
    both), as Source and Sent to Intune already do. */
-body:has(#appPanel:not([hidden])) #grid tr > :nth-child(6) { display: none; }
 /* 2.64.2: Assignments stays with the panel open when the window has room for it (it went at every width before). */
-@media (max-width: 1700px) { body:has(#appPanel:not([hidden])) #grid tr > :nth-child(4) { display: none; } }
-body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw; }
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: 10.5em; max-width: 10.5em; overflow: hidden; text-overflow: ellipsis; }
-body:has(#appPanel:not([hidden])) #grid .instbtn .ovbar.mini { display: none; }
 /* 2.62.1: wide enough for "newest · 158.0.8127.137" - the number was cut off. */
-body:has(#appPanel:not([hidden])) #grid .vcell { max-width: 15em; overflow: hidden; }
-body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: 6ch; }
 /* 2.53.1: What Intune gets - facts, commands as code, groups as chips; one padding with the card's header. */
 .hovercard.sendsumcard { width: min(600px, calc(100vw - 32px)); }
 .hovercard.sendsumcard .sendsum { margin: 0; padding: 2px 14px 10px; display: grid; gap: 12px; font-size: 13px; }
@@ -3332,9 +3322,6 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 #mMoreFold[open] > summary, #xHwFold[open] > summary { margin-bottom: 4px; }
 /* 2.80.56: nothing cut while there is room - with the side panel open the newer / pilot version whole (it was held to
    6ch: "ilot 1.3.0") - a version and its newer one stack - and a stage pill as wide as its words ("Update availa…"). */
-body:has(#appPanel:not([hidden])) #grid .vcell { max-width: none; overflow: visible; flex-wrap: wrap; }
-body:has(#appPanel:not([hidden])) #grid .vcell .pill.newer { max-width: none !important; overflow: visible; text-overflow: clip; }   /* !important: over a cap the list set before the panel opened */
-body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill.pillbtn { width: auto; min-width: 12.5em; max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
 /* 2.80.56: Send all waiting in the toolbar beside Send to Intune (it stood alone on a row of its own); Releases has its own steps. */
 #viewApps .toolbar #sendAllBox .sendall { height: 34px; padding: 0 14px; font-size: 14px; border-color: var(--accent); color: var(--info); }
 #viewApps.relmode #sendAllBox { display: none; }
@@ -3441,8 +3428,6 @@ body:has(#appPanel:not([hidden])) #gridBody td.stagecol .pill, body:has(#appPane
 #gridBody td.nextcol .btn.iconbtn.next.on:hover { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 #gridBody td.nextcol .btn.iconbtn.next.off { background: none; border-color: var(--bd2); color: var(--muted); opacity: .35; cursor: default; }
 @media (max-width: 1599px) { #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; } #gridBody td.nextcol .btn.iconbtn.next.off { display: none; } }
-body:has(#appPanel:not([hidden])) #gridBody td.nextcol .stage.slots { display: inline-flex; gap: 6px; }
-body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { display: none; }
 
 /* 2.80.61: words and a pill on one middle line (Software's versions and "x in winget"). */
 .vline { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
@@ -3465,7 +3450,6 @@ body:has(#appPanel:not([hidden])) #gridBody td.nextcol .btn.iconbtn.next.off { d
 
 /* Sweep 2.80.68: with the side panel open the names keep their cap, also against a width let out for the wide list before
    (relaxCuts) - on a slower machine that stayed, and the list ran 324px past its box. */
-body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw !important; }
 
 /* 2.80.72: one look across the pages (a measured audit) - the app page's cards as square as every other card; the device's
    and group's section headings the app page's section size (they had the browser's 1.17em); every filter chip one height;
@@ -3476,3 +3460,15 @@ body:has(#appPanel:not([hidden])) #grid td.name > .nm { max-width: 9vw !importan
 .chip.tag { font-size: 12px; min-height: 26px; box-sizing: border-box; }
 #viewApps .toolbar #sendAllBox .sendall { font-size: 13px; }
 button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
+
+/* 2.80.79: Bring up to date - how far the devices put in the group got; the old copies an update left behind. */
+.olprogress { margin: 4px 0 8px; font-size: 13px; }
+.olleft { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-m); background: var(--warn-bg); color: var(--fg); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.olleft #olLeftText { flex: 1 1 320px; }
+
+/* 2.80.79: Installed - every device that has it (Intune's inventory) on one line, Intune's own count under it. */
+#gridBody td.invcol { line-height: 1.3; }
+#gridBody td.invcol .invline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#gridBody td.invcol .invline .insttext { white-space: normal; }
+#gridBody td.invcol .instsub { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); white-space: normal; text-align: left; }
+#gridBody td.invcol .instsub .insttext { font-size: 11px; }

@@ -168,9 +168,8 @@
           <th data-sort="status" title="Where the app is: Draft, Ready to send, In Intune, In pilot, Everyone - or Needs a look, Other tenant, Microsoft app, Retire. Its next step is the button at the right of the row.">Stage</th>
           <th data-sort="appId" title="The app's Intune App ID (its first characters - hover for all of it)">App ID</th>
           <th data-sort="sent" title="What was last sent to Intune from here, and when - the package, its settings or its groups. Hover for all three.">Sent to Intune</th>
-          <th data-sort="installed" title="How many devices have it installed, failed or pending - from Intune, read at most every 10 minutes. Click a bar for the devices.">Installed</th>
+          <th data-sort="installed" title="How many devices have it - by Intune's inventory, on the current version or older (older opens Bring up to date) - and below, Intune's own install status for the devices it is assigned to (click for them)">Installed</th>
           <th data-sort="rollout" class="relcol" title="Where its release stands - pilot, rings, everyone (Releases)">Rollout</th>
-          <th data-sort="older" class="relcol" title="Devices on an older version (Intune's inventory) - Bring up to date">Older</th>
           <th title="Its next step - the same as on its page"><span class="sr">Next step</span></th>
         </tr></thead>
         <tbody id="gridBody"></tbody>
@@ -181,8 +180,6 @@
         <p class="path" id="emptyPath"></p>
       </div>
     </div>
-    <div class="gsplitter" id="appSplitter" role="separator" aria-orientation="vertical" aria-controls="appPanel" aria-label="Width of the app's side panel - drag, or use the arrow keys" tabindex="0" title="Drag to make the side panel wider or narrower (double-click: back to the default)"></div>
-    <aside class="apppanel" id="appPanel" aria-label="The selected app" hidden></aside>
     </div>
   </section>
 
@@ -1539,6 +1536,8 @@
 <dialog id="dlgOlder" class="wide" aria-labelledby="olTitle">
   <h2 id="olTitle">Bring up to date</h2>
   <p class="sub" id="olSub">From Intune's inventory of apps on devices - also versions installed by hand.</p>
+  <p class="olprogress" id="olProgress" hidden></p>
+  <p class="olleft" id="olLeft" hidden><span id="olLeftText"></span> <button type="button" class="btn small" id="btnOlderLeftover" title="A script app that takes the old version off those devices - only where the current one is there too">Remove the old ones...</button></p>
   <div class="tablewrap" tabindex="0" aria-label="Devices with an older version">
     <table class="grid"><thead><tr><th class="sel"><input type="checkbox" id="olAll" aria-label="Every device" title="Tick every device - untick to choose some, for a test"></th><th data-olsort="name"><button type="button" class="thsort">Device</button></th><th data-olsort="user"><button type="button" class="thsort">User</button></th><th data-olsort="version"><button type="button" class="thsort">Version</button></th><th data-olsort="lastSync"><button type="button" class="thsort">Last sync</button></th><th data-olsort="entra"><button type="button" class="thsort">In Entra ID</button></th></tr></thead><tbody id="olRows"></tbody></table>
   </div>

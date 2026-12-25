@@ -184,7 +184,7 @@ function Global:Get-WebUpdatesOverview {
     # (Intune's inventory, installed by Intune or not) against the version they should have (Get-WebAppReference).
     $listed = @($managed) + @($all | Where-Object { -not $_.managedUpdates -and $_.appId -and -not $_.retiringSince } | Sort-Object { [string]$_.appName })
     $connected = [bool](Test-GraphCredentialsConfigured -Quiet)
-    $counts = @{}; $note = ''; $older = @{}; $newer = @{}; $invNote = ''; $countsAt = Get-Date
+    $counts = @{}; $note = ''; $older = @{}; $newer = @{}; $atCur = @{}; $invNote = ''; $countsAt = Get-Date
     if ($connected -and $listed.Count) {
         $ids = @($listed | ForEach-Object { $_.appId; (Get-WebAppRelease $_).appId } | Where-Object { $_ })
         if ($ids.Count) {
@@ -197,9 +197,9 @@ function Global:Get-WebUpdatesOverview {
         if (-not $NoInventory) {
             $deployed = @($listed | Where-Object { $_.appId } | ForEach-Object { $rf = Get-WebAppReference $_; if ($rf.Version -and $rf.Kind -notin 'office', 'store') { Get-WebAppWithReference $_ $rf.Version $rf.Name } })
             if ($deployed.Count) {
-                $inv = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebOlderOnDevices -Graph $Graph -Apps $deployed -Newer $newer }
-                if ($inv.ok) { if ($inv.value -is [hashtable]) { $older = $inv.value; $Global:App.LastOlder = @{ At = (Get-Date); Value = $older } } }
-                elseif ([string]$inv.error -match '429|TooManyRequests|Too many re(tries|quests)' -and $Global:App.LastOlder) { $older = $Global:App.LastOlder.Value; $invNote = "Intune is throttling its inventory right now - the older versions are from $($Global:App.LastOlder.At.ToString('HH:mm'))." }
+                $inv = Invoke-WebGraph -Permission 'DeviceManagementManagedDevices.Read.All' -Action { param($Graph) Get-WebOlderOnDevices -Graph $Graph -Apps $deployed -Newer $newer -OnCurrent $atCur }
+                if ($inv.ok) { if ($inv.value -is [hashtable]) { $older = $inv.value; $Global:App.LastOlder = @{ At = (Get-Date); Value = $older; Current = $atCur.Clone() } } }
+                elseif ([string]$inv.error -match '429|TooManyRequests|Too many re(tries|quests)' -and $Global:App.LastOlder) { $older = $Global:App.LastOlder.Value; if ($Global:App.LastOlder.Current) { $atCur = $Global:App.LastOlder.Current.Clone() }; $invNote = "Intune is throttling its inventory right now - the older versions are from $($Global:App.LastOlder.At.ToString('HH:mm'))." }
                 else { $invNote = "Older versions on devices couldn't be read: $($inv.error)" }
             }
         }
@@ -253,7 +253,7 @@ function Global:Get-WebUpdatesOverview {
             download = $(if ($a.managedUpdates -and $a.wingetId -and $current) { $dc = (Get-WebDownloadChecks)["$($a.wingetId)|$current"]; if ($dc) { [ordered]@{ status = [string]$dc.status; text = [string]$dc.text; at = [string]$dc.at; latestOnly = [bool]$dc.latestOnly } } else { $null } } else { $null })
             older = $(if ($older.ContainsKey($nameKey)) { $older[$nameKey] } else { $null })
             # 2.58.0: devices past its pinned version - it may update itself (marked so, the hint isn't shown).
-            newerDevices = [int]$newer[$nameKey]; updatesItself = [bool](Test-AppUpdatesItself $a)
+            newerDevices = [int]$newer[$nameKey]; currentDevices = [int]$atCur[$nameKey]; updatesItself = [bool](Test-AppUpdatesItself $a)
             delivery = $(if ([string]$a.delivery -eq 'package') { 'package' } else { 'winget' })
             available = $available; previous = @(Get-WebPreviousReleases $a | ForEach-Object { [string]$_.version }) }
     }
@@ -285,7 +285,9 @@ function Global:Get-WebOlderOnDevices {
     #>
     param([scriptblock]$Graph, $Apps,
         # 2.58.0: filled with appName -> devices on a version newer than the app's (it may update itself).
-        [hashtable]$Newer)
+        [hashtable]$Newer,
+        # 2.80.79: filled with appName -> devices on the app's own version (the Apps list's "on devices").
+        [hashtable]$OnCurrent)
     $out = @{}
     $list = @($Apps)
     $relUrl = { param($a) $n = if ($a.detectedName) { [string]$a.detectedName } else { [string]$a.appName }
@@ -320,7 +322,7 @@ function Global:Get-WebOlderOnDevices {
             # Newer than the app's (2.58.0): counted apart - an app that updates itself (or was updated by hand).
             if ($null -ne $Newer -and (Test-InventoryVersionOlder $current $v)) { $Newer[[string]$a.appName] = [int]$Newer[[string]$a.appName] + [int]$d.deviceCount; continue }
             # Fewer parts but the same version ("4.8.1" for 4.8.1.610) isn't older (2.38.97).
-            if (-not (Test-InventoryVersionOlder $v $current)) { continue }
+            if (-not (Test-InventoryVersionOlder $v $current)) { if ($null -ne $OnCurrent -and $v) { $OnCurrent[[string]$a.appName] = [int]$OnCurrent[[string]$a.appName] + [int]$d.deviceCount }; continue }
             $byVersion[$v] = [int]$byVersion[$v] + [int]$d.deviceCount
         }
         if ($byVersion.Count) {
@@ -876,13 +878,17 @@ function Global:Add-WebRemovalApp {
     if ([string]$Data.publisher -match '^CN=' -or $n -match '^[A-Za-z0-9]+(\.[A-Za-z0-9\-]+)+$') { return @{ ok = $false; error = "$n is a Microsoft Store / MSIX package - it isn't in Windows' list of programs this removes from. Windows' own apps: Remove Windows extras (Add apps > Recommended); a Store app: add it from the Store (Add apps) and assign it to Uninstall." } }
     # By its name without the version (sweep 2.80.32): "7-Zip 24.09 (x64)" said "Removed" on a device that had updated to 25.01.
     $base = Get-ListedBaseName $n
-    $app = "Remove $base"; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    # 2.80.79: only the versions older than -olderThan, and only where that one is there too (left behind by an update).
+    $older = ([string]$Data.olderThan).Trim()
+    if ($older -and $older -notmatch '^\d[0-9A-Za-z.+\-]{0,30}$') { return @{ ok = $false; error = 'That is not a version.' } }
+    $app = if ($older) { "Remove old $base (before $older)" } else { "Remove $base" }; if ($app.Length -gt 100) { $app = $app.Substring(0, 100).Trim() }
+    $desc = if ($older) { "Takes the versions of $base older than $older off the devices it is assigned to - only where $older or newer is there too (an update left the old one behind), each by its own uninstaller, silently. Installed once none of them is left." } else { "Takes $base off the devices it is assigned to - its own uninstaller, silently (every version and entry Windows lists). Installed once Windows lists $base no more." }
     # 2.80.34: there already (from an earlier device) - that one is used; its devices are added to its group.
     $have = @((Read-WebCatalogRecords).Apps | Where-Object { [string]$_.appName -ieq $app }) | Select-Object -First 1
     if ($have) { return @{ ok = $true; name = [string]$have.appName; existing = $true } }
-    $r = Add-WebScriptApp @{ name = $app; version = ''; description = "Takes $base off the devices it is assigned to - its own uninstaller, silently (every version and entry Windows lists). Installed once Windows lists $base no more."
-        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $base -ExeKind '' -All); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
-        detectScript = (New-RemovedAppDetectionScript -DisplayName $base) }
+    $r = Add-WebScriptApp @{ name = $app; version = ''; description = $desc
+        publisher = 'IT'; install = (New-InstalledAppUninstallScript -DisplayName $base -ExeKind '' -All -OlderThan $older); uninstall = "# Nothing to put back - what Install.ps1 removed isn't installed again.`r`nexit 0"
+        detectScript = (New-RemovedAppDetectionScript -DisplayName $base -OlderThan $older) }
     if ($r.ok) { Write-Log "[OK] $($r.name) added - assign it to the group of the devices $n should go from, then send it." }
     return $r
 }

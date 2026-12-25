@@ -373,6 +373,8 @@ function renderHome() {
   const where = { 'settings:connection': ['Settings', () => showSettings('connection')], 'settings:permissions': ['Check permissions', checkPermissionsNow], 'settings:defaults': ['Settings', () => showSettings('defaults')], 'settings:updates': ['Settings', () => showSettings('updates')], 'settings:automation': ['Settings', () => showSettings('automation')], 'settings:packaging': ['Settings', () => showSettings('packaging')],
     'apps:notdeployed': ['Show them', () => { showView('apps'); $('filter').value = 'notdeployed'; renderApps(); updateViewButtons(); }], 'apps:all': ['Apps', () => showView('apps')],
     updates: ['Releases', () => showView('updates')],
+    // 2.80.79: Software, its Vulnerable programs.
+    'software:vuln': ['Show them', () => { swOnly = 'vuln'; showView('software'); }],
     // Straight to the fix (2.54.0): the apps the item names, not a list to find them in.
     'updates:available': ['Show them', () => { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); }],
     'do:sendall': ['Send all...', sendAllPending],

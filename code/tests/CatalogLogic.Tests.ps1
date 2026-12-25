@@ -357,6 +357,7 @@ $testableFunctionNames = @(
     "Get-ListedMajorName",
     "Get-StarterAutoUpdate",
     "Get-ListedNameWithoutVersion",
+    "Get-OlderEntriesScriptBlock",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4462,6 +4463,25 @@ Assert-Equal '' $sgR[4] "Software suggestion: Python Launcher isn't Python 3.15 
 # A winget package older than a version on devices lags - no "outdated" by it (2.80.71: an abandoned Firefox package said 96.0).
 $lagO = Get-SoftwareOutdated -Versions @(@{ version = '70.0'; devices = 2 }, @{ version = '146.0.1'; devices = 29 }) -WingetVersion '96.0'
 Assert-True ($lagO.Lags -and $lagO.Outdated -eq 0) "Get-SoftwareOutdated: a winget version older than one on devices lags, counts nothing"
+
+# 2.80.79: an old copy an update left behind - taken off only where the current version is there too (never the only
+# copy); the detection says "removed" once none older is left. Run with the registry stood in for (a child PowerShell).
+$oldDet = New-RemovedAppDetectionScript -DisplayName '7-Zip' -OlderThan '26.06'
+$oldUn = New-InstalledAppUninstallScript -DisplayName '7-Zip' -ExeKind '' -All -OlderThan '26.06'
+$oldErr = 0; foreach ($t in $oldDet, $oldUn) { $e = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($t, [ref]$null, [ref]$e); $oldErr += @($e).Count }
+$oldStub = @'
+$fake = @([pscustomobject]@{ DisplayName = '7-Zip 19.00 (x64 edition)'; DisplayVersion = '19.00.00.0'; PSChildName = '{23170F69-40C1-2702-1900-000001000000}'; UninstallString = 'MsiExec.exe /X{x}'; PSPath = 'x' },
+          [pscustomobject]@{ DisplayName = '7-Zip 26.06 (x64)'; DisplayVersion = '26.06'; PSChildName = '7-Zip'; UninstallString = 'C:\x\Uninstall.exe'; PSPath = 'y' }) | Where-Object { $_.DisplayName -match 'WHICH' }
+'@
+$oldRun = {
+    param($Text, $Which)
+    $t = $oldStub.Replace('WHICH', $Which) + "`n" + $Text.Replace('Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue', '$fake')
+    $t = $t -replace 'Start-Process msiexec\.exe -ArgumentList "/x \$\(\$entry\.PSChildName\) /qn /norestart" -Wait -PassThru', '[pscustomobject]@{ ExitCode = 0 }; Write-Output "REMOVE $($entry.DisplayName)"'
+    $f = Join-Path ([System.IO.Path]::GetTempPath()) ("ica-old-" + [guid]::NewGuid().ToString('N') + '.ps1'); [System.IO.File]::WriteAllText($f, $t)
+    try { $o = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $f 2>&1; "[$LASTEXITCODE] " + ($o -join ' | ') } finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
+}
+$oldR = @((& $oldRun $oldDet '.'), (& $oldRun $oldDet '19'), (& $oldRun $oldDet '26'), (& $oldRun $oldUn '.'), (& $oldRun $oldUn '19'))
+Assert-True ($oldErr -eq 0 -and $oldR[0] -match '^\[1\]' -and $oldR[1] -match '^\[0\].*the only copy' -and $oldR[2] -match '^\[0\].*Removed' -and $oldR[3] -match 'REMOVE 7-Zip 19\.00' -and $oldR[3] -notmatch 'REMOVE 7-Zip 26' -and $oldR[4] -cnotmatch 'REMOVE ') "left-behind removal: only the old copy, only where the current one is there too; the only copy is never removed"
 
 # 2.38.0: a download that replaces an installer must be one of its type.
 Assert-True ((Test-InstallerFileHeader -Bytes ([byte[]](0x4D, 0x5A, 0x90, 0, 3, 0, 0, 0)) -Extension '.exe') -and (Test-InstallerFileHeader -Bytes ([byte[]](0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, 0)) -Extension '.MSI')) "Installer header: an .exe starts with MZ, an .msi is an OLE file"

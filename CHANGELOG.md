@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.80.79
+
+- **No side panel.** A click on an app opens its page (the panel's Overview is the page's Overview; Devices, Versions and Activity are there too). Ctrl or Shift and the checkboxes select apps for the toolbar's actions, as before; the panel's More and buttons for several apps are the toolbar's. More > Versions and release opens the page's Versions.
+- **Installed in the Apps list**: every device that has the app, by Intune's inventory - "55 on devices · 7 older", the bar current against older, older opening Bring up to date - and under it Intune's own count for the devices it is assigned to ("Intune: 3 of 3 installed"). An app installed by hand or by an older package showed only Intune's 3. The Older column is gone (it is in Installed).
+- **Bring up to date** (Older):
+  - An old copy an update left behind is found: a device with the current version **and** an old one (an update installed beside an old MSI, or a copy one user installed) is marked "old copy left" - not older, not put in the group again. **Remove the old ones...** adds a script app "Remove old <app> (before <version>)" for those devices: it takes the versions older than the current one off, each by its own uninstaller - only where the current one is there too, so the only copy is never removed.
+  - How far the devices put in the group got: up to date, installed (the inventory catches up within days), failed, waiting - from Intune's install status; a failed device is marked in the list.
+- **Home: the most urgent updates** - programs with known vulnerabilities of CVSS 7 or more on devices, worst first, most devices next (from the Software list, no Graph call); its button opens Software's Vulnerable programs.
+
 ## 2.80.78
 
 - The server's other scripts have the same names as the other apps too: `deploy.sh` (was `deploy-ica.sh`) and `scripts/backup.sh` (was `scripts/backup-ica.sh`). The old names still work for a while: they say the new name and run it. A `git pull` on the server brings them.

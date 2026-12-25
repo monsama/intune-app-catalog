@@ -276,27 +276,14 @@ function unsentPill(a, s) {
   });
 }
 
-// ---------------------------------------------------------------- the toolbar's next step, and the side panel
-let panelSeq = 0, panelTimer = 0;
-function updatePanel() {
-  // An app's page is open (2.40.0 sweep): the side panel isn't filled behind it.
-  if (!$('viewApp').hidden) { $('appPanel').hidden = true; return; }
-  const sel = [...selected].map(n => apps.find(a => a.name === n)).filter(Boolean);
-  const b = $('btnNext');
-  // "Send to Intune" is the toolbar's own button already - not shown twice.
-  // The next step is on the app's row and in the side panel - the toolbar keeps its own buttons, so nothing jumps.
-  b.hidden = true;
-  const p = $('appPanel');
-  // Not exactly one app: a panel still on its way for an earlier click is dropped too.
-  if (sel.length !== 1) { clearTimeout(panelTimer); panelSeq++; if (sel.length > 1) multiPanel(sel); else p.hidden = true; return; }
-  clearTimeout(panelTimer); panelTimer = setTimeout(() => fillPanel(sel[0]), 120);
-}
+// ---------------------------------------------------------------- the toolbar's next step
+// 2.80.79: no side panel - a click on an app opens its page (the panel's Overview is the page's Overview tab).
+function updatePanel() { $('btnNext').hidden = true; }
 let panelRefocus = '';
 // into (2.40.0): the app page's Overview tab - the same content, without the panel's head.
 async function fillPanel(a, into) {
-  const seq = into ? 0 : ++panelSeq, p = into || $('appPanel'), s = stageOf(a);
+  const seq = 0, p = into, s = stageOf(a);
   const r = await api('/api/app-get', { name: a.name });
-  if (!into && (seq !== panelSeq || selected.size !== 1 || !selected.has(a.name))) return;
   if (into && !into.isConnected) return;   // the app's page moved on meanwhile
   const app = r.ok ? r.app : {};
   const fact = (k, v) => v ? el('div', { class: 'kv' }, el('span', { class: 'k', text: k }), el('span', { text: v })) : '';
@@ -1288,27 +1275,6 @@ function renderWhere() {
 })();
 
 
-// Several apps selected: the panel stays (nothing shifts) with what they are and what can be done to all of them.
-function multiPanel(sel) {
-  const p = $('appPanel'), names = sel.map(a => a.name), inIntune = sel.filter(a => a.hasAppId).length;
-  const noGroups = sel.filter(a => !ownGets(a).length && !(a.neededBy || []).length && !a.msHint).map(a => a.name);   // as makeReady counts them
-  const btn = (text, title, run, primary) => el('button', { class: 'btn small' + (primary ? ' primary' : ''), text, title, onclick: run });
-  p.replaceChildren(
-    el('div', { class: 'phead' }, el('h2', { text: `${sel.length} apps selected` }), el('button', { class: 'btn small ghost', text: 'Close', title: 'Select none and close this panel', onclick: () => { selected.clear(); renderApps(); updateViewButtons(); } })),
-    el('div', { class: 'pfacts' },
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'In Intune' }), el('span', { text: `${inIntune} of ${sel.length}` })),
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Managed' }), el('span', { text: `${sel.filter(a => a.managed).length} of ${sel.length}` })),
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Apps' }), el('span', { class: 'muted', text: names.slice(0, 12).join(', ') + (names.length > 12 ? `, ... ${names.length - 12} more` : '') }))),
-    // 2.45.0: several without groups of their own - their standard groups and the send in one step, first.
-    noGroups.length ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'No groups' }), el('span', { text: `${noGroups.length} of ${sel.length}` })) : '',
-    el('div', { class: 'pacts' }, noGroups.length ? btn(`Prepare deployment (${noGroups.length})...`, `Standard groups for the ${nWord(noGroups.length, 'app')} without any (${noGroups.join(', ')}), then Send to Intune - said first, then done`, () => makeReady(noGroups), true) : '',
-      btn('Send to Intune', 'Create or update them in Intune', () => openDeploy(names), !noGroups.length),
-      btn('Add groups...', 'Add groups to all of them', () => openGroupsBatch('add', names)), btn('Batch edit...', 'Change fields on all of them', () => openBatch(names)),
-      // Opened here, under this button (2.38.95): it clicked the toolbar's More, and this click, going on up, closed the menu
-      // it had just opened - nothing seemed to happen.
-      btn('More ▾', 'Every action for the selected apps', e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); openMenu(r.left, r.bottom + 4); })));
-  p.hidden = false;
-}
 
 // Sending what changed since the last send (Changes to send): its settings, or its groups - then the list is read again.
 // One queue for Send settings / Send assignments (2.38.37): a click while one is still being sent lines the app up behind it
@@ -1791,7 +1757,7 @@ function openAppPage(name, tab) {
   const fromName = apFrom ? ({ home: 'Home', apps: 'Apps', updates: 'Releases', software: 'Software', groups: 'Groups', checks: 'Checks', settings: 'Settings', devices: 'Devices', scripts: 'Platform scripts' }[apFrom.view] || 'Back') : 'Apps';
   $('btnApBack').textContent = '← ' + fromName; $('btnApBack').title = !apFrom ? 'Back to the list of apps' : fromName === 'Back' ? 'Back to the previous page' : `Back to ${fromName}`;
   selected.clear(); selected.add(name); lastClicked = name;
-  $('viewApps').hidden = true; $('viewApp').hidden = false; $('appPanel').hidden = true;
+  $('viewApps').hidden = true; $('viewApp').hidden = false;
   $('pageTitle').textContent = name; $('appSeg').hidden = true;
   navPush({ view: 'app', app: name, tab: apTab, from: apFrom ? { view: apFrom.view } : null });   // an app's page is neither All apps nor Updates (2.42.0)
   apRender();
@@ -2067,7 +2033,7 @@ async function apRenderPart(a, seq, body, tab) {
     const entries = r.entries || [];
     let only = '', alimit = 25;
     const amore = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { alimit = Infinity; draw(); } });
-    const tbody = el('tbody'), table = el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What', ''].map(h => el('th', { text: h })))), tbody));
+    const tbody = el('tbody'), table = el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What'].map(h => el('th', { text: h })), el('th', {}, el('span', { class: 'sr', text: 'Undo' })))), tbody));
     const none = el('p', { class: 'muted', text: 'Nothing recorded yet.' });
     const undo = e => el('button', { type: 'button', class: 'btn small ghost', text: 'Undo', title: 'Put the fields this change changed back - only those not changed again since', onclick: async () => {
       if (!(await ask(`Undo this change to ${a.name}?\n\n${(e.changes || []).filter(c => c.revertable).map(c => `${histField(c.field)}: back to ${c.before || '(empty)'}`).join('\n')}\n\nOnly the catalog changes - Send to Intune sends it there.`, { ok: 'Undo' }))) return;
@@ -2286,7 +2252,6 @@ $('btnApMore').addEventListener('click', e => { e.stopPropagation(); selected.cl
 
 // The bar between the apps list and the side panel (2.55.1): the panel's width, as the lists on Groups and Devices.
 // The list keeps at least 560 px.
-makeSplitter({ bar: $('appSplitter'), side: () => $('appPanel'), edge: 'right', prop: '--pside', key: 'ica.appPanelWidth', min: 300, room: 574 });
 
 
 // ---------------------------------------------------------------- delivery: winget on the device, or as a package (2.58.0)
