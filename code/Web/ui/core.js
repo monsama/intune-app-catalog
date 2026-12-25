@@ -50,6 +50,23 @@ function ask(text, { ok = '', danger = null, input = null, alt = '', check = nul
 // Asks for a line of text: the text, or null when cancelled.
 const askText = (text, value = '', ok = '') => ask(text, { input: value, ok, danger: false });
 
+// 2.80.80: the navigation as icons only - chosen with its toggle (remembered), else by itself under 1400 px.
+function navMiniWanted() { let p = ''; try { p = localStorage.getItem('navMini') || ''; } catch (e) { } return p === '1' || (p !== '0' && innerWidth < 1400); }
+function applyNavMini() {
+  const m = navMiniWanted(), b = document.getElementById('btnNavToggle');
+  document.documentElement.classList.toggle('navmini', m);
+  if (b) { b.setAttribute('aria-pressed', String(m)); b.setAttribute('aria-label', m ? 'Show the navigation with its names' : 'Collapse the navigation to icons'); b.title = m ? 'Show the names again' : 'Icons only - more room for the tables'; }
+}
+applyNavMini();
+window.addEventListener('resize', applyNavMini);
+document.getElementById('btnNavToggle').addEventListener('click', () => {
+  const m = document.documentElement.classList.contains('navmini');
+  try { localStorage.setItem('navMini', m ? '0' : '1'); } catch (e) { }
+  applyNavMini();
+  // The tables take the room at once (their width-dependent columns look again).
+  window.dispatchEvent(new Event('resize'));
+});
+
 // Buy me a coffee: in a tab of its own.
 $('btnCoffee').addEventListener('click', async () => { const r = await api('/api/open', { target: 'coffee' }); if (!r.ok) toast(r.error || 'Could not open the browser.', true); });
 

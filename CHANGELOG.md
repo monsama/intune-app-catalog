@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.80
+
+- The navigation on the left collapses to icons: the toggle at its foot (remembered by the browser) - the names as tooltips, the counts as small badges on the icons, the tables about 160 px wider. Under 1400 px it is collapsed by itself until you choose; a medium window (under 1100 px) shows the icons anyway.
+
 ## 2.80.79
 
 - **No side panel.** A click on an app opens its page (the panel's Overview is the page's Overview; Devices, Versions and Activity are there too). Ctrl or Shift and the checkboxes select apps for the toolbar's actions, as before; the panel's More and buttons for several apps are the toolbar's. More > Versions and release opens the page's Versions.
