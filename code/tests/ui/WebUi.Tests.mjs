@@ -370,12 +370,12 @@ try {
         updRows = [{ name: 'ZZ Menu', current: '1.0', deployed: true, managed: true, pilot: { version: '2.0', ring: 0, ringCount: 1, fastTrack: false, action: 'promote', reason: 'x' }, previous: [], available: '', older: null },
           { name: 'ZZ Out', current: '3.0', deployed: true, managed: true, pilot: null, previous: [], available: '', older: { devices: 4, versions: [] } }];
         renderApps();
-        const cell = n => { const tr = document.querySelector(`#gridBody tr[data-name="${n}"]`); return tr ? [...tr.querySelectorAll('td.relcol')].map(td => td.textContent.trim()).join(' / ') : ''; };
+        const cell = n => { const tr = document.querySelector(`#gridBody tr[data-name="${n}"]`); return tr ? [...tr.querySelectorAll('td.relcol, td.instcol')].map(td => td.textContent.trim()).join(' / ') : ''; };
         const r = { menu: cell('ZZ Menu'), out: cell('ZZ Out') };
         updFilter = 'pilot'; renderApps(); r.filtered = [...document.querySelectorAll('#gridBody tr[data-name]')].map(t => t.dataset.name).join('|');
         updFilter = ''; apps = keepApps; updRows = keepRows; renderApps(); return r;
       });
-      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /everyone/.test(roll.out) && /4 devices/.test(roll.out) && roll.filtered.split('|').includes('ZZ Menu') && !roll.filtered.includes('ZZ Out'), `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
+      check(/2\.0/.test(roll.menu) && /ready/.test(roll.menu) && /everyone/.test(roll.out) && /4 older/.test(roll.out) && roll.filtered.split('|').includes('ZZ Menu') && !roll.filtered.includes('ZZ Out'), `${label}: Releases in the Apps list - the Rollout and older-versions columns, a tile narrows the list`, JSON.stringify(roll));
       // Review of 2.80.44: Releases' head and trend sit outside the list-and-panel grid (open panel: they took its column);
       // the Rollout cell keeps what the old table showed (failed with Why, the test tenant's gate, superseded, notes, the
       // reason on hold); an empty list always has a way back (search too); "Only in Intune" doesn't empty it.
@@ -1505,41 +1505,38 @@ try {
         });
         check(chipGo, `${label}: Working... shows the running step's own log (Checks), not the empty run tray`);
         // 2.38.62: Reload starts from nothing ticked.
-        await page.click(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); updateActions(); }, testApp);
         const hadTick = await page.evaluate(() => selected.size);
         await page.click('#btnAppsReload');
         await page.waitForFunction(() => !document.getElementById('btnAppsReload').disabled, null, { timeout: 15000 }).catch(() => {});
         check(hadTick === 1 && await page.evaluate(() => selected.size === 0 && !document.querySelector('#gridBody input:checked')), `${label}: Reload unticks the ticked apps`, String(hadTick));
         // Duplicate app: a copy to start from, under a new name.
-        await page.evaluate(() => { selected.clear(); renderApps(); });
-        await page.click(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); updateActions(); }, testApp);
         await page.evaluate(n => api('/api/app-duplicate', { name: n, newName: n + ' (2)' }).then(() => loadApps()), testApp);
         check(await page.isVisible(`#gridBody tr[data-name="${testApp} (2)"]`), `${label}: Duplicate app makes a copy under a new name`);
         await page.evaluate(([a, b]) => Promise.all([api('/api/app-remove', { name: a + ' (2)' }), api('/api/app-remove', { name: b })]).then(() => loadApps()), [testApp, sendApp]);
-        await page.click(`#gridBody tr[data-name="${testApp}"]`);
-        await page.waitForSelector('#appPanel:not([hidden]) .pfacts');
-        // 2.80.37: the side panel's tabs - Overview, Rollout (where its release stands), Versions; back to Overview.
+        // 2.80.79: no side panel - a click on an app opens its page; Ctrl+click selects (the checkboxes too), nothing opens.
         {
-          const tabs = await page.evaluate(() => [...document.querySelectorAll('#appPanel .ptab')].map(b => b.textContent).join('|'));
-          // 2.80.45: Rollout is the top of Versions - one tab.
-          await page.click('#appPanel .ptab[data-ptab="versions"]');
-          await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody'); return b && !b.hidden && b.querySelector('.vrollout') && !/Reading/.test(b.querySelector('.vrollout').textContent) && b.querySelector('.vrollout').textContent.trim().length > 20 && /In Intune|Earlier versions/.test(b.textContent); }, null, { timeout: 15000 });
-          const roll = await page.evaluate(() => ({ text: document.querySelector('#appPanel .ptabbody .vrollout').textContent, ovHidden: document.querySelector('#appPanel .ptabov').hidden, order: !!document.querySelector('#appPanel .ptabbody > .vrollout + .vlist') }));
-          await a11y('the side panel, Versions');
-          await page.click('#appPanel .ptab[data-ptab="overview"]');
-          const back = await page.evaluate(() => !document.querySelector('#appPanel .ptabov').hidden && document.querySelector('#appPanel .ptabbody').hidden && localStorage.getItem('panelTab') === 'overview');
-          check(/^Overview\|(Devices\|)?Versions\|Activity$/.test(tabs) && roll.ovHidden && roll.order && /managed|Everyone has|Not in Intune|Microsoft/i.test(roll.text) && back, `${label}: the side panel has the app page's parts as tabs - Rollout says where its release stands`, JSON.stringify({ tabs, roll }));
+          await page.evaluate(() => { selected.clear(); renderApps(); });
+          await page.evaluate(n => document.querySelector(`#gridBody tr[data-name="${n}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true })), testApp);
+          await page.waitForFunction(() => !document.getElementById('viewApp').hidden, null, { timeout: 10000 }).catch(() => {});
+          const opened = await page.evaluate(n => !$('viewApp').hidden && apName === n && !document.getElementById('appPanel'), testApp);
+          await page.evaluate(() => { showView('apps'); selected.clear(); renderApps(); }); await page.waitForTimeout(300);
+          await page.evaluate(n => document.querySelector(`#gridBody tr[data-name="${n}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true })), testApp); await page.waitForTimeout(300);
+          const ctrl = await page.evaluate(n => $('viewApp').hidden && selected.size === 1 && selected.has(n), testApp);
+          await page.evaluate(() => { selected.clear(); renderApps(); });
+          check(opened && ctrl, `${label}: a click on an app opens its page (no side panel); Ctrl+click only selects it`, JSON.stringify({ opened, ctrl }));
         }
         // 2.80.41: Add apps > More sources - the other ways in, listed; the add button off there. The panel shows
         // the app's own Checks findings with their way to Checks.
         {
           const am = await page.evaluate(async n => { openAdd(); showAddSrc('more'); const r = { items: document.querySelectorAll('#amList li').length, shown: !$('asec-more').hidden, addOff: $('btnAddGo').disabled };
             $('dlgAdd').close();
-            const keep = findings; findings = [{ app: n, area: 'Assignments', problem: 'Required for - catalog: A | Intune: B' }]; selected.clear(); selected.add(n); renderApps(); updatePanel();
-            await new Promise(res => setTimeout(res, 900));
-            r.panel = !!document.querySelector('#appPanel .pchecks') && /Checks found 1 thing/.test(document.querySelector('#appPanel .pchecks').textContent);
-            findings = keep; return r; }, testApp);
-          check(am.items === 3 && am.shown && am.addOff && am.panel, `${label}: Add apps lists the other ways in (Intune, devices, suggestions); an app's panel shows its own Checks findings`, JSON.stringify(am));
+            const keep = findings; findings = [{ app: n, area: 'Assignments', problem: 'Required for - catalog: A | Intune: B' }]; openAppPage(n, 'overview');
+            await new Promise(res => setTimeout(res, 1500));
+            r.panel = !!document.querySelector('#apBody .pchecks') && /Checks found 1 thing/.test(document.querySelector('#apBody .pchecks').textContent);
+            findings = keep; showView('apps'); return r; }, testApp);
+          check(am.items === 3 && am.shown && am.addOff && am.panel, `${label}: Add apps lists the other ways in (Intune, devices, suggestions); an app's page shows its own Checks findings`, JSON.stringify(am));
         }
         // 2.80.44: Home's Needs attention - the rows' main buttons one width (the test before only looked at dialogs).
       {
@@ -1593,13 +1590,13 @@ try {
           api = async (u, b) => { if (u === '/api/setup-reapply') { calls.push(u + ':' + b.name); return { ok: true, round: 3 }; } if (u === '/api/app-get') return { ok: true, app: {} }; return realApi(u, b); };
           buildSendNamed = n => calls.push('build:' + n);
           try {
-            selected.clear(); selected.add('ZZ Setup'); renderApps(); panelTab = 'overview'; updatePanel(); await sleep(800);
-            const row = [...document.querySelectorAll('#appPanel .kv')].find(k => /Rollout/.test(k.querySelector('.k')?.textContent || ''));
+            openAppPage('ZZ Setup', 'overview'); await sleep(1200);
+            const row = [...document.querySelectorAll('#apBody .kv')].find(k => /Rollout/.test(k.querySelector('.k')?.textContent || ''));
             r.round = row ? /Round 2/.test(row.textContent) : false;
             const btn = row && [...row.querySelectorAll('button')].find(b => /Apply again on all PCs/.test(b.textContent));
             if (btn) { btn.click(); await sleep(200); r.ask = /round 3/.test($('dlgAsk').textContent); $('askOk').click(); await sleep(300); }
             r.calls = calls.join('|');
-          } finally { api = realApi; buildSendNamed = realBs; apps = keepApps; selected.clear(); renderApps(); }
+          } finally { api = realApi; buildSendNamed = realBs; apps = keepApps; selected.clear(); showView('apps'); renderApps(); }
           return r;
         });
         check(dc.plain && dc.same && dc.round && dc.ask && dc.calls === '/api/setup-reapply:ZZ Setup|build:ZZ Setup',
@@ -1614,9 +1611,9 @@ try {
           apps = [...apps, { name: 'ZZ Old', hasAppId: true, managed: false, wingetId: 'ZZ.Old', previousVersions: ['1.0', '1.5'], groups: [], requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] }];
           api = async (u, b) => u === '/api/release-info' ? { ok: true, managed: false } : u === '/api/app-get' ? { ok: true, app: {} } : realApi(u, b);
           try {
-            openVersionsTab('ZZ Old'); await sleep(900);
-            return [...document.querySelectorAll('#appPanel .ptabbody .vrollout button')].map(b => b.textContent).join('|');
-          } finally { api = realApi; apps = keepApps; selected.clear(); panelTab = 'overview'; renderApps(); updatePanel(); }
+            openVersionsTab('ZZ Old'); await sleep(1500);
+            return [...document.querySelectorAll('#apBody .vrollout button')].map(b => b.textContent).join('|');
+          } finally { api = realApi; apps = keepApps; selected.clear(); showView('apps'); renderApps(); }
         });
         check(/Roll back/.test(rv2) && /Delete old versions/.test(rv2) && /Turn on managed updates/.test(rv2), `${label}: an app without managed updates keeps Roll back and Delete old versions in its Versions`, rv2);
       }
@@ -1681,9 +1678,9 @@ try {
       // doesn't take a group off, saves one after the other, a failed save puts the box back.
       {
         const pg = await page.evaluate(async n => {
-          showView('apps'); selected.clear(); selected.add(n); renderApps(); updatePanel();
+          openAppPage(n, 'overview');
           await new Promise(r => setTimeout(r, 1500));
-          const boxes = [...document.querySelectorAll('#appPanel .gedit')];
+          const boxes = [...document.querySelectorAll('#apBody .gedit')];
           const ids = [...document.querySelectorAll('[id]')].map(e => e.id), dup = [...new Set(ids.filter((x, i) => ids.indexOf(x) !== i))];
           const r = { boxes: boxes.length, dup };
           const box = boxes[0]; if (!box) return r;
@@ -1705,6 +1702,7 @@ try {
           } finally { api = realApi; loadApps = realLoad; }
           await loadApps(); return r;
         }, testApp);
+        await page.evaluate(() => showView('apps'));
         check(pg.boxes >= 1 && !pg.dup.length && pg.bsKept && pg.calls === '+ZZ One,+ZZ Two,-ZZ One,+ZZ Fail' && pg.reverted, `${label}: the panel's group boxes - unique ids, no Backspace removal, saves in order, a failed save puts the box back`, JSON.stringify(pg));
       }
       // 2.80.42: one word for one thing - the names the pages and steps have now, not older ones (in the page and the
@@ -1829,7 +1827,6 @@ try {
           const ed = await page.evaluate(async n => { openAppPage(n); await editOnPage(n); const d = $('dlgApp'), on = d.open && d.classList.contains('maxed');
             d.close(); await new Promise(r => setTimeout(r, 100)); const after = d.classList.contains('maxed'); showView('apps'); return { on, after }; }, testApp);
           check(ed.on && !ed.after, `${label}: the editor fills an app's page and is its usual size again once closed`, JSON.stringify(ed));
-          await page.waitForSelector('#appPanel:not([hidden]) .pfacts', { timeout: 10000 }).catch(() => {});
         }
         // 2.33.0: an app with no installer (one taken over from Intune) gets it uploaded right in the editor -
         // into its packages folder, the commands and detection rule filled in.
@@ -1893,27 +1890,10 @@ try {
         check(true, `${label}: a file is deleted from the packages folder in the list`);
         await page.keyboard.press('Escape'); await page.waitForFunction(() => !document.getElementById('dlgApp').open);
         await page.evaluate(n => api('/api/app-remove', { name: n }).then(() => loadApps()), folderApp); rmSync(dir, { recursive: true, force: true });
-        await page.click(`#gridBody tr[data-name="${testApp}"]`); await page.waitForSelector('#appPanel:not([hidden]) .pfacts');
-
-        // 2.32.2: the side panel's More... opens the actions menu (the same click used to close it again at once).
-        await page.click('#appPanel .pacts button:has-text("More ▾")');
-        check(await page.isVisible('#appMenu'), `${label}: the side panel's More... opens the actions menu`);
-        await page.keyboard.press('Escape');
-        // 2.38.95: with several apps selected, the panel's More... opens the menu too (it clicked the toolbar's More, and
-        // the same click closed it again).
-        const otherRow = `ZZ UI Multi ${label.replace(/\W+/g, '')}`;
-        await page.evaluate(n => api('/api/app-save', { originalName: '', app: { appName: n, wingetId: '', appId: '', requiredFor: [], availableFor: [], uninstallFor: [], excludeFor: [] } }).then(() => loadApps()), otherRow);
-        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); }, testApp);
-        await page.click(`#gridBody tr[data-name="${otherRow}"]`, { modifiers: ['Control'] });
-        await page.waitForSelector('#appPanel:not([hidden]) .pacts button:has-text("Batch edit")', { timeout: 10000 }).catch(() => {});
-        await page.click('#appPanel .pacts button:has-text("More ▾")');
-        check(await page.evaluate(() => selected.size) === 2 && await page.isVisible('#appMenu'), `${label}: with several apps selected, the side panel's More... opens the actions menu`);
-        await page.keyboard.press('Escape');
-        await page.evaluate(n => api('/api/app-remove', { name: n }).then(() => loadApps()), otherRow);
-        await page.click(`#gridBody tr[data-name="${testApp}"]`); await page.waitForSelector('#appPanel:not([hidden]) .pfacts');
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); updateActions(); }, testApp);
         // Without groups (the chip above was taken off again) its stage says so: "Ready - no groups" (no button - Who gets it is in the editor).
         check(/Ready to send|Ready - no groups|Ready - no assignments|Draft/.test(await page.textContent(`#gridBody tr[data-name="${testApp}"]`)) && (await page.isVisible('#btnNext') || await page.isEnabled('#btnDeploy')), `${label}: a new app shows its stage and the next step (in the row and on the toolbar)`, await page.textContent(`#gridBody tr[data-name="${testApp}"]`));
-        await noOverflow('Apps with the side panel'); await unnamed('Apps with the side panel'); await a11y('Apps with the side panel');
+        await noOverflow('Apps with an app selected'); await unnamed('Apps with an app selected'); await a11y('Apps with an app selected');
         await page.click('#btnMore');
         // 2.80.47: the release steps are one entry, Versions and release... - off for an app not in Intune yet, saying why.
         const relTip = await page.getAttribute('[data-act="versions"]', 'title');
@@ -1932,7 +1912,7 @@ try {
         await page.keyboard.press('Escape');
         // 2.38.0: Escape gives focus back to what opened the menu; the arrow keys skip what it hides.
         check(await page.evaluate(() => document.getElementById('appMenu').hidden && document.activeElement && document.activeElement.id === 'btnMore'), `${label}: Escape on the More menu puts focus back on More`);
-        await page.click(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); updateActions(); }, testApp);
         await page.click('#btnMore');
         await menuPick('batchedit');
         await page.waitForSelector('#dlgBatch[open]');
@@ -1961,7 +1941,7 @@ try {
             } finally { window.ask = realAsk; window.api = realApi; } });
           check(u.staleAsked === 1 && u.staleUndone === 0 && u.asked === 1 && u.undone === 1, `${label}: Undo from an older toast asks first (a newer change would be undone); the toast's own Undo goes straight on`, JSON.stringify(u)); }
         // Ctrl+Enter: the selected row's next step - Enter alone still opens the editor.
-        await page.click(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); updateActions(); }, testApp);
         { const r = await page.evaluate(async () => {
             const real = window.stageOf; let ran = 0;
             window.stageOf = a => ({ ...real(a), next: { label: 'Stub', run: () => { ran++; } } });
@@ -1989,7 +1969,7 @@ try {
             } finally { window.api = realApi; document.getElementById('dlgDevice').close(); } });
           check(r.before.includes('/api/device-apps:dev-zz') && r.value === 'dev-zz' && r.has && r.other, `${label}: Bring up to date reads the device at once, before the list of devices, and keeps it chosen`, JSON.stringify(r)); }
 
-        await page.click(`#gridBody tr[data-name="${testApp}"]`);
+        await page.evaluate(n => { selected.clear(); selected.add(n); renderApps(); updateActions(); }, testApp);
         await page.click('#btnMore');
         await menuPick('groups');
         // 2.80.50: Groups... - the five group entries are one; Add groups is its first way.

@@ -3481,3 +3481,10 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 .olprogress { margin: 4px 0 8px; font-size: 13px; }
 .olleft { margin: 0 0 8px; padding: 8px 12px; border-radius: var(--r-m); background: var(--warn-bg); color: var(--fg); font-size: 13px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .olleft #olLeftText { flex: 1 1 320px; }
+
+/* 2.80.79: Installed - every device that has it (Intune's inventory) on one line, Intune's own count under it. */
+#gridBody td.invcol { line-height: 1.3; }
+#gridBody td.invcol .invline { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#gridBody td.invcol .invline .insttext { white-space: normal; }
+#gridBody td.invcol .instsub { display: block; margin-top: 2px; font-size: 11px; color: var(--muted); white-space: normal; text-align: left; }
+#gridBody td.invcol .instsub .insttext { font-size: 11px; }

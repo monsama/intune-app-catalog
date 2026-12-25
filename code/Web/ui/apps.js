@@ -234,14 +234,28 @@ function installWords(c, long) {
 function installCell(a) {
   const c = instCounts && instCounts[a.name];
   if (!a.hasAppId) return el('td', { class: 'instcol muted', text: '' });
+  const status = e => { e.stopPropagation(); if (typeof openStatus === 'function') openStatus(a.name); };
+  const seg = (v, cls, all) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.flex = `${v} 1 0`; s.style.minWidth = '3px'; return s; };
+  // A dependency (2.79.4): the PCs it went to with the apps that need it - said so.
+  const via = c && c.viaDependency && (a.neededBy || []).length ? (typeof ownGets === 'function' && ownGets(a).length ? `By its groups and as a dependency of ${a.neededBy.join(', ')}: ` : `As a dependency of ${a.neededBy.join(', ')}: `) : '';
+  const tip = c ? `${via}${c.installed} installed, ${c.failed} failed, ${c.pending} pending, ${c.notInstalled} not installed${instAt ? ` (read ${instAt})` : ''} - click for the devices` : '';
+  // 2.80.79: every device that has it, by Intune's inventory (also installed by hand or by an older package) - the bar
+  // current against older, "older" opening Bring up to date; Intune's own count (the devices it is assigned to) below.
+  const u = typeof updRows !== 'undefined' && updRows.length ? updRows.find(x => x.name === a.name) : null;
+  const older = u && u.older ? Number(u.older.devices) || 0 : 0, current = u ? (Number(u.currentDevices) || 0) + (Number(u.newerDevices) || 0) : 0;
+  if (u && (older || current)) {
+    const inv = older + current, oh = older ? olderHint(a) : '';
+    const invTip = `${inv} devices have it by Intune's inventory (refreshed about once a week and after a restart - also installed by hand or by an older package): ${current} on ${u.current || 'the current version'} or newer${older ? `, ${older} older` : ''}.`;
+    return el('td', { class: 'instcol invcol' },
+      el('span', { class: 'invline', title: invTip }, el('span', { class: 'ovbar mini' }, seg(current, 'ok', inv), seg(older, 'warn', inv)),
+        el('span', { class: 'insttext' }, el('span', { text: `${inv} on devices` }), older ? ' · ' : '', older ? (oh || el('span', { class: 'warn', text: `${older} older` })) : '')),
+      c ? el('button', { type: 'button', class: 'linkbtn instsub', title: tip, 'aria-label': `${a.name} in Intune: ${tip}`, onclick: status }, 'Intune: ', installWords(c, true))
+        : el('span', { class: 'instsub', text: instCounts ? 'Intune: no counts' : 'Intune: reading...' }));
+  }
   if (!c) return el('td', { class: 'instcol muted', text: instCounts ? '-' : '…', title: instErr ? `Not read from Intune: ${instErr}` : instCounts ? 'Intune had no counts for it' : 'Reading from Intune...' });
   const all = c.installed + c.failed + c.pending + c.notInstalled;
-  const seg = (v, cls) => { if (!all || !v) return ''; const s = el('span', { class: cls }); s.style.flex = `${v} 1 0`; s.style.minWidth = '3px'; return s; };
-  // A dependency (2.79.4): the PCs it went to with the apps that need it - said so.
-  const via = c.viaDependency && (a.neededBy || []).length ? (typeof ownGets === 'function' && ownGets(a).length ? `By its groups and as a dependency of ${a.neededBy.join(', ')}: ` : `As a dependency of ${a.neededBy.join(', ')}: `) : '';
-  const tip = `${via}${c.installed} installed, ${c.failed} failed, ${c.pending} pending, ${c.notInstalled} not installed${instAt ? ` (read ${instAt})` : ''} - click for the devices`;
-  const b = el('button', { type: 'button', class: 'instbtn', title: tip, 'aria-label': `${a.name}: ${tip}`, onclick: e => { e.stopPropagation(); if (typeof openStatus === 'function') openStatus(a.name); } },
-    el('span', { class: 'ovbar mini' }, seg(c.installed, 'ok'), seg(c.failed, 'err'), seg(c.pending, 'info'), seg(c.notInstalled, 'none')),
+  const b = el('button', { type: 'button', class: 'instbtn', title: tip, 'aria-label': `${a.name}: ${tip}`, onclick: status },
+    el('span', { class: 'ovbar mini' }, seg(c.installed, 'ok', all), seg(c.failed, 'err', all), seg(c.pending, 'info', all), seg(c.notInstalled, 'none', all)),
     installWords(c));
   return el('td', { class: 'instcol' }, b);
 }
@@ -479,18 +493,18 @@ function renderApps() {
       whoCell(a),
       el('td', { class: 'stagecol' }, stageCell(a)),
       el('td', { class: 'mono appidcol', text: a.appId ? a.appId.slice(0, 8) + '…' : '', title: a.appId || 'Not in Intune yet' }),
-      sentCell(a), installCell(a), el('td', { class: 'relcol' }, rolloutCell(a)), el('td', { class: 'relcol num' }, olderHint(a, true)), el('td', { class: 'nextcol' }, nextStepCell(a)));
+      sentCell(a), installCell(a), el('td', { class: 'relcol' }, rolloutCell(a)), el('td', { class: 'nextcol' }, nextStepCell(a)));
     // 2.80.79: a click opens the app's page (there is no side panel); Ctrl or Shift selects, as the checkboxes do.
     tr.addEventListener('click', e => { if (e.target.closest('button, a, input, select, label, .chip, [contenteditable]')) return; selectRow(a.name, e); if (!e.ctrlKey && !e.metaKey && !e.shiftKey) openAppPage(a.name, 'overview'); });
     return tr;
   }), ...(typeof intuneOnlyRows === 'function' && !rel ? intuneOnlyRows(q) : []),
     // 2.39.0: a search or filter that matches nothing says so - with the way back.
     // Releases mode (2.80.44): nothing in Intune yet, or nothing its tile chose - said as Releases said it.
-    ...(rel && !list.length ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, !apps.some(x => x.hasAppId) ? 'No app is in Intune yet - send one first; its releases show here then. Managed updates (the editor, Updates) release new versions to the pilot groups first.'
+    ...(rel && !list.length ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '10', class: 'muted' }, !apps.some(x => x.hasAppId) ? 'No app is in Intune yet - send one first; its releases show here then. Managed updates (the editor, Updates) release new versions to the pilot groups first.'
       : updFilter ? 'No app in Intune matches this view. ' : 'No app in Intune matches the search and filter. ', apps.some(x => x.hasAppId) ? el('button', { type: 'button', class: 'btn small', text: 'Show all', onclick: () => {
         // Every way back at once (review): the tile, the search and the filter.
         $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } }) : ''))]
-    : !list.length && apps.length && !onlyIntune ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '11', class: 'muted' }, 'No app matches the search and filter. ',
+    : !list.length && apps.length && !onlyIntune ? [el('tr', { class: 'nomatch' }, el('td', { colspan: '10', class: 'muted' }, 'No app matches the search and filter. ',
       el('button', { type: 'button', class: 'btn small', text: 'Show all apps', onclick: () => { $('search').value = ''; $('filter').value = 'all'; $('filter').dispatchEvent(new Event('change')); $('search').dispatchEvent(new Event('input')); renderApps(); } })))] : [])]);
   if (typeof renderWhere === 'function') renderWhere();
   renderFindHint();
@@ -2336,11 +2350,8 @@ async function cleanupOldVersions(one) {
   toast(r.ok ? `Deleted ${r.removed.join(', ') || 'nothing'} from Intune${r.kept.length ? `; kept ${r.kept.join(', ')}` : ''}.${(r.failed || []).length ? ` Not deleted: ${r.failed.join(', ')}.` : ''}` : r.error, !r.ok || !!(r.failed || []).length); loadApps();
 }
 // The panel's Versions tab for one app (2.80.47: More > Versions and release...).
-function openVersionsTab(name) {
-  if (!$('viewApp').hidden && typeof openAppPage === 'function') { openAppPage(name, 'versions'); return; }
-  panelTab = 'versions'; try { localStorage.setItem('panelTab', 'versions'); } catch (e) { }
-  selected.clear(); selected.add(name); renderApps(); if (typeof updatePanel === 'function') updatePanel();
-}
+// 2.80.79: its page's Versions (there is no side panel any more).
+function openVersionsTab(name) { openAppPage(name, 'versions'); }
 // ---------------------------------------------------------------- more menu (also on right-click)
 const menu = $('appMenu');
 function oneSelected() { return selected.size === 1 ? apps.find(a => a.name === [...selected][0]) : null; }

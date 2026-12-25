@@ -2033,7 +2033,7 @@ async function apRenderPart(a, seq, body, tab) {
     const entries = r.entries || [];
     let only = '', alimit = 25;
     const amore = el('button', { type: 'button', class: 'btn small', hidden: true, onclick: () => { alimit = Infinity; draw(); } });
-    const tbody = el('tbody'), table = el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What', ''].map(h => el('th', { text: h })))), tbody));
+    const tbody = el('tbody'), table = el('div', { class: 'tablewrap' }, el('table', { class: 'plan apact' }, el('thead', {}, el('tr', {}, ...['When', 'Who / where', 'What'].map(h => el('th', { text: h })), el('th', {}, el('span', { class: 'sr', text: 'Undo' })))), tbody));
     const none = el('p', { class: 'muted', text: 'Nothing recorded yet.' });
     const undo = e => el('button', { type: 'button', class: 'btn small ghost', text: 'Undo', title: 'Put the fields this change changed back - only those not changed again since', onclick: async () => {
       if (!(await ask(`Undo this change to ${a.name}?\n\n${(e.changes || []).filter(c => c.revertable).map(c => `${histField(c.field)}: back to ${c.before || '(empty)'}`).join('\n')}\n\nOnly the catalog changes - Send to Intune sends it there.`, { ok: 'Undo' }))) return;

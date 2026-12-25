@@ -84,7 +84,9 @@ $answers = [ordered]@{
     # older versions under its name count, a newer or same version and another product ("... Helper") don't.
     "GET beta/deviceManagement/detectedApps?`$filter=startswith(displayName,'$relOldName')&`$select=id,displayName,version,deviceCount&`$top=999" = @{ value = @(
             @{ id = 'da-15'; displayName = $relOldName; version = '1.5'; deviceCount = 3 }, @{ id = 'da-10'; displayName = "$relOldName 1.0 (x64)"; version = '1.0'; deviceCount = 2 },
-            @{ displayName = "$relOldName Helper"; version = '0.1'; deviceCount = 9 }, @{ displayName = $relOldName; version = '2.0'; deviceCount = 50 }) }
+            @{ displayName = "$relOldName Helper"; version = '0.1'; deviceCount = 9 }, @{ id = 'da-20'; displayName = $relOldName; version = '2.0'; deviceCount = 50 }) }
+    # 2.80.79: PC-OLD-2 has the current version too - its old one was left behind (not older).
+    'GET beta/deviceManagement/detectedApps/da-20/managedDevices?$select=id' = @{ value = @(@{ id = $md2 }, @{ id = 'abab0000-0000-4000-8000-0000000000ff' }) }
     # 2.38.84: the devices with those older versions - one with both (its oldest counts), one not in Entra ID - and the
     # group they go in: there already, with one device that is up to date now.
     # 2.38.88: as Intune answers it - the inventory's list has only names and IDs (the rest empty or "never"); each
@@ -696,10 +698,17 @@ try {
     Check ($hc.ok -and @($hc.checks | Where-Object { $_.level -eq 'ok' -and $_.text -like 'Signing in to Microsoft Graph works*' }).Count -eq 1) 'health: signing in to Graph is checked' ($hc | ConvertTo-Json -Compress -Depth 4)
     $mr = Invoke-Api '/api/monthly-report' @{ month = '2026-01' }
     Check ($mr.ok -and $mr.month -eq '2026-01' -and (Test-Path -LiteralPath $mr.path) -and -not $mr.error -and @($mr.sent).Count -eq 0) 'monthly report: written to the reports folder; nothing sent without alerts' ($mr | ConvertTo-Json -Compress)
-    Check ($uoOld.older.devices -eq 5 -and @($uoOld.older.versions).Count -eq 2 -and $uo.summary.olderDevices -eq 5) 'updates page: devices on older versions from the inventory - not newer ones, not another product' ($uoOld.older | ConvertTo-Json -Compress -Depth 4)
+    Check ($uoOld.older.devices -eq 5 -and @($uoOld.older.versions).Count -eq 2 -and $uo.summary.olderDevices -eq 5) 'updates page: devices on older versions from the inventory - not newer ones, not another product' (($uoOld.older | ConvertTo-Json -Compress -Depth 4) + ' ' + ($uo | Select-Object * -ExcludeProperty rows | ConvertTo-Json -Compress -Depth 3))
     # 2.38.84: which devices, and a group for them that the app gets assigned to - kept current.
     $od = Invoke-Api '/api/older-devices' @{ name = $relOldName }
     $od1 = @($od.devices) | Where-Object { $_.name -eq 'PC-OLD-1' }
+    $od3 = @($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }
+    Check ($od3.leftover -and $od3.newVersion -eq '2.0' -and -not $od1.leftover -and $od.leftover -eq 1 -and $null -ne $od.progress -and $od.progress.PSObject.Properties.Name -contains 'failed') 'older devices (2.80.79): a device with the current version too is a left-behind copy, not older; the progress is said' (($od3 | ConvertTo-Json -Compress) + ' ' + ($od.progress | ConvertTo-Json -Compress))
+    $rmOldApp = Invoke-Api '/api/software-remove' @{ name = $relOldName; publisher = 'ZZ'; olderThan = '2.0' }
+    $rmOldBad = Invoke-Api '/api/software-remove' @{ name = $relOldName; olderThan = 'x; rm' }
+    $rmOldRec = (Invoke-Api '/api/app-get' @{ name = [string]$rmOldApp.name }).app
+    Check ($rmOldApp.ok -and $rmOldApp.name -eq "Remove old $relOldName (before 2.0)" -and -not $rmOldBad.ok -and $rmOldRec) 'remove the old ones (2.80.79): a script app for the versions before the current one; a version that is none refused' ($rmOldApp | ConvertTo-Json -Compress)
+    if ($rmOldApp.ok) { [void](Invoke-Api '/api/app-remove' @{ name = [string]$rmOldApp.name }) }
     # 2.38.110: Intune's install status says PC-OLD-2 has the current version (a managed app) - marked, the others not.
     Check (((@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).installed) -and -not $od1.installed -and -not ((@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-3' }).installed)) 'older devices (2.38.110): a device Intune says has the current version installed is marked - its inventory hasn''t caught up' ((@($od.devices) | ForEach-Object { "$($_.name)=$($_.installed)" }) -join ' ')
     Check ($od.ok -and @($od.devices).Count -eq 3 -and $od1.version -eq '1.0' -and $od1.entraId -eq $oldEntra1 -and $od1.user -eq 'one@example.test' -and "$($od1.lastSync)" -match '2026' -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).lastSync -and -not (@($od.devices) | Where-Object { $_.name -eq 'PC-OLD-2' }).entraId -and $od.group -eq $olderGroup -and -not $od.linked -and -not $od.assigned) 'older devices: each once (its oldest version), with its Entra ID object; a group name suggested' ($od | ConvertTo-Json -Compress -Depth 4)

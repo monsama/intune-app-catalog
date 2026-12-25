@@ -140,25 +140,13 @@ try {
                 return out; });
               check(ms.length && ms.every(m => (m.failed ? m.apps === 'why' : m.apps !== 'why')), `${label}: a release's main step is See why exactly when devices failed it`, JSON.stringify(ms));
             }
-            // 2.53.0: with the side panel open (a row clicked) the list still fits - its next steps in view.
-            if (w === 1440) {
-              // Until the panel is open (2.69.0: a fixed 400 ms was too short on a slow CI runner), then a moment for the layout.
-              await page.click('#gridBody tr[data-name] td.stagecol', { position: { x: 4, y: 8 } });
-              await page.waitForFunction(() => !$('appPanel').hidden, null, { timeout: 5000 }).catch(() => { }); await page.waitForTimeout(700);   // its relax after the redraw (2.80.68)
-              const pan = await page.evaluate(() => { const t = $('grid').closest('.tablewrap'), r = t.getBoundingClientRect().right;
-                // What runs past it, when something does (2.80.68: only a CI runner showed it) - the widest offenders and the columns.
-                const past = t.scrollWidth - t.clientWidth > 2 ? [...t.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r + 2 && e.getBoundingClientRect().width).map(e => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(e.getBoundingClientRect().right - r)}:${(e.textContent || '').trim().slice(0, 24)}`).slice(0, 8) : [];
-                const cols = [...document.querySelectorAll('#grid thead th')].filter(x => x.offsetParent).map(x => `${(x.textContent || '').trim().slice(0, 10)}:${Math.round(x.getBoundingClientRect().width)}`);
-                const wideIn = t.scrollWidth - t.clientWidth > 2 ? [...document.querySelectorAll('#gridBody td.name *, #gridBody td:first-child *, #grid thead th:first-child *')].map(e => [e, e.getBoundingClientRect().width]).filter(([, w]) => w > 260).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([e, w]) => `${e.tagName}.${[...e.classList].join('.')}:${Math.round(w)}:${getComputedStyle(e).whiteSpace}:${(e.textContent || '').trim().slice(0, 40)}`) : [];
-                return { open: !$('appPanel').hidden, over: t.scrollWidth - t.clientWidth, box: t.clientWidth, cols, wideIn, past: past.slice(0, 3) }; });
-              check(pan.open && pan.over <= 2, `${label}: with the side panel open the list fits`, JSON.stringify(pan));
-              await page.keyboard.press('Escape'); await page.evaluate(() => { selected.clear(); syncSel(); updatePanel && updatePanel(); });
-            }
-            // 2.51.2: a double-click on a row opens the editor (as before 2.50.0).
+            // 2.80.79: a click on a row opens its page (no side panel); the editor, opened there, as before.
             if (!dark && w === 1440) {
-              await page.dblclick('#gridBody tr[data-name] td.name', { position: { x: 60, y: 10 } }); await page.waitForTimeout(300);
-              const op = await page.evaluate(() => !!document.querySelector('#dlgApp[open]') && $('viewApp').hidden);
-              check(op, `${label}: double-click on a row opens the editor`);
+              await page.evaluate(() => document.querySelector('#gridBody tr[data-name]').dispatchEvent(new MouseEvent('click', { bubbles: true }))); await page.waitForTimeout(400);
+              const pg = await page.evaluate(() => !$('viewApp').hidden);
+              await page.evaluate(() => { showView('apps'); openEditor(apps[0].name); }); await page.waitForTimeout(400);
+              const op = await page.evaluate(() => !!document.querySelector('#dlgApp[open]'));
+              check(pg && op, `${label}: a click on a row opens its page; the editor opens as before`);
               // 2.54.1: a click on its title doesn't pin it; moved and the window made smaller, it stays inside (or centred).
               const pos = async () => page.evaluate(() => { const r = document.getElementById('dlgApp').getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(innerWidth - r.right) }; });
               const tb = await (await page.$('#dlgApp .wtitle')).boundingBox();
@@ -417,11 +405,11 @@ try {
       check(tb.inBar && !tb.primary, `${label}: Send all waiting is in the toolbar beside Send to Intune - not a second blue button`, JSON.stringify(tb));
       await page.evaluate(() => { selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(800);
       const cut = await page.evaluate(() => [...document.querySelectorAll('#gridBody td.stagecol .pill, #grid .vcell .pill.newer')].filter(p => p.offsetParent && (p.scrollWidth > p.clientWidth + 1 || p.getBoundingClientRect().right > p.closest('td').getBoundingClientRect().right + 1)).map(p => p.textContent));
-      check(!cut.length, `${label}: with the side panel open a stage and a newer or pilot version show whole`, JSON.stringify(cut));
+      check(!cut.length, `${label}: with an app selected a stage and a newer or pilot version show whole`, JSON.stringify(cut));
       // Releases: no green Everyone on every row; the column says Older.
       await page.evaluate(() => { selected.clear(); updatePanel(); showView('updates'); }); await page.waitForTimeout(900);
-      const rel = await page.evaluate(() => ({ greens: [...document.querySelectorAll('#gridBody .rollcell .pill.ok')].filter(p => p.textContent === 'Everyone').length, quiet: [...document.querySelectorAll('#gridBody .rollcell .muted')].some(x => x.textContent === 'everyone'), older: [...document.querySelectorAll('#grid th')].some(t => t.textContent.trim() === 'Older') }));
-      check(!rel.greens && rel.quiet && rel.older, `${label}: Releases says "everyone" quietly where no release runs; its column is Older`, JSON.stringify(rel));
+      const rel = await page.evaluate(() => ({ greens: [...document.querySelectorAll('#gridBody .rollcell .pill.ok')].filter(p => p.textContent === 'Everyone').length, quiet: [...document.querySelectorAll('#gridBody .rollcell .muted')].some(x => x.textContent === 'everyone'), older: ![...document.querySelectorAll('#grid th')].some(t => t.textContent.trim() === 'Older') && [...document.querySelectorAll('#grid th')].some(t => t.textContent.trim() === 'Installed') }));
+      check(!rel.greens && rel.quiet && rel.older, `${label}: Releases says "everyone" quietly where no release runs; older versions are in Installed (2.80.79: no Older column)`, JSON.stringify(rel));
       // An app's check: no "Checked: ." when the answer names none.
       await page.evaluate(() => openAppPage('Mozilla Firefox', 'overview')); await page.waitForTimeout(1200);
       const ck = await page.evaluate(() => document.getElementById('apBody').textContent.includes('Checked: .'));
@@ -493,10 +481,6 @@ try {
       const st = await page.evaluate(() => [...document.querySelectorAll('#apsec-settings .apfact > .k')].map(x => x.textContent).join('|'));
       // 2.80.67: a Winget app's commands are winget's own - no row of their own (Installs says winget).
       check(st === 'Installs|Detection rule|Requirements|Dependencies', `${label}: Settings in plain rows - a Winget app's generated commands without a row`, st);
-      // The side panel keeps its own layout (In Intune, the facts as before).
-      await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); renderApps(); updatePanel(); }); await page.waitForTimeout(900);
-      const sp = await page.evaluate(() => ({ heads: [...document.querySelectorAll('#appPanel .psec > h3')].map(h => h.textContent).join('|'), tidy: !!document.querySelector('#appPanel .apstatus, #appPanel .apfoot') }));
-      check(/In Intune/.test(sp.heads) && !sp.tidy, `${label}: the side panel keeps its own layout`, JSON.stringify(sp));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
@@ -706,6 +690,27 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.79: Installed - every device that has it by the inventory (current against older, older opening Bring up to date),
+  // Intune's own count under it; without inventory numbers the Intune count as before.
+  {
+    const label = 'installed column';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(500);
+      const ic = await page.evaluate(() => {
+        const keepU = updRows, keepC = instCounts;
+        try {
+          updRows = [{ name: 'ZZ Inv', current: '26.4.96', currentDevices: 48, newerDevices: 0, older: { devices: 7 }, deployed: true, managed: true }];
+          instCounts = { ...(instCounts || {}), 'ZZ Inv': { installed: 3, failed: 0, pending: 0, notInstalled: 0 }, 'ZZ Plain': { installed: 2, failed: 1, pending: 0, notInstalled: 0 } };
+          const inv = installCell({ name: 'ZZ Inv', hasAppId: true, managed: true }), plain = installCell({ name: 'ZZ Plain', hasAppId: true });
+          return { inv: inv.textContent, older: !!inv.querySelector('button.olderhint'), sub: !!inv.querySelector('.instsub'), plain: plain.textContent, plainInv: /on devices/.test(plain.textContent),
+            cols: [...document.querySelectorAll('#grid thead th')].map(t => t.dataset.sort || '').join(',') };
+        } finally { updRows = keepU; instCounts = keepC; }
+      });
+      check(/55 on devices/.test(ic.inv) && /7 older/.test(ic.inv) && ic.older && ic.sub && /Intune: 3 of 3 installed/.test(ic.inv) && !ic.plainInv && /2 of 3/.test(ic.plain) && !/older/.test(ic.cols), `${label}: every device by the inventory, older opening Bring up to date, Intune's count under it; no Older column of its own`, JSON.stringify(ic));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.72: one look on every page - measured: cards square (the app page's had 10px), section headings in the scale (the
   // device's and group's had the browser's 16.38px), filter chips one height, tag chips one size, buttons 12 or 13px, every
   // badge as bold.
@@ -822,19 +827,19 @@ try {
       bad.push(...(await page.evaluate(probe)).map(x => 'device: ' + x));
       await page.evaluate(() => { showView('groups'); openGroup('intune-appgroup-win-device-standard'); }); await page.waitForTimeout(900);
       bad.push(...(await page.evaluate(probe)).map(x => 'group: ' + x));
-      await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); updatePanel(); }); await page.waitForTimeout(900);
-      bad.push(...(await page.evaluate(probe)).map(x => 'side panel: ' + x));
+      await page.evaluate(() => openAppPage('Mozilla Firefox', 'overview')); await page.waitForTimeout(1200);
+      bad.push(...(await page.evaluate(probe)).map(x => 'app page: ' + x));
       // 2.80.52: a long group name in the side panel's group box - the box stays inside the panel, its name breaks (it ran
       // past the panel's right edge, with no room to its border).
       const pw = await page.evaluate(() => {
-        const box = document.querySelector('#appPanel .chipbox'), p = document.getElementById('appPanel'); if (!box) return { none: true };
+        const box = document.querySelector('#apBody .chipbox'), p = box && box.closest('.apsec'); if (!box || !p) return { none: true };
         const long = 'intune-win-device-remove-preinstalled-vendor-apps-hp-install-with-a-longer-name';
         box.prepend(el('span', { class: 'chip tag', title: long }, el('span', { class: 't', text: long }), el('button', { type: 'button', class: 'x', text: '×' })));
         const pr = p.getBoundingClientRect(), pad = parseFloat(getComputedStyle(p).paddingRight) || 0;
         const out = [...p.querySelectorAll('.kv, .kv *')].filter(x => x.offsetParent && x.getBoundingClientRect().right > pr.right - pad + 1).map(x => x.className || x.tagName);
         const chip = box.querySelector('.chip.tag'); const r = { out: out.slice(0, 5), boxRight: Math.round(box.getBoundingClientRect().right), edge: Math.round(pr.right - pad), lines: chip.getBoundingClientRect().height > 30 };
         box.firstElementChild.remove(); return r; });
-      check(!pw.none && !pw.out.length && pw.boxRight <= pw.edge && pw.lines, `${label}: a long group name stays inside the side panel's group box, broken onto lines - not past the panel's edge`, JSON.stringify(pw));
+      check(!pw.none && !pw.out.length && pw.boxRight <= pw.edge && pw.lines, `${label}: a long group name stays inside its group box on the app page, broken onto lines - not past the card's edge`, JSON.stringify(pw));
       await page.evaluate(() => { showView('apps'); openEditor(apps[0].name); }); await page.waitForTimeout(700);
       bad.push(...(await page.evaluate(probe)).map(x => 'editor: ' + x));
       await page.evaluate(() => { document.getElementById('dlgApp').close(); openAdd(); }); await page.waitForTimeout(900);
@@ -899,7 +904,6 @@ try {
   for (const sp of [
     { name: 'groups', view: 'groups', bar: 'groupSplitter', box: '#viewGroups .panel.side', edge: 'left' },
     { name: 'devices', view: 'devices', bar: 'devSplitter', box: '#viewDevices .panel.side', edge: 'left' },
-    { name: 'apps side panel', view: 'apps', bar: 'appSplitter', box: '#appPanel', edge: 'right', run: p => p.evaluate(() => { selected.clear(); selected.add(apps[0].name); updatePanel(); }) },
   ]) {
     const label = `splitter ${sp.name}`;
     const { page, errors, ctx } = await h.open({ browser, view: sp.view, viewport: { width: 1440, height: 900 } });
@@ -1013,8 +1017,6 @@ try {
       await page.evaluate(() => { const p = document.querySelector('#apsec-overview .pcard .pctext p'); if (p) p.textContent += ' ' + 'A longer explanation of what happens next, so the words take a second line in the card. '.repeat(3); });
       const two = await mid();
       check(one && two && Math.abs(one.off) <= 2 && Math.abs(two.off) <= 2 && two.lines > one.lines, `${label}: the stage card's words are centred on its mark, one line or more`, JSON.stringify({ one, two }));
-      await page.evaluate(() => { showView('apps'); selected.clear(); selected.add('Mozilla Firefox'); updatePanel(); }); await page.waitForTimeout(800);
-      check(await page.evaluate(() => [...document.querySelectorAll('#appPanel .kv .k')].some(k => k.textContent === 'Source')), `${label}: the side panel still says where it installs from`);
       // Settings > Connection: connected - the guide is folded and says so; opened, only the step to do has buttons.
       await page.evaluate(() => showSettings('connection')); await page.waitForTimeout(600);
       const g = await page.evaluate(() => ({ open: $('guideReg').open, state: $('guideState').textContent, acts: document.querySelectorAll('#setupSteps .acts').length, current: document.querySelectorAll('#setupSteps .step.current').length }));
@@ -1037,12 +1039,13 @@ try {
       '/api/sync-devices': b => { syncs.push(b); return { ok: true, synced: 4, failed: 0 }; } } });
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' }); await page.waitForTimeout(600);
-      const rowOf = async n => { await page.evaluate(n => { selected.clear(); selected.add(n); updatePanel(); }, n); await page.waitForTimeout(500);
-        return page.evaluate(() => { const k = [...document.querySelectorAll('#appPanel .kv .k')].find(x => x.textContent === 'Delivery'); return k ? k.parentElement.textContent : null; }); };
+      // 2.80.79: on the app's page (no side panel).
+      const rowOf = async n => { await page.evaluate(n => { showView('apps'); selected.clear(); selected.add(n); openAppPage(n, 'overview'); }, n); await page.waitForTimeout(900);
+        return page.evaluate(() => { const k = [...document.querySelectorAll('#apBody .kv .k')].find(x => x.textContent === 'Delivery'); return k ? k.parentElement.textContent : null; }); };
       const chrome = await rowOf('Google Chrome'), store = await rowOf('Company Portal');
       check(/winget on the device/.test(chrome || '') && /Change/.test(chrome || '') && store === null, `${label}: a Winget app with managed updates has a Delivery row; a Store app doesn't`, JSON.stringify({ chrome, store }));
       await rowOf('Google Chrome');
-      await page.click('#appPanel button.linkbtn:has-text("Change...")');
+      await page.click('#apBody button.linkbtn:has-text("Change...")');
       await page.waitForSelector('#dlgAsk[open]');
       const askText = await page.textContent('#dlgAsk');
       check(/googlechromestandaloneenterprise64\.msi/.test(askText) && /SHA256/.test(askText) && /pilot/.test(askText) && /Back to winget/.test(askText), `${label}: before it changes, what goes into the package and how is said`, askText.slice(0, 200));
@@ -1050,25 +1053,26 @@ try {
       check(sets.length === 1 && sets[0].name === 'Google Chrome' && sets[0].delivery === 'package', `${label}: confirmed, the app is set to be sent as a package`, JSON.stringify(sets));
       // One that can't be: says why, changes nothing.
       await rowOf('Microsoft Visual C++ 2015-2022 Redistributable (x64) Extended Edition');
-      await page.click('#appPanel button.linkbtn:has-text("Change...")');
+      await page.click('#apBody button.linkbtn:has-text("Change...")');
       await page.waitForSelector('#dlgAsk[open]');
       const noText = await page.textContent('#dlgAsk');
       await page.click('#askOk'); await page.waitForTimeout(200);
       check(/stays with winget/.test(noText) && /VCRedist/.test(noText) && sets.length === 1, `${label}: one that can't go into a package says why, and nothing changes`, noText.slice(0, 160));
       // 2.80.47: More > Versions and release... opens the panel's Versions; Sync its ring is there for an app with a
       // version in pilot only (it was a More menu entry of its own).
-      const syncIn = async n => { await rowOf(n); await page.click('#btnMore'); await page.waitForTimeout(150); await page.click('#appMenu [data-act="versions"]');
-        await page.waitForFunction(() => { const b = document.querySelector('#appPanel .ptabbody .vrollout'); return b && !/Reading/.test(b.textContent) && b.textContent.trim().length > 20; }, null, { timeout: 15000 }).catch(() => {});
-        return page.evaluate(() => ({ tab: (document.querySelector('#appPanel .ptab[aria-selected="true"]') || {}).textContent, sync: !![...document.querySelectorAll('#appPanel .vrollout button')].find(b => b.textContent === 'Sync its ring') })); };
+      const syncIn = async n => { await page.evaluate(n => { showView('apps'); selected.clear(); selected.add(n); renderApps(); updateActions(); }, n); await page.waitForTimeout(300);
+        await page.click('#btnMore'); await page.waitForTimeout(150); await page.click('#appMenu [data-act="versions"]');
+        await page.waitForFunction(() => { const b = document.querySelector('#apBody .vrollout'); return b && !/Reading/.test(b.textContent) && b.textContent.trim().length > 20; }, null, { timeout: 15000 }).catch(() => {});
+        return page.evaluate(() => ({ tab: !$('viewApp').hidden && apTab === 'versions' ? 'Versions' : '', sync: !![...document.querySelectorAll('#apBody .vrollout button')].find(b => b.textContent === 'Sync its ring') })); };
       // Its release as Intune says it (the layout data has no release info): managed, Firefox with a version in pilot.
       await page.evaluate(() => { window.__relApi = api; api = (u, b) => u === '/api/release-info' ? Promise.resolve(b.name === 'Mozilla Firefox'
         ? { ok: true, managed: true, current: '133.0', pilot: { version: '133.0.3', ring: 0, at: '2026-12-18' }, pilotStatus: { ok: true, action: 'wait', ringCount: 1, reason: 'x', counts: { installed: 3 } }, previous: [] }
         : { ok: true, managed: true, current: '131.0', previous: [] }) : window.__relApi(u, b); });
       const ffV = await syncIn('Mozilla Firefox');
-      if (ffV.sync) { await page.click('#appPanel .vrollout button:has-text("Sync its ring")'); await page.waitForTimeout(300); }
+      if (ffV.sync) { await page.click('#apBody .vrollout button:has-text("Sync its ring")'); await page.waitForTimeout(300); }
       const chV = await syncIn('Google Chrome');
-      await page.evaluate(() => { api = window.__relApi; panelTab = 'overview'; try { localStorage.setItem('panelTab', 'overview'); } catch (e) { } });
-      check(ffV.tab === 'Versions' && ffV.sync && !chV.sync && syncs.length === 1 && syncs[0].name === 'Mozilla Firefox', `${label}: More > Versions and release opens the panel's Versions; Sync its ring there for an app with a version in pilot, and only there`, JSON.stringify({ ffV, chV, syncs }));
+      await page.evaluate(() => { api = window.__relApi; showView('apps'); });
+      check(ffV.tab === 'Versions' && ffV.sync && !chV.sync && syncs.length === 1 && syncs[0].name === 'Mozilla Firefox', `${label}: More > Versions and release opens its page's Versions; Sync its ring there for an app with a version in pilot, and only there`, JSON.stringify({ ffV, chV, syncs }));
       // Updates: many devices past the pinned version - "updates itself?"; one sent as a package says so.
       await page.evaluate(() => showView('updates')); await page.waitForTimeout(1200);
       const notes = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#gridBody tr[data-name]')].map(tr => [tr.dataset.name, [...tr.querySelectorAll('.relnote')].map(p => p.textContent + '|' + p.title).join(' ; ')])));

@@ -861,7 +861,7 @@ function Global:Read-WebOlderDevices {
         $page = & $Graph $uri
         foreach ($d in @($page.value)) {
             if (-not $d -or [string]$d.displayName -notmatch $same) { continue }
-            if (Test-InventoryVersionOlder ([string]$d.version) $current) { $old.Add($d) } elseif ([string]$d.version -and $current) { $cur.Add($d) }
+            if (Test-InventoryVersionOlder ([string]$d.version) $current) { $old.Add($d) } elseif ([string]$d.version -and $current -and [string]$d.id) { $cur.Add($d) }
         }
         $uri = [string]$page.'@odata.nextLink'
     }
@@ -1070,7 +1070,8 @@ function Global:Start-WebOlderGroup {
     if (-not $list.ok) { return $list }
     # Every device with an older version - none of these is ever taken out. Not one Intune says has the current
     # version installed already (2.38.110) - its inventory just hasn't caught up: taken out, not put in.
-    $old = @(@($list.devices) | Where-Object { -not $_.installed } | ForEach-Object { [string]$_.entraId } | Where-Object { $_ } | Select-Object -Unique)
+    # 2.80.79: nor one with the current version beside an old copy left behind - the group can't help it (Remove the old ones).
+    $old = @(@($list.devices) | Where-Object { -not $_.installed -and -not $_.leftover } | ForEach-Object { [string]$_.entraId } | Where-Object { $_ } | Select-Object -Unique)
     $missing = @(@($list.devices) | Where-Object { -not $_.entraId }).Count
     # Only some of them (2.38.99), for a test: -ids, the devices ticked. Those already put in it stay; the group is then
     # "only these" - the nightly run takes out the ones up to date but adds no others - until every device is ticked.
@@ -1087,7 +1088,7 @@ function Global:Start-WebOlderGroup {
         # made for it holds only the devices chosen (the nightly run doesn't fill it with all the others).
         $picked = @(@($Data.addIds) | ForEach-Object { [string]$_ } | Where-Object { $_ -match $guid })
         # Intune says it has the current version already (2.38.115): said, not reported as put in the group.
-        $done = @(@($list.devices) | Where-Object { $_.installed -and $_.entraId } | ForEach-Object { [string]$_.entraId })
+        $done = @(@($list.devices) | Where-Object { ($_.installed -or $_.leftover) -and $_.entraId } | ForEach-Object { [string]$_.entraId })
         # By device names its Intune device too (2.38.120): one the app's list doesn't have yet is looked up in the install
         # status as well - the list lagging is why it is missing.
         if ([string]$Data.deviceId -match $guid -and $picked.Count -eq 1 -and $done -notcontains $picked[0]) {
