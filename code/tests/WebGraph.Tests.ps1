@@ -138,6 +138,8 @@ $answers = [ordered]@{
     "POST v1.0/groups/$olderGroupId/members/`$ref" = $null
     "DELETE v1.0/groups/$olderGroupId/members/$oldEntraDone/`$ref" = $null
     # 2.80.26: Devices > Software - the whole inventory by name, Windows only; one version's devices.
+    # winget's index on the server (2.80.73): newer versions in Software - "ZZ Tool" 1.5 (devices have 1.0 and 2.0: it lags).
+    'WINGET-INDEX' = @(@{ id = 'ZZ.Tool'; name = 'ZZ Tool'; version = '1.5' }, @{ id = 'ZZ.Safe'; name = 'ZZ Safe'; version = '2.70' })
     'GET beta/deviceManagement/detectedApps?$select=id,displayName,version,publisher,deviceCount,platform&$top=999' = @{ value = @(
             @{ id = 'sw-1'; displayName = 'ZZ Tool'; version = '1.0'; publisher = 'ZZ Corp'; deviceCount = 3; platform = 'windows' },
             @{ id = 'sw-2'; displayName = 'ZZ Tool'; version = '2.0'; publisher = ''; deviceCount = 1; platform = 'windows' },
@@ -790,6 +792,8 @@ try {
     $swComp = @($swList.items | Where-Object { $_.name -eq "$linkedName Meeting" })
     Check ($swComp.Count -eq 1 -and -not $swComp[0].app -and -not $swComp[0].suggest) 'software (2.80.71): a component of an app that has its program already is not offered as that app' ($swComp | ConvertTo-Json -Compress -Depth 3)
     $swSafe = @($swList.items | Where-Object { $_.name -like 'ZZ Safe*' })
+    $swTool = @($swList.items | Where-Object { $_.name -eq 'ZZ Tool' })
+    Check ($swTool.Count -eq 1 -and $swTool[0].winget.id -eq 'ZZ.Tool' -and $swTool[0].winget.lags -and $swSafe.Count -eq 1 -and $swSafe[0].winget.version -eq '2.70' -and $swSafe[0].outdated -eq 4) 'software (2.80.73): newer versions from winget''s index - read (it failed with Argument types do not match), a lagging package counts nothing' (@($swTool + $swSafe) | ConvertTo-Json -Compress -Depth 4)
     Check ($swSafe.Count -eq 1 -and $swSafe[0].name -eq 'ZZ Safe' -and (@($swSafe[0].versions | ForEach-Object { $_.version }) -join ',') -match '2\.56' -and @($swSafe[0].versions).Count -eq 2 -and $swSafe[0].devices -eq 4) 'software (2.80.70): a version in its name - one program with its versions, not a row each' ($swSafe | ConvertTo-Json -Compress -Depth 4)
     Check ($swList.ok -and $swTool -and $swTool.devices -eq 4 -and $swTool.publisher -eq 'ZZ Corp' -and (@($swTool.versions | ForEach-Object { $_.version }) -join ',') -eq '1.0,2.0' -and -not $swTool.app -and $swLinked.app -eq $linkedName -and -not @($swList.items | Where-Object { $_.name -eq 'ZZ Phone App' }).Count -and $swDev.ok -and @($swDev.devices).Count -eq 1 -and $swDev.devices[0].name -eq 'PC-OLD-1' -and -not (Invoke-Api '/api/software-devices' @{ id = '../x' }).ok) 'software (2.80.26): every program by name with its versions and devices, Windows only, the catalog app it is; one version''s devices' "$($swList | ConvertTo-Json -Compress -Depth 5) / $($swDev | ConvertTo-Json -Compress -Depth 4)"
     Check (-not (Invoke-Api '/api/device-find' @{ query = "x') or (1 eq 1" }).ok -and -not (Invoke-Api '/api/device-apps' @{ id = '../x' }).ok) 'by device: a name that isn''t a device name and an ID that isn''t one are refused'
