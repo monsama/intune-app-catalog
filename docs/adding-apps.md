@@ -47,7 +47,7 @@ keeps them up to date, so managed updates stay off for them.
 ## An installer (MSI or EXE)
 
 Drop the file on the drop zone - or anywhere on the Apps list - or click it
-to choose one. The file is uploaded to the app (this PC only) and read:
+to choose one. The file is uploaded to the server and read:
 
 | | MSI | EXE |
 |---|---|---|

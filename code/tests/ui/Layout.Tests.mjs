@@ -439,10 +439,10 @@ try {
       await page.evaluate(() => { showView('groups'); openGroup('intune-appgroup-win-device-standard'); }); await page.waitForTimeout(900);
       const gr = await page.evaluate(() => { const roles = new Set([...document.querySelectorAll('#gUses tr td:nth-child(2)')].map(t => t.textContent.trim()).filter(Boolean)); return { roles: roles.size, chips: $('gRoles').hidden ? 0 : $('gRoles').children.length }; });
       check(gr.roles > 1 ? gr.chips === gr.roles : gr.chips === 0, `${label}: a group's role counts only when it has two or more roles`, JSON.stringify(gr));
-      // Settings: Prerequisites in the column beside Connection, under the setup guide.
+      // 2.80.76: Settings is the server version's only - no Prerequisites card (the image has the modules), no desktop-only part.
       await page.evaluate(() => showView('settings')); await page.waitForTimeout(500);
-      const st = await page.evaluate(() => { const pre = $('btnPrereqCheck').closest('article'), guide = $('guideCard'); return { same: pre.parentElement === guide.parentElement, after: guide.compareDocumentPosition(pre) & Node.DOCUMENT_POSITION_FOLLOWING ? true : false }; });
-      check(st.same && st.after, `${label}: Prerequisites sits under the setup guide, beside Connection`, JSON.stringify(st));
+      const st = await page.evaluate(() => ({ prereq: !!document.getElementById('btnPrereqCheck'), desk: document.querySelectorAll('.desktoponly, .serveronly').length, guide: !!$('guideCard') }));
+      check(!st.prereq && !st.desk && st.guide, `${label}: Settings has the setup guide and nothing only the desktop app had`, JSON.stringify(st));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

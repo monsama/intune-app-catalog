@@ -53,25 +53,12 @@ Set-Content -LiteralPath $settingsPath -Value (@{ Folders = @{ Catalog = $catalo
 
 $hostExe = (Get-Process -Id $PID).Path
 $outFile = Join-Path $work 'server.out'
-$startArgs = @{
-    FilePath               = $hostExe
-    ArgumentList           = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $repoRoot 'IntuneDeployment.ps1')`"", '-NoBrowser')
-    RedirectStandardOutput = $outFile
-    PassThru               = $true
-}
-if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $startArgs.WindowStyle = 'Hidden' }
-$proc = Start-Process @startArgs
+. (Join-Path $PSScriptRoot 'TestServer.ps1')
+$started = Start-IcaTestServer -HostExe $hostExe -Entry (Join-Path $repoRoot 'IntuneDeployment.ps1') -OutFile $outFile
+$proc = $started.Proc
 
 try {
-    $url = $null
-    $deadline = (Get-Date).AddSeconds(90)
-    while (-not $url -and (Get-Date) -lt $deadline -and -not $proc.HasExited) {
-        Start-Sleep -Milliseconds 500
-        if (Test-Path -LiteralPath $outFile) {
-            $m = Select-String -LiteralPath $outFile -Pattern 'Open:\s+(http://127\.0\.0\.1:\d+)/#t=([0-9a-f]{32})' | Select-Object -First 1
-            if ($m) { $url = $m.Matches[0].Groups[1].Value; $token = $m.Matches[0].Groups[2].Value }
-        }
-    }
+    $url = $started.Url; $token = $started.Token
     if (-not $url) { throw "no server: $(if (Test-Path $outFile) { Get-Content $outFile -Raw })" }
     $port = [int]($url -replace '.*:(\d+)$', '$1')
 
@@ -80,7 +67,7 @@ try {
         $client = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $port)
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes(($Data | ConvertTo-Json -Compress -Depth 10))
-            $head = [Text.Encoding]::ASCII.GetBytes("POST $Path HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+            $head = [Text.Encoding]::ASCII.GetBytes("POST $Path HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nX-ICA-Session: $token`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
             $stream = $client.GetStream(); $stream.ReadTimeout = 120000
             $stream.Write($head, 0, $head.Length); $stream.Write($bytes, 0, $bytes.Length); $stream.Flush()
             $text = (New-Object System.IO.StreamReader($stream)).ReadToEnd()
@@ -118,8 +105,7 @@ try {
     Check ($saved.ok) "$($count) apps: a save goes through" ($saved | ConvertTo-Json -Compress)
     Check ($s -le 6) "$($count) apps: a save within 6 s" ("{0:N2} s" -f $s)
 
-    [void](Invoke-Api '/api/quit')
-    [void]$proc.WaitForExit(15000)
+    Stop-IcaTestServer $proc
 }
 finally {
     if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }

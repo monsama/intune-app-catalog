@@ -1,5 +1,5 @@
 // Intune App Catalog - the sign-in page of the server version (the container).
-// The session's token goes where the desktop app keeps its start token (sessionStorage), and the app opens.
+// The session's token goes into sessionStorage (the page reads it there), and the app opens.
 'use strict';
 (function () {
   const $ = id => document.getElementById(id);
@@ -33,8 +33,6 @@
     $('loginMs').hidden = !si.entra; $('loginPw').hidden = !si.password; $('loginOr').hidden = !(si.entra && si.password);
     $('loginPassword').required = !!si.password;
     if (si.password && !si.entra) $('loginPassword').focus(); else if (si.entra) $('loginMs').focus();
-    // The desktop app has no sign-in: its page gets its token from the app window.
-    if (h && !h.server) { $('loginError').textContent = 'This is the desktop app - it opens in its own window. Start it again to get a new one.'; $('loginError').hidden = false; $('loginGo').disabled = true; }
   }).catch(() => {});
   $('loginForm').addEventListener('submit', async e => {
     e.preventDefault();

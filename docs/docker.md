@@ -1,8 +1,9 @@
 # The server version (Docker)
 
-The same app as the desktop version, in a Linux container on a server: people open it in the browser
-(`https://apps.example.ch`), sign in with the admin password, and the nightly run happens on the server - no PC
-has to stay on. It runs next to NOBS Inventory and uses its shared HTTPS proxy.
+The app runs in a Linux container on a server: people open it in the browser (`https://apps.example.ch`), sign in
+with the admin password (or with Microsoft), and the nightly run happens on the server - no PC has to stay on. Since
+2.80.76 this is the only version; the Windows desktop version is gone. It runs next to NOBS Inventory and uses its
+shared HTTPS proxy.
 
 ## Set up
 
@@ -30,19 +31,19 @@ Without NOBS Inventory's proxy: `sudo ./deploy-ica.sh --no-proxy`, and forward `
 
 1. Sign in with the admin password.
 2. **Settings > Connection**: tenant and client ID, then the certificate:
-   - **Import a .pfx...** - the certificate the app registration already has (exported with its private key from
-     the PC the desktop app runs on: `certmgr.msc` > Personal > the certificate > Export, with the private key), or
+   - **Import a .pfx...** - the certificate the app registration already has (from an earlier desktop install:
+     on that PC, `certmgr.msc` > Personal > the certificate > Export, with the private key), or
    - **Create new certificate...**, then **Entra setup script...**: run it on a Windows PC (right-click > Run with
      PowerShell), sign in there - it adds the certificate and the API permissions to the app registration and
      opens the page for the admin consent. (By hand: **Download .cer**, then in Entra ID Certificates & secrets >
      Upload certificate, and API permissions > Add a permission - Diagnostics > Check permissions lists them.)
 3. **Test connection**, Save.
 4. **Settings > Storage > Build init.intunewin** - the shared package every Winget app deploys with.
-5. Your apps: they are in Intune already from the desktop version - **Checks > Run checks**, tick "In Intune, not in
-   the catalog", **Add to catalog**. Their settings and groups come along. Apps with their own installer need it
-   again (Add apps > Installer), so updates can be packaged here.
-6. **Settings > Releases > Nightly run > Schedule**: the nightly run (and the fast-track run every 2 hours) now runs
-   on the server, at the time set there.
+5. Apps already in Intune (from an earlier desktop install, or made in the portal): **Checks > Run checks**, tick
+   "In Intune, not in the catalog", **Add to catalog**. Their settings and groups come along. Apps with their own
+   installer need it again (Add apps > Installer), so updates can be packaged here.
+6. **Settings > Releases > Nightly run > Schedule**: pick the time, **Schedule**. The nightly run (and the fast-track
+   check every 2 hours) runs on the server, from its own schedule.
 
 ## Sign-in
 
@@ -89,21 +90,19 @@ valid 2 minutes).
 To change the password: write the new one (at least 12 characters) into `secrets/admin_password`, then
 `docker compose restart app`.
 
-## What is different from the desktop version
+## Scripts for a Windows PC
 
-| Desktop (Windows) | Server version |
-| --- | --- |
-| winget.exe answers search, versions and details | winget's package index from cdn.winget.microsoft.com, read on the server (refreshed every 6 hours) |
-| Windows scheduled tasks for the nightly run | the server's own schedule (Settings > Releases > Nightly run) |
-| Certificate in the Windows store; Upload to Entra / Add permissions sign you in | Certificate in the server's store (data volume); import a .pfx or create one; the Entra setup script adds it and the permissions from a Windows PC |
-| IntuneWinAppUtil.exe or built in | built in only |
-| Detection from an app on this PC | a script lists the PC's apps; the one picked is pasted back and becomes the rule |
-| Read this PC's apps (winget export) | a script runs `winget export` on the PC; its file goes to Add apps > From a list |
-| Open folder | not there - the files are on the data volume |
-| The page on 127.0.0.1 with a token from the app window | the page on https://<name>, with the admin sign-in |
+The server can't look at a PC, so the few things that need one come as a script you run there (right-click > Run
+with PowerShell):
 
-Everything else - the catalog, Send to Intune, groups, Checks, Updates and releases, platform scripts - works the
-same way.
+- **Entra setup script...** (Settings > Connection): adds the certificate, the API permissions and the redirect URI
+  to the app registration; then grant the admin consent.
+- **From an app on a PC...** (editor, detection rule): lists the PC's apps; the one you pick is pasted back and
+  becomes the rule.
+- **Script for a PC's apps...** (Add apps > From a list): runs `winget export` on the PC; its file is chosen there.
+
+Winget search, versions and details come from winget's package index (cdn.winget.microsoft.com), read on the server
+and refreshed every 6 hours.
 
 ## Operations
 

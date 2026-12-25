@@ -11,9 +11,14 @@ pwsh -NoProfile -File code/tests/Scale.Tests.ps1          # 500 apps: how long t
 node code/tests/ui/WebUi.Tests.mjs                        # every page in Chromium
 ```
 
-Every pull request (and every push to main) runs the five PowerShell suites on Linux (PowerShell 7) and Windows
-(PowerShell 7 and Windows PowerShell 5.1), and the browser test on Linux -
-see `.github/workflows/tests.yml`.
+Every pull request (and every push to main) runs the five PowerShell suites on Linux (PowerShell 7), as the
+container runs the app, and the browser tests on Linux. One more job, *device scripts (Windows PowerShell 5.1)*, runs
+CatalogLogic.Tests.ps1 on Windows: it generates and parses the scripts that run on the devices (install, detection,
+clean-up, download), and those run in Windows PowerShell 5.1 there. See `.github/workflows/tests.yml`.
+
+The suites that need the server start it the way the container does, through `code/tests/TestServer.ps1`: server
+mode on a free port of 127.0.0.1, a throw-away admin password, signed in - the test gets the address and the
+session's token. `Stop-IcaTestServer` ends it.
 
 ## CatalogLogic.Tests.ps1 - the logic
 
@@ -36,17 +41,19 @@ step's exit code, and no part of the app may start PowerShell with
 
 ## WebServer.Tests.ps1 - the server
 
-Starts `IntuneDeployment.ps1 -NoBrowser` and talks to it the way the page
-does:
+Starts the server in server mode (`TestServer.ps1`), signs in with the
+admin password and talks to it the way the page does:
 
 - **Security:** security headers, no inline script, only the fixed list of
   files is served, a foreign Host or Origin is refused, an API call without
-  the start token, without JSON or as GET is refused.
+  a session (not signed in), without JSON or as GET is refused. The desktop
+  version's routes are gone (they answer "unknown"), and no folder is opened
+  on the server.
 - **Every page's API:** the catalog, the editor (validation, deploy
   settings, rename, remove), deploy and push refused without a connection,
   checks, fixes, batch edit and batch groups, groups, platform scripts
   (saved locally, listed, renamed, deleted), settings (a save keeps what it
-  didn't change), diagnostics, prerequisites, certificates.
+  didn't change), diagnostics, certificates (the server's store).
 
 **Safe by construction:** no connection is configured, so nothing reaches a
 tenant - everything that would stops at "Set up the connection first", and
@@ -93,8 +100,9 @@ awkward cases: a second page (`@odata.nextLink`), a refused `$expand`, the
 beta report falling back to v1.0, and a refused request naming the
 permission that page needs.
 
-**The steps too.** On Windows, the steps that change Intune run as well,
-in their own Windows PowerShell. In test mode their helper defines
+**The steps too.** The steps that change Intune run as well, each in its
+own PowerShell process (PowerShell 7 on Linux, as in the container). In
+test mode their helper defines
 stand-ins for `Import-Module` (Graph only), `Get-MgContext`,
 `Connect-MgGraph` and `Invoke-MgGraphRequest`; a function wins over a
 cmdlet of the same name. The stand-ins answer from the same file and
@@ -103,8 +111,6 @@ would have sent:
 - Delete from Intune sends one DELETE and clears the App ID;
 - a delete blocked by a dependency names the app that depends on it;
 - Rename sends the new name, and the catalog follows.
-
-On Linux these are skipped: there is no Windows PowerShell there.
 
 The answers file maps `"METHOD path?query"` (or `"METHOD path"` for any
 query), relative to `https://graph.microsoft.com/`, to the JSON Graph would

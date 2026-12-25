@@ -55,9 +55,9 @@ skips the remaining rings.
 For a security fix: tick **Fast track** in Release new version. The release
 is judged after *Fast track: in pilot (hours)* (4 by default) instead of
 days, downloads in the foreground, skips the rings, and goes to everyone.
-The nightly task promotes it once it's ready even with automatic promotion
-off - ticking Fast track is the decision. A second scheduled task ("...
-fast-track updates") looks at fast-track releases every two hours.
+The nightly run promotes it once it's ready even with automatic promotion
+off - ticking Fast track is the decision. The server's schedule also looks
+at fast-track releases every two hours.
 
 ## An app's own rule
 
@@ -109,9 +109,9 @@ An app with its own installer can have managed updates too, if its
 detection rule compares a version: an **MSI** rule, or a **file** or
 **registry** rule detecting by version.
 
-To release a new version, put the new installer in the app's folder under
-the packages folder (Packages\\*App-Name*) and use **Release new
-version...**:
+To release a new version, put the new installer in the app's packages
+folder (Packages\\*App-Name*: upload it in the app's editor) and use
+**Release new version...**:
 
 - The version comes from the installer: an MSI's ProductVersion (and
   ProductCode), or an EXE's version. For a PSADT app, the installer in its
@@ -149,12 +149,13 @@ minute when you switch tabs; **Reload** reads them again.
 
 ## The nightly run
 
-**Settings > Releases > Nightly run > Schedule** creates a Windows
-scheduled task, "Intune App Catalog - managed updates". It runs
-`IntuneDeployment.ps1 -RunUpdates` every day as you, on this PC, while
-you're signed in. For an always-on server, open the task in Task Scheduler
-and set "Run whether user is logged on or not". The certificate must then
-be in the machine store, or the store of the account the task runs as.
+**Settings > Releases > Nightly run > Schedule**: pick the time and
+**Schedule**. The server runs it every day at that time from its own
+schedule (`IntuneDeployment.ps1 -RunUpdates`, started by the server) - also
+when nobody is signed in, and once the container is back if it was down at
+that time. The same schedule runs the fast-track check every two hours.
+**Remove** turns it off. The run signs in with the connection's
+certificate from the server's store.
 
 Each run, for every app with managed updates:
 
@@ -192,24 +193,13 @@ switches on one at a time.
 - **Backup** (full runs): a zip of the catalog's app files in the Backups
   folder (30 kept); a commit if the catalog folder is a git repository.
 - **Monthly report:** on a month's first full run.
-- **Test tenant first:** set *Test tenant's catalog folder* (a share this
-  PC can read) and Winget apps are released by themselves only in a
-  version promoted in that tenant's catalog. Run the catalog there too,
-  with its own nightly task.
+- **Test tenant first:** set *Test tenant's catalog folder* (a folder the
+  server reaches, e.g. a share mounted into the container) and Winget apps
+  are released by themselves only in a version promoted in that tenant's
+  catalog. Run the catalog there too, with its own nightly run.
 
 *Plan only* reports release decisions; it skips the drift check, the
 backup and the monthly report.
-
-### Running while nobody is signed in
-
-A task that runs without a signed-in user can't use your own private
-keys. **Settings > Releases > Nightly run > Run while nobody is signed in** shows
-what's missing; **Create the setup script** writes
-`Logs\\unattended-setup.ps1`. Run it once in PowerShell started with *Run
-as administrator*: it copies the certificate into the computer's store,
-lets you read its private key, and sets both tasks to run whether you are
-signed in or not (S4U - no password stored). Sign out once and check the
-next run's report.
 
 ### Alerts
 
@@ -218,20 +208,22 @@ run: always, or only when something needs a look (failed, on hold, ready,
 released, promoted, advanced).
 
 - **Teams:** in the channel, *... > Workflows > Post to a channel when a
-  webhook request is received*; paste its address. It's saved on this PC
-  and never shown again.
+  webhook request is received*; paste its address. It's saved on the
+  server and never shown again.
 - **Email:** a mailbox to send from and the addresses to send to. The app
   registration needs the application permission **Mail.Send** (consider an
   application access policy that limits it to that mailbox).
 
 **Send a test** checks both.
 
-Every run writes a report (HTML and JSON) to Logs\\reports. Settings
-lists the last ten, and **Open reports folder** has them all (the last 60
-runs are kept). Only one run goes at a time.
+Every run writes a report (HTML and JSON) to Logs\\reports on the
+server's data volume (the last 60 runs are kept). Settings lists the last
+ten runs with what each did; **All reports...** (Settings > Reports &
+alerts) has the reports. Only one run goes at a time.
 
-The run needs **winget** on the PC it runs on, to look up new versions. It
-signs in with the app's own certificate, like the page.
+The run looks up new versions in winget's package index, read on the
+server - no winget.exe needed. It signs in with the app's own certificate,
+like the page.
 
 ## When something goes wrong
 

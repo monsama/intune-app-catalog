@@ -3,24 +3,15 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 <#
-  The local web server behind the web interface - the same design as the
-  NOBS SQL Editor's PowerShell edition:
+  The web server behind the web interface - the server version (2.80.76: the only one), in its container:
 
-    - listens on 127.0.0.1 only, on a fixed port (so the browser's per-site
-      storage survives a restart), falling back to a random one
-    - a token that is new for every start; the page gets it in the URL's
-      #fragment (never sent over the wire by the browser) and every /api/
-      call must carry it
-    - only requests addressed to 127.0.0.1/localhost are answered (a web
-      page elsewhere can point its own name at 127.0.0.1 - DNS rebinding -
-      and the Host header is what gives that away), API calls only as a
-      JSON POST from this origin
-    - every response: no framing, no sniffing, no caching, a CSP that lets
-      the page talk to nothing but this server
-    - each request runs in a pooled runspace, so a slow Graph call doesn't
-      block the page's other requests
-    - stops when the app window closes, on Quit, or after 6 hours without
-      the page's ping
+    - listens on every address of the container, on ICA_PORT, behind the HTTPS proxy; the admin signs in (a password,
+      or Sign in with Microsoft) and every /api/ call carries the session's token (WebServerMode.ps1)
+    - only requests addressed to this server's names (ICA_HOST, or localhost from inside the container) are answered,
+      API calls only as a JSON POST from this origin - a large body only for the open session
+    - every response: no framing, no sniffing, no caching, a CSP that lets the page talk to nothing but this server
+    - each request runs in a pooled runspace, so a slow Graph call doesn't block the page's other requests
+    - runs until the container stops
 #>
 
 function Global:Read-WebRequest {
@@ -144,20 +135,8 @@ function Global:Send-WebRedirect {
 
 function Global:Send-WebJson {
     param($Client, $Object)
-    $json = ConvertTo-WebJsonText -Object $Object -Desktop:($PSVersionTable.PSEdition -eq 'Desktop')
+    $json = ConvertTo-WebJsonText -Object $Object
     Send-WebResponse $Client '200 OK' 'application/json; charset=utf-8' ([Text.Encoding]::UTF8.GetBytes($json))
-}
-
-function Global:Test-WebToken {
-    # Constant-time compare, so the time a wrong guess takes says nothing
-    # about how much of it was right.
-    param($Data, [string]$Expected)
-    if (-not $Data -or -not $Expected) { return $false }
-    $t = $Data.token
-    if ($t -isnot [string] -or $t.Length -ne $Expected.Length) { return $false }
-    $d = 0
-    for ($i = 0; $i -lt $t.Length; $i++) { $d = $d -bor ([int][char]$t[$i] -bxor [int][char]$Expected[$i]) }
-    return ($d -eq 0)
 }
 
 function Global:Test-WebRequestAllowed {
@@ -211,52 +190,6 @@ function Global:Get-WebStaticFile {
     $file = Join-Path $UiRoot $files[$Path][0]
     if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return $null }
     return @{ Bytes = [System.IO.File]::ReadAllBytes($file); ContentType = $files[$Path][1] }
-}
-
-function Global:Start-WebAppWindow {
-    <#
-      Opens the interface in Edge (or Chrome) as an app window - a normal
-      Windows window (move, snap, minimize, maximize, close), maximized,
-      with no tabs or address bar - with a profile of its own, so the process handed
-      back is really this window's (that's how the server notices it was
-      closed), and nothing installed in the user's own browser (password
-      managers, extensions pushed by policy) gets into it. Returns the
-      process, or $null when neither browser is there.
-    #>
-    param([string]$Url)
-    $candidates = @(
-        "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
-        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
-        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
-        "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
-        "$env:LOCALAPPDATA\Google\Chrome\Application\chrome.exe"
-    )
-    $exe = $candidates | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
-    if (-not $exe) { return $null }
-    $browserProfile = Join-Path $env:LOCALAPPDATA 'IntuneAppCatalog\browser'
-    # The window's own profile: no translation offer, password manager,
-    # autofill or sync prompt (Get-AppWindowPreferencesJson). Written before
-    # every start, keeping whatever else the browser stored there.
-    $prefsFile = Join-Path $browserProfile 'Default\Preferences'
-    try {
-        [void](New-Item -ItemType Directory -Path (Split-Path $prefsFile -Parent) -Force)
-        $existing = if (Test-Path -LiteralPath $prefsFile) { [System.IO.File]::ReadAllText($prefsFile) } else { '' }
-        [System.IO.File]::WriteAllText($prefsFile, (Get-AppWindowPreferencesJson -Existing $existing), (New-Object System.Text.UTF8Encoding($false)))
-    }
-    catch { Write-Log "[WARN] Couldn't set the app window's browser preferences: $($_.Exception.Message)" }
-    $arguments = @(
-        "--app=$Url", "--user-data-dir=`"$browserProfile`"", '--no-first-run', '--no-default-browser-check',
-        '--disable-extensions', '--disable-save-password-bubble', '--disable-session-crashed-bubble', '--disable-sync',
-        # Unknown feature names are ignored, so Edge's and Chrome's own names can both be listed:
-        # translation, password and form autofill, Edge's automatic sign-in with the Windows account,
-        # text predictions, the menu on selected text, the sidebar/Copilot, shopping and hub suggestions.
-        ('--disable-features=' + (@('AutofillServerCommunication', 'Translate', 'msEdgeTranslate', 'PasswordManagerOnboarding',
-            'msImplicitSignin', 'msEdgeImplicitSignin', 'msEdgeTextPrediction', 'msTextPrediction', 'msEdgeMiniMenu', 'msMiniMenu',
-            'msEdgeSidebar', 'msEdgeSidebarV2', 'msUndersideButton', 'msEdgeShopping', 'msShoppingTrigger', 'msHubAppsSuggestions') -join ',')),
-        '--disable-spell-checking', '--disable-background-networking', '--disable-component-update',
-        '--start-maximized'
-    )
-    return (Start-Process -FilePath $exe -ArgumentList $arguments -PassThru)
 }
 
 function Global:Write-Log {

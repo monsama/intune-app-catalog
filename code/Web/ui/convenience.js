@@ -1,5 +1,5 @@
 // Intune App Catalog - web interface: conveniences. The group picker, assignment profiles,
-// finding an icon, detection from an app on this PC, the Home
+// finding an icon, detection from an app on a PC, the Home
 // page, Ctrl+K, and the groups x apps grid. Loaded after apps.js and add.js.
 'use strict';
 
@@ -204,9 +204,7 @@ $('btnIconFind').addEventListener('click', async () => {
   } finally { b.disabled = false; }
 });
 
-// ---------------------------------------------------------------- detection from an app on this PC
-let installed = [];
-// The server version: the PC's apps come from a script run on that PC, pasted here.
+// ---------------------------------------------------------------- detection from an app on a PC: a script run there, its answer pasted here
 $('btnDetFromPaste').addEventListener('click', () => { $('dpText').value = ''; $('dpError').hidden = true; $('dlgDetPaste').showModal(); });
 $('btnDetScript').addEventListener('click', async () => { const r = await api('/api/installed-script'); if (r.ok) saveB64File(r, 'text/plain'); else toast(r.error, true); });
 $('btnDetPasteGo').addEventListener('click', async () => {
@@ -214,30 +212,6 @@ $('btnDetPasteGo').addEventListener('click', async () => {
   if (!r.ok) { $('dpError').textContent = r.error; $('dpError').hidden = false; return; }
   applyDetection(r); $('dlgDetPaste').close();
 });
-$('btnDetFromPc').addEventListener('click', async () => {
-  $('inRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Reading the apps installed here...' })));
-  $('inFilter').value = ''; $('dlgInstalled').showModal(); $('inFilter').focus();
-  const r = await api('/api/installed-apps');
-  installed = r.ok ? r.apps : [];
-  if (!installed.length) { $('inRows').replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: r.note || 'No installed app found.' }))); return; }
-  const guess = ($('aName').value || '').trim().toLowerCase().split(/\s+/)[0] || '';
-  if (guess.length > 2 && installed.some(a => a.name.toLowerCase().includes(guess))) $('inFilter').value = guess;
-  renderInstalled();
-});
-function renderInstalled() {
-  const f = $('inFilter').value.trim().toLowerCase();
-  const rows = installed.filter(a => !f || a.name.toLowerCase().includes(f) || (a.publisher || '').toLowerCase().includes(f)).slice(0, 200);
-  $('inRows').replaceChildren(...(rows.length ? rows.map(a => el('tr', {}, el('td', { class: 'name', text: a.name }), el('td', { class: 'mono', text: a.version }), el('td', { text: a.publisher }),
-    el('td', { class: 'act' }, el('button', { class: 'btn small', text: 'Use', onclick: () => useInstalled(a) }))))
-    : [el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'No installed app matches.' }))]));
-}
-$('inFilter').addEventListener('input', renderInstalled);
-async function useInstalled(a) {
-  const r = await api('/api/detection-from-installed', { key: a.key, hive: a.hive });
-  if (!r.ok) { toast(r.error, true); return; }
-  applyDetection(r);
-  $('dlgInstalled').close();
-}
 // A detection rule (the editor's form) into the editor's fields.
 function applyDetection(r) {
   const d = r.detection;
@@ -419,7 +393,7 @@ function renderHome() {
     // 2.80.15: names on devices the nightly run found - the same list as Releases > Release tools > Names on devices.
     'do:invnames': ['Use these names...', () => openInventoryNames()],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:aspackage': ['Send as package...', x => { const n = itemNames(x)[0]; if (n) sendAsPackage(n); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
-    'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])], 'do:wingetmodule': ['Install it', installWingetModule] };
+    'open:release': ["What's new", () => api('/api/open', { target: 'release' })], 'do:manageddefault': ['Make it the default', makeManagedDefault], 'do:managedall': ['Turn on for all', managedForAll], 'do:takeversions': ["Pin winget's versions", takeVersionsForManaged], 'do:wingetcommands': ['Update them', wingetCommandsUpdate], 'do:sendcommands': ['Send settings', async () => { const p = await api('/api/winget-commands-update', { preview: true }); if (!p.ok) { toast(p.error, true); return; } if (!p.toSend.length) { loadHome(); return; } sendSettingsNow(p.toSend); }], 'do:wauswitch': ['Switch them', wauSwitch], 'do:portalstore': ['Fix Company Portal', portalStore], 'do:filldetails': ['Fill them in', () => fillDetails([])] };
   const pill = { err: ['err', 'Problem'], warn: ['warn', 'Look'], ok: ['ok', 'Ready'], info: ['info', 'To do'] };
   // 2.80.28: the three that matter most first (problems, then what to look at) - the rest one click away, so Home reads
   // as "today: these" rather than a long list. A busy row stays shown wherever it is.
@@ -613,16 +587,6 @@ async function managedForAll() {
   const r = await api('/api/managed-updates', { names, on: true });
   toast(r.ok ? `Managed updates on for ${nWord(r.changed.length, 'app')}${r.skipped.length ? ' - skipped: ' + r.skipped.join('; ') : ''}.` : r.error, !r.ok, r.ok ? [undoAction()] : []);
   await loadApps(); loadHome();
-}
-// Microsoft's WinGet PowerShell module: exact winget answers whatever Windows' language. Installed for this user only.
-function installWingetModule() {
-  return new Promise(resolve => {
-    runDialog('Install the WinGet PowerShell module', 'Microsoft.WinGet.Client, from the PowerShell Gallery, for your user');
-    runJob({}, (ok, res, after) => {
-      toast(ok && after && after.module ? 'WinGet module installed - winget is now asked through it, in any language.' : ok ? 'Installed, but the module could not be loaded yet - restart the app.' : 'The WinGet module could not be installed - see the log.', !ok);
-      loadHome(); resolve();
-    }, { path: '/api/winget-module-install', log: 'runLog', startText: 'Installing Microsoft.WinGet.Client...' }).then(started => { if (!started) resolve(); });
-  });
 }
 async function takeVersionsForManaged() {
   const names = apps.filter(a => a.wingetId && a.managed && !a.version).map(a => a.name);

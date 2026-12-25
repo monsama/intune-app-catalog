@@ -1,16 +1,5 @@
-# The two things this app needs before it can package anything, and how to
-# get hold of them without leaving the app.
-#
-# Both used to be somebody else's problem. IntuneWinAppUtil.exe was
-# downloaded silently by the packaging step the first time it ran, which is
-# fine until the machine has no internet at the moment you press Package,
-# and init.intunewin simply had to be there - a missing one failed every
-# Winget app with "Package missing" and nothing offering to fix it.
-
-function Global:Get-PackagingToolPath {
-    <# Where IntuneWinAppUtil.exe is, whether or not it exists yet. #>
-    return (Join-Path (Get-AppFolder -Kind Tools) 'IntuneWinAppUtil.exe')
-}
+# Packaging: the app's own packager (New-IntuneWinPackage - 2.80.76: the only one; Microsoft's IntuneWinAppUtil.exe
+# ran only on Windows), the shared Winget package (init.intunewin) and a package's folder.
 
 function Global:Get-SharedPackagePath {
     <#
@@ -41,111 +30,18 @@ function Global:Get-SharedPackagePath {
 }
 
 function Global:Get-PackagingReadiness {
-    <#
-      What is missing before anything can be packaged, as
-      @{ ToolPath; ToolFound; ToolVersion; SharedPath; SharedFound }.
-      One place to ask, so the Settings page and the packaging step agree.
-    #>
-    $toolPath = Get-PackagingToolPath
-    $toolFound = Test-Path -LiteralPath $toolPath
-    $version = ''
-    if ($toolFound) {
-        try { $version = (Get-Item -LiteralPath $toolPath).VersionInfo.FileVersion } catch { }
-    }
+    # What packaging needs and whether it's there: the shared Winget package, @{ SharedPath; SharedFound }.
     $sharedPath = Get-SharedPackagePath
-    return @{
-        ToolPath    = $toolPath
-        ToolFound   = $toolFound
-        ToolVersion = $version
-        SharedPath  = $sharedPath
-        SharedFound = (Test-Path -LiteralPath $sharedPath)
-    }
-}
-
-function Global:Install-PackagingTool {
-    <#
-      Fetches Microsoft's Win32 Content Prep Tool into the Tools folder.
-
-      The same source and the same steps the packaging step already used
-      on its own - the difference is that this can be done deliberately,
-      before a machine goes somewhere without internet, and it says where
-      the file went.
-
-      Returns @{ Ok; Message }. The running commentary goes to the log.
-    #>
-    $target = Get-PackagingToolPath
-    $folder = Split-Path $target -Parent
-    $zip = Join-Path ([IO.Path]::GetTempPath()) "IntuneWinAppUtil-$([guid]::NewGuid().ToString('N').Substring(0,8)).zip"
-    $extract = Join-Path ([IO.Path]::GetTempPath()) "IntuneWinAppUtil-$([guid]::NewGuid().ToString('N').Substring(0,8))"
-    $say = { param($Text) Write-Log "$Text`r`n" }
-    try {
-        if (-not (Test-Path -LiteralPath $folder)) { [void](New-Item -ItemType Directory -Path $folder -Force -ErrorAction Stop) }
-        & $say "Downloading the Win32 Content Prep Tool from github.com/microsoft/Microsoft-Win32-Content-Prep-Tool..."
-        $previous = $ProgressPreference
-        $ProgressPreference = 'SilentlyContinue'
-        try {
-            Invoke-WebRequest -Uri 'https://github.com/microsoft/Microsoft-Win32-Content-Prep-Tool/archive/refs/heads/master.zip' -OutFile $zip -UseBasicParsing -ErrorAction Stop
-        }
-        finally { $ProgressPreference = $previous }
-
-        Expand-Archive -Path $zip -DestinationPath $extract -Force -ErrorAction Stop
-        $exe = Get-ChildItem -LiteralPath $extract -Filter 'IntuneWinAppUtil.exe' -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $exe) { throw "The download did not contain IntuneWinAppUtil.exe." }
-        # Downloaded from a branch, not a pinned release, and run with your
-        # rights on every package - so only a file Microsoft signed is kept.
-        $signature = Get-AuthenticodeSignature -LiteralPath $exe.FullName
-        if (-not (Test-MicrosoftSignature $signature)) {
-            throw "The downloaded IntuneWinAppUtil.exe isn't validly signed by Microsoft (signature: $($signature.Status); signer: $($signature.SignerCertificate.Subject)). It was not saved. Download it yourself from github.com/microsoft/Microsoft-Win32-Content-Prep-Tool and put it in $folder."
-        }
-        Copy-Item -LiteralPath $exe.FullName -Destination $target -Force -ErrorAction Stop
-        & $say "[OK] Packaging tool saved to $target"
-        return @{ Ok = $true; Message = "Saved to $target" }
-    }
-    catch {
-        & $say "[FAILED] Could not get the packaging tool: $($_.Exception.Message)"
-        return @{ Ok = $false; Message = $_.Exception.Message }
-    }
-    finally {
-        Remove-Item -LiteralPath $zip -Force -ErrorAction SilentlyContinue
-        Remove-Item -LiteralPath $extract -Recurse -Force -ErrorAction SilentlyContinue
-    }
-}
-
-function Global:Get-CertificateOrganization([string]$Subject) {
-    # The O= values of a certificate subject, read field by field (2.38.71): a comma or "O=" inside another field's
-    # quoted value stays part of that value - a subject like CN="x, O=Vendor", O=Someone gives only "Someone".
-    $fields = New-Object System.Collections.Generic.List[string]; $cur = New-Object System.Text.StringBuilder; $quoted = $false
-    for ($i = 0; $i -lt $Subject.Length; $i++) {
-        $c = $Subject[$i]
-        if ($c -eq '"') { $quoted = -not $quoted; [void]$cur.Append($c) }
-        elseif ($c -eq '\' -and $i + 1 -lt $Subject.Length) { $i++; [void]$cur.Append($c).Append($Subject[$i]) }
-        elseif (($c -eq ',' -or $c -eq '+') -and -not $quoted) { $fields.Add($cur.ToString()); [void]$cur.Clear() }
-        else { [void]$cur.Append($c) }
-    }
-    $fields.Add($cur.ToString())
-    foreach ($f in $fields) {
-        $t = $f.Trim()
-        if ($t -cmatch '^O=(.*)$') { $v = $Matches[1].Trim(); if ($v.Length -ge 2 -and $v.StartsWith('"') -and $v.EndsWith('"')) { $v = $v.Substring(1, $v.Length - 2).Replace('""', '"') }; $v }
-    }
-}
-
-function Global:Test-MicrosoftSignature {
-    # Pure: a valid Authenticode signature whose signer's organisation is exactly "Microsoft Corporation".
-    param($Signature)
-    if (-not $Signature -or [string]$Signature.Status -ne 'Valid' -or -not $Signature.SignerCertificate) { return $false }
-    $orgs = @(Get-CertificateOrganization ([string]$Signature.SignerCertificate.Subject))
-    return ($orgs.Count -eq 1 -and $orgs[0] -ceq 'Microsoft Corporation')
+    return @{ SharedPath = $sharedPath; SharedFound = (Test-Path -LiteralPath $sharedPath) }
 }
 
 function Global:Initialize-SharedWingetPackage {
     <#
       init.intunewin built by itself when it isn't there - its content is fixed (one text file no device reads), so
       there is nothing to choose and nothing to keep up to date: missing is the only state that needs doing. Called
-      when the app starts, before a send and before the nightly run. With IntuneWinAppUtil.exe chosen and not here,
-      it stays a button (Settings > Storage). Returns $true when the package is there afterwards.
+      when the app starts, before a send and before the nightly run. Returns $true when the package is there afterwards.
     #>
     if (Test-Path -LiteralPath (Get-SharedPackagePath)) { return $true }
-    if ((Get-PackagerChoice) -eq 'tool' -and -not (Get-PackagingReadiness).ToolFound) { return $false }
     Write-Log "[INFO] The shared Winget package (init.intunewin) isn't there - building it."
     $r = New-SharedWingetPackage
     return [bool]$r.Ok
@@ -162,21 +58,9 @@ function Global:New-SharedWingetPackage {
       saying what it is, which is friendlier than an empty folder to
       anyone who opens it later.
 
-      Returns @{ Ok; Message }. Needs the packaging tool, and says so
-      rather than silently downloading it - one button, one thing.
+      Returns @{ Ok; Message }.
     #>
     $say = { param($Text) Write-Log "$Text`r`n" }
-    $tool = Get-PackagingToolPath
-    $builtIn = (Get-PackagerChoice) -eq 'builtin'
-    if (-not $builtIn -and -not (Test-Path -LiteralPath $tool)) {
-        & $say "[FAILED] The packaging tool isn't here yet - use 'Download packaging tool' first."
-        return @{ Ok = $false; Message = 'IntuneWinAppUtil.exe not found' }
-    }
-    # Checked before every use, not only at download: the Tools folder can be a share others write to.
-    if (-not $builtIn -and -not (Test-MicrosoftSignature (Get-AuthenticodeSignature -LiteralPath $tool))) {
-        & $say "[FAILED] $tool isn't validly signed by Microsoft - not run. Delete it and use 'Download packaging tool' again."
-        return @{ Ok = $false; Message = 'The packaging tool is not signed by Microsoft' }
-    }
     $source = Join-Path ([IO.Path]::GetTempPath()) "init-source-$([guid]::NewGuid().ToString('N').Substring(0,8))"
     $outDir = Get-AppFolder -Kind Shared -Create
     try {
@@ -193,35 +77,8 @@ Generated by Intune App Catalog & Deployment.
 "@
         Set-Content -LiteralPath (Join-Path $source 'init.txt') -Value $readme -Encoding UTF8 -ErrorAction Stop
 
-        if ($builtIn) {
-            & $say "Building init.intunewin (built-in packager)..."
-            $built = New-IntuneWinPackage -SourceFolder $source -SetupFile 'init.txt' -OutputPath (Join-Path $outDir 'init.intunewin')
-            $Global:App.SharedPackageSearch = $null
-            & $say "[OK] Shared Winget package built: $built"
-            return @{ Ok = $true; Message = $built }
-        }
-        & $say "Building init.intunewin with $tool..."
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $tool
-        $psi.Arguments = "-c `"$source`" -s `"$(Join-Path $source 'init.txt')`" -o `"$outDir`" -q"
-        $psi.UseShellExecute = $false
-        $psi.CreateNoWindow = $true
-        $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
-        $proc = [System.Diagnostics.Process]::Start($psi)
-        $stdout = $proc.StandardOutput.ReadToEndAsync()
-        $stderr = $proc.StandardError.ReadToEndAsync()
-        if (-not $proc.WaitForExit(120000)) {
-            try { $proc.Kill() } catch { }
-            throw "IntuneWinAppUtil.exe did not finish within two minutes."
-        }
-        $built = Join-Path $outDir 'init.intunewin'
-        if (-not (Test-Path -LiteralPath $built)) {
-            $detail = (($stdout.Result + "`n" + $stderr.Result) -split "`r?`n" | Where-Object { $_.Trim() } | Select-Object -Last 3) -join ' / '
-            throw "IntuneWinAppUtil.exe exited $($proc.ExitCode) without producing init.intunewin. $detail"
-        }
-        # There is one now, so the remembered "looked everywhere, nothing"
-        # from before is no longer true.
+        & $say "Building init.intunewin..."
+        $built = New-IntuneWinPackage -SourceFolder $source -SetupFile 'init.txt' -OutputPath (Join-Path $outDir 'init.intunewin')
         $Global:App.SharedPackageSearch = $null
         & $say "[OK] Shared Winget package built: $built"
         return @{ Ok = $true; Message = $built }
@@ -397,23 +254,6 @@ function Global:Get-PackageSourceChanges {
     foreach ($f in $now) { if ([long]$f.t -gt $cut) { $changes.Add("changed: $($f.p)") } }
     return @{ Stale = ($changes.Count -gt 0); Known = $false; Changes = @($changes | Select-Object -First $Max) }
 }
-
-function Global:Get-PackagerChoice {
-    <#
-      Which packager builds packages: 'builtin' or 'tool' (IntuneWinAppUtil.exe).
-      The Packager setting: 'auto' (default - the tool when it's there, built
-      in otherwise), 'builtin' or 'tool'.
-    #>
-    # Not on Windows (the server version): IntuneWinAppUtil.exe can't run there - built in, whatever the setting says.
-    if ($IsLinux -or $IsMacOS) { return 'builtin' }
-    $pref = [string]$Global:App.Packager
-    if ($pref -eq 'builtin') { return 'builtin' }
-    if ($pref -eq 'tool') { return 'tool' }
-    if (Test-Path -LiteralPath (Get-PackagingToolPath)) { return 'tool' }
-    return 'builtin'
-}
-
-# ---------------------------------------------------------------- folders and .zip files for a package (2.34.0)
 
 function Global:Get-SetupFileCandidates {
     <#

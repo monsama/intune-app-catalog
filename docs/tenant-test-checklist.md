@@ -62,29 +62,28 @@ Tick each step; if one doesn't do what it says, note what you saw (a screenshot 
   guide walks through it.
 - Two throwaway groups, e.g. `ZZ-Test-A` and `ZZ-Test-B` (you'll create
   them in section 6 if they don't exist).
-- Work on a copy of your catalog (Settings > Storage > Folders), or remove
-  the test apps afterwards.
+- Work on a test instance of the server (a container with its own data
+  volume), or remove the test apps afterwards.
 - Keep an eye on **Settings > Help & diagnostics > Activity** and the black log box of each
   dialog. Settings > Apps & defaults > Automatic checks > **Detailed Graph log** stays off
   until section 1 says otherwise.
 
 ## 1. Connection, certificate, permissions
 
-- [ ] **Create new certificate...** - the thumbprint fills in, and the .cer
-      is in the certificates folder (**Open certificates folder**).
-- [ ] **Upload this certificate** - a console window asks you to sign in;
-      afterwards **Check certificates** lists it in Entra ID.
-- [ ] **Add required permissions...** - adds them as Application
-      permissions; **Open in Entra** shows them waiting for consent. Grant it.
+- [ ] **Create new certificate...** - the thumbprint fills in.
+- [ ] **Entra setup script...** - run the downloaded script on a Windows PC
+      (right-click > Run with PowerShell) and sign in there. Afterwards the
+      app registration has the certificate, the API permissions (as
+      Application permissions) and the redirect URI; the page for the admin
+      consent opens. Grant it.
 - [ ] **Test connection** - signed in, every required permission ticked, the
       checklist all green. **Save**.
-- [ ] Settings > Prerequisites says the Graph module is installed in each
-      PowerShell. Settings > **Run diagnostics** shows "Connected - N
-      app(s) in Intune".
+- [ ] Settings > **Run diagnostics** shows "Connected - N app(s) in
+      Intune".
 - [ ] Turn on **Detailed Graph log**, run Checks - one `[GRAPH] GET ...`
       line per request in Activity. Turn it off again.
-- [ ] Nothing in Activity or the log file (Settings > Folders > Logs)
-      contains a token, `Bearer`, or `sig=`.
+- [ ] Nothing in Activity or the log files (`/app/data/logs` on the data
+      volume) contains a token, `Bearer`, or `sig=`.
 
 ## 2. Checks and Add to catalog
 
@@ -114,8 +113,7 @@ Tick each step; if one doesn't do what it says, note what you saw (a screenshot 
 
 - [ ] **Add app**, **Find...** next to Winget ID, search `7zip` and **Use**
       `7zip.7zip`. Set `ZZ-Test-A` as Required. Save.
-- [ ] Settings > Storage: tool found, init.intunewin built (build it if
-      not).
+- [ ] Settings > Storage: init.intunewin built (build it if not).
 - [ ] **Send to Intune** - the plan says Create; the log shows `[GRAPH] POST ...`
       lines for the create and the upload, and **no** line containing
       `blob.core.windows.net`.
@@ -125,10 +123,10 @@ Tick each step; if one doesn't do what it says, note what you saw (a screenshot 
 - [ ] Select another new app with the same name as something already in
       Intune and press Deploy - it is skipped with "already in Intune -
       link it" instead of creating a second one.
-- [ ] Deploy another test app and **close the app window while it runs**.
-      The console says it waits for the running step; once it has
-      finished, start the app again - the app has its App ID in the
-      catalog, and Activity says its groups weren't pushed.
+- [ ] Deploy another test app and **restart the container while it runs**
+      (`docker compose restart app`). Once it's back, sign in again - the
+      app has its App ID in the catalog, and Activity says its groups
+      weren't pushed.
 - [ ] Deploy one more and **reload the page (F5)** while it runs - within
       about 20 seconds of the step ending, the app shows as Deployed.
 
@@ -205,9 +203,9 @@ Tick each step; if one doesn't do what it says, note what you saw (a screenshot 
       save, **Send groups only**: in the portal, every included group has
       the filter, the excluded group none. Checks reports no difference;
       change the filter mode to *exclude* and it reports one.
-- [ ] Settings > Storage, *Build packages with: Built in*.
-      Package an app with its own installer, send it to Intune: the
-      upload commits and the app installs on a test device.
+- [ ] Package an app with its own installer (the app's built-in
+      packager), send it to Intune: the upload commits and the app
+      installs on a test device.
 - [ ] An app's **History...**: the edits above are listed field by field
       (from the Editor), the group push as an Intune step. **Undo** on one
       change puts those fields back.
@@ -215,8 +213,9 @@ Tick each step; if one doesn't do what it says, note what you saw (a screenshot 
 ## 9. Start-up checks
 
 - [ ] Settings > Apps & defaults > Automatic checks: tick "Run Checks when the app opens",
-      Save, close the app window and start the app again - the Checks tab
-      shows a count, and Activity says how many findings.
+      Save, restart the container (`docker compose restart app`) and sign
+      in again - the Checks tab shows a count, and Activity says how many
+      findings.
 
 ## 10. Managed updates
 
@@ -257,14 +256,14 @@ group with another device.
       supersedence to the deleted one is gone.
 - [ ] Release once more, then **Versions > Withdraw...** - the
       pilot app is deleted from the portal.
-- [ ] Settings > Releases > Nightly run > **Plan only** - a report under Logs\reports
-      (Open reports folder) lists the app with what the run would do;
+- [ ] Settings > Releases > Nightly run > **Plan only** - Settings lists
+      the run (marked *plan only*) with the app and what the run would do;
       nothing changes in the portal.
-- [ ] **Schedule** at a time two minutes from now - the task "Intune App
-      Catalog - managed updates" is in Task Scheduler. Turn on "release
-      automatically", release nothing yourself, and wait. The run releases
-      the newest winget version to pilot, and Settings lists the run.
-      Then **Remove** the task.
+- [ ] **Schedule** at a time two minutes from now - Settings says it's
+      scheduled every day at that time. Turn on "release automatically",
+      release nothing yourself, and wait. The server's schedule starts the
+      run; it releases the newest winget version to pilot, and Settings
+      lists the run. Then **Remove** the schedule.
 - [ ] **Release rings:** Settings > Releases > rings
       `Second: ZZ-Test-B`. Release a new version: Releases shows
       "ring 1 of 2 - Pilot". **Next ring...** - the pilot app is now
@@ -276,10 +275,9 @@ group with another device.
       restart grace period. Set both back to 0.
 - [ ] **Fast track:** Release new version... with **Fast track** ticked.
       The assignment's Delivery optimization priority is "Content download
-      in foreground". With the schedule on, the "Intune App Catalog -
-      fast-track updates" task exists; once the fast-track hours are over
-      and the pilot device installed it, that task promotes it (even with
-      automatic promotion off).
+      in foreground". With the schedule on, the server's fast-track check
+      (every two hours) promotes it once the fast-track hours are over and
+      the pilot device installed it (even with automatic promotion off).
 - [ ] **App's own rule:** in the editor, Managed updates > this app's rule
       "In each ring at least 0 days". Releases marks it "own rule",
       and the verdict says "This app's own rule".
@@ -311,11 +309,11 @@ group with another device.
 - [ ] **Backup:** after a full run, Backups has `catalog-<date>.zip`.
 - [ ] **Apps worth adding:** More > Whole catalog > Apps worth adding... lists apps from
       the devices; **Add...** opens a new app with winget searched.
-- [ ] **Unattended:** **Create the setup script**, run it as administrator,
-      **Check again** - all three steps OK. Sign out; the next run still
-      writes a report.
-- [ ] **Monthly report:** **Create last month's report** - an HTML file in
-      Logs\\reports (and an email / Teams card with alerts set up).
+- [ ] **Nobody signed in:** sign out and close the browser; the next
+      scheduled run still runs and writes a report.
+- [ ] **Monthly report:** **Create last month's report** - an HTML file is
+      downloaded (also kept in Logs\\reports, and an email / Teams card
+      with alerts set up).
 - [ ] **Test tenant first:** point *Test tenant's catalog folder* at the
       test tenant's catalog; a Winget app newer on winget but not promoted
       there is reported, not released.
@@ -336,17 +334,11 @@ group with another device.
 - [ ] **Two groups with one name:** create a second `ZZ-Test-B` in the
       portal and push - the step stops and says the name isn't unique.
       Delete the second one.
-- [ ] **Several admins:** on a second PC (or as a second Windows user)
-      open the same catalog, start **Release new version...** on the managed
-      app; on the first PC the Apps list shows the row as "Being changed"
-      with the other user and PC. When it's done, the row is back to normal.
-      **More > Whole catalog > Activity > Catalog changes** shows who made each change.
-- [ ] **Windows in another language:** on a PC with German (or another)
-      display language, without the WinGet PowerShell module: search winget
-      on Add apps, open a Winget app's version picker, run Checks with
-      Winget IDs - all work, and Home suggests installing the module. Then
-      `Install-Module Microsoft.WinGet.Client -Scope CurrentUser`, restart -
-      the same, without the hint.
+- [ ] **Being changed:** start **Release new version...** on the managed
+      app; while it runs, the Apps list shows the row as "Being changed".
+      When it's done, the row is back to normal. **More > Whole catalog >
+      Activity > Catalog changes** shows who made each change (with Sign in
+      with Microsoft: the person's name).
 - [ ] **Version picker:** on a Winget app with managed updates, the
       version field lists winget's versions; pick one - the column shows it
       pinned (lock), newest when not pinned.
@@ -396,19 +388,18 @@ apps > Script, any template); keep a test device in the pilot group.
       Add a `Write-Output` line, Ctrl+S - saved; the app editor stays open.
 - [ ] **Marker can't be switched off:** put `<#` before the marker lines and
       `#>` after them, Ctrl+S - refused. Same with `exit 0` before them.
-- [ ] **Someone else's change:** with the script open, change the same
-      `Install.ps1` in Notepad and save it there; then Save in the app -
-      refused as changed since you opened it, nothing overwritten.
+- [ ] **Changed behind the editor's back:** with the script open, change
+      the same `Install.ps1` on the server's data volume (`/app/data`, e.g.
+      with `docker exec`); then Save in the app - refused as changed since
+      you opened it, nothing overwritten.
 - [ ] **Previous version and Build:** *Previous version* loads the copy from
       before your save (from Backups); *Build package* closes the editor
       and shows the build on top. Send to Intune and install on the test
       device - the new `Write-Output` is in the IME log.
 - [ ] **Minimize:** open Install.ps1, type something, minimize the editor,
       click *Edit Install.ps1* again - it comes back with what you typed.
-- [ ] **Several admins (2.26.2):** with the app open on two PCs, start
-      Release on one - the other shows "Being changed" with the user and
-      PC, and its Release is refused. A double click on Release on one PC
-      creates only one pilot app in Intune.
+- [ ] **Double click (2.26.2):** a double click on Release creates only
+      one pilot app in Intune.
 - [ ] **Activity > Catalog changes:** the script save shows there with your user name.
 
 ## 11. Clean up

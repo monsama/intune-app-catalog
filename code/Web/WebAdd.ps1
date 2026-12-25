@@ -1205,7 +1205,6 @@ function Global:Save-WebPsadtTemplate {
     try {
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $p = @{ Uri = 'https://api.github.com/repos/PSAppDeployToolkit/PSAppDeployToolkit/releases/latest'; Headers = @{ 'User-Agent' = 'IntuneAppCatalog'; Accept = 'application/vnd.github+json' }; TimeoutSec = 15; ErrorAction = 'Stop' }
-        if ($PSVersionTable.PSEdition -eq 'Desktop') { $p.UseBasicParsing = $true }
         $rel = Invoke-RestMethod @p
         $asset = @($rel.assets | Where-Object { [string]$_.name -match '^PSAppDeployToolkit_Template_v4\.zip$' }) | Select-Object -First 1
         if (-not $asset) { return "The PSADT release $($rel.tag_name) has no template zip - download it by hand from GitHub (PSAppDeployToolkit) into $Folder." }

@@ -88,22 +88,14 @@ $settingsBackup = if (Test-Path -LiteralPath $settingsPath) { Get-Content -Liter
 $script:proc = $null; $script:port = 0; $script:token = ''
 $outFiles = New-Object System.Collections.Generic.List[string]
 
+. (Join-Path $PSScriptRoot 'TestServer.ps1')
 function Start-TestServer {
     $out = Join-Path ([System.IO.Path]::GetTempPath()) ("roundtrip-" + [guid]::NewGuid().ToString('N') + ".out")
     $outFiles.Add($out)
-    $startArgs = @{ FilePath = $hostExe; ArgumentList = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$entry`"", '-NoBrowser'); RedirectStandardOutput = $out; PassThru = $true }
-    if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $startArgs.WindowStyle = 'Hidden' }
     $env:INTUNE_CATALOG_TEST_GRAPH = $answersFile
-    try { $script:proc = Start-Process @startArgs }
+    try { $st = Start-IcaTestServer -HostExe $hostExe -Entry $entry -OutFile $out }
     finally { Remove-Item Env:\INTUNE_CATALOG_TEST_GRAPH -ErrorAction SilentlyContinue }
-    $deadline = (Get-Date).AddSeconds(90); $url = $null
-    while (-not $url -and (Get-Date) -lt $deadline -and -not $script:proc.HasExited) {
-        Start-Sleep -Milliseconds 500
-        if (Test-Path -LiteralPath $out) {
-            $m = Select-String -LiteralPath $out -Pattern 'Open:\s+(http://127\.0\.0\.1:\d+)/#t=([0-9a-f]{32})' | Select-Object -First 1
-            if ($m) { $url = $m.Matches[0].Groups[1].Value; $script:token = $m.Matches[0].Groups[2].Value }
-        }
-    }
+    $script:proc = $st.Proc; $url = $st.Url; $script:token = $st.Token
     if (-not $url) { throw "no server: $(if (Test-Path $out) { Get-Content $out -Raw })" }
     $script:port = [int]($url -replace '.*:(\d+)$', '$1')
 }
@@ -112,7 +104,7 @@ function Invoke-Api([string]$Path, [hashtable]$Data = @{}) {
     $client = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $script:port)
     try {
         $bytes = [Text.Encoding]::UTF8.GetBytes(($Data | ConvertTo-Json -Compress -Depth 12))
-        $head = [Text.Encoding]::ASCII.GetBytes("POST $Path HTTP/1.1`r`nHost: 127.0.0.1:$($script:port)`r`nContent-Type: application/json`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+        $head = [Text.Encoding]::ASCII.GetBytes("POST $Path HTTP/1.1`r`nHost: 127.0.0.1:$($script:port)`r`nContent-Type: application/json`r`nX-ICA-Session: $($script:token)`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
         $stream = $client.GetStream(); $stream.Write($head, 0, $head.Length); $stream.Write($bytes, 0, $bytes.Length); $stream.Flush()
         $text = (New-Object System.IO.StreamReader($stream, [Text.Encoding]::UTF8)).ReadToEnd()
         return ($text.Substring($text.IndexOf("`r`n`r`n") + 4) | ConvertFrom-Json)
@@ -154,7 +146,7 @@ function Get-Findings([string[]]$Names) {
 
 try {
     Start-TestServer
-    $script:catDir = (Invoke-Api '/api/state').catalogPath; $catDir = $script:catDir
+    $script:catDir = (Invoke-Api '/api/state').catalogPath; $catDir = $script:catDir; [void](New-Item -ItemType Directory -Path $catDir -Force)
 
     # ---- send, read back, compare ---------------------------------------------------------------------
     $scriptRule = @{ Type = 'Script'; Script_Content = "# $uml`r`n`$found = Get-ItemProperty -Path 'HKLM:\SOFTWARE\ZZ' -ErrorAction SilentlyContinue`r`nif (`$found) { Write-Output 'Installed' }" }
@@ -263,8 +255,8 @@ try {
 
     # ---- a step finished while the server was down ------------------------------------------------------
     Check ((Add-TestApp @{ appName = $nResume; appId = $idResume; metadata = @{ description = 'resume' } }).ok) 'an app for the restart test is added'
-    [void](Invoke-Api '/api/quit')
-    Check ($script:proc.WaitForExit(20000)) 'the server stops'
+    Stop-IcaTestServer $script:proc
+    Check ($script:proc.HasExited) 'the server stops'
     $jobDir = Join-Path ([System.IO.Path]::GetTempPath().TrimEnd('/', '\')) 'IntuneAppCatalog-jobs'
     [void](New-Item -ItemType Directory -Path $jobDir -Force)
     $rid = [guid]::NewGuid().ToString('N')
@@ -280,8 +272,8 @@ try {
 
     foreach ($n in @($created)) { $r = Invoke-Api '/api/app-remove' @{ name = $n }; if ($r.ok) { [void]$created.Remove($n) } }
     Check ($created.Count -eq 0) 'the test apps are removed again' ($created -join ', ')
-    [void](Invoke-Api '/api/quit')
-    Check ($script:proc.WaitForExit(15000)) 'quit stops the server'
+    Stop-IcaTestServer $script:proc
+    Check ($script:proc.HasExited) 'the server stops'
 }
 finally {
     if ($script:proc -and -not $script:proc.HasExited) {

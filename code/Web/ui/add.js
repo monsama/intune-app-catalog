@@ -570,9 +570,9 @@ async function buildAdded(name, quiet) {
   return p.ok;
 }
 
-// ---- from a list: a winget export file, or this PC's apps
+// ---- from a list: a winget export file (another PC's apps, from the winget export script)
 async function readList(body) {
-  $('alNote').textContent = body.thisPc ? 'Running winget export here - this can take a minute...' : 'Reading the list...';
+  $('alNote').textContent = 'Reading the list...';
   const r = await api('/api/package-list', body);
   if (!r.ok) { $('alNote').textContent = r.error; return; }
   alItems = r.items; $('alSearch').value = '';
@@ -620,7 +620,6 @@ $('alSearch').addEventListener('input', renderList);
 $('btnAlFile').addEventListener('click', () => $('alFile').click());
 $('btnAlStarter').addEventListener('click', () => readList({ starter: true }));
 $('alFile').addEventListener('change', async () => { const f = $('alFile').files[0]; if (!f) return; if (f.size > 5 * 1048576) { $('alNote').textContent = 'That file is too large.'; return; } readList({ json: await f.text() }); $('alFile').value = ''; });
-$('btnAlThisPc').addEventListener('click', () => readList({ thisPc: true }));
 
 // Dropping an installer anywhere on the Apps page starts Add apps with it.
 document.addEventListener('dragover', e => { if (!$('viewApps').hidden && [...(e.dataTransfer.items || [])].some(i => i.kind === 'file')) e.preventDefault(); });

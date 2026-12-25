@@ -4,13 +4,11 @@
 
 <#
 .SYNOPSIS
-    Server mode - the app as a container (Docker), reached over the network
-    behind a reverse proxy, instead of on 127.0.0.1 with an app window.
-
-    On when the environment says ICA_SERVER=1 (the image sets it):
+    The server version - the app as a container (Docker), reached over the
+    network behind a reverse proxy (2.80.76: the only version):
       - listens on every address of the container, port ICA_PORT (8080)
       - answers only requests addressed to the names in ICA_HOST (and
-        localhost, for the health check) - DNS rebinding as on the desktop
+        localhost, for the health check) - DNS rebinding is refused
       - one admin: the password is read from the file ICA_ADMIN_PASSWORD_FILE
         (a Docker secret) at start, kept only as a salted hash
       - one session at a time: signing in ends the session that was open
@@ -18,10 +16,8 @@
         ICA_IDLE_MINUTES (120) without use and ICA_SESSION_HOURS (12) after
         sign-in
       - the page gets the session's token at sign-in and sends it with every
-        call, as the desktop app's page sends its start token
+        call
 #>
-
-function Global:Test-WebServerMode { return ([string]$env:ICA_SERVER -match '^(1|true|yes|on)$') }
 
 function Global:Initialize-WebServerMode {
     <#
@@ -314,14 +310,11 @@ function Global:Export-WebPfx {
     if ($thumb -notmatch '^[0-9A-Fa-f]{40}$') { return @{ ok = $false; error = 'Choose, create or import a certificate first.' } }
     $pw = [string]$Data.password
     if ($pw.Length -lt 12) { return @{ ok = $false; error = 'Use a password of at least 12 characters - the file can sign in as the app.' } }
-    # Only the connection's certificate (2.38.12): on a PC the store also holds the user's own (mail, VPN, code
-    # signing) - this is no general export tool. The server's store has only those made or imported here.
-    $saved = ([string]$Global:App.GraphCertificateThumbprint) -replace '\s', ''
-    if (-not (Test-WebServerMode) -and $thumb -ne $saved) { return @{ ok = $false; error = 'Only the connection''s certificate can be exported here - save the connection with this certificate first (Settings > Connection).' } }
+    # The server's store holds only the certificates made or imported here.
     # Signed in with Microsoft (sweep 2.64.4): every member of the sign-in group has a full session - one could take the
     # app's key, and its Graph permissions, along when they leave. Only the server's own admin (its password) exports,
     # unless the server allows it for everyone (ICA_ALLOW_PFX_EXPORT=1 in its environment).
-    if ((Test-WebServerMode) -and $Global:App.Server -and $Global:App.Server.Session -and [string]$Global:App.Server.Session.Method -eq 'entra' -and [string]$env:ICA_ALLOW_PFX_EXPORT -ne '1') {
+    if ($Global:App.Server -and $Global:App.Server.Session -and [string]$Global:App.Server.Session.Method -eq 'entra' -and [string]$env:ICA_ALLOW_PFX_EXPORT -ne '1') {
         return @{ ok = $false; error = 'Signed in with Microsoft, the certificate''s private key isn''t exported - anyone in the sign-in group could take the app''s permissions along. Sign in with the server''s admin password for it (or set ICA_ALLOW_PFX_EXPORT=1 for the container).' }
     }
     $cert = Find-AppStoreCertificate $thumb

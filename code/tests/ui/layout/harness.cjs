@@ -43,6 +43,8 @@ module.exports.open = async function (opts = {}) {
       { part: 'uninstall', kind: 'lock', label: 'Runs', text: 'winget uninstall --id Mozilla.Firefox --silent' }] },
     '/api/detection-blocks': { ok: true, own: false, blocks: [{ part: 'detection', kind: 'lock', label: 'Rule', text: 'Script: winget list --id Mozilla.Firefox' }] },
     '/api/packaging': { ok: true, packagerInUse: 'builtin', sharedFound: true, sharedBuilt: '2026-12-01T10:00:00Z', orphans: [] },
+    // 2.80.76: the server version (the only one) - its sign-out button, its words.
+    '/api/hello': { ok: true, server: true, version: '2.80.76', signIn: { password: true, entra: false } },
   }, opts.answers || {});
   await page.route('http://ui.test/**', async route => {
     const u = new URL(route.request().url());
@@ -59,7 +61,8 @@ module.exports.open = async function (opts = {}) {
     return route.fulfill({ contentType: type, body: fs.readFileSync(f), headers: type === 'text/html' ? { 'Content-Security-Policy': "style-src 'self'" } : {} });
   });
   await page.addInitScript(([v, dark]) => { try { localStorage.setItem('view', v); if (dark) localStorage.setItem('theme', 'dark'); } catch (e) { } }, [opts.view || 'apps', !!opts.dark]);
-  await page.goto('http://ui.test/#t=' + '0'.repeat(32));
+  await page.addInitScript(() => { try { sessionStorage.setItem('iacTok', '0'.repeat(64)); } catch (e) { } });
+  await page.goto('http://ui.test/');
   await page.waitForTimeout(900);
   return { browser, page, errors, ctx };
 };

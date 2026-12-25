@@ -69,28 +69,13 @@ $staleId = [guid]::NewGuid().ToString('N')
 $staleRec = Join-Path $jobDir "$staleId.json"
 Set-Content -LiteralPath $staleRec -Value (@{ id = $staleId; mode = 'Create ZZ Stale Step'; step = 'createapp'; result = (Join-Path ([System.IO.Path]::GetTempPath()) ".intunepkg_createapp_result_$staleId.json"); log = ''; cleanup = @(); after = @{ Kind = 'deploy'; AppName = 'ZZ Stale Step' }; historyApps = @('ZZ Stale Step'); pid = 0; procStart = 0; owner = 0; started = (Get-Date).ToString('o') } | ConvertTo-Json -Compress) -Encoding UTF8
 
-$startArgs = @{
-    FilePath               = $hostExe
-    ArgumentList           = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$entry`"", '-Web', '-NoBrowser')
-    RedirectStandardOutput = $outFile
-    PassThru               = $true
-}
-# -WindowStyle exists only on Windows.
-if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $startArgs.WindowStyle = 'Hidden' }
-$proc = Start-Process @startArgs
+. (Join-Path $PSScriptRoot 'TestServer.ps1')
+# 2.80.76: the server version, signed in (the only version) - the address and the session's token as before.
+$started = Start-IcaTestServer -HostExe $hostExe -Entry $entry -OutFile $outFile
+$proc = $started.Proc; $url = $started.Url; $token = $started.Token
 
 try {
-    # The server prints "Open:  http://127.0.0.1:<port>/#t=<token>" once it listens.
-    $url = $null
-    $deadline = (Get-Date).AddSeconds(90)
-    while (-not $url -and (Get-Date) -lt $deadline -and -not $proc.HasExited) {
-        Start-Sleep -Milliseconds 500
-        if (Test-Path -LiteralPath $outFile) {
-            $m = Select-String -LiteralPath $outFile -Pattern 'Open:\s+(http://127\.0\.0\.1:\d+)/#t=([0-9a-f]{32})' | Select-Object -First 1
-            if ($m) { $url = $m.Matches[0].Groups[1].Value; $token = $m.Matches[0].Groups[2].Value }
-        }
-    }
-    Check ([bool]$url) 'the server starts and prints its address' "(exited: $($proc.HasExited); output: $(if (Test-Path $outFile) { Get-Content $outFile -Raw }))"
+    Check ([bool]$url) 'the server starts and its admin signs in' "(exited: $($proc.HasExited); output: $(if (Test-Path $outFile) { Get-Content $outFile -Raw }))"
     if (-not $url) { throw 'no server' }
 
     function Invoke-Raw {
@@ -103,6 +88,8 @@ try {
             $head = "$Method $Path HTTP/1.1`r`nHost: $(if ($HostHeader) { $HostHeader } else { "127.0.0.1:$port" })`r`n"
             if ($Origin) { $head += "Origin: $Origin`r`n" }
             if ($ContentType) { $head += "Content-Type: $ContentType`r`n" }
+            # The server version reads a body over 4 KB only for the open session (its token in X-ICA-Session).
+            if ($token) { $head += "X-ICA-Session: $token`r`n" }
             $head += "Content-Length: $($bodyBytes.Length)`r`nConnection: close`r`n`r`n"
             $stream = $client.GetStream()
             $headBytes = [Text.Encoding]::ASCII.GetBytes($head)
@@ -171,8 +158,11 @@ try {
     Check ($choice.ok -and @($choice.required.name) -contains 'DeviceManagementApps.ReadWrite.All') 'permission choice: the required permissions'
     Check ((Invoke-Api '/api/open' @{ target = 'calc.exe' }).ok -eq $false) 'open: only its fixed targets'
     $folderOpen = Invoke-Api '/api/open' @{ target = 'scripts-folder' }
-    Check (($folderOpen.ok -and $folderOpen.path) -or (-not $folderOpen.ok -and $folderOpen.error -like '*Explorer*')) 'open: a folder button answers with the folder it opened, or why it could not - never silence' ($folderOpen | ConvertTo-Json -Compress)
-    Check ((Invoke-Api '/api/job-start' @{ mode = 'Anything'; tenantId = 'x'; clientId = 'y' }).ok -eq $false) 'job-start: only the known actions'
+    Check (-not $folderOpen.ok -and $folderOpen.error) 'open (2.80.76): no folder is opened on the server - said why, never silence' ($folderOpen | ConvertTo-Json -Compress)
+    # 2.80.76: what only the desktop app did is gone - not a silent success.
+    $goneRoutes = @('/api/job-start', '/api/prereqs', '/api/prereq-install', '/api/winget-module-install', '/api/unattended-status', '/api/unattended-script', '/api/installed-apps', '/api/detection-from-installed')
+    $notGone = @($goneRoutes | Where-Object { (Invoke-Api $_).error -ne 'unknown' })
+    Check (-not $notGone.Count) 'the desktop app''s routes are gone (Entra sign-in window, prerequisites, unattended task, this PC''s apps)' ($notGone -join ', ')
     Check ((Invoke-Api '/api/no-such-thing').error -eq 'unknown') 'an unknown route says so'
     $conn = Invoke-Api '/api/connection-status'
     Check ($conn.ok -and $conn.state -eq 'none' -and $conn.text -eq 'Not connected') 'connection status: nothing set up says Not connected (the badge), without trying Graph' ($conn | ConvertTo-Json -Compress)
@@ -208,9 +198,6 @@ try {
     $dg = Invoke-Api '/api/diagnostics'
     Check ($dg.ok -and @($dg.sections).Count -eq 3 -and @($dg.sections[1].lines).Count -ge 7) 'diagnostics: this machine, the catalog and Intune' ($dg | ConvertTo-Json -Compress -Depth 6)
     Check ((@($dg.sections[2].lines.text) -join ' ') -like '*Skipped*') 'diagnostics: Intune is skipped without a connection'
-    $pq = Invoke-Api '/api/prereqs'
-    Check ($pq.ok -and @($pq.rows).Count -ge 1 -and $pq.module -eq 'Microsoft.Graph.Authentication') 'prerequisites: the module in each PowerShell' ($pq | ConvertTo-Json -Compress -Depth 4)
-    Check (-not (Invoke-Api '/api/prereq-install' @{ exe = 'C:\Windows\System32\calc.exe' }).ok) 'prerequisites: installs only into a PowerShell it listed as missing the module'
     Check ((Invoke-Api '/api/certs-all').ok) 'certificates: the list on this machine (empty where there is no certificate store)'
     $usable = Invoke-Api '/api/certs-local'
     Check ($usable.ok -and $usable.PSObject.Properties.Name -contains 'expired' -and $usable.PSObject.Properties.Name -contains 'noKey') 'certificates: the picker says how many it left out, and why' ($usable | ConvertTo-Json -Compress)
@@ -302,7 +289,7 @@ try {
         $client = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $port)
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes($body)
-            $head = [Text.Encoding]::ASCII.GetBytes("POST /api/checks-fix HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+            $head = [Text.Encoding]::ASCII.GetBytes("POST /api/checks-fix HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nX-ICA-Session: $token`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
             $stream = $client.GetStream(); $stream.Write($head, 0, $head.Length); $stream.Write($bytes, 0, $bytes.Length); $stream.Flush()
             $text = (New-Object System.IO.StreamReader($stream)).ReadToEnd()
             $text.Substring($text.IndexOf("`r`n`r`n") + 4) | ConvertFrom-Json
@@ -472,9 +459,6 @@ try {
     Check (-not (Invoke-Api '/api/inventory-suggestions').ok) 'apps worth adding: needs a connection'
     $hc0 = Invoke-Api '/api/health'
     Check ($hc0.ok -and @($hc0.checks | Where-Object { $_.level -eq 'failed' -and $_.text -like '*connection*' }).Count -eq 1) 'health: no connection is a problem, said plainly' ($hc0 | ConvertTo-Json -Compress -Depth 4)
-    $us = Invoke-Api '/api/unattended-status'
-    Check ($us.ok -and -not $us.ready) 'running unattended: not ready without a task and the certificate' ($us | ConvertTo-Json -Compress -Depth 4)
-    Check (-not (Invoke-Api '/api/unattended-script' @{}).ok) 'running unattended: no script before the task exists (or off Windows)'
     $tr = Invoke-Api '/api/updates-trend'
     Check ($tr.ok -and @($tr.points).Count -eq 0) 'updates trend: no nightly run yet - no points'
     $uoff = Invoke-Api '/api/updates-overview'
@@ -561,7 +545,7 @@ try {
     Check ((@($clrFile.metadata.clearedFields) -join ',') -eq 'owner') 'editor: an emptied Owner is remembered for the next send - notes, never set, is not' ($clrFile.metadata | ConvertTo-Json -Compress)
     [void](Invoke-Api '/api/app-remove' @{ name = 'ZZClear' })
     $ab = Invoke-Api '/api/about' @{}
-    Check ($ab.ok -and $ab.version -match '^\d+\.\d+\.\d+' -and $ab.powershell -and @($ab.folders).Count -ge 3) 'about: version, PowerShell and the folders' ($ab | ConvertTo-Json -Compress -Depth 4)
+    Check ($ab.ok -and $ab.version -match '^\d+\.\d+\.\d+' -and $ab.powershell -and $ab.server -and $ab.os) 'about: version, PowerShell, the server and its system' ($ab | ConvertTo-Json -Compress -Depth 4)
     Check (-not (Invoke-Api '/api/open' @{ target = 'changelog-x' }).ok) 'about: only the fixed project pages open'
     Check (-not (Invoke-Api '/api/winget-search' @{ q = 'a' }).ok) 'winget search: a one-letter search is refused'
     Check (-not (Invoke-Api '/api/checks-fix' @{ action = 'SetWingetId'; catalogName = $rn; value = 'bad id"; calc' }).ok) 'checks fix: a Winget ID winget would not accept is refused'
@@ -671,7 +655,7 @@ try {
 
     # 3a: packaging, settings pages, clear App ID, pull/delete/status without Intune
     $pk = Invoke-Api '/api/packaging'
-    Check ($pk.ok -and $pk.PSObject.Properties.Name -contains 'toolFound' -and $pk.PSObject.Properties.Name -contains 'sharedFound') 'packaging: says whether the tool and shared package are there'
+    Check ($pk.ok -and $pk.PSObject.Properties.Name -contains 'sharedFound' -and $pk.PSObject.Properties.Name -notcontains 'toolFound') 'packaging: says whether the shared package is there (the app builds packages itself)'
     $pkgWinget = Invoke-Api '/api/package-start' @{ names = @("$testName renamed") }
     Check (-not $pkgWinget.ok -and $pkgWinget.error -like '*Winget*') 'package: a Winget app has nothing of its own to package' ($pkgWinget | ConvertTo-Json -Compress)
     $prefs = Invoke-Api '/api/prefs'
@@ -727,23 +711,11 @@ try {
     Check ($ur.ok -and $null -ne $ur.schedule) 'nightly run: its runs and schedule can be read' ($ur | ConvertTo-Json -Compress -Depth 3)
     Check (-not (Invoke-Api '/api/update-run' @{ planOnly = $true }).ok) 'nightly run: Run now refused without a connection'
     Check (-not (Invoke-Api '/api/update-schedule' @{ on = $true; runAt = '25:99' }).ok) 'nightly run: a time that is not HH:mm is refused (or no scheduled tasks here)'
-    if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') {
-        # The real scheduled task: created at a time, read back, removed.
-        $sch = Invoke-Api '/api/update-schedule' @{ on = $true; runAt = '04:17' }
-        Check ($sch.ok -and $sch.schedule.exists -and $sch.schedule.runAt -eq '04:17') 'nightly run: the scheduled task is created at the time given' ($sch | ConvertTo-Json -Compress -Depth 3)
-        $unsch = Invoke-Api '/api/update-schedule' @{ on = $false }
-        Check ($unsch.ok -and -not $unsch.schedule.exists) 'nightly run: the scheduled task is removed again' ($unsch | ConvertTo-Json -Compress -Depth 3)
-        # An own package's installer: its version read from the file in the app's folder.
-        $ownName = 'ZZ Own Package ' + [guid]::NewGuid().ToString('N').Substring(0, 4)
-        [void](Invoke-Api '/api/app-save' @{ originalName = ''; app = @{ appName = $ownName; wingetId = ''; appId = ''; metadata = @{ description = 'own' } } })
-        $ownDir = Join-Path $repoRoot ('data\app-packages\' + $ownName.Replace(' ', '-'))
-        [void](New-Item -ItemType Directory -Path $ownDir -Force)
-        Copy-Item -LiteralPath (Get-Process -Id $PID).Path -Destination (Join-Path $ownDir 'setup.exe')
-        $oi = Invoke-Api '/api/release-info' @{ name = $ownName }
-        Check ($oi.ok -and $oi.kind -eq 'package' -and $oi.installer.found -and $oi.installer.file -eq 'setup.exe' -and $oi.installer.version -match '^\d+\.\d+') 'own package: the installer''s version is read from its folder' ($oi | ConvertTo-Json -Compress -Depth 4)
-        [void](Invoke-Api '/api/app-remove' @{ name = $ownName })
-        Remove-Item -LiteralPath $ownDir -Recurse -Force -ErrorAction SilentlyContinue
-    }
+    # The server's own schedule (2.80.76: the only one): turned on at a time, read back, turned off.
+    $sch = Invoke-Api '/api/update-schedule' @{ on = $true; runAt = '04:17' }
+    Check ($sch.ok -and $sch.schedule.exists -and $sch.schedule.runAt -eq '04:17' -and $sch.schedule.user -eq 'the server') 'nightly run: the server''s schedule is turned on at the time given' ($sch | ConvertTo-Json -Compress -Depth 3)
+    $unsch = Invoke-Api '/api/update-schedule' @{ on = $false }
+    Check ($unsch.ok -and -not $unsch.schedule.exists) 'nightly run: and turned off again' ($unsch | ConvertTo-Json -Compress -Depth 3)
     # Add apps: an installer uploaded in pieces, a script app - and what is refused.
     Check (-not (Invoke-Api '/api/upload-start' @{ fileName = 'notes.txt'; size = 10 }).ok) 'add apps: only an .msi, .exe or .zip can be uploaded'
     $setup = [Text.Encoding]::ASCII.GetBytes('MZ fake setup - Nullsoft Install System v3.09 ' + ('x' * 5000))
@@ -1277,20 +1249,19 @@ try {
     Check ($pl.ok -and @($pl.items).Count -eq 2 -and @($pl.items | Where-Object { $_.id -eq 'Vendor.ZZNew' -and -not $_.inCatalog }).Count -eq 1) 'from a list: a winget export file''s packages, each marked in the catalog or not' ($pl | ConvertTo-Json -Compress -Depth 3)
     # 2.38.10: a certificate exported with its private key - a long password, and the same certificate comes back.
     $px = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = ('CD' * 20); password = 'a-long-enough-pw' }
-    Check (-not $px.ok -and $px.error -like '*Only the connection*') '.pfx export: an unknown certificate is refused' ($px | ConvertTo-Json -Compress)
-    # 2.38.12: on a PC only the connection's certificate - not the user's own (mail, VPN, code signing) in the same store.
-    if ($IsLinux) {
-        $nc = Invoke-Api '/api/cert-new' @{ subject = 'ZZ Export Test' }
-        $pxOther = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = $nc.thumbprint; password = 'a-long-enough-pw' }
-        Check ($nc.ok -and -not $pxOther.ok -and $pxOther.error -like "*Only the connection*") '.pfx export: on a PC, a certificate that isn''t the connection''s is refused' ($pxOther | ConvertTo-Json -Compress)
-        if ($nc.ok) { [void](Invoke-Api '/api/cert-delete-local' @{ thumbprint = $nc.thumbprint; store = 'CurrentUser' }) }
-    }
+    Check (-not $px.ok -and $px.error -like '*No certificate with that thumbprint*') '.pfx export: an unknown certificate is refused' ($px | ConvertTo-Json -Compress)
+    # The server's store holds only certificates made or imported here (2.80.76: the PC's "only the connection's" rule is
+    # gone with the desktop version) - a new one is exported with its key, with a long password.
+    $nc = Invoke-Api '/api/cert-new' @{ subject = 'ZZ Export Test' }
+    $pxNew = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = $nc.thumbprint; password = 'a-long-enough-pw' }
+    $pxShort = Invoke-Api '/api/cert-export-pfx' @{ thumbprint = $nc.thumbprint; password = 'short' }
+    Check ($nc.ok -and $pxNew.ok -and $pxNew.file -and -not $pxShort.ok) '.pfx export: a certificate made here leaves with its key - with a long password only' ($pxShort | ConvertTo-Json -Compress)
+    if ($nc.ok) { [void](Invoke-Api '/api/cert-delete-local' @{ thumbprint = $nc.thumbprint; store = 'CurrentUser' }) }
     # 2.38.13: Add apps > Microsoft Store - the search wants 2 characters, like winget's.
     $ss = Invoke-Api '/api/store-search' @{ q = 'x' }
     Check (-not $ss.ok -and $ss.error -like '*at least 2*') 'store search: too short a query is refused' ($ss | ConvertTo-Json -Compress)
     $st = Invoke-Api '/api/package-list' @{ starter = $true }
     Check ($st.ok -and $st.starter -and @($st.items).Count -ge 20 -and @($st.items | Where-Object { $_.recommended }).Count -eq 26 -and @($st.items | Where-Object { $_.id -eq '9P7BP5VNWKX5' -and $_.recommended }).Count -eq 1 -and @($st.items | Where-Object { $_.id -eq 'Mozilla.Firefox' -and $_.name -and $_.category -and $_.why }).Count -eq 1) 'recommended apps: the starter set, each with its name, category and why' ($st | ConvertTo-Json -Compress -Depth 3)
-    Check ((Invoke-Api '/api/installed-apps').ok) 'detection from this PC: the installed apps can be listed (empty off Windows)'
     # 2.38.21: Microsoft 365 Apps from the starter set - Intune's own Office app with its settings, ready to send without a package.
     $o365 = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'Microsoft.365Apps.Intune'; name = 'Microsoft 365 Apps' }); required = @('SG-ZZ-Office') }
     $o365Name = @($o365.added)[0]
@@ -1484,9 +1455,10 @@ try {
     $removed = Invoke-Api '/api/app-remove' @{ name = "$testName renamed" }
     Check ($removed.ok -and @((Invoke-Api '/api/catalog').apps.name) -notcontains "$testName renamed") 'editor: remove takes it out of the catalog'
 
-    # Quit stops it
-    [void](Invoke-Api '/api/quit')
-    Check ($proc.WaitForExit(15000)) 'quit stops the server'
+    # The server version has no Quit (the container runs until it is stopped).
+    $q = Invoke-Api '/api/quit'
+    Check (-not $q.ok -and -not $proc.HasExited) 'Quit is refused - the server runs until it is stopped'
+    Stop-IcaTestServer $proc
 }
 finally {
     if (-not $proc.HasExited) { try { $proc.Kill() } catch { } }

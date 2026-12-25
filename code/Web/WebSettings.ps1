@@ -59,13 +59,8 @@ function Global:New-WebCertificate {
     if (-not $subject) { $subject = 'Intune Deployment' }
     if ($subject -notmatch '^CN=') { $subject = "CN=$subject" }
     try {
-        # Linux (the container): made with .NET - New-SelfSignedCertificate is Windows only.
-        if ($IsLinux -or $IsMacOS) { $cert = New-AppSelfSignedCertificate -Subject $subject }
-        else {
-        $cert = New-SelfSignedCertificate -Subject $subject -CertStoreLocation 'Cert:\CurrentUser\My' `
-            -KeyExportPolicy NonExportable -KeySpec Signature -KeyLength 2048 -KeyAlgorithm RSA `
-            -HashAlgorithm SHA256 -NotAfter (Get-Date).AddYears(2) -ErrorAction Stop
-        }
+        # Made with .NET, into the container's store (on the data volume).
+        $cert = New-AppSelfSignedCertificate -Subject $subject
     }
     catch { return @{ ok = $false; error = "Couldn't create the certificate: $($_.Exception.Message)" } }
     $folder = Join-Path $Global:App.RootPath 'data\certificates'
@@ -175,50 +170,6 @@ function Global:Invoke-WebTestConnection {
     return $result
 }
 
-function Global:Start-WebCertJob {
-    <#
-      Check / Upload / Delete certificate and Add permissions: the
-      CertUpload step, through the step runner, with
-      a console window (the interactive sign-in needs one). The page polls
-      /api/job-poll for its output and result.
-    #>
-    param($Data)
-    # The server version has no window to sign in through: the Entra setup script does this on a Windows PC.
-    if (Test-WebServerMode) { return @{ ok = $false; error = 'On the server this runs on a Windows PC: Settings > Connection > Entra setup script...' } }
-    $mode = [string]$Data.mode
-    if ($mode -notin 'Check', 'Upload', 'DeleteCert', 'AddPermissions') { return @{ ok = $false; error = "Unknown action '$mode'." } }
-    $tenant = ([string]$Data.tenantId).Trim()
-    $client = ([string]$Data.clientId).Trim()
-    if (-not $tenant -or -not $client) { return @{ ok = $false; error = 'Fill in Tenant ID and Client ID first.' } }
-    if (-not (Test-GraphModuleHere)) { return @{ ok = $false; error = "The Microsoft.Graph.Authentication module isn't installed yet." } }
-
-    $tag = [guid]::NewGuid().ToString('N')
-    $resultPath = Join-Path $env:TEMP ".intunepkg_certupload_result_$tag.json"
-    $config = [ordered]@{ Mode = $mode; TenantId = $tenant; ClientId = $client; OutputResultPath = $resultPath }
-    if ($mode -eq 'Upload') {
-        $thumb = ([string]$Data.thumbprint).Trim() -replace '\s', ''
-        $cert = Find-AppStoreCertificate $thumb -Store CurrentUser
-        if (-not $cert) { return @{ ok = $false; error = "No certificate with thumbprint $thumb in CurrentUser\My. Pick or create one first." } }
-        $config.CertThumbprint = $thumb
-        $config.CertSubject = $cert.Subject
-        $config.CertBase64 = [Convert]::ToBase64String($cert.RawData)
-        $config.CertNotBefore = $cert.NotBefore.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-        $config.CertNotAfter = $cert.NotAfter.ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
-    }
-    elseif ($mode -eq 'DeleteCert') {
-        $keyId = [guid]::Empty
-        if (-not [guid]::TryParse([string]$Data.keyId, [ref]$keyId)) { return @{ ok = $false; error = 'Pick the certificate to delete first.' } }
-        $config.KeyIdToDelete = $keyId.ToString()
-    }
-    elseif ($mode -eq 'AddPermissions') {
-        $config.Permissions = @($Data.permissions | ForEach-Object { [string]$_ } | Where-Object { $_ -match '^[A-Za-z]+(\.[A-Za-z]+)+$' })
-        if (@($config.Permissions).Count -eq 0) { return @{ ok = $false; error = 'No permissions chosen.' } }
-    }
-    $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedCertUploadScript -Name 'certupload' -ConfigJson ($config | ConvertTo-Json -Depth 6) -ResultPath $resultPath -Kind $mode -ShowWindow
-    if ($started.ok) { Write-Log "[INFO] Started: $mode (sign in in the window that opens)." }
-    return $started
-}
-
 function Global:Get-WebConnectionStatus {
     <#
       Is the connection really working - not just filled in? One small read
@@ -280,13 +231,12 @@ function Global:Get-WebEntraPermissionsUrl {
 }
 
 function Global:Get-WebPackaging {
-    # What packaging needs and whether it's there: the tool, and the shared Winget package.
+    # What packaging needs and whether it's there: the shared Winget package (the app builds packages itself).
     $r = Get-PackagingReadiness
-    return @{ ok = $true; toolPath = [string]$r.ToolPath; toolFound = [bool]$r.ToolFound; toolVersion = [string]$r.ToolVersion
+    return @{ ok = $true
         sharedPath = [string]$r.SharedPath; sharedFound = [bool]$r.SharedFound
         sharedBuilt = $(if ($r.SharedFound) { try { ([DateTimeOffset](Get-Item -LiteralPath $r.SharedPath).LastWriteTime).ToString('o') } catch { '' } } else { '' })
-        packagesFolder = (Get-AppFolder -Kind Packages); orphans = @(Get-WebOrphanPackageFolders | ForEach-Object { [ordered]@{ name = $_.Name; size = [long]$_.Size } })
-        packager = $(if ([string]$Global:App.Packager -in 'builtin', 'tool') { [string]$Global:App.Packager } else { 'auto' }); packagerInUse = (Get-PackagerChoice) }
+        packagesFolder = (Get-AppFolder -Kind Packages); orphans = @(Get-WebOrphanPackageFolders | ForEach-Object { [ordered]@{ name = $_.Name; size = [long]$_.Size } }) }
 }
 
 function Global:Test-WebCaseSensitiveFolder {
@@ -340,17 +290,10 @@ function Global:Invoke-WebOrphanPackageCleanup {
 }
 
 function Global:Invoke-WebPackagingSetup {
-    # Downloads the packaging tool, or builds init.intunewin (downloading the tool first if needed).
+    # Builds init.intunewin (the shared Winget package).
     param($Data)
     switch ([string]$Data.what) {
-        'tool' { $r = Install-PackagingTool }
-        'shared' {
-            if ((Get-PackagerChoice) -eq 'tool' -and -not (Get-PackagingReadiness).ToolFound) {
-                $t = Install-PackagingTool
-                if (-not $t.Ok) { return @{ ok = $false; error = [string]$t.Message } }
-            }
-            $r = New-SharedWingetPackage
-        }
+        'shared' { $r = New-SharedWingetPackage }
         default { return @{ ok = $false; error = 'Unknown setup step.' } }
     }
     return @{ ok = [bool]$r.Ok; error = $(if (-not $r.Ok) { [string]$r.Message } else { '' }); message = [string]$r.Message; state = (Get-WebPackaging) }
@@ -464,7 +407,6 @@ function Global:Save-WebPrefs {
     if ($null -ne $Data.pilotGroups) {
         foreach ($g in @($Data.pilotGroups | ForEach-Object { ([string]$_).Trim() } | Where-Object { $_ })) { $problem = Test-WebGroupName $g; if ($problem) { return @{ ok = $false; error = "Pilot groups: $problem" } } }
     }
-    if ($null -ne $Data.packager -and [string]$Data.packager -notin 'auto', 'builtin', 'tool') { return @{ ok = $false; error = 'Unknown packager.' } }
     # 2.80.35: the NVD's API key - checked with the rest, before anything is applied.
     $nvdKey = ([string]$Data.nvdApiKey).Trim()
     if ($nvdKey -and $nvdKey -notmatch '^[A-Za-z0-9-]{20,64}$') { return @{ ok = $false; error = 'The NVD API key looks wrong - paste it as the NVD mailed it (letters, digits and dashes).' } }
@@ -474,10 +416,6 @@ function Global:Save-WebPrefs {
         $Global:App.CheckIntuneOnDeployOpen = [bool]$c.checkIntuneOnDeployOpen; $Global:App.PushGroupsOnCreate = [bool]$c.pushGroupsOnCreate
         $Global:App.PushGroupsOnUpdate = [bool]$c.pushGroupsOnUpdate; $Global:App.DetailedGraphLog = [bool]$c.detailedGraphLog
         if ($null -ne $c.checkForUpdates) { $Global:App.CheckForUpdates = [bool]$c.checkForUpdates }
-    }
-    if ($null -ne $Data.packager) {
-        if ([string]$Data.packager -notin 'auto', 'builtin', 'tool') { return @{ ok = $false; error = 'Unknown packager.' } }
-        $Global:App.Packager = [string]$Data.packager
     }
     if ($Data.folders) {
         foreach ($p in $Data.folders.PSObject.Properties) { Set-AppFolder -Kind $p.Name -Path ([string]$p.Value) }

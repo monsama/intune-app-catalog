@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.80.76
+
+- **The server version (Docker) is the only version.** The Windows desktop variant - IntuneDeployment.ps1 started on a PC, with its app window - is gone; the server version never used its parts. Nothing the server version does changes. Gone with it:
+  - the start token, the app window, the loopback ports and the 6-hour idle stop (the server signs in and runs until its container stops);
+  - Open folder (catalog, scripts, reports, certificates, a package's folder) - the files are on the server's data volume;
+  - the Windows scheduled tasks and "Run while nobody is signed in" (the server's own schedule runs the nightly and fast-track runs);
+  - Upload this certificate, Check certificates and Add required permissions with a sign-in window - the **Entra setup script** does it on a Windows PC;
+  - Settings > Prerequisites and Install the WinGet module (the image has what it needs), the packaging tool (IntuneWinAppUtil.exe) and Build packages with (the app's own packager), the Folders card;
+  - Detection from an app on this PC and Read this PC's apps - the PC helper scripts do both on any PC;
+  - the release zip: a release is its entry on GitHub and the image on ghcr.io.
+- What runs **on the devices** (install, detection, clean-up, download and retry scripts) stays as it is, in Windows PowerShell 5.1 there.
+- Tests: every suite starts the server as the container runs it (server mode, signed in). CI runs them on Linux only - plus the logic tests in Windows PowerShell 5.1, for the device scripts - so a release takes less time.
+
 ## 2.80.75
 
 - Apps > Software: "x in winget" was the OLDEST version of the package winget lists under that name, since 2.80.27 (the comparison the wrong way round) - "1.60.33 in winget" for Logitech Presentation (2.10.34). Now the newest, and by the package's newest version under any of its names - a package renamed since kept its old versions under the name devices report: "6.22 in winget" for VNC Viewer (7.15), "1.3.8.1" for UltraVNC (1.8.3.2), "96.0" for Firefox.

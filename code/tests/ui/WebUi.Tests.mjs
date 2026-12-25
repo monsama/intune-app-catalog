@@ -17,6 +17,7 @@
 import { spawn } from 'node:child_process';
 import { mkdirSync, existsSync, rmSync, writeFileSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createServer } from 'node:net';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
@@ -41,15 +42,26 @@ const check = (ok, name, detail = '') => { if (ok) passed++; else { failures.pus
 // What the run itself creates in the repo (the catalog and settings in data\, the shared package in init\) is removed
 // again afterwards - so the next run starts clean. Folders that were there before the run are left alone.
 const leftovers = ['data', 'init'].map(d => join(repo, d)).filter(d => !existsSync(d));
-const server = spawn(pwsh, ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(repo, 'IntuneDeployment.ps1'), '-NoBrowser'], { cwd: repo });
+// 2.80.76: the server version (the only one) - a free port, a throw-away admin password, signed in; the page gets the
+// session's token as the sign-in page leaves it (sessionStorage).
+const port = await new Promise(res => { const srv = createServer(); srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => res(p)); }); });
+const pwDir = mkdtempSync(join(tmpdir(), 'ica-ui-')), pwFile = join(pwDir, 'pw.txt'), password = 'ui-test-' + Math.random().toString(36).slice(2) + Date.now();
+writeFileSync(pwFile, password);
+const server = spawn(pwsh, ['-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(repo, 'IntuneDeployment.ps1')], { cwd: repo,
+  env: { ...process.env, ICA_SERVER: '1', ICA_PORT: String(port), ICA_ADMIN_PASSWORD_FILE: pwFile, ICA_HOST: 'apps.test', ICA_ALLOW_HTTP: '1' } });
 let out = '';
 server.stdout.on('data', d => { out += d; });
 server.stderr.on('data', d => { out += d; });
-const url = await new Promise((res, rej) => {
-  const t = setTimeout(() => rej(new Error('the server did not print its address within 90 s:\n' + out)), 90000);
-  const poll = setInterval(() => { const m = /Open:\s+(http:\/\/127\.0\.0\.1:\d+\/#t=[0-9a-f]+)/.exec(out); if (m) { clearInterval(poll); clearTimeout(t); res(m[1]); } }, 200);
-});
-console.log('Server: ' + url.replace(/#t=.*/, ''));
+const url = `http://127.0.0.1:${port}/`;
+// One sign-in at a time (a second one takes the session over).
+let token = '';
+for (const until = Date.now() + 90000; !token && Date.now() < until;) {
+  await new Promise(r => setTimeout(r, 500));
+  try { const r = await (await fetch(url + 'api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password }) })).json(); if (r && r.ok && r.token) token = r.token; } catch (e) { /* not listening yet */ }
+}
+if (!token) throw new Error('the server did not let the admin sign in within 90 s:\n' + out);
+rmSync(pwDir, { recursive: true, force: true });
+console.log('Server: ' + url);
 check(!!axePath, 'axe-core is installed (npm install --no-save axe-core@4.10.2)');
 const testApp = 'ZZ UI Test';
 
@@ -65,6 +77,7 @@ try {
       // served with it - WebServer.Tests.ps1 checks the header and that there
       // is no inline script.
       const ctx = await browser.newContext({ viewport: size, colorScheme: theme, bypassCSP: true });
+      await ctx.addInitScript(t => { try { sessionStorage.setItem('iacTok', t); } catch (e) { } }, token);
       const page = await ctx.newPage();
       const errors = [];
       page.on('pageerror', e => errors.push('page: ' + e.message));
@@ -1317,7 +1330,7 @@ try {
       check(!(await page.$('#stab-about')) && await page.isVisible('#aboutFacts'), `${label}: Help & diagnostics has About too`);
       await page.waitForFunction(() => /Version/.test(document.getElementById('aboutFacts').textContent));
       const about = await page.evaluate(() => ({ facts: document.getElementById('aboutFacts').textContent, folders: document.querySelectorAll('#aboutFolders dt').length, links: document.querySelectorAll('[data-about]').length }));
-      check(/\d+\.\d+\.\d+/.test(about.facts) && /PowerShell/.test(about.facts) && about.folders >= 3 && about.links === 5, `${label}: Settings > About shows the version, PowerShell, the folders and the project links`, JSON.stringify(about));
+      check(/\d+\.\d+\.\d+/.test(about.facts) && /PowerShell/.test(about.facts) && /Server \(Docker container\)/.test(about.facts) && about.links === 5, `${label}: Settings > About shows the version, that it runs as the server, PowerShell and the project links`, JSON.stringify(about));
       await noOverflow('Settings about'); await unnamed('Settings about'); await a11y('Settings about'); await shot('settings-about');
       await page.click('#stab-connection');
 
@@ -1329,7 +1342,7 @@ try {
         await page.click('#btnPickCertMenu');
         await page.waitForSelector('#dlgCertsLocal[open]');
         await page.waitForFunction(() => !/Reading/.test(document.getElementById('certsLocalRows').textContent));
-        check(await page.evaluate(() => !document.getElementById('dlgPickCert') && !document.getElementById('btnCertsLocal') && document.querySelectorAll('#certMenu button').length === 6
+        check(await page.evaluate(() => !document.getElementById('dlgPickCert') && !document.getElementById('btnCertsLocal') && document.querySelectorAll('#certMenu button').length === 5 && !document.getElementById('btnCertFolder')
           && [...document.querySelectorAll('#certsLocalRows tr')].every(tr => tr.querySelector('td[colspan]') || (tr.querySelector('[data-cert-use]') && tr.querySelector('.danger')))),
           `${label}: the certificates are one list with Use and Delete on each row; the menu has one entry for it`);
         await unnamed('the certificates dialog'); await a11y('the certificates dialog');
@@ -1788,7 +1801,7 @@ try {
             const w = apps.find(a => a.wingetId && !isStoreId(a.wingetId)); r.w = !!w;
             if (w) { selected.clear(); selected.add(w.name); catActions.fillall(); r.fill = [...document.querySelectorAll('#chList [data-choice]')].map(b => b.dataset.choice); $('dlgChoose').close(); selected.clear(); }
             return r; });
-          check(cm.keys.join() === 'tenantsetup,matrix,suggest,export,import,wingetcheck,fillall,retired,reload,folder' && cm.exp.join() === 'csv,library' && cm.imp.join() === 'csv,library' && (!cm.w || cm.fill.join() === 'selected,all'),
+          check(cm.keys.join() === 'tenantsetup,matrix,suggest,export,import,wingetcheck,fillall,retired,reload' && cm.exp.join() === 'csv,library' && cm.imp.join() === 'csv,library' && (!cm.w || cm.fill.join() === 'selected,all'),
             `${label}: Whole catalog is shorter - Export... and Import... choose CSV or library, Fill in details asks selected or all`, JSON.stringify(cm));
           // Every app at a glance: the grid and the install status are tabs of one another.
           const gl = await page.evaluate(async () => { await openMatrix(); const r = { mx: $('dlgMatrix').open, tabs: document.querySelectorAll('#dlgMatrix [data-glance], #dlgOverview [data-glance]').length, any: apps.some(a => a.hasAppId) && !!(state && state.configured), focus: document.activeElement && document.activeElement.id, ti: [...document.querySelectorAll('#dlgMatrix [data-glance]')].map(b => b.tabIndex).join() };

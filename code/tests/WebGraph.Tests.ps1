@@ -284,28 +284,16 @@ $outFile = Join-Path ([System.IO.Path]::GetTempPath()) ("webgraph-" + [guid]::Ne
 $settingsPath = Join-Path $repoRoot "data\intune-deployment-settings.json"
 $settingsBackup = if (Test-Path -LiteralPath $settingsPath) { Get-Content -LiteralPath $settingsPath -Raw } else { $null }
 
-$startArgs = @{
-    FilePath               = $hostExe
-    ArgumentList           = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$entry`"", '-NoBrowser')
-    RedirectStandardOutput = $outFile
-    PassThru               = $true
-}
-if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') { $startArgs.WindowStyle = 'Hidden' }
+. (Join-Path $PSScriptRoot 'TestServer.ps1')
+# 2.80.76: the server version, signed in - Graph answered from the answers file.
 $env:INTUNE_CATALOG_TEST_GRAPH = $answersFile
-try { $proc = Start-Process @startArgs }
+try { $started = Start-IcaTestServer -HostExe $hostExe -Entry $entry -OutFile $outFile }
 finally { Remove-Item Env:\INTUNE_CATALOG_TEST_GRAPH -ErrorAction SilentlyContinue }
+$proc = $started.Proc
 
 $created = New-Object System.Collections.Generic.List[string]
 try {
-    $url = $null
-    $deadline = (Get-Date).AddSeconds(90)
-    while (-not $url -and (Get-Date) -lt $deadline -and -not $proc.HasExited) {
-        Start-Sleep -Milliseconds 500
-        if (Test-Path -LiteralPath $outFile) {
-            $m = Select-String -LiteralPath $outFile -Pattern 'Open:\s+(http://127\.0\.0\.1:\d+)/#t=([0-9a-f]{32})' | Select-Object -First 1
-            if ($m) { $url = $m.Matches[0].Groups[1].Value; $token = $m.Matches[0].Groups[2].Value }
-        }
-    }
+    $url = $started.Url; $token = $started.Token
     Check ([bool]$url) 'the server starts in test mode' "(exited: $($proc.HasExited); output: $(if (Test-Path $outFile) { Get-Content $outFile -Raw }))"
     if (-not $url) { throw 'no server' }
     Check ((Get-Content -LiteralPath $outFile -Raw) -match 'TEST MODE') 'the console says it is in test mode'
@@ -316,7 +304,7 @@ try {
         $client = New-Object System.Net.Sockets.TcpClient('127.0.0.1', $port)
         try {
             $bytes = [Text.Encoding]::UTF8.GetBytes(($Data | ConvertTo-Json -Compress -Depth 10))
-            $head = [Text.Encoding]::ASCII.GetBytes("POST $Path HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
+            $head = [Text.Encoding]::ASCII.GetBytes("POST $Path HTTP/1.1`r`nHost: 127.0.0.1:$port`r`nContent-Type: application/json`r`nX-ICA-Session: $token`r`nContent-Length: $($bytes.Length)`r`nConnection: close`r`n`r`n")
             $stream = $client.GetStream(); $stream.Write($head, 0, $head.Length); $stream.Write($bytes, 0, $bytes.Length); $stream.Flush()
             $text = (New-Object System.IO.StreamReader($stream)).ReadToEnd()
             return ($text.Substring($text.IndexOf("`r`n`r`n") + 4) | ConvertFrom-Json)
@@ -969,8 +957,8 @@ try {
         Check ($r.ok) "the test app '$n' is removed again" ($r | ConvertTo-Json -Compress)
         if ($r.ok) { [void]$created.Remove($n) }
     }
-    [void](Invoke-Api '/api/quit')
-    Check ($proc.WaitForExit(15000)) 'quit stops the server'
+    Stop-IcaTestServer $proc
+    Check ($proc.HasExited) 'the server stops'
 }
 finally {
     if (-not $proc.HasExited) {
