@@ -1750,6 +1750,17 @@ function resetAppScript(appId) {
     "\"Select-String -Path 'C:\\ProgramData\\Microsoft\\IntuneManagementExtension\\Logs\\AppWorkload*.log' -Pattern '$AppId' | Select-Object -Last 25\""
   ].join('\r\n');
 }
+// 2.80.74: Retry now as a platform script - a temporary one for that device (removed when it ran); Copy script for running
+// it on the PC yourself, as before.
+async function retryNow(a, x) {
+  if (!a || !a.appId) { toast('It has no App ID - it isn\'t in Intune.', true); return; }
+  const dev = x.device || 'the device';
+  const go = x.deviceId ? await ask(`Retry ${a.name} on ${dev}?\n\nA temporary platform script clears ${a.name}'s saved state on ${dev} (its result and Intune's 24-hour wait) and restarts the Intune agent a minute later - it then tries ${a.name} again within minutes. It runs at the device's next check-in (usually within an hour; at once after a restart). The script, its group and the one-time task on the PC are removed when done; the bell says when it ran.\n\nFix the cause first - the error says what it is.`, { ok: 'Retry on the device', alt: 'Copy script' }) : 'alt';
+  if (go === 'alt') { copyResetScript(a); return; }
+  if (!go) return;
+  const r = await api('/api/device-retry', { id: x.deviceId, appId: a.appId, app: a.name });
+  toast(r.ok ? `${dev}: ${a.name} is tried again at its next check-in${r.synced ? ' (asked to check in now too)' : ''} - the bell says when the script ran.` : r.error, !r.ok);
+}
 async function copyResetScript(a) {
   if (!a || !a.appId) { toast('It has no App ID - it isn\'t in Intune.', true); return; }
   try { await navigator.clipboard.writeText(resetAppScript(a.appId)); toast(`Reset script copied - run it on the PC in PowerShell as administrator; ${a.name} is tried again within minutes.`); }
@@ -1960,7 +1971,7 @@ async function apRenderPart(a, seq, body, tab) {
         const withTag = (x.withApps || []).length ? el('span', { class: 'pill info withapp', text: `with ${x.withApps.join(', ')}`, title: `This PC has ${x.withApps.join(', ')}, which ${x.withApps.length === 1 ? 'needs' : 'need'} it - it most likely came with ${x.withApps.length === 1 ? 'that app' : 'them'} (Intune reports no reason per device)` }) : '';
         return el('tr', {}, el('td', { class: 'wrapany' }, x.device ? deviceLink(x.device) : '-', withTag), el('td', {}, el('span', { class: 'pill fixw ' + cls, text: x.state, title: apDetail(x.detail) || null }), sync, isStuck(x, a) ? el('button', { type: 'button', class: 'btn small stuckbtn', text: 'Stuck?...', title: `${x.device || 'This device'} checked in after its last state here and it didn't change - Intune's agent there may keep a broken state (a sync doesn't change it). Restart the PC; if it stays, run the reset script there - click to copy it.`, onclick: () => copyResetScript(a) })
           // 2.80.36: a failed one - tried again on that PC now, not in 24 hours (the same reset, copied).
-          : /fail|error/i.test(String(x.state || '')) && a.appId ? el('button', { type: 'button', class: 'btn small retryhere', text: 'Retry now...', title: `Intune tries a failed install again only after 24 hours. Copies a script for ${x.device || 'the PC'}: run it there as administrator, and the agent tries again within minutes. Fix the cause first (the error says what it is).`, onclick: () => copyResetScript(a) }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
+          : /fail|error/i.test(String(x.state || '')) && a.appId ? el('button', { type: 'button', class: 'btn small retryhere', text: 'Retry now...', title: `Intune tries a failed install again only after 24 hours. A temporary platform script clears its state on ${x.device || 'the PC'} at its next check-in, and the agent tries again within minutes. Fix the cause first (the error says what it is).`, onclick: () => retryNow(a, x) }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
           // 2.80.67: an error the box above explains - its code only (the meaning on hover); others with their meaning.
           el('td', {}, x.error ? el('span', { class: 'mono', text: x.error, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') || null }) : '', x.meaning && !boxed.has(String(x.error || '').split(' ')[0].toLowerCase()) ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
           // 2.80.7: its last sync with Intune - after Sync now (and Refresh), whether it checked in yet.

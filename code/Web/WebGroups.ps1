@@ -1493,13 +1493,13 @@ function Global:Add-WebDeviceWatch {
       data\device-watches.json too, so a restart (an update) takes them up again; one the nightly run asks for (a ring's
       sync, another process) goes to data\watch-in\ and the server takes it over.
     #>
-    param([ValidateSet('sync', 'summary')][string]$Kind, [hashtable]$Devices, [string]$Label)
+    param([ValidateSet('sync', 'summary', 'retry')][string]$Kind, [hashtable]$Devices, [string]$Label)
     if (-not $Devices -or -not $Devices.Count) { return }
     if (-not $Global:App.DeviceWatches) { $Global:App.DeviceWatches = [hashtable]::Synchronized(@{}) }
     $now = [DateTime]::UtcNow
     $key = "$Kind|$Label|$((@($Devices.Keys) | Sort-Object) -join ',')"
     $x = [pscustomobject]@{ Kind = $Kind; Devices = $Devices; Label = $Label; Since = $now
-        Until = $now.AddHours($(if ($Kind -eq 'summary') { 24 } else { 2 })); Done = @{} }
+        Until = $now.AddHours($(if ($Kind -in 'summary', 'retry') { 24 } else { 2 })); Done = @{} }
     # What was watched before a restart first (sweep 2.80.13) - saved alone, this one would have overwritten them.
     if ($Global:App.ServerLoop) { if (-not $Global:App.DeviceWatchesLoaded) { Import-WebDeviceWatches }; $Global:App.DeviceWatches[$key] = $x; Save-WebDeviceWatches }
     else {
@@ -1565,6 +1565,19 @@ function Global:Import-WebDeviceWatches {
             }
         }
         catch { $null = $_ }
+        # Retry now still waited for (2.80.74) - watched again, so its script and group are removed.
+        try {
+            $rs = Read-WebRetries
+            foreach ($rk in @($rs.Keys)) {
+                $r = $rs[$rk]; $dev, $aid = $rk -split '\|', 2
+                if ([string]$r.state -eq 'pending' -and -not $w.ContainsKey("retry|$aid|$dev")) {
+                    $at = ConvertTo-WebUtcTime $r.at
+                    $w["retry|$aid|$dev"] = [pscustomobject]@{ Kind = 'retry'; Devices = @{ $dev = [string]$r.name }; Label = $aid; Since = $(if ($at) { $at } else { [DateTime]::UtcNow }); Until = $(if ($at) { $at.AddHours(24) } else { [DateTime]::UtcNow.AddHours(24) }); Done = @{} }
+                    $changed = $true
+                }
+            }
+        }
+        catch { $null = $_ }
     }
     $dir = Join-Path $Global:App.RootPath 'data\watch-in'
     foreach ($f in @(Get-ChildItem -LiteralPath $dir -Filter '*.json' -File -ErrorAction SilentlyContinue)) {
@@ -1598,6 +1611,30 @@ function Global:Watch-WebDevices {
     $keys = @(); [System.Threading.Monitor]::Enter($w.SyncRoot); try { $keys = @($w.Keys) } finally { [System.Threading.Monitor]::Exit($w.SyncRoot) }
     foreach ($key in $keys) {
         $x = $w[$key]; if (-not $x) { continue }
+        if ($x.Kind -eq 'retry') {
+            # 2.80.74: Retry now's script - run on the device (the agent restarts and tries the app again), failed, or 24 hours.
+            $id = [string]@($x.Devices.Keys)[0]; $rk = "$id|$([string]$x.Label)"; $all = Read-WebRetries; $s = $all[$rk]
+            if (-not $s -or [string]$s.state -ne 'pending') { $w.Remove($key); Save-WebDeviceWatches; continue }
+            $name = $(if ($s.name) { [string]$s.name } else { 'The device' }); $sid = [string]$s.script
+            $st = Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All' -Action {
+                param($Graph) @((& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid/deviceRunStates").value)
+            }.GetNewClosure()
+            $run = if ($st.ok) { @($st.value | Where-Object { [string]$_.runState -match '^(success|fail)' }) | Select-Object -First 1 }
+            $started = ConvertTo-WebUtcTime $s.at
+            if ($run) {
+                $ok = [string]$run.runState -eq 'success'
+                $s.text = $(if ($ok) { ([string]$run.resultMessage).Trim() } else { "$([string]$run.errorDescription) $([string]$run.resultMessage)".Trim() })
+                $s.state = $(if ($ok) { 'done' } else { 'failed' }); $s.at = [DateTime]::UtcNow.ToString('o')
+                Save-WebRetries; Remove-WebLogSummaryParts -ScriptId $sid -GroupId ([string]$s.group); $w.Remove($key); Save-WebDeviceWatches
+                Write-Log $(if ($ok) { "[OK] Retry now: $name cleared $($s.app)'s state - the agent tries it again within minutes (its Devices list shows the result once the device reports)." } else { "[FAILED] Retry now: the script failed on $($name): $($s.text)" })
+            }
+            elseif ($started -and ($now - $started).TotalHours -ge 24) {
+                $s.state = 'timeout'; $s.at = [DateTime]::UtcNow.ToString('o')
+                Save-WebRetries; Remove-WebLogSummaryParts -ScriptId $sid -GroupId ([string]$s.group); $w.Remove($key); Save-WebDeviceWatches
+                Write-Log "[WARN] Retry now: $name hasn't run the script for $($s.app) in 24 hours - it may be off; the temporary script and group are removed. Ask again when it is on."
+            }
+            continue
+        }
         if ($x.Kind -eq 'summary') {
             # 2.80.5: the error summary's script - its run on the device, with its output.
             $id = [string]@($x.Devices.Keys)[0]; $all = Read-WebLogSummaries; $s = $all[$id]
@@ -1822,6 +1859,49 @@ function Global:Remove-WebLogSummaryParts {
         }.GetNewClosure())
 }
 
+function Global:New-WebOneDeviceScript {
+    <#
+      A platform script for one device (2.80.5 error summary; 2.80.74 Retry now): a temporary group with only that device
+      (its Entra device object) and a script assigned to it - both removed again by Remove-WebLogSummaryParts when the
+      device ran it. -Script is base64. Invoke-WebGraph's answer: value @{ name; script; group }, or an error (NOENTRA:
+      the device has no Entra device object - a group can't hold it).
+    #>
+    param([string]$DeviceId, [string]$Title, [string]$Stamp, [string]$Script, [string]$FileName, [string]$GroupDescription, [string]$ScriptDescription)
+    $id = $DeviceId
+    return Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All' -Action {
+        param($Graph)
+        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$($id)?`$select=id,deviceName,azureADDeviceId"
+        $aad = [string]$d.azureADDeviceId
+        if ($aad -notmatch '^[0-9a-fA-F-]{36}$' -or $aad -eq '00000000-0000-0000-0000-000000000000') { throw "NOENTRA" }
+        $f = [Uri]::EscapeDataString("deviceId eq '$aad'")
+        $obj = @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id").value) | Select-Object -First 1
+        if (-not $obj) { throw "NOENTRA" }
+        $name = [string]$d.deviceName
+        $g = & $Graph 'https://graph.microsoft.com/v1.0/groups' 'POST' @{
+            displayName = "$Title - $name - $Stamp"; mailEnabled = $false; securityEnabled = $true
+            mailNickname = "ica-tmp-$([guid]::NewGuid().ToString('N').Substring(0, 10))"
+            description = $GroupDescription
+            'members@odata.bind' = @("https://graph.microsoft.com/v1.0/directoryObjects/$([string]$obj.id)")
+        }
+        $gid = [string]$g.id; $sid = ''
+        try {
+            $s = & $Graph 'https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts' 'POST' @{
+                displayName = "$Title - $name - $Stamp"; description = $ScriptDescription
+                scriptContent = $Script; runAsAccount = 'system'; enforceSignatureCheck = $false; fileName = $FileName; runAs32Bit = $false
+            }
+            $sid = [string]$s.id
+            [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid/assign" 'POST' @{
+                    deviceManagementScriptAssignments = @(@{ target = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = $gid } }) })
+        }
+        catch {
+            if ($sid) { try { [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid" 'DELETE') } catch { } }
+            try { [void](& $Graph "https://graph.microsoft.com/v1.0/groups/$gid" 'DELETE') } catch { }
+            throw
+        }
+        @{ name = $name; script = $sid; group = $gid }
+    }.GetNewClosure()
+}
+
 function Global:Start-WebDeviceLogSummary {
     <#
       2.80.5: Get error summary - Intune's device diagnostics refuse this app's sign-in, so a platform script reads the
@@ -1838,38 +1918,9 @@ function Global:Start-WebDeviceLogSummary {
     if ($all[$id] -and [string]$all[$id].state -eq 'pending') { return @{ ok = $false; error = 'Asked already - the summary comes when the device runs the script (usually within an hour).' } }
     $stamp = (Get-Date).ToString('yyyyMMdd-HHmm')
     $script = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-WebLogSummaryScript)))
-    $r = Invoke-WebGraph -Permission 'DeviceManagementScripts.ReadWrite.All and Group.ReadWrite.All' -Action {
-        param($Graph)
-        $d = & $Graph "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$($id)?`$select=id,deviceName,azureADDeviceId"
-        $aad = [string]$d.azureADDeviceId
-        if ($aad -notmatch '^[0-9a-fA-F-]{36}$' -or $aad -eq '00000000-0000-0000-0000-000000000000') { throw "NOENTRA" }
-        $f = [Uri]::EscapeDataString("deviceId eq '$aad'")
-        $obj = @((& $Graph "https://graph.microsoft.com/v1.0/devices?`$filter=$f&`$select=id").value) | Select-Object -First 1
-        if (-not $obj) { throw "NOENTRA" }
-        $name = [string]$d.deviceName
-        $g = & $Graph 'https://graph.microsoft.com/v1.0/groups' 'POST' @{
-            displayName = "ICA error summary - $name - $stamp"; mailEnabled = $false; securityEnabled = $true
-            mailNickname = "ica-errsum-$([guid]::NewGuid().ToString('N').Substring(0, 10))"
-            description = 'Temporary - Intune App Catalog reads one device''s error summary with it, and removes it when done.'
-            'members@odata.bind' = @("https://graph.microsoft.com/v1.0/directoryObjects/$([string]$obj.id)")
-        }
-        $gid = [string]$g.id
-        try {
-            $s = & $Graph 'https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts' 'POST' @{
-                displayName = "ICA error summary - $name - $stamp"; description = 'Temporary - reads this device''s error summary for Intune App Catalog (changes nothing). Removed when done.'
-                scriptContent = $script; runAsAccount = 'system'; enforceSignatureCheck = $false; fileName = 'ica-error-summary.ps1'; runAs32Bit = $false
-            }
-            $sid = [string]$s.id
-            [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid/assign" 'POST' @{
-                    deviceManagementScriptAssignments = @(@{ target = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = $gid } }) })
-        }
-        catch {
-            if ($sid) { try { [void](& $Graph "https://graph.microsoft.com/beta/deviceManagement/deviceManagementScripts/$sid" 'DELETE') } catch { } }
-            try { [void](& $Graph "https://graph.microsoft.com/v1.0/groups/$gid" 'DELETE') } catch { }
-            throw
-        }
-        @{ name = $name; script = $sid; group = $gid }
-    }.GetNewClosure()
+    $r = New-WebOneDeviceScript -DeviceId $id -Title "ICA error summary" -Stamp $stamp -Script $script -FileName 'ica-error-summary.ps1' `
+        -GroupDescription 'Temporary - Intune App Catalog reads one device''s error summary with it, and removes it when done.' `
+        -ScriptDescription 'Temporary - reads this device''s error summary for Intune App Catalog (changes nothing). Removed when done.'
     if (-not $r.ok) {
         if ("$($r.error)" -match 'NOENTRA') { return @{ ok = $false; error = 'This device has no device object in Entra ID - a group can''t hold it, so the script can''t reach it.' } }
         return @{ ok = $false; error = "The summary couldn't be asked for: $($r.error)" }
@@ -1883,6 +1934,94 @@ function Global:Start-WebDeviceLogSummary {
     # sync permission it waits for its own check-in).
     $sync = try { Invoke-WebSyncDevice @{ id = $id; name = [string]$v.name } } catch { @{ ok = $false } }
     return @{ ok = $true; synced = [bool]$sync.ok }
+}
+
+function Global:Get-WebRetryScript {
+    <#
+      2.80.74: Retry now as a platform script - one app's saved state cleared on the device (its result and Intune's 24-hour
+      wait, for the device and each user), then the Intune Management Extension restarted a minute later by a one-time
+      scheduled task that removes itself (and expires, and is removed by the next run if it couldn't) - restarted by the
+      script itself, the agent running it would stop it before it reports. Prints ICA-RETRY with what it cleared.
+    #>
+    param([string]$AppId)
+    if ($AppId -notmatch '^[0-9a-fA-F-]{36}$') { throw "Not an app ID: $AppId" }
+    return @"
+# Intune App Catalog - Retry now: app $AppId tried again on this PC, not in 24 hours. Removed by the catalog when done.
+`$AppId = '$AppId'
+`$root = 'HKLM:\SOFTWARE\Microsoft\IntuneManagementExtension\Win32Apps'
+`$n = 0
+foreach (`$who in @(Get-ChildItem -LiteralPath `$root -ErrorAction SilentlyContinue)) {
+    foreach (`$k in @(Get-ChildItem -LiteralPath `$who.PSPath -ErrorAction SilentlyContinue | Where-Object { `$_.PSChildName -like "`$AppId*" })) { Remove-Item -LiteralPath `$k.PSPath -Recurse -Force -ErrorAction SilentlyContinue; `$n++ }
+    foreach (`$g in @(Get-ChildItem -LiteralPath (Join-Path `$who.PSPath 'GRS') -ErrorAction SilentlyContinue)) {
+        `$p = Get-ItemProperty -LiteralPath `$g.PSPath -ErrorAction SilentlyContinue
+        if (`$p -and @(`$p.PSObject.Properties | Where-Object { `$_.Name -like "*`$AppId*" -or [string]`$_.Value -like "*`$AppId*" }).Count) { Remove-Item -LiteralPath `$g.PSPath -Recurse -Force -ErrorAction SilentlyContinue; `$n++ }
+    }
+}
+# Left over from an earlier run that couldn't remove itself - gone first.
+foreach (`$t in @(Get-ScheduledTask -TaskName 'ICA retry*' -ErrorAction SilentlyContinue)) { Unregister-ScheduledTask -TaskName `$t.TaskName -Confirm:`$false -ErrorAction SilentlyContinue }
+`$name = "ICA retry - `$AppId"
+`$cmd = "Restart-Service -Name IntuneManagementExtension -Force; Unregister-ScheduledTask -TaskName '`$name' -Confirm:```$false"
+`$enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(`$cmd))
+`$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -NonInteractive -EncodedCommand `$enc"
+`$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
+`$trigger.EndBoundary = (Get-Date).AddHours(2).ToString('s')
+`$settings = New-ScheduledTaskSettingsSet -DeleteExpiredTaskAfter (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+`$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+Register-ScheduledTask -TaskName `$name -Action `$action -Trigger `$trigger -Settings `$settings -Principal `$principal -Force | Out-Null
+"ICA-RETRY cleared `$n - the agent restarts in a minute and tries the app again"
+"@
+}
+
+function Global:Read-WebRetries {
+    # 2.80.74: Retry now on a device, by "<device id>|<app id>" - data\device-retries.json (kept 14 days).
+    if ($Global:App.DeviceRetries) { return $Global:App.DeviceRetries }
+    $all = [hashtable]::Synchronized(@{})
+    try {
+        $j = Get-Content -LiteralPath (Join-Path $Global:App.RootPath 'data\device-retries.json') -Raw -Encoding UTF8 -ErrorAction Stop | ConvertFrom-Json
+        foreach ($p in $j.PSObject.Properties) { if ($p.Value.at -is [datetime]) { $p.Value.at = $p.Value.at.ToUniversalTime().ToString('o') }; $all[$p.Name] = $p.Value }
+    }
+    catch { }
+    $Global:App.DeviceRetries = $all
+    return $all
+}
+
+function Global:Save-WebRetries {
+    $all = Read-WebRetries
+    $cut = (Get-Date).ToUniversalTime().AddDays(-14).ToString('o')
+    foreach ($k in @($all.Keys)) { if ([string]$all[$k].at -lt $cut -and [string]$all[$k].state -ne 'pending') { $all.Remove($k) } }
+    try { [System.IO.File]::WriteAllText((Join-Path $Global:App.RootPath 'data\device-retries.json'), (ConvertTo-Json -InputObject $all -Depth 5)) } catch { Write-Log "[WARN] Retry now couldn't be saved: $($_.Exception.Message)" }
+}
+
+function Global:Start-WebDeviceRetry {
+    <#
+      2.80.74: Retry now for a failed install on one device - a temporary platform script (Get-WebRetryScript) on a group
+      with only that device; it runs at the device's next check-in, Watch-WebDevices says so in the bell and removes the
+      script and the group (after 24 hours without a run too). The device is asked to check in now as well.
+    #>
+    param($Data)
+    $id = [string]$Data.id; $appId = [string]$Data.appId; $app = [string]$Data.app
+    if ($id -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'Which device?' } }
+    if ($appId -notmatch '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$') { return @{ ok = $false; error = 'It has no App ID - it isn''t in Intune.' } }
+    $key = "$id|$($appId.ToLowerInvariant())"
+    $all = Read-WebRetries
+    if ($all[$key] -and [string]$all[$key].state -eq 'pending') { return @{ ok = $false; error = 'Asked already - the device runs it at its next check-in (usually within an hour).' } }
+    $stamp = (Get-Date).ToString('yyyyMMdd-HHmm')
+    $script = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((Get-WebRetryScript -AppId $appId)))
+    $label = $(if ($app) { $app } else { "app $appId" })
+    $r = New-WebOneDeviceScript -DeviceId $id -Title "ICA retry $label" -Stamp $stamp -Script $script -FileName 'ica-retry.ps1' `
+        -GroupDescription "Temporary - Intune App Catalog tries $label again on one device with it, and removes it when done." `
+        -ScriptDescription "Temporary - clears $label's saved state on this device so Intune tries it again now (Intune App Catalog). Removed when done."
+    if (-not $r.ok) {
+        if ("$($r.error)" -match 'NOENTRA') { return @{ ok = $false; error = 'This device has no device object in Entra ID - a group can''t hold it, so the script can''t reach it. Copy the script and run it on the PC.' } }
+        return @{ ok = $false; error = "Retry now couldn't be set up: $($r.error)" }
+    }
+    $v = $r.value
+    $all[$key] = [pscustomobject]@{ state = 'pending'; name = [string]$v.name; app = $label; at = (Get-Date).ToUniversalTime().ToString('o'); script = [string]$v.script; group = [string]$v.group; text = '' }
+    Save-WebRetries
+    Add-WebDeviceWatch -Kind retry -Devices @{ $id = [string]$v.name } -Label $appId.ToLowerInvariant()
+    Write-Log "[OK] Retry now: $label on $($v.name) - a temporary platform script clears its state at the device's next check-in."
+    $sync = try { Invoke-WebSyncDevice @{ id = $id; name = [string]$v.name } } catch { @{ ok = $false } }
+    return @{ ok = $true; synced = [bool]$sync.ok; device = [string]$v.name }
 }
 
 function Global:Get-WebDeviceLogSummary {

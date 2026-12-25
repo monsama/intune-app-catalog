@@ -812,6 +812,20 @@ try {
     do { Start-Sleep -Milliseconds 700; $sg = Invoke-Api '/api/device-summary' @{ id = $md7 } } while ((Get-Date) -lt $sDeadline -and $sg.state -ne 'ready')
     $sLog = (@((Invoke-Api '/api/log' @{ from = $sumFrom }).lines) | ForEach-Object { $_.Text }) -join "`n"
     Check ($sa.ok -and $sa.synced -and -not $sb.ok -and $sg.state -eq 'ready' -and $sg.text -match [regex]::Escape("App $appSum (no longer in Intune): 0x87D1041C - The installer finished") -and $sg.text -match 'Office programs running: OUTLOOK' -and $sLog -match 'Error summary of PC-ZZ-SUM is ready') 'Get error summary: asked once, read back from the script''s output with the error in words, the bell told' "$($sa | ConvertTo-Json -Compress) $($sb | ConvertTo-Json -Compress) $($sg | ConvertTo-Json -Compress) $sLog"
+    # 2.80.74: Retry now as a platform script - set up for one device and app, a second ask refused while it waits, the bell's
+    # line once it ran (its script and group removed); a device without an Entra object refused; the script itself sound.
+    $rtFrom = [int](Invoke-Api '/api/log' @{ from = 0 }).next
+    $ra = Invoke-Api '/api/device-retry' @{ id = $md7; appId = $appSum; app = 'ZZ Retry App' }
+    $rb = Invoke-Api '/api/device-retry' @{ id = $md7; appId = $appSum; app = 'ZZ Retry App' }
+    $rNo = Invoke-Api '/api/device-retry' @{ id = $md7; appId = 'not-an-id'; app = 'ZZ Retry App' }
+    $rDeadline = (Get-Date).AddSeconds(40); $rLog = ''
+    do { Start-Sleep -Milliseconds 700; $rLog = (@((Invoke-Api '/api/log' @{ from = $rtFrom }).lines) | ForEach-Object { $_.Text }) -join "`n" } while ((Get-Date) -lt $rDeadline -and $rLog -notmatch 'Retry now: PC-ZZ-SUM cleared ZZ Retry App')
+    $rAgain = Invoke-Api '/api/device-retry' @{ id = $md7; appId = $appSum; app = 'ZZ Retry App' }
+    Check ($ra.ok -and $ra.synced -and $ra.device -eq 'PC-ZZ-SUM' -and -not $rb.ok -and $rb.error -like '*Asked already*' -and -not $rNo.ok -and $rLog -match 'Retry now: PC-ZZ-SUM cleared ZZ Retry App' -and $rAgain.ok) 'Retry now (2.80.74): a platform script for the device - asked once, said in the bell when it ran, asked again after' "$($ra | ConvertTo-Json -Compress) / $($rb | ConvertTo-Json -Compress) / $rLog"
+    $rsText = & { . (Join-Path $repoRoot 'code\Web\WebGroups.ps1'); Get-WebRetryScript -AppId $appSum }
+    $rsErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput($rsText, [ref]$null, [ref]$rsErr)
+    $rsWants = @("`$AppId = '$appSum'", "-TaskName 'ICA retry*'", 'DeleteExpiredTaskAfter', 'EndBoundary', '-EncodedCommand', 'Unregister-ScheduledTask -TaskName ''$name''')
+    Check (-not @($rsErr).Count -and -not @($rsWants | Where-Object { -not $rsText.Contains($_) }).Count) 'Retry now (2.80.74): the script parses, clears this app only, and its one-time task removes itself (expires too; old ones removed first)' ((@($rsErr) -join ' | ') + ' missing: ' + (@($rsWants | Where-Object { -not $rsText.Contains($_) }) -join ' | '))
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json
     $lk.PSObject.Properties.Remove($relOldName); [System.IO.File]::WriteAllText($linksFile, ($lk | ConvertTo-Json -Depth 4))
     $dvAdd = Invoke-Api '/api/older-group' @{ name = $relOldName; group = $olderGroup; addIds = @($oldEntra3); confirmExisting = $true }
