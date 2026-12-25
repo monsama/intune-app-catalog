@@ -132,7 +132,7 @@ winget's package index and the app's own packager.
 
 1. Set it up on the server - see [docs/docker.md](docs/docker.md):
    ```bash
-   sudo ICA_HOST=apps.example.com ./deploy-ica.sh
+   sudo ICA_HOST=apps.example.com ./deploy.sh
    ```
 2. Open it in the browser and sign in with the admin password the script
    printed.

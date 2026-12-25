@@ -61,7 +61,7 @@ jobs:
           generate_release_notes: true
 
   image:
-    # The server version's image: ghcr.io/monsama/intune-app-catalog:<version> and :latest (deploy-ica.sh pulls it).
+    # The server version's image: ghcr.io/monsama/intune-app-catalog:<version> and :latest (deploy.sh pulls it).
     # Only after the release job passed - its version check (tag = AppVersion) guards the image's tag too.
     needs: release
     runs-on: ubuntu-latest
