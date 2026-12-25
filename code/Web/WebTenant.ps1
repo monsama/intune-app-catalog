@@ -777,14 +777,14 @@ function Global:Get-WebSoftware {
             foreach ($it in @($items | Where-Object { -not $_.app })) {
                 $bk = ([string]$base[[string]$it.name]).ToLowerInvariant()
                 $w = $found[$bk]; if (-not $w) { continue }
-                $od = Get-SoftwareOutdated -Versions @($allVers[$bk]) -WingetVersion ([string]$w.Version)
+                $od = Get-SoftwareOutdated -Versions $allVers[$bk].ToArray() -WingetVersion ([string]$w.Version)
                 if (-not $od.Lags) { $od = Get-SoftwareOutdated -Versions @($it.versions) -WingetVersion ([string]$w.Version) }
                 $it['winget'] = [ordered]@{ id = [string]$w.Id; version = [string]$w.Version; lags = [bool]$od.Lags }; $it['outdated'] = [int]$od.Outdated
             }
             $wingetRead = $true
         }
     }
-    catch { Write-Log "[WARN] Software: winget's index couldn't be read for newer versions - $($_.Exception.Message)" }
+    catch { Write-Log "[WARN] Software: winget's index couldn't be read for newer versions - $($_.Exception.Message) ($($_.InvocationInfo.ScriptLineNumber))" }
     $took.winget = $sw.Elapsed.TotalSeconds; $sw.Restart()
     # 2.80.35: each program's known vulnerabilities per version (the NVD's answers kept - no lookup here): its product, and
     # for each version how many, the highest CVSS and the first ids; the program's worst version on top.

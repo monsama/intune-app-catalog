@@ -24,7 +24,9 @@ function Global:Get-WingetCdn { 'https://cdn.winget.microsoft.com/cache' }
 
 function Global:Test-WingetIndexUsable {
     # Linux with sqlite3: the index stands in for winget.exe. Never in test mode (no internet there).
-    if ($Global:App.TestGraph) { return $false }
+    # Test mode: only when the test's answers bring rows for it (2.80.73 - the Software view's newer versions untested
+    # with an index broke on every server).
+    if ($Global:App.TestGraph) { return [bool]($Global:App.TestGraph.Answers.PSObject.Properties.Name -contains 'WINGET-INDEX') }
     return [bool](($IsLinux -or $IsMacOS) -and (Get-Command sqlite3 -ErrorAction SilentlyContinue))
 }
 
@@ -90,6 +92,7 @@ function Global:ConvertTo-SqlText {
 function Global:Invoke-WingetIndexQuery {
     # Rows of -Sql from the index (sqlite3 -json), read-only.
     param([string]$Sql)
+    if ($Global:App.TestGraph) { return @($Global:App.TestGraph.Answers.'WINGET-INDEX') }
     $db = Update-WingetIndex
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = (Get-Command sqlite3 -ErrorAction Stop).Source
