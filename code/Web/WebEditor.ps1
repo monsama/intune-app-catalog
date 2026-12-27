@@ -196,7 +196,7 @@ function Global:Get-WebApp {
     # An own-package app: the installer Package builds into the .intunewin (and Deploy uploads) - its version, to compare with the App version.
     $installer = if (-not $app.wingetId) { try { Get-WebInstallerInfo $app.appName -SetupFile ([string]$app.setupFile) } catch { $null } } else { $null }
     $offers = [string]$(if ($Global:App.WingetLatest -and $app.wingetId) { $Global:App.WingetLatest[([string]$app.wingetId).ToLowerInvariant()] })
-    return @{ ok = $true; app = $editable; version = (Get-WebAppFileVersion $app.appName); installer = $installer; wingetOffers = $offers; knownGroups = @(Get-AllKnownGroups | Sort-Object -Unique)
+    return @{ ok = $true; app = $editable; version = (Get-WebAppFileVersion $app.appName); installer = $installer; wingetOffers = $offers; uninstallPassword = (Get-WebUninstallPasswordState $app); knownGroups = @(Get-AllKnownGroups | Sort-Object -Unique)
         appNames = @($catalog.Apps | ForEach-Object { $_.appName } | Where-Object { $_ -ne $name } | Sort-Object); minOsChoices = @(Get-WebMinOsChoices)
         intuneApps = @($catalog.Apps | Where-Object { $_.appId -and $_.appName -ne $name } | Sort-Object appName | ForEach-Object { [ordered]@{ name = [string]$_.appName; appId = [string]$_.appId } }) }
 }

@@ -919,6 +919,7 @@ function Global:Invoke-WebApi {
         '/api/open'             { return (Open-WebTarget $Data) }
         '/api/log'              { return (Get-WebLog $Data) }
         '/api/app-get'          { return (Get-WebApp $Data) }
+        '/api/app-uninstall-password' { return (Invoke-WithCatalogLock { Set-WebUninstallPassword $Data }) }
         '/api/app-save'         { return (Invoke-WithCatalogLock { Save-WebApp $Data }) }
         '/api/app-remove'       { return (Invoke-WithCatalogLock { Remove-WebApp $Data }) }
         '/api/app-backups'      { return (Get-WebAppBackups $Data) }

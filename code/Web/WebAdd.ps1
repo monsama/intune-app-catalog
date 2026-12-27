@@ -331,6 +331,48 @@ function Global:Get-WebScriptTextHash {
     try { return (($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($joined)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
 }
 
+function Global:Get-WebUninstallPasswordFile {
+    # 2.80.81: where a starter app that needs an uninstall password (Remove Cortex XDR, options = 'password') keeps it -
+    # uninstall-password.txt in its packages folder: into its package only, never into its scripts. '' for other apps.
+    param($App)
+    $d = Get-WebStarterDefinition $App
+    if (-not $d -or [string]$d.options -ne 'password') { return '' }
+    return (Join-Path (Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $App.appName)) 'uninstall-password.txt')
+}
+
+function Global:Get-WebUninstallPasswordState {
+    # 2.80.81: whether the app needs an uninstall password and whether it is set - never the password itself.
+    param($App)
+    $f = Get-WebUninstallPasswordFile $App
+    if (-not $f) { return $null }
+    $set = $false; try { $set = (Test-Path -LiteralPath $f) -and [bool]([string](@(Get-Content -LiteralPath $f -ErrorAction Stop) | Select-Object -First 1)).Trim() } catch { $set = $false }
+    return @{ needs = $true; set = $set }
+}
+
+function Global:Set-WebUninstallPassword {
+    <#
+      /api/app-uninstall-password (2.80.81): the uninstall password of an app that needs one (Remove Cortex XDR), into its
+      packages folder - Build package and send it after. -clear takes it out. The password is never sent back nor logged.
+    #>
+    param($Data)
+    $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
+    if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    $f = Get-WebUninstallPasswordFile $a
+    if (-not $f) { return @{ ok = $false; error = "$($a.appName) doesn't need an uninstall password." } }
+    if ($Data.clear) {
+        Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
+        Write-Log "[OK] $($a.appName): its uninstall password was taken out of its packages folder - Build package and send it."
+        return @{ ok = $true; set = $false }
+    }
+    $pw = [string]$Data.password
+    if (-not $pw.Trim()) { return @{ ok = $false; error = 'Type the uninstall password.' } }
+    if ($pw.Length -gt 256 -or $pw -match '[\x00-\x1f]') { return @{ ok = $false; error = 'That password has a line break or control character in it - type it as Cortex XDR shows it.' } }
+    [void](New-Item -ItemType Directory -Path (Split-Path $f) -Force)
+    [System.IO.File]::WriteAllText($f, $pw.Trim(), (New-Object System.Text.UTF8Encoding($false)))
+    Write-Log "[OK] $($a.appName): its uninstall password is set (in its packages folder) - Build package and send it."
+    return @{ ok = $true; set = $true }
+}
+
 function Global:Get-WebStarterDefinition {
     # The starter set's script app an app came from (2.38.79): by the id it keeps - or, added before, by its name.
     param($App)

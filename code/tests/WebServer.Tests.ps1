@@ -1279,6 +1279,23 @@ try {
     $clFiles = if ($clName) { Invoke-Api '/api/package-files' @{ name = $clName } }
     $clInstall = if ($clFiles -and $clFiles.folder) { Get-Content -LiteralPath (Join-Path $clFiles.folder 'Install.ps1') -Raw } else { '' }
     Check ($clName -eq 'Remove preinstalled vendor apps - HP' -and $clApp.deploy.detection.type -eq 'Script' -and (@($clApp.requiredFor) -contains 'SG-ZZ-Clean') -and $clInstall -match '\$DetectOnly = \$false' -and $clInstall -match 'HP Support Assistant') 'clean-up apps: added from the starter set as a script app, with its groups' (@($cl, $clApp.deploy.detection) | ConvertTo-Json -Compress -Depth 4)
+    # 2.80.81: Remove Cortex XDR - its uninstall password set on its page into its packages folder, never sent back, never
+    # in its scripts or the log; another app refuses one; clear takes it out.
+    $cx = Invoke-Api '/api/add-winget' @{ items = @(@{ id = 'IntuneAppCatalog.Cleanup.CortexXDR' }) }
+    $cxName = @($cx.added)[0]
+    $cxBefore = if ($cxName) { (Invoke-Api '/api/app-get' @{ name = $cxName }).uninstallPassword }
+    $cxSet = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; password = 'Zz-Secret-81!' } }
+    $cxGet = if ($cxName) { Invoke-Api '/api/app-get' @{ name = $cxName } }
+    $cxFiles = if ($cxName) { Invoke-Api '/api/package-files' @{ name = $cxName } }
+    $cxPwFile = if ($cxFiles -and $cxFiles.folder) { Join-Path $cxFiles.folder 'uninstall-password.txt' } else { '' }
+    $cxInstall = if ($cxFiles -and $cxFiles.folder) { Get-Content -LiteralPath (Join-Path $cxFiles.folder 'Install.ps1') -Raw } else { '' }
+    $cxLog = (Invoke-Api '/api/log' @{}) | ConvertTo-Json -Depth 6 -Compress
+    Check ($cxName -eq 'Remove Cortex XDR' -and $cxBefore.needs -and -not $cxBefore.set -and $cxSet.ok -and $cxGet.uninstallPassword.set -and ($cxGet | ConvertTo-Json -Depth 8 -Compress) -notmatch 'Zz-Secret' -and $cxPwFile -and (Get-Content -LiteralPath $cxPwFile -Raw).Trim() -eq 'Zz-Secret-81!' -and $cxInstall -match 'UNINSTALL_PASSWORD' -and $cxInstall -notmatch 'Zz-Secret' -and $cxLog -notmatch 'Zz-Secret') 'Remove Cortex XDR (2.80.81): the uninstall password goes into its packages folder - shown as set, never sent back, not in its scripts nor the log' "$cxName $($cxBefore | ConvertTo-Json -Compress) $($cxSet | ConvertTo-Json -Compress)"
+    $cxOther = if ($clName) { Invoke-Api '/api/app-uninstall-password' @{ name = $clName; password = 'x' } }
+    $cxEmpty = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; password = '  ' } }
+    $cxClear = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; clear = $true } }
+    Check (-not $cxOther.ok -and -not $cxEmpty.ok -and $cxClear.ok -and -not (Test-Path -LiteralPath $cxPwFile) -and -not (Invoke-Api '/api/app-get' @{ name = $cxName }).uninstallPassword.set -and $null -eq (Invoke-Api '/api/app-get' @{ name = $clName }).uninstallPassword) 'Remove Cortex XDR (2.80.81): other apps take no password, an empty one is refused, clear takes it out' "$($cxOther | ConvertTo-Json -Compress) $($cxEmpty | ConvertTo-Json -Compress)"
+    if ($cxName) { [void](Invoke-Api '/api/app-remove' @{ name = $cxName }) }
     $clStarter = Invoke-Api '/api/package-list' @{ starter = $true }
     Check (@($clStarter.items | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.HP' -and $_.inCatalog -eq $clName }).Count -eq 1) 'clean-up apps: the starter set says it is in the catalog'
     # 2.38.79: a starter set script app knows its scripts are this version's; changed ones are seen, and Update scripts
