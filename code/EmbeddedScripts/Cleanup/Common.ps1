@@ -53,6 +53,8 @@ function Get-CleanupPrograms($Entries) {
             # Its own quiet switch, when the usual ones don't work (2.38.91: WebAdvisor's uninstaller takes /s, not /S).
             $e | Add-Member -NotePropertyName Switches -NotePropertyValue ([string]$t.Switches) -Force
             $e | Add-Member -NotePropertyName Iss -NotePropertyValue ([string]$t.Iss) -Force
+            # 2.80.81: an MSI that needs its uninstall password (Cortex XDR) - the file in this app's package that holds it.
+            $e | Add-Member -NotePropertyName Password -NotePropertyValue ([string]$t.Password) -Force
             # 2.80.53: only its entry left - its uninstaller and its folder are gone (HP Documentation's Doc_Uninstall.cmd).
             # Not counted as installed; the removal takes the entry out of Windows' list.
             $e | Add-Member -NotePropertyName Orphan -NotePropertyValue (Test-CleanupOrphanEntry $e) -Force
@@ -207,8 +209,12 @@ function Split-CleanupCommand([string]$Command) {
     return @($c, '')
 }
 
-function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes = 10, [string]$WorkingDirectory = '') {
-    Write-CleanupLog "  run: $File $Arguments"
+function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes = 10, [string]$WorkingDirectory = '', [string]$Secret = '') {
+    # 2.80.81: a password among the arguments (Cortex XDR's uninstall password) never reaches the log.
+    # As written on the command line too (its quotes doubled) - worked out outside the string: "" inside one is a quote.
+    $shown = $Arguments
+    if ($Secret) { $shown = $shown.Replace($Secret.Replace([string][char]34, [string][char]34 + [char]34), '********').Replace($Secret, '********') }
+    Write-CleanupLog "  run: $File $shown"
     try {
         $start = @{ FilePath = $File; PassThru = $true; WindowStyle = 'Hidden'; ErrorAction = 'Stop' }
         if ($Arguments) { $start.ArgumentList = $Arguments }
@@ -230,20 +236,32 @@ function Remove-CleanupProgram($Entry) {
         catch { Write-CleanupLog "  only its entry is left (its uninstaller is gone) and it couldn't be removed: $($_.Exception.Message)"; return 1 }
     }
     $guid = if ($Entry.Key -match '^\{[0-9A-Fa-f-]{36}\}$') { $Entry.Key } else { [regex]::Match($Entry.Uninstall, '\{[0-9A-Fa-f-]{36}\}').Value }
+    # 2.80.81: its uninstall password (Cortex XDR), from the file in this app's package - first line; without it nothing
+    # is tried (a wrong attempt is refused anyway, and Cortex XDR may count it).
+    $pw = ''; $pwArg = ''
+    if ($Entry.Password) {
+        $pwFile = Join-Path $PSScriptRoot ([System.IO.Path]::GetFileName([string]$Entry.Password))
+        # -Encoding UTF8 (sweep): the server writes it without a BOM - Windows PowerShell would read an ä or € as two other letters.
+        if (Test-Path -LiteralPath $pwFile) { $pw = ([string](@(Get-Content -LiteralPath $pwFile -Encoding UTF8 -ErrorAction SilentlyContinue) | Select-Object -First 1)).Trim() }
+        if (-not $pw) { Write-CleanupLog "  its uninstall password isn't in the package ($([System.IO.Path]::GetFileName($pwFile))) - set it on the app's page (Uninstall password...), Build package and send it"; return 1 }
+        $pwArg = ' UNINSTALL_PASSWORD="' + $pw.Replace('"', '""') + '"'
+    }
     if ($guid -and ($Entry.Msi -or $Entry.Uninstall -match '(?i)msiexec')) {
         # Other versions of it first (2.80.53): HP Wolf Security won't remove its active version while an older one is installed.
         foreach ($sib in @(Get-CleanupMsiSiblings $guid)) {
             Write-CleanupLog "  another version of it is installed too ($sib) - removed first"
-            $sc = Invoke-CleanupProcess 'msiexec.exe' "/x $sib /qn /norestart REBOOT=ReallySuppress" 30
+            $sc = Invoke-CleanupProcess 'msiexec.exe' "/x $sib /qn /norestart REBOOT=ReallySuppress$pwArg" 30 -Secret $pw
             Write-CleanupLog "  exit code $sc"
         }
-        $code = Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress" 30
+        $code = Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress$pwArg" 30 -Secret $pw
         # 2.80.53: 1603 says only "failed" - once more with Windows Installer's own log, and what it says went wrong into
         # this log (HP Wolf Security failed so on every run, and nothing said why). The full log stays beside this one.
         if ($code -eq 1603) {
             $msiLog = [System.IO.Path]::ChangeExtension($LogFile, $null).TrimEnd('.') + "-msi-$($guid.Trim('{}').Substring(0, 8)).log"
             Write-CleanupLog "  failed (1603) - once more, with Windows Installer's log: $msiLog"
-            $code = Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress /l*v `"$msiLog`"" 30
+            $code = Invoke-CleanupProcess 'msiexec.exe' "/x $guid /qn /norestart REBOOT=ReallySuppress$pwArg /l*v `"$msiLog`"" 30 -Secret $pw
+            # Nor in Windows Installer's own log (2.80.81).
+            if ($pw -and (Test-Path -LiteralPath $msiLog)) { try { (Get-Content -LiteralPath $msiLog -Raw) -replace [regex]::Escape($pw.Replace('"', '""')), '********' -replace [regex]::Escape($pw), '********' | Set-Content -LiteralPath $msiLog -Encoding UTF8 } catch { $null = $_ } }
             if ($code -notin 0, 1641, 3010) {
                 $why = @(); try { $why = @(Get-CleanupMsiFailure (Get-Content -LiteralPath $msiLog -Raw -ErrorAction Stop)) } catch { $why = @() }
                 if ($why.Count) { Write-CleanupLog '  Windows Installer says:'; foreach ($w in $why) { Write-CleanupLog "    $w" } }

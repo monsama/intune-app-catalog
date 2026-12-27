@@ -3378,6 +3378,11 @@ function Global:Get-CleanupAppSet {
         [ordered]@{ id = 'IntuneAppCatalog.Cleanup.Windows'; name = 'Remove Windows extras'; files = @('Windows.ps1', 'Common.ps1')
             why = 'Removes the Store apps Windows comes with that a work PC doesn''t need: Xbox and the Game Bar, Solitaire, Clipchamp, News, Weather, Tips, Get Help, Feedback Hub, To Do, Teams (free), Mail and Calendar, the new Outlook (Outlook comes with Microsoft 365), Maps, Movies & TV, Paint 3D, People, Microsoft Family, Power Automate, Cortana and Bing Search, and the promoted apps (Spotify, Disney+, Netflix, Prime Video, TikTok, Instagram, Facebook, LinkedIn, Candy Crush, ...). The Store, Calculator, Photos, Notepad, Paint, Snipping Tool, Terminal, Camera and Teams for work stay.'
             notes = 'Removes these Store apps for every user and from the Windows image, so new users don''t get them (the list is at the top of Install.ps1 and of the detection script - keep them the same). Windows may bring one back with a feature update - the detection then finds it and it is removed again. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-Windows.log.' }
+        # 2.80.81: Cortex XDR - when an organization leaves Palo Alto's endpoint protection. Not ticked by default: it
+        # needs Cortex XDR's uninstall password (set on its page - kept in its package, never in its scripts).
+        [ordered]@{ id = 'IntuneAppCatalog.Cleanup.CortexXDR'; name = 'Remove Cortex XDR'; files = @('Cortex.ps1', 'Common.ps1'); options = 'password'; recommended = $false
+            why = 'Removes Palo Alto Networks'' Cortex XDR agent (and its earlier name, Traps) unattended, with its uninstall password - for leaving Cortex XDR. Set the password on its page before sending it; a restart may finish it.'
+            notes = 'Removes the Cortex XDR agent (also Traps) with msiexec and its uninstall password (UNINSTALL_PASSWORD) - Cortex XDR refuses any removal without it. The password is the one of the Agent Settings profile the devices have in Cortex XDR: set it on this app''s page (Uninstall password...) - it goes into its packages folder as uninstall-password.txt, into its package only (not into its scripts or the detection rule, which Intune shows), and is never written to the log. Build package and send it after setting it. Anyone who can read the package (Intune admins, the device while it installs) can read the password: change it in Cortex XDR once the devices are clean. Without it every device fails and says so. The log is C:\ProgramData\Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-Cleanup-CortexXDR.log.' }
     )
 }
 
@@ -3517,7 +3522,10 @@ function Global:Get-CleanupStarterItem {
     # Pure (2.38.58): one clean-up app as a starter set entry.
     param([int]$Index)
     $c = @(Get-CleanupAppSet)[$Index]
-    return [ordered]@{ id = $c.id; name = $c.name; category = 'Clean-up'; recommended = $true; why = $c.why }
+    # 2.80.81: one not every organization wants (Remove Cortex XDR - it needs a password) says recommended = $false.
+    $item = [ordered]@{ id = $c.id; name = $c.name; category = 'Clean-up'; recommended = -not ($c.Contains('recommended') -and -not $c.recommended); why = $c.why }
+    if ($c.options) { $item.options = [string]$c.options }
+    return $item
 }
 
 function Global:Get-StarterAppSet {
@@ -3536,7 +3544,7 @@ function Global:Get-StarterAppSet {
         # 2.80.30: Quick Assist (its Microsoft Store app) - a device's page helps its user through it (Help the user...).
         [ordered]@{ id = '9P7BP5VNWKX5'; name = 'Quick Assist'; category = 'Microsoft'; recommended = $true; why = 'Remote help for users at their PC: they give you a code and allow you to look or take control - a device''s page here walks you through it. Windows 11 brings it; the Store app keeps it on every PC and current.' },
         # 2.38.58: script apps that take what PCs come with off them - see Get-CleanupAppSet.
-        (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3), (Get-CleanupStarterItem 4),
+        (Get-CleanupStarterItem 0), (Get-CleanupStarterItem 1), (Get-CleanupStarterItem 2), (Get-CleanupStarterItem 3), (Get-CleanupStarterItem 4), (Get-CleanupStarterItem 5),
         # 2.38.77: how a new PC looks - see Get-SetupAppSet.
         (Get-SetupStarterItem 0), (Get-SetupStarterItem 1), (Get-SetupStarterItem 2), (Get-SetupStarterItem 3),
         [ordered]@{ languages = $true; id = 'Mozilla.Firefox'; name = 'Mozilla Firefox'; category = 'Browsers'; recommended = $true; why = 'A second browser beside Edge - many sites and admins expect one.' },

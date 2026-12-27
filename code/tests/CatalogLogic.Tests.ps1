@@ -3891,7 +3891,7 @@ Assert-True ($rdm -and $rdm.recommended -and $rdm.needs -eq 'Microsoft.DotNet.De
 # 2.38.58: the clean-up apps - Lenovo, HP and preinstalled Office, their scripts in EmbeddedScripts\Cleanup.
 $cleanDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Cleanup'
 $cleanSet = @(Get-CleanupAppSet)
-Assert-True ($cleanSet.Count -eq 5 -and @($cleanSet | Where-Object { $sIds -contains $_.id }).Count -eq 5 -and -not @($cleanSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $cleanDir $_)) }).Count -and @($starter | Where-Object { $_.category -eq 'Clean-up' }).Count -eq 5) "Clean-up apps (2.38.58, Windows extras 2.38.77, McAfee 2.65.0): five in the starter set, their script files there"
+Assert-True ($cleanSet.Count -eq 6 -and @($cleanSet | Where-Object { $sIds -contains $_.id }).Count -eq 6 -and -not @($cleanSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $cleanDir $_)) }).Count -and @($starter | Where-Object { $_.category -eq 'Clean-up' }).Count -eq 6) "Clean-up apps (2.38.58, Windows extras 2.38.77, McAfee 2.65.0, Cortex XDR 2.80.81): six in the starter set, their script files there"
 # 2.65.0: Google Chrome fetched from Google is the recommended Chrome - winget's stays, not recommended.
 $chDl = @($starter | Where-Object { $_.id -eq 'IntuneAppCatalog.Download.Chrome' })[0]; $chWg = @($starter | Where-Object { $_.id -eq 'Google.Chrome' })[0]
 $chSig = & { Set-Variable -Name DownloadLoadOnly -Value $true; . (Join-Path (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download') 'Chrome.ps1'); $Target = Get-DownloadTarget; . (Join-Path (Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download') 'Common.ps1'); @((Test-DownloadSigner 'CN=Google LLC, O=Google LLC, L=Mountain View, S=California, C=US'), (Test-DownloadSigner 'CN=Evil, O=Evil Corp'), $Target.Url) }
@@ -3899,7 +3899,7 @@ Assert-True ($chDl.recommended -and $chDl.category -eq 'Browsers' -and -not $chW
 # 2.38.66: TeamViewer and QuickSupport fetched from TeamViewer - script apps instead of winget's (its manifests broke).
 $dlDir = Join-Path (Join-Path (Split-Path -Parent $PSScriptRoot) 'EmbeddedScripts') 'Download'
 $dlSet = @(Get-DownloadAppSet)
-Assert-True ($dlSet.Count -eq 3 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 3 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 12) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
+Assert-True ($dlSet.Count -eq 3 -and @($dlSet | Where-Object { $sIds -contains $_.id }).Count -eq 3 -and -not @($dlSet | ForEach-Object { $_.files } | Where-Object { -not (Test-Path -LiteralPath (Join-Path $dlDir $_)) }).Count -and $sIds -notcontains 'TeamViewer.TeamViewer' -and $sIds -notcontains 'TeamViewer.TeamViewer.QuickSupport' -and $sIds -contains 'TeamViewer.TeamViewer.Host' -and @(Get-ScriptStarterAppSet).Count -eq 13) "Starter set: TeamViewer and QuickSupport as script apps fetched from TeamViewer, their files there; the Host stays a Winget app"
 # 2.38.77: Windows extras - Teams for work, the Store and its parts stay; the free Teams and both Outlooks for Windows go.
 $winX = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Windows.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     @((Test-CleanupLike 'MicrosoftTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.Packages), (Test-CleanupLike 'MSTeams' $Targets.KeepPackages), (Test-CleanupLike 'Microsoft.OutlookForWindows' $Targets.Packages),
@@ -4248,6 +4248,31 @@ $waRun = foreach ($v in 'HP', 'Lenovo') { & { Set-Variable -Name CleanupLoadOnly
     $found = @(Get-CleanupPrograms @([pscustomobject]@{ Name = 'WebAdvisor von McAfee'; Publisher = 'McAfee, LLC'; Key = '{35ED3F83-4BDC-4c44-8EC6-6A8301C7413A}'; Uninstall = 'C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe'; Quiet = ''; Msi = $false }))
     Remove-CleanupProgram $found[0] } }
 Assert-True (@($waRun).Count -eq 2 -and @($waRun | Where-Object { $_ -cne 'C:\Program Files\McAfee\WebAdvisor\Uninstaller.exe|/s|5' }).Count -eq 0) "Clean-up HP and Lenovo (2.38.91): WebAdvisor's uninstaller runs with its own /s, for 5 minutes" (@($waRun) -join ' / ')
+# 2.80.81: Remove Cortex XDR - its MSI gets the uninstall password from uninstall-password.txt beside the script; the
+# password never reaches the log; without the file nothing runs and it fails (1).
+$cxDir = Join-Path ([System.IO.Path]::GetTempPath()) ('ica-cortex-' + [guid]::NewGuid().ToString('N').Substring(0, 6))
+[void](New-Item -ItemType Directory -Path $cxDir); Copy-Item (Join-Path $cleanDir 'Cortex.ps1'), (Join-Path $cleanDir 'Common.ps1') $cxDir
+$cxRun = {
+    param($Dir)
+    & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $Dir 'Cortex.ps1'); . (Join-Path $Dir 'Common.ps1')
+        $script:lines = @(); function Write-CleanupLog([string]$Text) { $script:lines += $Text }
+        $script:ran = @(); function Start-Process { param($FilePath, $ArgumentList, [switch]$PassThru, $WindowStyle, $ErrorAction, $WorkingDirectory) $script:ran += "$FilePath $ArgumentList"; [pscustomobject]@{ ExitCode = 0 } | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value { param($ms) $true } -PassThru }
+        function Get-CleanupMsiSiblings { @() }
+        $found = @(Get-CleanupPrograms @([pscustomobject]@{ Name = 'Cortex XDR 8.4.1.12345'; Publisher = 'Palo Alto Networks'; Key = '{11111111-2222-3333-4444-555555555555}'; Uninstall = 'MsiExec.exe /X{11111111-2222-3333-4444-555555555555}'; Quiet = ''; Msi = $true },
+                [pscustomobject]@{ Name = 'Cortex Analytics'; Publisher = 'Someone else'; Key = 'x'; Uninstall = 'x.exe'; Quiet = ''; Msi = $false }))
+        Set-Variable -Name PSScriptRoot -Value $Dir
+        $code = Remove-CleanupProgram $found[0]
+        @{ found = $found.Count; code = $code; ran = ($script:ran -join '/'); log = ($script:lines -join '/') } } }
+$cxNone = & $cxRun $cxDir
+Assert-True ($cxNone.found -eq 1 -and $cxNone.code -eq 1 -and -not $cxNone.ran -and $cxNone.log -like '*uninstall password isn''t in the package*') "Clean-up Cortex XDR (2.80.81): without its password file nothing runs and it fails, saying where to set it" "$($cxNone.found) $($cxNone.code) [$($cxNone.ran)] $($cxNone.log)"
+[System.IO.File]::WriteAllText((Join-Path $cxDir 'uninstall-password.txt'), ('S3cr"et!' + [char]0xE4 + [char]0x20AC), (New-Object System.Text.UTF8Encoding($false)))
+$cxSet = & $cxRun $cxDir
+Assert-True ($cxSet.code -eq 0 -and $cxSet.ran -like ('*/x {11111111-2222-3333-4444-555555555555} /qn*UNINSTALL_PASSWORD="S3cr""et!' + [char]0xE4 + [char]0x20AC + '"*') -and $cxSet.log -notlike '*S3cr*' -and $cxSet.log -like '*UNINSTALL_PASSWORD="********"*') "Clean-up Cortex XDR (2.80.81): msiexec gets UNINSTALL_PASSWORD from the file (quotes doubled, an ä and € read as written - no BOM), the log shows it masked" "$($cxSet.ran) | $($cxSet.log)"
+Remove-Item -LiteralPath $cxDir -Recurse -Force
+$cxDef = @(Get-CleanupAppSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.CortexXDR' })
+$cxItem = @(0..(@(Get-CleanupAppSet).Count - 1) | ForEach-Object { Get-CleanupStarterItem $_ } | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.CortexXDR' })
+$lnItem = @(0..(@(Get-CleanupAppSet).Count - 1) | ForEach-Object { Get-CleanupStarterItem $_ } | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.Lenovo' })
+Assert-True ($cxDef.Count -eq 1 -and $cxItem[0].recommended -eq $false -and $cxItem[0].options -eq 'password' -and $lnItem[0].recommended -eq $true) "Clean-up Cortex XDR (2.80.81): in the starter set, not ticked by default, asks for a password; the others stay recommended" "$($cxItem[0].recommended) $($cxItem[0].options)"
 # 2.38.63: an NSIS Uninstall.exe runs in place (_?=) with /S, after what runs from its folder was stopped.
 $nsis = & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $cleanDir 'Lenovo.ps1'); . (Join-Path $cleanDir 'Common.ps1')
     $script:stopped = ''; function Stop-CleanupProgramProcesses([string]$Folder) { $script:stopped = $Folder }

@@ -54,6 +54,8 @@ function Global:Resolve-WebPackageScript {
     # A plain file name: no folder, no drive, no "..", only letters, digits, space, dot, dash and underscore.
     # 2.38.17: also the text files a setup reads next to it (SilentClient.cfg, setup.ini, login.xml, a .cmd...).
     if ($File -notmatch (Get-WebPackageTextPattern) -or $File -match '\.\.') { return @{ Ok = $false; Error = 'Only a script or text file (.ps1, .cfg, .ini, .xml, .txt, .cmd, .bat, .inf, .iss, .json, .reg, .config) directly in the app''s packages folder can be edited here.' } }
+    # 2.80.81 (sweep): an uninstall password (Remove Cortex XDR) is never read back nor written here - only its own dialog sets it.
+    if ($File -ieq 'uninstall-password.txt') { return @{ Ok = $false; Error = 'The uninstall password isn''t shown or edited here - set it on the app''s page (Overview > Uninstall password).' } }
     $app = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $Name }) | Select-Object -First 1
     if (-not $app) { return @{ Ok = $false; Error = "'$Name' isn't in the catalog." } }
     $root = [IO.Path]::GetFullPath((Get-AppFolder -Kind Packages))

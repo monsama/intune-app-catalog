@@ -281,6 +281,17 @@ function unsentPill(a, s) {
 function updatePanel() { $('btnNext').hidden = true; }
 let panelRefocus = '';
 // into (2.40.0): the app page's Overview tab - the same content, without the panel's head.
+// 2.80.81: the uninstall password of an app that needs one (Remove Cortex XDR) - typed hidden, sent once, never shown again.
+async function askUninstallPassword(name) {
+  const f = $('askInput'); f.type = 'password';
+  let pw = null;
+  try { pw = await ask(`Uninstall password for ${name}\n\nThe one of the Agent Settings profile the devices have in Cortex XDR. It goes into its packages folder (uninstall-password.txt) - into its package only, not into its scripts or the detection rule - and is never shown again. Then Build package and send it.`, { input: '', ok: 'Save', danger: false }); }
+  finally { f.type = 'text'; f.value = ''; }
+  if (pw === null) return;
+  const r = await api('/api/app-uninstall-password', { name, password: pw });
+  toast(r.ok ? `${name}: its uninstall password is set - Build package and send it.` : r.error, !r.ok);
+  if (r.ok && typeof openAppPage === 'function' && !$('viewApp').hidden) openAppPage(name, typeof apTab !== 'undefined' ? apTab : 'overview');
+}
 async function fillPanel(a, into) {
   const seq = 0, p = into, s = stageOf(a);
   const r = await api('/api/app-get', { name: a.name });
@@ -386,6 +397,10 @@ async function fillPanel(a, into) {
       // On the app's page (2.57.0): where it installs from and how it updates are in its Settings part right below.
       into ? '' : fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
       into ? '' : fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
+      // 2.80.81: an app that needs an uninstall password (Remove Cortex XDR) - set or not; never the password itself.
+      r.uninstallPassword ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Uninstall password' }),
+        el('span', {}, r.uninstallPassword.set ? 'set - in its package' : el('span', { class: 'warn', text: 'not set - every device fails until it is' }), ' ',
+          el('button', { type: 'button', class: 'linkbtn', text: r.uninstallPassword.set ? 'Change...' : 'Set...', title: 'The uninstall password of the Agent Settings profile the devices have - into its packages folder (its package only, not its scripts)', onclick: () => askUninstallPassword(a.name) }))) : '',
       // 2.58.0: how a Winget app with managed updates reaches the devices - winget there, or its installer in the package.
       a.managed && a.wingetId && !isStoreId(a.wingetId) ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Delivery' }),
         el('span', {}, a.delivery === 'package' ? 'As a package - its installer in it' : 'winget on the device',
