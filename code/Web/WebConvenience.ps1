@@ -642,7 +642,7 @@ function Global:Read-WebPackageList {
             if ($hit) { $have[$k0] = [string]$hit.appName }
         }
         return @{ ok = $true; starter = $true; items = @(Get-StarterAppSet | ForEach-Object { $k = ([string]$_.id).ToLowerInvariant()
-            [ordered]@{ id = $_.id; name = $_.name; category = $_.category; recommended = [bool]$_.recommended; why = $_.why; options = [string]$_.options; inCatalog = $(if ($have.ContainsKey($k)) { $have[$k] } else { '' }) } })
+            [ordered]@{ id = $_.id; name = $_.name; category = $_.category; recommended = [bool]$_.recommended; why = $_.why; options = [string]$_.options; packageLanguages = @(if ($_.languages) { Get-StarterPackageLanguages }); inCatalog = $(if ($have.ContainsKey($k)) { $have[$k] } else { '' }) } })
             # 2.51.0: the choices of the apps that ask for one when they are added.
             languagePresets = @(Get-LanguagePresets | ForEach-Object { [ordered]@{ id = $_.id; label = $_.label } }) }
     }

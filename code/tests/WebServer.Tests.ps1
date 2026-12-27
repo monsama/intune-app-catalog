@@ -1301,6 +1301,9 @@ try {
     if ($cxName) { [void](Invoke-Api '/api/app-remove' @{ name = $cxName }) }
     $clStarter = Invoke-Api '/api/package-list' @{ starter = $true }
     Check (@($clStarter.items | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.HP' -and $_.inCatalog -eq $clName }).Count -eq 1) 'clean-up apps: the starter set says it is in the catalog'
+    # 2.80.82: Firefox, Firefox ESR and Thunderbird offer their German and French packages in Recommended - Chrome none.
+    $plFf = @($clStarter.items | Where-Object { $_.id -eq 'Mozilla.Firefox' })[0]; $plCh = @($clStarter.items | Where-Object { $_.id -eq 'Google.Chrome' })[0]
+    Check ((@($plFf.packageLanguages | ForEach-Object { $_.suffix }) -join ',') -eq 'de,fr' -and -not @($plCh.packageLanguages).Count) 'Recommended (2.80.82): Firefox offers its de and fr packages, Chrome none' (($plFf.packageLanguages | ConvertTo-Json -Compress) + ' / ' + ($plCh.packageLanguages | ConvertTo-Json -Compress))
     # 2.38.79: a starter set script app knows its scripts are this version's; changed ones are seen, and Update scripts
     # puts this version's back (the old ones to Backups), keeping its groups.
     $row = { param($n) @((Invoke-Api '/api/catalog').apps | Where-Object { $_.name -eq $n }) | Select-Object -First 1 }

@@ -1224,6 +1224,25 @@ function Global:Get-InventoryNameSuggestions {
         if (-not $by.ContainsKey($n)) { $by[$n] = @{ devices = 0; score = $score } }
         $by[$n].devices += [int]$e.deviceCount
     }
+    # 2.80.82: one program under several names - "Mozilla Firefox (x64 de)", "Mozilla Firefox 72.0.2 (x64 de)" (older
+    # Firefox had its version in the name) - is offered once, as the name they share ("Mozilla Firefox"): as a name on
+    # devices it finds every one of them, the old versions too. Not when that name loses a number the app needs (Office
+    # 2016 and 2019 aren't one), nor most of the app's words.
+    $baseOf = { param([string]$t) ([regex]::Replace($t, '(\s+(((version|ver\.?)\s*)?v?\d[\w.\-]*|\([^)]*\)))+\s*$', '')).Trim() }
+    $groups = @{}
+    foreach ($n in @($by.Keys)) { $b = & $baseOf $n; if ($b -and $b -ne $n) { if (-not $groups.ContainsKey($b)) { $groups[$b] = @() }; $groups[$b] += $n } }
+    foreach ($b in @($groups.Keys)) {
+        $names = @($groups[$b]); if ($by.ContainsKey($b)) { $names += $b }
+        if (@($names | Select-Object -Unique).Count -lt 2) { continue }
+        $have = @(& $words $b)
+        $appShare = if ($want.Count) { @($want | Where-Object { $have -contains $_ }).Count / $want.Count } else { 0 }
+        $hitPkg = $pkg.Count -and -not @($pkg | Where-Object { $have -notcontains $_ }).Count
+        if ($appShare -lt 0.6 -and -not $hitPkg) { continue }
+        if (@($mustNum | Where-Object { $b -notmatch "(?<![\d.])$_(?![\d.])" }).Count) { continue }
+        $sum = 0; $best = 0
+        foreach ($n in @($names | Select-Object -Unique)) { $sum += [int]$by[$n].devices; $best = [Math]::Max($best, [double]$by[$n].score); $by.Remove($n) }
+        $by[$b] = @{ devices = $sum; score = $best }
+    }
     return @($by.Keys | Sort-Object @{ Expression = { $by[$_].score }; Descending = $true }, @{ Expression = { $by[$_].devices }; Descending = $true }, @{ Expression = { $_.Length } } | Select-Object -First $Max | ForEach-Object { [ordered]@{ name = $_; devices = $by[$_].devices } })
 }
 
@@ -3528,6 +3547,14 @@ function Global:Get-CleanupStarterItem {
     return $item
 }
 
+function Global:Get-StarterPackageLanguages {
+    # Pure (2.80.82): the language packages offered in Recommended for Firefox, Firefox ESR and Thunderbird (languages =
+    # $true) - winget has one per language ("Mozilla.Firefox.de"); the plain package is English (US). Chrome and Edge
+    # need none: one installer follows Windows' language. The c-cedilla as [char]: Windows PowerShell 5.1 reads this
+    # ASCII file in the ANSI code page.
+    return @([ordered]@{ suffix = 'de'; label = 'Deutsch' }, [ordered]@{ suffix = 'fr'; label = ('Fran' + [char]0xE7 + 'ais') })
+}
+
 function Global:Get-StarterAppSet {
     <#
       Pure (2.38.0, more in 2.38.1): a starter set of Winget apps organisations deploy, by category. "recommended"
@@ -5513,6 +5540,10 @@ function Global:Get-CpeProduct {
     if ($own) { if ($own -match '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { return $own } else { return '' } }
     $w = [string]$App.wingetId
     if (-not $w -or (Test-StoreProductId $w) -or $w -notmatch '\.') { return '' }
+    # A language package (sweep 2.80.82: "Mozilla.Firefox.de", "Mozilla.Thunderbird.fr") is the product itself - as
+    # mozilla:firefox_de it had no vulnerabilities at all. Lower case only, as winget names them: "Mozilla.Firefox.ESR"
+    # stays firefox_esr.
+    if (@($w -split '\.').Count -ge 3) { $w = $w -creplace '\.[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?$', '' }
     $parts = $w.ToLowerInvariant() -split '\.'
     $vendor = $parts[0] -replace '[^a-z0-9_\-]', ''
     $product = (@($parts[1..($parts.Count - 1)]) -join '_') -replace '[^a-z0-9_\-]', ''
@@ -5532,14 +5563,15 @@ function Global:Test-CpeMatchVersion {
     $v = $f[5] -replace '\\', ''
     $ranged = [string]$Match.versionStartIncluding -or [string]$Match.versionStartExcluding -or [string]$Match.versionEndIncluding -or [string]$Match.versionEndExcluding
     # "-" is "not applicable" in CPE, not "every version" (sweep 2.80.32: it matched each version, so no update cleared it).
-    if ($v -eq '-' -and -not $ranged) { return $false }
+    # 2.80.82: nor is "*" without a range - NVD lists a product so where it is only the platform (a Firefox add-on, a
+    # plug-in Firefox loads) or its versions weren't known (old entries): CVE-2009-2469 "before 3.0.12" matched 161.0.1.
+    if ($v -in '*', '-', '' -and -not $ranged) { return $false }
     if ($v -notin '*', '-', '') { return ((Compare-AppVersionText $v $Version) -eq 0) }
     $cmp = { param($a, $b) Compare-AppVersionText $a $b }
     if ([string]$Match.versionStartIncluding -and (& $cmp ([string]$Match.versionStartIncluding) $Version) -notin 0, 1) { return $false }
     if ([string]$Match.versionStartExcluding -and (& $cmp ([string]$Match.versionStartExcluding) $Version) -ne 1) { return $false }
     if ([string]$Match.versionEndIncluding -and (& $cmp $Version ([string]$Match.versionEndIncluding)) -notin 0, 1) { return $false }
     if ([string]$Match.versionEndExcluding -and (& $cmp $Version ([string]$Match.versionEndExcluding)) -ne 1) { return $false }
-    # No range and no version: every version (NVD says so for products it lists without one).
     return $true
 }
 
@@ -5608,7 +5640,8 @@ function Global:Get-CveFindings {
                 if ($f.Count -lt 6 -or $f[2] -ne 'a' -or "$($f[3]):$($f[4])".ToLowerInvariant() -ne $want) { continue }
                 $v = $f[5] -replace '\\', ''
                 $sI = [string]$m.versionStartIncluding; $sE = [string]$m.versionStartExcluding; $eI = [string]$m.versionEndIncluding; $eE = [string]$m.versionEndExcluding
-                if ($v -eq '-' -and -not ($sI -or $sE -or $eI -or $eE)) { continue }
+                # "-" or "*" without a range (2.80.82): no version known - not every version.
+                if ($v -in '*', '-', '' -and -not ($sI -or $sE -or $eI -or $eE)) { continue }
                 if ($v -notin '*', '-', '') { $conds.Add(@($v, '', '', '', '')); [void]$bounds.Add($v) }
                 else { $conds.Add(@('', $sI, $sE, $eI, $eE)); foreach ($b in $sI, $sE, $eI, $eE) { if ($b) { [void]$bounds.Add($b) } } }
             }

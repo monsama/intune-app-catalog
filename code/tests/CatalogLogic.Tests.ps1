@@ -280,6 +280,7 @@ $testableFunctionNames = @(
     "Get-InstalledNamePattern",
     "Get-InventoryVersionSummary",
     "Get-InventoryNameSuggestions",
+    "Get-StarterPackageLanguages",
     "Get-WingetManifestDisplayNames",
     "Get-IsoWeekText",
     "Test-LeftoverManagedPin",
@@ -2162,6 +2163,14 @@ $lpPlain = Get-WingetCommandLines -WingetId 'Google.Chrome' -Method 'Winget' -In
 $lpMgd = [pscustomobject]@{ appName = 'x'; wingetId = 'Google.Chrome'; managedUpdates = $true; metadata = [pscustomobject]@{ installCommand = $lpC.Install; uninstallCommand = $lpC.Uninstall } }
 Assert-True ($lpWas -and $lpChanged -and $lpApp.metadata.installCommand -eq $lpPlain.Install -and $lpApp.metadata.installCommand -notmatch '--version' -and $lpApp.metadata.detectionRule.Script_Content -notmatch '\$Wanted' -and -not (Test-LeftoverManagedPin $lpApp) -and -not (Test-LeftoverManagedPin $lpMgd) -and -not (Clear-ManagedAppPin $lpApp)) 'Test-LeftoverManagedPin / Clear-ManagedAppPin (2.64.1): managed updates off with the pinned command left - plain winget command and detection back; a managed app is left alone'
 Assert-True ((Get-FirstWingetIdToken 'Foo%COMSPEC%') -eq '' -and (Get-FirstWingetIdToken 'x$(y)') -eq '' -and (Get-FirstWingetIdToken 'Adobe.Acrobat.Reader.64-bit --scope machine') -eq 'Adobe.Acrobat.Reader.64-bit') 'Get-FirstWingetIdToken (sweep 2.64.4): only what winget accepts as an ID'
+# 2.80.82: Firefox under several names (older ones with their version in it) is offered once as "Mozilla Firefox" - which
+# finds them all on devices; Office 2016 and 2019 stay apart; a name on its own stays as it is.
+$sgF = @(@{ displayName = 'Mozilla Firefox (x64 de)'; deviceCount = 58 }, @{ displayName = 'Mozilla Firefox 72.0.2 (x64 de)'; deviceCount = 8 }, @{ displayName = 'Mozilla Firefox 70.0 (x64 de)'; deviceCount = 4 },
+    @{ displayName = 'Mozilla Firefox 69.0 (x64 de)'; deviceCount = 2 }, @{ displayName = 'Mozilla Maintenance Service'; deviceCount = 70 }, @{ displayName = 'Mozilla Firefox ESR (x64 de)'; deviceCount = 3 })
+$sgFf = @(Get-InventoryNameSuggestions -Entries $sgF -AppName 'Mozilla Firefox (en-US)' -WingetId 'Mozilla.Firefox')
+$sgOf = @(Get-InventoryNameSuggestions -Entries @(@{ displayName = 'Microsoft Office 2016 (x64)'; deviceCount = 5 }, @{ displayName = 'Microsoft Office 2019'; deviceCount = 4 }) -AppName 'Microsoft Office 2016' -WingetId '')
+$sgFfPat = Get-InstalledNamePattern ([string]$sgFf[0].name)
+Assert-True ($sgFf[0].name -eq 'Mozilla Firefox' -and $sgFf[0].devices -eq 72 -and @($sgFf | Where-Object { $_.name -like 'Mozilla Firefox 7*' -or $_.name -eq 'Mozilla Firefox (x64 de)' }).Count -eq 0 -and 'Mozilla Firefox 72.0.2 (x64 de)' -match $sgFfPat -and 'Mozilla Firefox (x64 de)' -match $sgFfPat -and 'Mozilla Firefox ESR (x64 de)' -notmatch $sgFfPat -and $sgOf.Count -eq 1 -and $sgOf[0].name -eq 'Microsoft Office 2016 (x64)') 'Get-InventoryNameSuggestions (2.80.82): one program under several names (versions in the name) offered once by the name they share - it finds them all, not ESR; Office 2016 and 2019 stay apart' ($sgFf | ConvertTo-Json -Compress)
 $sg3 = @(Get-InventoryNameSuggestions -Entries $sgE -AppName 'Acrobat' -WingetId '')
 Assert-True ($sg3.Count -eq 1 -and $sg3[0].name -eq 'Adobe Acrobat (64-bit)' -and $sg3[0].devices -eq 32) 'Get-InventoryNameSuggestions: one name once, its devices added up' ($sg3 | ConvertTo-Json -Compress)
 # Sweep 2.46.0: spellings of one version are one; text versions get no verdict; fewer parts the same is the same both ways.
@@ -4769,6 +4778,28 @@ $cv23 = @(Get-CveFindings -Items $cvItems -Product 'vendor:tool' -Version '2.3')
 $cv25 = @(Get-CveFindings -Items $cvItems -Product 'vendor:tool' -Version '2.5')
 $cvRt = @(Get-CveFindings -Items @(($cvItems | ConvertTo-Json -Depth 6 | ConvertFrom-Json)) -Product 'vendor:tool' -Version '0.9')
 Assert-True ($cvItems.Count -eq 3 -and $cv23.Count -eq 2 -and $cv23[0].id -eq 'CVE-2026-0001' -and $cv23[0].score -eq 9.8 -and $cv23[1].id -eq 'CVE-2026-0004' -and $cv23[1].score -eq 6.1 -and -not $cv25.Count -and $cvRt.Count -eq 2 -and @($cvRt | Where-Object { $_.id -eq 'CVE-2026-0002' -and $_.score -eq 4.3 -and $_.severity -eq 'MEDIUM' }).Count -eq 1 -and @(Get-CveFindings -Items $cvItems -Product 'vendor:tool' -Version '').Count -eq 0) "Known vulnerabilities (2.80.28): an NVD answer kept small (rejected left out), judged for a version (range, exact, v4.0 / v3.1 / v2 scores) - also after the kept JSON is read back" (($cv23 | ForEach-Object { "$($_.id) $($_.score)" }) -join ', ')
+
+# 2.80.82: "*" without a range - NVD's way of listing a product as a platform (an add-on for Firefox) or with no version
+# known (old entries) - isn't every version: CVE-2009-2469 "Firefox before 3.0.12" was listed for Firefox 161.0.1. A
+# range on "*", an exact version, and a CVE with another entry that has a range still count.
+$ffItems = @(
+    [pscustomobject]@{ id = 'CVE-2009-2469'; score = 10.0; severity = 'HIGH'; text = 'before 3.0.12'; matches = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*' }) }
+    [pscustomobject]@{ id = 'CVE-2009-4102'; score = 9.3; severity = 'HIGH'; text = 'Sage extension'; matches = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:sage:sage:1.4.3:*:*:*:*:*:*:*' }, @{ vulnerable = $true; criteria = 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*' }) }
+    [pscustomobject]@{ id = 'CVE-2026-147095'; score = 8.8; severity = 'HIGH'; text = 'fixed in 162'; matches = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*'; versionEndExcluding = '162.0' }) }
+    [pscustomobject]@{ id = 'CVE-2026-1'; score = 5.0; severity = 'MEDIUM'; text = 'exact'; matches = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:mozilla:firefox:161.0.1:*:*:*:*:*:*:*' }) }
+    [pscustomobject]@{ id = 'CVE-2026-2'; score = 4.0; severity = 'MEDIUM'; text = 'both'; matches = @(@{ vulnerable = $true; criteria = 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*' }, @{ vulnerable = $true; criteria = 'cpe:2.3:a:mozilla:firefox:*:*:*:*:*:*:*:*'; versionStartIncluding = '150.0'; versionEndIncluding = '161.0.1' }) })
+$ff161 = (@(Get-CveFindings -Items $ffItems -Product 'mozilla:firefox' -Version '161.0.1') | ForEach-Object { $_.id }) -join ','
+$ff162 = (@(Get-CveFindings -Items $ffItems -Product 'mozilla:firefox' -Version '162.0') | ForEach-Object { $_.id }) -join ','
+$ffOne = (Test-CpeMatchVersion -Match $ffItems[0].matches[0] -Product 'mozilla:firefox' -Version '161.0.1')
+Assert-True ($ff161 -eq 'CVE-2026-147095,CVE-2026-1,CVE-2026-2' -and $ff162 -eq '' -and -not $ffOne) "NVD (2.80.82): ""*"" without a range isn't every version (old Firefox CVEs left out); a range, an exact version still count, and 162 clears them" "161: $ff161 | 162: $ff162 | one: $ffOne"
+
+# Sweep 2.80.82: a language package is looked up as its product - not mozilla:firefox_de (nothing in the NVD); ESR stays.
+$cpeLang = @('Mozilla.Firefox.de', 'Mozilla.Firefox.fr', 'Mozilla.Firefox.ESR.de', 'Mozilla.Thunderbird.pt-BR', 'Mozilla.Firefox.ESR', 'Google.Chrome', 'Mozilla.Firefox') | ForEach-Object { Get-CpeProduct ([pscustomobject]@{ wingetId = $_ }) }
+Assert-True (($cpeLang -join ',') -eq 'mozilla:firefox,mozilla:firefox,mozilla:firefox_esr,mozilla:thunderbird,mozilla:firefox_esr,google:chrome,mozilla:firefox') 'NVD product (sweep 2.80.82): a language package (Mozilla.Firefox.de) is its product; Firefox ESR stays firefox_esr' ($cpeLang -join ',')
+# 2.80.82: Recommended offers German and French packages for the apps winget has one per language for - and only those.
+$spl = @(Get-StarterPackageLanguages)
+$splApps = @(Get-StarterAppSet | Where-Object { $_.languages } | ForEach-Object { $_.id }) -join ','
+Assert-True ((@($spl | ForEach-Object { $_.suffix }) -join ',') -eq 'de,fr' -and $spl[1].label -eq ('Fran' + [char]0xE7 + 'ais') -and $splApps -eq 'Mozilla.Firefox,Mozilla.Firefox.ESR,Mozilla.Thunderbird' -and -not @(Get-StarterAppSet | Where-Object { $_.id -eq 'Google.Chrome' -and $_.languages }).Count) 'Recommended (2.80.82): Deutsch and Francais for Firefox, Firefox ESR and Thunderbird - not Chrome (one installer for every language)' "$splApps"
 
 # 2.80.28: the app registration's certificates and secrets - the one that lasts longest counts.
 $crNow = [datetime]'2026-06-01T00:00:00Z'
