@@ -243,6 +243,16 @@ try {
       await page.click('#atab-list'); await page.click('#btnAlStarter');
       await page.waitForFunction(() => document.querySelectorAll('#alRows tr').length > 20, null, { timeout: 10000 }).catch(() => {});
       const rec = await page.evaluate(() => ({ pinned: [...document.querySelectorAll('#alRows tr.grouprow > *')].some(c => getComputedStyle(c).position === 'sticky'), heads: document.querySelectorAll('#alRows tr.grouprow').length, ticked: document.querySelectorAll('#alRows input:checked').length, common: [...document.querySelectorAll('#alRows .pill')].filter(p => p.textContent === 'common').length, tv: /TeamViewer Host[\s\S]*TeamViewer QuickSupport/.test(document.getElementById('alRows').textContent), firefox: /Mozilla Firefox/.test(document.getElementById('alRows').textContent), ms: /^Microsoft 365 Apps[\s\S]*Company Portal/.test(document.querySelector('#alRows tr:not(.grouprow) td:nth-child(2)')?.textContent + ' ' + document.querySelectorAll('#alRows tr:not(.grouprow) td:nth-child(2)')[1]?.textContent), cleanup: [...document.querySelectorAll('#alRows td .mono')].filter(m => m.textContent === 'script app').length, button: document.getElementById('btnAddGo').textContent }));
+      // 2.80.82: Firefox's row has a language choice (English (US), Deutsch, Francais); choosing one ticks it; Chrome's has none.
+      const pl = await page.evaluate(() => { const row = id => [...document.querySelectorAll('#alRows tr')].find(r => [...r.querySelectorAll('.mono')].some(m => m.textContent.trim() === id));
+        const ff = row('Mozilla.Firefox'), ch = row('Google.Chrome'), sel = ff && ff.querySelector('select.alopt');
+        const opts = sel ? [...sel.options].map(o => o.value).join(',') : '';
+        if (sel) { sel.value = 'de'; sel.dispatchEvent(new Event('change')); }
+        const ff2 = row('Mozilla.Firefox');
+        const r = { opts, ticked: !!(ff2 && ff2.querySelector('input[type=checkbox]').checked), kept: !!(ff2 && ff2.querySelector('select.alopt') && ff2.querySelector('select.alopt').value === 'de'), chrome: !!(ch && ch.querySelector('select.alopt')) };
+        const b = ff2 && ff2.querySelector('input[type=checkbox]'); if (b && b.checked) b.click();
+        return r; });
+      check(pl.opts === ',de,fr' && pl.ticked && pl.kept && !pl.chrome, `${label}: Recommended apps - Firefox has a language choice (English (US), Deutsch, Francais) that ticks it and stays chosen; Chrome has none`, JSON.stringify(pl));
       check(!rec.pinned && rec.heads >= 5 && rec.ticked === 0 && rec.common === 26 && rec.ms && rec.tv && rec.firefox && rec.cleanup === 13 && rec.button === 'Add from the list', `${label}: Recommended apps - by category, nothing ticked, the usual ones marked common (Microsoft 365 Apps, Company Portal and Quick Assist first, the clean-up apps (Remove Cortex XDR among them, not marked common), the desktop defaults and wallpaper, the language and two TeamViewer script apps), TeamViewer Host and QuickSupport there`, JSON.stringify(rec));
       await noOverflow('Add apps (recommended)'); await unnamed('Add apps (recommended)'); await a11y('Add apps (recommended)');
       await page.evaluate(() => { const w = document.getElementById('alGrid').closest('.tablewrap'); w.scrollTop = 400; }); await shot('add-recommended');

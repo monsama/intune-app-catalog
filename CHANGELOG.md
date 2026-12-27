@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.80.82
+
+- **Vulnerabilities: no more decades-old CVEs for a current version.** An NVD entry that lists a product as `*` without a version range (the product as the platform of an add-on or plug-in, or old entries with no version known) no longer counts as "every version" - Firefox 161.0.1 was shown CVE-2009-2469 ("before 3.0.12") and other ones from 2007-2011. Entries with a range or an exact version count as before; a CVE fixed in the next release still shows.
+- **Recommended apps: Firefox, Firefox ESR and Thunderbird in German or French.** Their row has a language choice - English (US), Deutsch, Français - that adds winget's package for it (`Mozilla.Firefox.de`, `Mozilla.Firefox.fr`); the plain package is English (US) whatever Windows' language. Chrome and Edge need none: one installer follows Windows' language.
+- **Names on devices: one program under several names is offered once.** "Mozilla Firefox (x64 de)", "Mozilla Firefox 72.0.2 (x64 de)", "Mozilla Firefox 70.0 (x64 de)" (older Firefox had its version in the name) are now one suggestion, "Mozilla Firefox", with all their devices - taken, it finds the old versions too (before, the name taken missed them). Names that would lose a number the app needs (Office 2016 and 2019) stay apart.
+
 ## 2.80.81
 
 - **Remove Cortex XDR** in the starter set (Clean-up, not ticked by default): removes Palo Alto Networks' Cortex XDR agent (and its earlier name, Traps) unattended with msiexec and its uninstall password - for leaving Cortex XDR.
