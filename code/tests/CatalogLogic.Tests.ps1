@@ -4260,7 +4260,7 @@ $cxRun = {
         function Get-CleanupMsiSiblings { @() }
         $found = @(Get-CleanupPrograms @([pscustomobject]@{ Name = 'Cortex XDR 8.4.1.12345'; Publisher = 'Palo Alto Networks'; Key = '{11111111-2222-3333-4444-555555555555}'; Uninstall = 'MsiExec.exe /X{11111111-2222-3333-4444-555555555555}'; Quiet = ''; Msi = $true },
                 [pscustomobject]@{ Name = 'Cortex Analytics'; Publisher = 'Someone else'; Key = 'x'; Uninstall = 'x.exe'; Quiet = ''; Msi = $false }))
-        $PSScriptRoot = $Dir
+        Set-Variable -Name PSScriptRoot -Value $Dir
         $code = Remove-CleanupProgram $found[0]
         @{ found = $found.Count; code = $code; ran = ($script:ran -join '/'); log = ($script:lines -join '/') } } }
 $cxNone = & $cxRun $cxDir
