@@ -4793,6 +4793,9 @@ $ff162 = (@(Get-CveFindings -Items $ffItems -Product 'mozilla:firefox' -Version 
 $ffOne = (Test-CpeMatchVersion -Match $ffItems[0].matches[0] -Product 'mozilla:firefox' -Version '161.0.1')
 Assert-True ($ff161 -eq 'CVE-2026-147095,CVE-2026-1,CVE-2026-2' -and $ff162 -eq '' -and -not $ffOne) "NVD (2.80.82): ""*"" without a range isn't every version (old Firefox CVEs left out); a range, an exact version still count, and 162 clears them" "161: $ff161 | 162: $ff162 | one: $ffOne"
 
+# Sweep 2.80.82: a language package is looked up as its product - not mozilla:firefox_de (nothing in the NVD); ESR stays.
+$cpeLang = @('Mozilla.Firefox.de', 'Mozilla.Firefox.fr', 'Mozilla.Firefox.ESR.de', 'Mozilla.Thunderbird.pt-BR', 'Mozilla.Firefox.ESR', 'Google.Chrome', 'Mozilla.Firefox') | ForEach-Object { Get-CpeProduct ([pscustomobject]@{ wingetId = $_ }) }
+Assert-True (($cpeLang -join ',') -eq 'mozilla:firefox,mozilla:firefox,mozilla:firefox_esr,mozilla:thunderbird,mozilla:firefox_esr,google:chrome,mozilla:firefox') 'NVD product (sweep 2.80.82): a language package (Mozilla.Firefox.de) is its product; Firefox ESR stays firefox_esr' ($cpeLang -join ',')
 # 2.80.82: Recommended offers German and French packages for the apps winget has one per language for - and only those.
 $spl = @(Get-StarterPackageLanguages)
 $splApps = @(Get-StarterAppSet | Where-Object { $_.languages } | ForEach-Object { $_.id }) -join ','

@@ -5540,6 +5540,10 @@ function Global:Get-CpeProduct {
     if ($own) { if ($own -match '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { return $own } else { return '' } }
     $w = [string]$App.wingetId
     if (-not $w -or (Test-StoreProductId $w) -or $w -notmatch '\.') { return '' }
+    # A language package (sweep 2.80.82: "Mozilla.Firefox.de", "Mozilla.Thunderbird.fr") is the product itself - as
+    # mozilla:firefox_de it had no vulnerabilities at all. Lower case only, as winget names them: "Mozilla.Firefox.ESR"
+    # stays firefox_esr.
+    if (@($w -split '\.').Count -ge 3) { $w = $w -creplace '\.[a-z]{2,3}(-[A-Z]{2}|-[A-Z][a-z]{3})?$', '' }
     $parts = $w.ToLowerInvariant() -split '\.'
     $vendor = $parts[0] -replace '[^a-z0-9_\-]', ''
     $product = (@($parts[1..($parts.Count - 1)]) -join '_') -replace '[^a-z0-9_\-]', ''
