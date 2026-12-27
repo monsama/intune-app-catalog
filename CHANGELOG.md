@@ -5,6 +5,7 @@
 - **Remove Cortex XDR** in the starter set (Clean-up, not ticked by default): removes Palo Alto Networks' Cortex XDR agent (and its earlier name, Traps) unattended with msiexec and its uninstall password - for leaving Cortex XDR.
   - The password is set on its page (Overview > Uninstall password > Set...) - typed hidden, kept in its packages folder as uninstall-password.txt, so it goes into its package only: not into its scripts or the detection rule (Intune shows those), never sent back to the page, never written to the device's log (masked in Windows Installer's log too). Build package and send it after setting it.
   - Without the password a device does nothing and fails, saying where to set it. A restart may finish the removal (3010).
+  - The package's script editor doesn't show or change that file, and a password with letters such as ä or € reaches msiexec as typed (sweep).
 - Clean-up apps: an MSI that needs a password gets it from a file beside the script; any password among an uninstaller's arguments is masked in the log.
 
 ## 2.80.80

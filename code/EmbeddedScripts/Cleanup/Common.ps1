@@ -241,7 +241,8 @@ function Remove-CleanupProgram($Entry) {
     $pw = ''; $pwArg = ''
     if ($Entry.Password) {
         $pwFile = Join-Path $PSScriptRoot ([System.IO.Path]::GetFileName([string]$Entry.Password))
-        if (Test-Path -LiteralPath $pwFile) { $pw = ([string](@(Get-Content -LiteralPath $pwFile -ErrorAction SilentlyContinue) | Select-Object -First 1)).Trim() }
+        # -Encoding UTF8 (sweep): the server writes it without a BOM - Windows PowerShell would read an ä or € as two other letters.
+        if (Test-Path -LiteralPath $pwFile) { $pw = ([string](@(Get-Content -LiteralPath $pwFile -Encoding UTF8 -ErrorAction SilentlyContinue) | Select-Object -First 1)).Trim() }
         if (-not $pw) { Write-CleanupLog "  its uninstall password isn't in the package ($([System.IO.Path]::GetFileName($pwFile))) - set it on the app's page (Uninstall password...), Build package and send it"; return 1 }
         $pwArg = ' UNINSTALL_PASSWORD="' + $pw.Replace('"', '""') + '"'
     }

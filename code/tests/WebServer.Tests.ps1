@@ -1291,6 +1291,9 @@ try {
     $cxInstall = if ($cxFiles -and $cxFiles.folder) { Get-Content -LiteralPath (Join-Path $cxFiles.folder 'Install.ps1') -Raw } else { '' }
     $cxLog = (Invoke-Api '/api/log' @{}) | ConvertTo-Json -Depth 6 -Compress
     Check ($cxName -eq 'Remove Cortex XDR' -and $cxBefore.needs -and -not $cxBefore.set -and $cxSet.ok -and $cxGet.uninstallPassword.set -and ($cxGet | ConvertTo-Json -Depth 8 -Compress) -notmatch 'Zz-Secret' -and $cxPwFile -and (Get-Content -LiteralPath $cxPwFile -Raw).Trim() -eq 'Zz-Secret-81!' -and $cxInstall -match 'UNINSTALL_PASSWORD' -and $cxInstall -notmatch 'Zz-Secret' -and $cxLog -notmatch 'Zz-Secret') 'Remove Cortex XDR (2.80.81): the uninstall password goes into its packages folder - shown as set, never sent back, not in its scripts nor the log' "$cxName $($cxBefore | ConvertTo-Json -Compress) $($cxSet | ConvertTo-Json -Compress)"
+    $cxRead = if ($cxName) { Invoke-Api '/api/package-script' @{ name = $cxName; file = 'uninstall-password.txt' } }
+    $cxWrite = if ($cxName) { Invoke-Api '/api/package-script-save' @{ name = $cxName; file = 'uninstall-password.txt'; text = 'changed' } }
+    Check (-not $cxRead.ok -and -not $cxWrite.ok -and (($cxRead | ConvertTo-Json -Compress) + ($cxWrite | ConvertTo-Json -Compress)) -notmatch 'Zz-Secret' -and (Get-Content -LiteralPath $cxPwFile -Raw).Trim() -eq 'Zz-Secret-81!') 'Remove Cortex XDR (sweep 2.80.81): the script editor neither shows nor overwrites its password file' "$($cxRead | ConvertTo-Json -Compress) $($cxWrite | ConvertTo-Json -Compress)"
     $cxOther = if ($clName) { Invoke-Api '/api/app-uninstall-password' @{ name = $clName; password = 'x' } }
     $cxEmpty = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; password = '  ' } }
     $cxClear = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; clear = $true } }

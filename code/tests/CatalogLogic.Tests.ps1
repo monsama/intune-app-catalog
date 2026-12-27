@@ -4265,9 +4265,9 @@ $cxRun = {
         @{ found = $found.Count; code = $code; ran = ($script:ran -join '/'); log = ($script:lines -join '/') } } }
 $cxNone = & $cxRun $cxDir
 Assert-True ($cxNone.found -eq 1 -and $cxNone.code -eq 1 -and -not $cxNone.ran -and $cxNone.log -like '*uninstall password isn''t in the package*') "Clean-up Cortex XDR (2.80.81): without its password file nothing runs and it fails, saying where to set it" "$($cxNone.found) $($cxNone.code) [$($cxNone.ran)] $($cxNone.log)"
-Set-Content -LiteralPath (Join-Path $cxDir 'uninstall-password.txt') -Value 'S3cr"et!' -Encoding UTF8
+[System.IO.File]::WriteAllText((Join-Path $cxDir 'uninstall-password.txt'), ('S3cr"et!' + [char]0xE4 + [char]0x20AC), (New-Object System.Text.UTF8Encoding($false)))
 $cxSet = & $cxRun $cxDir
-Assert-True ($cxSet.code -eq 0 -and $cxSet.ran -like '*/x {11111111-2222-3333-4444-555555555555} /qn*UNINSTALL_PASSWORD="S3cr""et!"*' -and $cxSet.log -notlike '*S3cr*' -and $cxSet.log -like '*UNINSTALL_PASSWORD="********"*') "Clean-up Cortex XDR (2.80.81): msiexec gets UNINSTALL_PASSWORD from the file (quotes doubled), the log shows it masked" "$($cxSet.ran) | $($cxSet.log)"
+Assert-True ($cxSet.code -eq 0 -and $cxSet.ran -like ('*/x {11111111-2222-3333-4444-555555555555} /qn*UNINSTALL_PASSWORD="S3cr""et!' + [char]0xE4 + [char]0x20AC + '"*') -and $cxSet.log -notlike '*S3cr*' -and $cxSet.log -like '*UNINSTALL_PASSWORD="********"*') "Clean-up Cortex XDR (2.80.81): msiexec gets UNINSTALL_PASSWORD from the file (quotes doubled, an ä and € read as written - no BOM), the log shows it masked" "$($cxSet.ran) | $($cxSet.log)"
 Remove-Item -LiteralPath $cxDir -Recurse -Force
 $cxDef = @(Get-CleanupAppSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.CortexXDR' })
 $cxItem = @(0..(@(Get-CleanupAppSet).Count - 1) | ForEach-Object { Get-CleanupStarterItem $_ } | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.CortexXDR' })
