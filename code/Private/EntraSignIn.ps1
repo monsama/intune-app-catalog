@@ -11,10 +11,11 @@ function Global:ConvertTo-SignInSettings {
     <#
       Pure: the sign-in settings as kept in the settings file, with defaults - Entra (on/off), the group that may
       sign in (its ID, and its name for showing), and whether the admin password still works too (the way in
-      when Entra ID can't be reached, or the setting is wrong).
+      when Entra ID can't be reached, or the setting is wrong). Proven (2.80.87): the tenant, app registration and group
+      somebody has signed in with - the password can be turned off once it is the ones that are set.
     #>
     param($Raw)
-    $s = [ordered]@{ Entra = $false; GroupId = ''; GroupName = ''; AllowPassword = $true }
+    $s = [ordered]@{ Entra = $false; GroupId = ''; GroupName = ''; AllowPassword = $true; Proven = '' }
     if (-not $Raw) { return $s }
     $s.Entra = [bool]$Raw.Entra
     $g = [string]$Raw.GroupId
@@ -22,6 +23,7 @@ function Global:ConvertTo-SignInSettings {
     if ([guid]::TryParse($g.Trim(), [ref]$gid)) { $s.GroupId = $gid.ToString() }
     $s.GroupName = ([string]$Raw.GroupName).Trim()
     if ($s.GroupName.Length -gt 256) { $s.GroupName = $s.GroupName.Substring(0, 256) }
+    $s.Proven = [string]$Raw.Proven; if ($s.Proven.Length -gt 400) { $s.Proven = '' }
     if ($null -ne $Raw.AllowPassword) { $s.AllowPassword = [bool]$Raw.AllowPassword }
     # Entra sign-in needs its group; without one, only the password signs in.
     if (-not $s.GroupId) { $s.Entra = $false }

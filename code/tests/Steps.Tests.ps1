@@ -104,6 +104,59 @@ foreach ($x in 'Notes, Client', 'Other Tool') { [void](New-Item -ItemType Direct
     Check ($r.Out -match 'first=0' -and ($built -join ' + ') -eq 'Notes,-Client.intunewin + Other-Tool.intunewin') 'package step: a folder with a comma in its name is built, each package named after its folder' "$($built -join ' + ') $($r.Out)"
     Check ($r.Out -match '\[FAILED\] Gone: no such folder' -and $r.Out -match 'second=[1-9]') 'package step: a folder that is not there is a failure, not left out' $r.Out
 
+    # ---------------------------------------------------------------- WingetPackage.ps1 (2.80.87): its download is checked
+    $r = Invoke-Child @'
+. $code/Web/WebAutomation.ps1; . $code/Web/WebDelivery.ps1
+$text = Get-WebDownloadHelpers
+@{ AppName = 'A'; WingetId = 'V.A'; Version = '1'; Url = 'https://127.0.0.1:9/a.exe'; Sha256 = 'x'; FileName = 'a.exe'; Script = ''; Stage = "$here/stage"; Package = "$here/p.intunewin"; Record = "$here/r.json"; OutputResultPath = "$here/out.json"; Download = $text } | ConvertTo-Json | Set-Content "$here/cfg.json"
+& (Get-Process -Id $PID).Path -NoProfile -File "$code/EmbeddedScripts/WingetPackage.ps1" -ConfigPath "$here/cfg.json"
+"exit=$LASTEXITCODE"
+"said=$((Get-Content "$here/out.json" -Raw | ConvertFrom-Json).error)"
+'@
+    Check ($r.Out -match 'exit=1' -and $r.Out -match "said=127\.0\.0\.1 isn't a public address") 'winget package step: a link into the server''s own network is refused before anything is asked there' $r.Out
+
+    # ---------------------------------------------------------------- Cleanup/Common.ps1 (2.80.87): old folders
+    $r = Invoke-Child @'
+. ([scriptblock]::Create(([regex]::Matches([System.IO.File]::ReadAllText("$code/EmbeddedScripts/Cleanup/Common.ps1"), '(?ms)^function (Remove-CleanupTree|New-CleanupPrivateFolder)\b.*?^\}') | ForEach-Object { $_.Value }) -join "`n"))
+[void](New-Item -ItemType Directory "$here/pd/X-user/sub", "$here/pd/X-system", "$here/keep" -Force); Set-Content "$here/keep/file" 'x'
+[void](New-Item -ItemType SymbolicLink -Path "$here/pd/X-system/link" -Target "$here/keep")
+foreach ($d in 'X-user', 'X-system') { (Get-Item "$here/pd/$d").LastWriteTime = (Get-Date).AddDays(-3) }
+function Get-Acl { param($LiteralPath, $ErrorAction) $o = [pscustomobject]@{ Sid = $(if ($LiteralPath -match 'system') { 'S-1-5-18' } else { 'S-1-5-21-1-2-3-1001' }) }; $o | Add-Member ScriptMethod GetOwner { param($t) [pscustomobject]@{ Value = $this.Sid } } -PassThru }
+function New-Object { [pscustomobject]@{} | Add-Member ScriptMethod SetAccessRuleProtection { } -PassThru | Add-Member ScriptMethod AddAccessRule { } -PassThru }
+function Set-Acl { }
+try { [void](New-CleanupPrivateFolder "$here/pd" 'X-') } catch { "made: $_" }
+"user=$(Test-Path "$here/pd/X-user/sub") system=$(Test-Path "$here/pd/X-system") keep=$(Test-Path "$here/keep/file")"
+'@
+    Check ($r.Out -match 'user=True system=False keep=True') 'clean-up scripts: only old folders SYSTEM made go, never what a link in them points to' $r.Out
+
+    # ---------------------------------------------------------------- who may change the sign-in (2.80.87)
+    $r = Invoke-Child @'
+$g1 = '11111111-0000-4000-8000-000000000001'; $g2 = '22222222-0000-4000-8000-000000000002'
+$Global:App = @{ Server = @{ Session = @{ Method = 'password'; Name = 'A' }; Hosts = @('a') }; GraphTenantId = 'T1'; GraphClientId = 'C1'; SignIn = @{ Entra = $true; GroupId = $g1; GroupName = 'G1'; AllowPassword = $true } }
+. $code/Private/EntraSignIn.ps1; . $code/Web/WebEntraSignIn.ps1
+function Global:Write-Log { }; function Global:Write-SettingsFile { $true }; function Global:Test-GraphCredentialsConfigured { $true }
+function Global:Invoke-WebGraph { param($Permission, $Action) @{ ok = $true; value = @(@{ id = $groupText; displayName = $groupText }) } }
+function As($m) { $Global:App.Server.Session = @{ Method = $m; Name = 'x' } }
+function Try-Save($label, $entra, $group, $pw) { $x = Save-WebSignInSettings @{ entra = $entra; group = $group; allowPassword = $pw }; "$label=$([bool]$x.ok),$($Global:App.SignIn.GroupId.Substring(0,1)),$($Global:App.SignIn.AllowPassword);" }
+Try-Save 'notproven' $true $g1 $false
+As 'entra'; Set-WebSignInProven
+Try-Save 'member-group' $true $g2 $true
+Try-Save 'member-pwoff' $true $g1 $false
+Try-Save 'member-same' $true $g1 $true
+As 'password'
+Try-Save 'admin-othergroup' $true $g2 $false
+Try-Save 'admin-pwoff' $true $g1 $false
+As 'entra'
+Try-Save 'member-keepsoff' $true $g1 $false
+Try-Save 'member-group-off' $true $g2 $false
+Try-Save 'member-pwon' $true $g1 $true
+As 'password'; $Global:App.GraphTenantId = 'T2'
+Try-Save 'othertenant' $true $g1 $false
+Try-Save 'admin-group' $true $g2 $true
+'@
+    $want = 'notproven=False,1,True', 'member-group=False,1,True', 'member-pwoff=False,1,True', 'member-same=True,1,True', 'admin-othergroup=False,1,True', 'admin-pwoff=True,1,False', 'member-keepsoff=True,1,False', 'member-group-off=False,1,False', 'member-pwon=True,1,True', 'othertenant=False,1,True', 'admin-group=True,2,True'
+    Check (-not @($want | Where-Object { $r.Out -notlike "*$_;*" }).Count) 'sign-in: the group and turning the password off only with the admin password, off only once Microsoft is proven' $r.Out
+
     # ---------------------------------------------------------------- the settings file
     $r = Invoke-Child @'
 $Global:App = @{ SettingsFilePath = "$here/data/settings.json" }; [void](New-Item -ItemType Directory "$here/data")

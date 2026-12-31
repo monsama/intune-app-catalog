@@ -38,6 +38,6 @@ sed -i "s#^ICA_IMAGE=.*#ICA_IMAGE=$OLD#" .env
 back=1; docker compose up -d app || back=0
 # The data may already have been changed by the new version - the backup taken first is the way back.
 echo "[WARN]  The data may have been changed by $NEW. To restore the backup taken before the update:" >&2
-echo "        docker compose stop app; docker run --rm -v intune-app-catalog-data:/data -v \"\$PWD/backup\":/b alpine:3.20 sh -c 'rm -rf /data/* && tar -xzf /b/$(basename "${BACKUP:-<file>}") -C /data'; docker compose start app" >&2
+echo "        docker compose stop app; docker run --rm -v intune-app-catalog-data:/data -v \"\$PWD/backup\":/b alpine:3.23 sh -c 'rm -rf /data/* && tar -xzf /b/$(basename "${BACKUP:-<file>}") -C /data'; docker compose start app" >&2
 [ "$back" = 1 ] || fail "Update failed, and $OLD couldn't be started either. See the messages above, then: docker compose up -d app"
 fail "Update failed; $OLD is running again. See: docker compose logs app"

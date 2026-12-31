@@ -1493,11 +1493,15 @@ try {
 
     // Settings: what one card's save must not take from the others.
     const prefs = { ok: true, checks: { checkDriftOnStartup: true }, folders: [], defaults: { architecture: ['x64'], returnCodes: [] }, minOsChoices: [], favoriteGroups: [], profiles: [{ name: 'Std', required: ['g1'], available: [], exclude: [] }], pilotGroups: ['p'], releasePolicy: { CveCheck: false }, releaseRings: [], alerts: {} };
-    const saves = [];
+    const saves = []; let signedWith = 'password';
     await scene('settings', { view: 'settings', answers: {
       '/api/prefs': () => prefs, '/api/prefs-save': b => { saves.push(b); if (b.releasePolicy) Object.assign(prefs.releasePolicy, b.releasePolicy); return { ...prefs }; },
       '/api/settings-save': { ok: true, state: { ok: true, configured: true, settings: {}, cert: {} } },
-      '/api/signin-settings': { ok: true, entra: true, groupName: 'SG-Admins', allowPassword: true }, '/api/signin-save': { ok: true, entra: true, groupName: 'SG-New' } } }, async p => {
+      '/api/signin-settings': () => ({ ok: true, entra: true, groupName: 'SG-Admins', allowPassword: true, signedInWith: signedWith }), '/api/signin-save': { ok: true, entra: true, groupName: 'SG-New' } } }, async p => {
+      // 2.80.87: signed in with Microsoft, the group and the password's tick are shown, not changed.
+      const si = async () => { await p.evaluate(() => loadSignIn()); await p.waitForTimeout(100); return p.evaluate(() => [$('siGroup').disabled, $('siPassword').disabled, $('siAdminOnly').hidden].join()); };
+      const siAdmin = await si(); signedWith = 'entra'; const siMemberNow = await si(); signedWith = 'password'; await si();
+      check(siAdmin === 'false,false,true' && siMemberNow === 'true,true,false', 'settings, Sign-in: a member signed in with Microsoft sees the group and the password tick, and why they are locked', `${siAdmin} / ${siMemberNow}`);
       const dirty = () => p.evaluate(() => [...document.querySelectorAll('.card[data-dirty]')].map(x => x.id || x.querySelector('h2').textContent).join(','));
       await p.evaluate(() => showSettings('security')); await p.waitForTimeout(200);
       await p.check('#rpCve'); await p.fill('#rpNvdKey', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'); await p.click('#btnSaveSecurity'); await p.waitForTimeout(600);

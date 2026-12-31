@@ -2702,7 +2702,8 @@ function Global:Get-OlderEntriesScriptBlock {
       Pure (2.80.79): the lines a device script uses to find the entries of a program OLDER than -OlderThan - and only where
       that version (or a newer one) is there too: an update that installed beside the old one (7-Zip's MSI, a copy one user
       installed) left it behind. Where the current version isn't there, nothing counts as old - the only copy is never
-      removed. Needs $pattern and $keys; sets $older, $all, $new (the current or newer entries). PowerShell 5.1.
+      removed. Needs $pattern and $keys; sets $older, $machine, $users (Get-IcaUserEntries, where the script has it),
+      $all (both), $new (the current or newer entries). PowerShell 5.1.
     #>
     param([string]$OlderThan)
     $lit = ConvertTo-PsLiteral $OlderThan
@@ -2716,7 +2717,9 @@ function Test-IcaOlder([string]$a, [string]$b) {
     return $false
 }
 function Get-IcaEntryVersion($e) { if ([string]$e.DisplayVersion) { [string]$e.DisplayVersion } else { [regex]::Match([string]$e.DisplayName, '\d+(\.\d+)+').Value } }
-$all = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match $pattern })
+$machine = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match $pattern })
+$users = @(if (Get-Command Get-IcaUserEntries -ErrorAction SilentlyContinue) { Get-IcaUserEntries })
+$all = $machine + @($users | ForEach-Object { $_.Entry })
 $new = @($all | Where-Object { $v = Get-IcaEntryVersion $_; $v -and -not (Test-IcaOlder $v $older) })
 if (-not $new.Count) { Write-Output "$older (or newer) isn't here - the only copy isn't removed."; exit 0 }
 '@.Replace('OLDER_LIT', $lit)
@@ -2785,43 +2788,102 @@ exit 0
 }
 
 function Global:New-InstalledAppUninstallAllScript {
-    # Pure (sweep 2.80.32): New-InstalledAppUninstallScript -All - each entry Windows lists under -Pattern (a PowerShell
-    # literal) uninstalled in turn, silently; the first failure's code, else a restart's (3010/1641), else 0.
+    <#
+      Pure (sweep 2.80.32): New-InstalledAppUninstallScript -All - each entry Windows lists under -Pattern (a PowerShell
+      literal) uninstalled in turn, silently; the first failure's code, else a restart's (3010/1641), else 0.
+      2.80.87 (security): what one user's own list says is run AS THAT USER, never as SYSTEM. Anybody can write their own
+      HKEY_CURRENT_USER: an entry there with the program's name and any command ran with the PC's highest rights. Which
+      list an entry comes from is known by where it was read, not by anything written in it.
+    #>
     param([string]$Pattern, [string]$OlderThan)
-    $sel = '`$entries = @(Get-ItemProperty -Path `$keys -ErrorAction SilentlyContinue | Where-Object { [string]`$_.DisplayName -match `$pattern })'
-    if ($OlderThan) { $sel = (Get-OlderEntriesScriptBlock -OlderThan $OlderThan) + "`r`n" + '`$entries = @(`$all | Where-Object { Test-IcaOlder (Get-IcaEntryVersion `$_) `$older })' }
-    $sel = $sel.Replace('`$', '$')
-    return @"
+    $sel = if ($OlderThan) { (Get-OlderEntriesScriptBlock -OlderThan $OlderThan) + "`n" + '$old = { Test-IcaOlder (Get-IcaEntryVersion $_) $older }; $entries = @($machine | Where-Object $old); $userEntries = @($users | Where-Object { @($_.Entry | Where-Object $old).Count })' }
+    else { '$entries = @(Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue | Where-Object { [string]$_.DisplayName -match $pattern }); $userEntries = @(Get-IcaUserEntries)' }
+    return @'
 # Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.
-`$pattern = $Pattern
-# The PC's programs and (2.80.34) those installed for one user only, of the users signed in - as SYSTEM, HKCU is
-# SYSTEM's own, so their hives under HKEY_USERS.
-`$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-*\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
-$sel
-if (-not `$entries.Count) { Write-Output 'Not installed.'; exit 0 }
-`$fail = 0; `$reboot = 0
-foreach (`$entry in `$entries) {
-    if (`$entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}`$' -and [string]`$entry.UninstallString -match 'msiexec') {
-        `$p = Start-Process msiexec.exe -ArgumentList "/x `$(`$entry.PSChildName) /qn /norestart" -Wait -PassThru
-        if (`$p.ExitCode -in 1641, 3010) { `$reboot = `$p.ExitCode } elseif (`$p.ExitCode -notin 0, 1605 -and -not `$fail) { `$fail = `$p.ExitCode }
-        continue
-    }
-    `$cmd = if (`$entry.QuietUninstallString) { [string]`$entry.QuietUninstallString } else { [string]`$entry.UninstallString + ' /S' }
-    `$m = [regex]::Match(`$cmd, '^\s*"([^"]+)"\s*(.*)`$')
-    if (-not `$m.Success) { `$m = [regex]::Match(`$cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?`$') }
-    if (-not `$m.Success) { Write-Output "Can't read the uninstall command of `$(`$entry.DisplayName): `$cmd"; if (-not `$fail) { `$fail = 1 }; continue }
+$pattern = PATTERN_LIT
+# The PC's programs, and SYSTEM's own (only SYSTEM can write there): run as SYSTEM.
+$keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'Registry::HKEY_USERS\S-1-5-18\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+USER_ENTRIES
+function Get-IcaUninstallCommand($Entry) {
+    # @(program, arguments) that take -Entry off silently; $null when its command can't be read.
+    if ($Entry.PSChildName -match '^\{[0-9A-Fa-f-]{36}\}$' -and [string]$Entry.UninstallString -match 'msiexec') { return @('msiexec.exe', "/x $($Entry.PSChildName) /qn /norestart") }
+    $cmd = if ($Entry.QuietUninstallString) { [string]$Entry.QuietUninstallString } else { [string]$Entry.UninstallString + ' /S' }
+    $m = [regex]::Match($cmd, '^\s*"([^"]+)"\s*(.*)$')
+    if (-not $m.Success) { $m = [regex]::Match($cmd, '(?i)^\s*(.+?\.exe)(?:\s+(.*))?$') }
+    if (-not $m.Success) { return $null }
     # An Inno Setup uninstaller (unins000.exe - Git, Notepad++ ...) quite silent (2.80.61): its /SILENT or /S showed a window
     # or a message box nobody sees as SYSTEM, and it waited until Intune gave up.
-    `$a = `$m.Groups[2].Value; if (`$m.Groups[1].Value -match '(?i)\\unins\d{3}\.exe`$') { `$a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
-    `$p = Start-Process -FilePath `$m.Groups[1].Value -ArgumentList `$a -Wait -PassThru
-    if (`$p.ExitCode -in 1641, 3010) { `$reboot = `$p.ExitCode; continue }
-    # Inno Setup's and NSIS's uninstallers return at once and finish from a copy - up to five minutes for the entry to go.
-    for (`$i = 0; `$i -lt 60 -and (Test-Path -LiteralPath `$entry.PSPath); `$i++) { Start-Sleep -Seconds 5 }
-    if ((Test-Path -LiteralPath `$entry.PSPath) -and -not `$fail) { Write-Output "`$(`$entry.DisplayName) still installed after 5 minutes (its uninstaller ended with `$(`$p.ExitCode))."; `$fail = `$(if (`$p.ExitCode) { `$p.ExitCode } else { 1 }) }
+    $a = $m.Groups[2].Value; if ($m.Groups[1].Value -match '(?i)\\unins\d{3}\.exe$') { $a = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' }
+    return @($m.Groups[1].Value, $a)
 }
-if (`$fail) { exit `$fail }
-exit `$reboot
-"@
+function Wait-IcaEntryGone($Path, [int]$Rounds) {
+    # Inno Setup's and NSIS's uninstallers return at once and finish from a copy - five seconds a round for the entry to go.
+    for ($i = 0; $i -lt $Rounds -and (Test-Path -LiteralPath $Path); $i++) { Start-Sleep -Seconds 5 }
+    return -not (Test-Path -LiteralPath $Path)
+}
+SELECT_ENTRIES
+if (-not $entries.Count -and -not $userEntries.Count) { Write-Output 'Not installed.'; exit 0 }
+$fail = 0; $reboot = 0
+foreach ($entry in $entries) {
+    $run = Get-IcaUninstallCommand $entry
+    if (-not $run) { Write-Output "Can't read the uninstall command of $($entry.DisplayName)."; if (-not $fail) { $fail = 1 }; continue }
+    if ($run[0] -eq 'msiexec.exe') {
+        $p = Start-Process msiexec.exe -ArgumentList $run[1] -Wait -PassThru
+        if ($p.ExitCode -in 1641, 3010) { $reboot = $p.ExitCode } elseif ($p.ExitCode -notin 0, 1605 -and -not $fail) { $fail = $p.ExitCode }
+        continue
+    }
+    $p = if ([string]$run[1]) { Start-Process -FilePath $run[0] -ArgumentList $run[1] -Wait -PassThru } else { Start-Process -FilePath $run[0] -Wait -PassThru }
+    if ($p.ExitCode -in 1641, 3010) { $reboot = $p.ExitCode; continue }
+    if (-not (Wait-IcaEntryGone $entry.PSPath 60) -and -not $fail) { Write-Output "$($entry.DisplayName) still installed after 5 minutes (its uninstaller ended with $($p.ExitCode))."; $fail = $(if ($p.ExitCode) { $p.ExitCode } else { 1 }) }
+}
+# Installed for one user only: their own command with their own rights - a task for that user, run once, never elevated.
+foreach ($u in $userEntries) {
+    $run = Get-IcaUninstallCommand $u.Entry
+    if (-not $run) { Write-Output "Can't read the uninstall command of $($u.Entry.DisplayName) (installed for one user)."; if (-not $fail) { $fail = 1 }; continue }
+    $task = 'IntuneAppCatalog-Uninstall-' + [guid]::NewGuid().ToString('N')
+    try {
+        $act = if ([string]$run[1]) { New-ScheduledTaskAction -Execute $run[0] -Argument $run[1] } else { New-ScheduledTaskAction -Execute $run[0] }
+        $prn = New-ScheduledTaskPrincipal -UserId $u.Sid -LogonType Interactive -RunLevel Limited
+        $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+        [void](Register-ScheduledTask -TaskName $task -Action $act -Principal $prn -Settings $set -Force -ErrorAction Stop)
+        Start-ScheduledTask -TaskName $task -ErrorAction Stop
+        if (-not (Wait-IcaEntryGone $u.Path 60)) { Write-Output "$($u.Entry.DisplayName) (installed for one user) is still there after 5 minutes."; if (-not $fail) { $fail = 1 } }
+    }
+    catch { Write-Output "$($u.Entry.DisplayName) (installed for one user) couldn't be removed as that user: $($_.Exception.Message)"; if (-not $fail) { $fail = 1 } }
+    finally { Unregister-ScheduledTask -TaskName $task -Confirm:$false -ErrorAction SilentlyContinue }
+}
+if ($fail) { exit $fail }
+exit $reboot
+'@.Replace('USER_ENTRIES', (Get-UserEntriesScriptBlock)).Replace('SELECT_ENTRIES', $sel).Replace('PATTERN_LIT', $Pattern)
+}
+
+function Global:Get-UserEntriesScriptBlock {
+    # Pure (2.80.87): the lines a device script uses to list what is installed for one user only, of the people signed in
+    # (their registry is loaded): @{ Sid; Path; Entry } each - the user from where it was read. Needs $pattern. PowerShell 5.1.
+    return @'
+function Get-IcaUserEntries {
+    foreach ($h in @(Get-ChildItem -LiteralPath 'Registry::HKEY_USERS' -ErrorAction SilentlyContinue)) {
+        $sid = [string]$h.PSChildName
+        if ($sid -notmatch '^S-1-(5-21|12-1)-[\d-]+$') { continue }
+        foreach ($k in @(Get-ChildItem -LiteralPath "Registry::HKEY_USERS\$sid\Software\Microsoft\Windows\CurrentVersion\Uninstall" -ErrorAction SilentlyContinue)) {
+            $path = [string]$k.PSPath
+            $e = Get-ItemProperty -LiteralPath $path -ErrorAction SilentlyContinue
+            if ($e -and [string]$e.DisplayName -match $pattern) { [pscustomobject]@{ Sid = $sid; Path = $path; Entry = $e } }
+        }
+    }
+}
+'@
+}
+
+function Global:Update-RemovalAppScript {
+    # Pure (2.80.87): an Install.ps1 this app wrote for "Remove <program>" before 2.80.87 - it ran what a user's own list
+    # says as SYSTEM - as it is written now: the same program, the same version limit. '' when -Text isn't such a script.
+    param([string]$Text)
+    if ($Text -notmatch '(?m)^# Uninstalls every entry Windows lists for the program, silently\. Written by Intune App Catalog\.' -or $Text -match 'Get-IcaUserEntries') { return '' }
+    $lit = "'(?:[^'\u2018\u2019\u201A\u201B\r\n]|(['\u2018\u2019\u201A\u201B])\1)*'"
+    $p = [regex]::Match($Text, '(?m)^\$pattern = (?<v>' + $lit + ')\s*$'); if (-not $p.Success) { return '' }
+    $o = [regex]::Match($Text, "(?m)^\`$older = '(?<v>\d[0-9A-Za-z.+\-]*)'\s*$")
+    return (New-InstalledAppUninstallAllScript -Pattern $p.Groups['v'].Value -OlderThan $(if ($o.Success) { $o.Groups['v'].Value } else { '' }))
 }
 
 function Global:Get-ScriptAppTemplates {
@@ -2939,7 +3001,8 @@ function Global:Set-DetectionNamePattern {
     param([string]$Script, [string]$Pattern)
     $rx = [regex]"(?m)^\`$NamePattern = '(?:[^']|'')*'"
     if (-not $rx.IsMatch($Script)) { return $Script }
-    $line = "`$NamePattern = '" + $Pattern.Replace("'", "''") + "'"
+    # 2.80.87: every kind of single quote doubled (ConvertTo-PsLiteral), as where the line was first written.
+    $line = '$NamePattern = ' + (ConvertTo-PsLiteral $Pattern)
     return $rx.Replace($Script, { param($mm) $line }.GetNewClosure(), 1)
 }
 
@@ -2947,7 +3010,7 @@ function Global:Get-DetectionNamePattern {
     # Pure (sweep 2.80.15): the $NamePattern a managed detection script looks for - '' without one.
     param([string]$Script)
     $mm = [regex]::Match([string]$Script, "(?m)^\`$NamePattern = '((?:[^']|'')*)'")
-    if ($mm.Success) { return ($mm.Groups[1].Value -replace "''", "'") }
+    if ($mm.Success) { return ($mm.Groups[1].Value -replace "(['\u2018\u2019\u201A\u201B])\1", '$1') }
     return ''
 }
 
@@ -3674,6 +3737,8 @@ function Global:Get-ListedBaseName {
     #>
     param([string]$Name)
     $n = ([string]$Name).Trim(); $before = $null
+    # 2.80.87: a name comes from devices - one of thousands of blanks kept the patterns below busy for minutes.
+    if ($n.Length -gt 300) { $n = $n.Substring(0, 300).Trim() }
     # A dated build too (2.73.1): "Arctic Wolf Agent 2026-04_96" is "Arctic Wolf Agent" - a year, then month and build.
     while ($n -ne $before) { $before = $n; $n = ($n -replace '\s+\([^()]*\)\s*$', '' -replace '\s+v?\d+(\.\d+)+[\w\-.]*\s*$', '' -replace '\s+(19|20)\d{2}[-_.]\d{1,2}([-_.]\d+)*\s*$', '').Trim() }
     if (-not $n) { return ([string]$Name).Trim() }

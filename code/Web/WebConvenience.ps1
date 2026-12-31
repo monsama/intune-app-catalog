@@ -278,6 +278,9 @@ function Global:Get-WebAttention {
         if ($clash.Count) { & $add 'warn' "$(Format-Count ($clash.Count) 'pair') of language apps can reach the same PCs" ("$(@($clash | Select-Object -First 3) -join '; ') - neither excludes the other's group. Exclude the group of the one for fewer PCs in the other's assignment (its editor): a PC in both keeps the language set first, the other app stops there and fails on it.") 'do:openapp' @($clashApps) }
     }
     catch { $null = $_ }
+    # 2.80.87 (security): removal apps with the script from before - a problem, first in the list, until they are updated.
+    $oldRm = @(Get-WebOldRemovalApps $apps)
+    if ($oldRm.Count) { & $add 'err' "$(Format-Count ($oldRm.Count) 'removal app') with an unsafe script" ((@($oldRm | Select-Object -First 5 | ForEach-Object { [string]$_.App.appName }) -join ', ') + $(if ($oldRm.Count -gt 5) { ', ...' }) + " - written before 2.80.87, the script runs what a user's own list of programs says with the PC's highest rights: a user could give themselves those rights. Update them puts the new script in, then builds and sends.") 'do:removalscripts' @($oldRm | ForEach-Object { $_.App.appName }) }
     # Starter set script apps with newer scripts in this version (2.54.3) - mostly fixes (a clean-up that missed something):
     # said here, not only as the app's stage on the Apps page. Changed here since added: a warning - updating replaces that.
     $newer = @($apps | Where-Object { -not $_.wingetId } | ForEach-Object { $ss = Get-WebStarterScriptState $_; if ($ss -and -not $ss.current) { [pscustomobject]@{ Name = [string]$_.appName; Edited = ($ss.edited -eq $true) } } })

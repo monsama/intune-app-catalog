@@ -70,8 +70,11 @@ what, and the sign-out button says who is signed in.
 3. **Settings > Connection > Sign-in**: tick *Sign in with Microsoft*, name the Entra ID group whose members may
    sign in (e.g. `SG-Intune-Catalog-Admins`, or its object ID), *Save sign-in*.
 4. Sign out, then **Sign in with Microsoft** - to check that it works.
-5. Optional: untick *The admin password works too*. That is only possible from a session that was signed in with
-   Microsoft, so the new way in is proven before the old one closes.
+5. Optional: sign in with the admin password again and untick *The admin password works too*. That is only possible
+   once somebody has signed in with Microsoft (step 4), so the new way in is proven before the old one closes.
+
+Which group may sign in, and turning the admin password off, is up to who signs in with the admin password - a
+member of the group can't change either. Is the password off: a member turns it on again, then the admin signs in.
 
 Who is in the group is checked with Graph (app-only) at each sign-in, nested groups included - the app's
 `Group.Read.All` is enough. Someone outside the group gets a clear "not in the group" on the sign-in page, and the

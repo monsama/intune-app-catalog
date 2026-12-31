@@ -5,7 +5,8 @@
     result JSON (success/error) to OutputResultPath, and next to the package a record of what it holds.
 .DESCRIPTION
     Config: AppName, WingetId, Version, Url, Sha256, FileName, Script (Install-WingetPackage.ps1's text), Stage (the
-    folder it is put together in), Package (the .intunewin), Record (its .json), OutputResultPath.
+    folder it is put together in), Package (the .intunewin), Record (its .json), OutputResultPath, Download (2.80.87: the
+    server's own download functions as text - Invoke-WebHttpsGet and what it needs).
 #>
 param(
     [Parameter(Mandatory = $true)]
@@ -31,11 +32,12 @@ try {
     [void](New-Item -ItemType Directory -Path $Config.Stage -Force)
     $file = Join-Path $Config.Stage $Config.FileName
     Write-Host "  Downloading $($Config.Url)" -ForegroundColor Gray
-    $resp = Invoke-WebRequest -Uri $Config.Url -OutFile $file -UseBasicParsing -MaximumRedirection 5 -TimeoutSec 1800 -PassThru
-    # A redirect off https (a mirror on http) isn't taken.
-    $final = try { [string]$resp.BaseResponse.ResponseUri } catch { '' }
-    if (-not $final) { try { $final = [string]$resp.BaseResponse.RequestMessage.RequestUri } catch { $final = '' } }
-    if ($final -and $final -notmatch '^https://') { throw "The download was redirected off https ($final) - not used." }
+    # 2.80.87 (security): only from public addresses, each redirect checked too, always https, 4 GB at most - anyone can
+    # propose a manifest to winget, and its link could name an address in this server's own network.
+    if (-not $Global:App) { $Global:App = @{} }
+    if (-not (Get-Command Write-Log -ErrorAction SilentlyContinue)) { function Global:Write-Log([string]$Text) { Write-Host "  $Text" -ForegroundColor Gray } }
+    . ([scriptblock]::Create([string]$Config.Download))
+    [void](Invoke-WebHttpsGet -Uri $Config.Url -MaxBytes 4GB -OutFile $file -TimeoutSec 1800 -PublicOnly)
     $size = (Get-Item -LiteralPath $file).Length
     Write-Host "  $([Math]::Round($size / 1MB, 1)) MB" -ForegroundColor Gray
     $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToUpperInvariant()

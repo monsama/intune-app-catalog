@@ -537,7 +537,12 @@ function Test-McAfeeSigned([string]$Path) {
 function New-CleanupPrivateFolder([string]$Parent, [string]$Prefix) {
     # A new folder only SYSTEM and Administrators can change (2.38.66): what is downloaded or unpacked there can't be
     # swapped by another user between being checked and being run. Older ones (a run that stopped) go first.
-    foreach ($old in @(Get-ChildItem -LiteralPath $Parent -Directory -Filter "$Prefix*" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) })) { Remove-Item -LiteralPath $old.FullName -Recurse -Force -ErrorAction SilentlyContinue }
+    # 2.80.87 (security): only those SYSTEM or an administrator made, and never through a link - anybody can make a folder
+    # with such a name in ProgramData, with a link in it to one that must stay.
+    foreach ($old in @(Get-ChildItem -LiteralPath $Parent -Directory -Filter "$Prefix*" -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-1) })) {
+        $owner = try { (Get-Acl -LiteralPath $old.FullName -ErrorAction Stop).GetOwner([System.Security.Principal.SecurityIdentifier]).Value } catch { '' }
+        if ($owner -in 'S-1-5-18', 'S-1-5-32-544') { Remove-CleanupTree $old.FullName $null }
+    }
     $dir = Join-Path $Parent ($Prefix + [guid]::NewGuid().ToString('N'))
     $acl = New-Object System.Security.AccessControl.DirectorySecurity
     $acl.SetAccessRuleProtection($true, $false)

@@ -1736,6 +1736,17 @@ async function updateStarterScriptsAll(names) {
   toast(`Newer scripts put in: ${done.join(', ')}.${sendable.length ? ' Send to Intune builds and sends them.' : ''}`, false, sendable.length ? [{ label: 'Send to Intune', run: () => openDeploy(sendable) }] : []);
 }
 
+// 2.80.87: the removal apps' new script (Home) - the old ones go to Backups; those in Intune are built and sent after.
+async function updateRemovalScripts() {
+  const r = await api('/api/removal-update', {});
+  if (!r.ok) { toast(r.error, true); return; }
+  await loadApps(); if (typeof loadHome === 'function') loadHome();
+  const names = r.apps.map(a => a.name), send = r.apps.filter(a => a.hasAppId).map(a => a.name);
+  if (!names.length) { toast('Nothing left to update.'); return; }
+  if (send.length && await ask(`The new script is in: ${names.join(', ')}.\n\nIntune still has the old one. Build ${send.length === 1 ? 'the package' : 'their packages'} and send ${send.length === 1 ? 'it' : `the ${send.length}`} now?`, { ok: 'Build and send' })) { for (const n of send) buildSendNamed(n); return; }
+  toast(`The new script is in: ${names.join(', ')}.${send.length ? ' Intune still has the old one - Send to Intune builds and sends it.' : ''}`, false, send.length ? [{ label: 'Send to Intune', run: () => openDeploy(send) }] : []);
+}
+
 // ---------------------------------------------------------------- one app's page (2.40.0)
 // Everything about one app on one page: Overview (the side panel's facts and quick edits), Devices (Intune's install
 // state on each), Versions (releases and the catalog's earlier versions) and Test (its test group and how the install

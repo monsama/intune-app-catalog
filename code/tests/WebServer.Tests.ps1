@@ -1383,6 +1383,14 @@ try {
     $rmApp = Invoke-Api '/api/software-remove' @{ name = 'ZZ Leftover Tool' }
     $rmGet = if ($rmApp.ok) { (Invoke-Api '/api/app-get' @{ name = $rmApp.name }).app }
     Check ($rmApp.ok -and $rmApp.name -eq 'Remove ZZ Leftover Tool' -and [string]$rmGet.deploy.detection.script -match "Write-Output 'Removed'" -and -not (Invoke-Api '/api/software-remove' @{ name = '' }).ok) 'remove from devices (2.80.27): a script app named after the program, found once it is gone' "$($rmApp | ConvertTo-Json -Compress)"
+    # 2.80.87 (security): a removal app with the script from before - Home says so, one request puts today's in, the old one to Backups.
+    if ($rmApp.ok) {
+        $rmFile = Join-Path (Invoke-Api '/api/package-files' @{ name = $rmApp.name }).folder 'Install.ps1'; $rmToday = [System.IO.File]::ReadAllText($rmFile)
+        [System.IO.File]::WriteAllText($rmFile, "# Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.`r`n$([regex]::Match($rmToday, '(?m)^\$pattern = .*?(?=\r?$)').Value)`r`n`$keys = 'Registry::HKEY_USERS\S-1-*\Software'`r`nexit 0")
+        $rmHome = { @((Invoke-Api '/api/attention' @{ part = 'local' }).items | Where-Object { $_.go -eq 'do:removalscripts' }) | Select-Object -First 1 }
+        $rmSaid = & $rmHome; $rmUp = Invoke-Api '/api/removal-update' @{}; $rmAfter = & $rmHome
+        Check ($rmSaid -and $rmSaid.level -eq 'err' -and @($rmSaid.names) -contains $rmApp.name -and $rmUp.ok -and @($rmUp.apps.name) -contains $rmApp.name -and -not $rmAfter -and [System.IO.File]::ReadAllText($rmFile) -ceq $rmToday -and @(Get-ChildItem -LiteralPath $rmUp.backup -Recurse -Filter 'Install.ps1').Count -eq 1) 'removal apps (2.80.87): the unsafe script from before is said on Home and replaced, the old one kept' "$($rmUp | ConvertTo-Json -Depth 4 -Compress)"
+    }
     # 2.80.28: the check before sending - a script app has no NVD product and no groups yet (a note, not a problem).
     $rmCheck = if ($rmApp.ok) { Invoke-Api '/api/app-check' @{ name = $rmApp.name } }
     Check ($rmCheck.ok -and $rmCheck.level -eq 'ok' -and -not $rmCheck.cves -and @($rmCheck.checked) -contains 'detection' -and @($rmCheck.checked) -notcontains 'silent install' -and @($rmCheck.items | Where-Object { $_.level -eq 'info' -and $_.text -match 'No group' }).Count -eq 1 -and -not (Invoke-Api '/api/app-check' @{ name = 'ZZ No Such App' }).ok -and -not (Invoke-Api '/api/app-cve-now' @{ name = $rmApp.name }).ok) 'check before sending (2.80.28): a script app - detection, restart, dependencies looked at; no NVD product; no groups said as a note' ($rmCheck | ConvertTo-Json -Depth 5 -Compress)

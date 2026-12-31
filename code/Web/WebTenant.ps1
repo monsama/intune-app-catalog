@@ -864,6 +864,32 @@ function Global:Set-WebSoftwareLink {
     return @{ ok = $true; name = $name; app = $appName }
 }
 
+function Global:Get-WebOldRemovalApps {
+    # 2.80.87 (security): "Remove <program>" apps whose Install.ps1 is from before 2.80.87 - it ran the uninstall command a
+    # user's own list names as SYSTEM. @(@{ App; File; Text }) - Text: the script as it is written now.
+    param($Apps)
+    return @(foreach ($a in @($Apps | Where-Object { -not $_.wingetId -and [string]$_.appName -match '^Remove ' })) {
+        $f = Join-Path (Join-Path (Get-AppFolder -Kind Packages) (Get-SafeFileNameForApp -Name $a.appName)) 'Install.ps1'
+        if (-not (Test-Path -LiteralPath $f -PathType Leaf) -or (Test-WebPathThroughLink $f)) { continue }
+        $t = try { Update-RemovalAppScript ([System.IO.File]::ReadAllText($f)) } catch { '' }
+        if ($t) { @{ App = $a; File = $f; Text = $t } }
+    })
+}
+
+function Global:Update-WebRemovalApps {
+    # /api/removal-update (2.80.87): the new Install.ps1 into those apps' folders, the old ones to Backups. Build and send after.
+    $done = New-Object System.Collections.Generic.List[object]; $bk = ''
+    foreach ($o in @(Get-WebOldRemovalApps (Read-WebCatalogRecords).Apps)) {
+        if (-not $bk) { $bk = Join-Path (Get-AppFolder -Kind Backups -Create) ('removal-update_' + (Get-Date -Format 'yyyy-MM-dd_HHmmss')) }
+        $to = Join-Path $bk (Split-Path (Split-Path $o.File) -Leaf); [void](New-Item -ItemType Directory -Path $to -Force)
+        Copy-Item -LiteralPath $o.File -Destination $to -Force
+        [System.IO.File]::WriteAllText($o.File, (ConvertTo-CanonicalLineEndings $o.Text), (New-Object System.Text.UTF8Encoding($true)))
+        $done.Add([ordered]@{ name = [string]$o.App.appName; hasAppId = [bool]$o.App.appId })
+    }
+    if ($done.Count) { Write-Log "[OK] The removal script of this version is in: $(@($done | ForEach-Object { $_.name }) -join ', ') - the old ones are in $bk. Build and send them." }
+    return @{ ok = $true; apps = $done.ToArray(); backup = $bk }
+}
+
 function Global:Add-WebRemovalApp {
     <#
       Devices > Software > Remove from devices (2.80.27): a script app that takes one program off the devices it is

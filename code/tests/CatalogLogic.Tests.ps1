@@ -359,6 +359,8 @@ $testableFunctionNames = @(
     "Get-StarterAutoUpdate",
     "Get-ListedNameWithoutVersion",
     "Get-OlderEntriesScriptBlock",
+    "Get-UserEntriesScriptBlock",
+    "Update-RemovalAppScript",
     "ConvertTo-JsonStringArray",
     "ConvertTo-FriendlyGraphError",
     "Save-ScriptsToFolder",
@@ -4381,6 +4383,7 @@ $innoRun = {
     $script:started = New-Object System.Collections.Generic.List[string]
     & {
         function Get-ItemProperty { $List }
+        function Get-ChildItem { }
         function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:started.Add("$FilePath|$ArgumentList"); [pscustomobject]@{ ExitCode = 0 } }
         function Test-Path { $false }
         function Start-Sleep { }
@@ -4537,7 +4540,7 @@ $fake = @([pscustomobject]@{ DisplayName = '7-Zip 19.00 (x64 edition)'; DisplayV
 $oldRun = {
     param($Text, $Which)
     $t = $oldStub.Replace('WHICH', $Which) + "`n" + $Text.Replace('Get-ItemProperty -Path $keys -ErrorAction SilentlyContinue', '$fake')
-    $t = $t -replace 'Start-Process msiexec\.exe -ArgumentList "/x \$\(\$entry\.PSChildName\) /qn /norestart" -Wait -PassThru', '[pscustomobject]@{ ExitCode = 0 }; Write-Output "REMOVE $($entry.DisplayName)"'
+    $t = $t -replace 'Start-Process msiexec\.exe -ArgumentList (\$run\[1\]|"/x \$\(\$entry\.PSChildName\) /qn /norestart") -Wait -PassThru', '[pscustomobject]@{ ExitCode = 0 }; Write-Output "REMOVE $($entry.DisplayName)"'
     $f = Join-Path ([System.IO.Path]::GetTempPath()) ("ica-old-" + [guid]::NewGuid().ToString('N') + '.ps1'); [System.IO.File]::WriteAllText($f, $t)
     try { $o = & (Get-Process -Id $PID).Path -NoProfile -ExecutionPolicy Bypass -File $f 2>&1; "[$LASTEXITCODE] " + ($o -join ' | ') } finally { Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue }
 }
@@ -4905,7 +4908,7 @@ $uaErr = $null; [void][System.Management.Automation.Language.Parser]::ParseInput
 # Language: the sign-in step's old version read before the key is touched, the key made only when it is missing.
 $lgWas = $lpTxt.IndexOf('$was = Get-ItemProperty -LiteralPath $ActiveSetupKey')
 $lgOrder = $lgWas -gt 0 -and $lgWas -lt $lpTxt.IndexOf('New-Item -Path $ActiveSetupKey') -and $lpTxt.Contains('if (-not (Test-Path -LiteralPath $ActiveSetupKey)) { [void](New-Item -Path $ActiveSetupKey')
-Assert-True ($dkItems[0].outcome -eq 'devices known' -and $dkItems[1].outcome -eq 'devices' -and @($dkKinds | Where-Object { $_.kind -eq 'older build' -and @($_.names) -contains 'Z' }).Count -eq 1 -and $cpeDash -and $ccOk -and -not $rmSug -and $lkNext -and $lkNext.App -eq 'Pw Tool' -and -not @($uaErr).Count -and $uaTxt -match 'foreach \(\$entry in \$entries\)' -and $uaTxt.Contains('HKEY_USERS\S-1-*') -and (New-RemovedAppDetectionScript -DisplayName 'ZZ Tool').Contains('HKEY_USERS\S-1-*') -and $lgOrder) "Logic check (sweep 2.80.32): device lines known by their devices, CPE '-' matches nothing, --close inside --override isn't the option, no removal app suggested, a link finds the next version, removal takes every entry, the language step reads its version first" "$($dkItems | ForEach-Object { $_.outcome }) / $ccOk / $rmSug / $(@($uaErr).Count) / $lgOrder"
+Assert-True ($dkItems[0].outcome -eq 'devices known' -and $dkItems[1].outcome -eq 'devices' -and @($dkKinds | Where-Object { $_.kind -eq 'older build' -and @($_.names) -contains 'Z' }).Count -eq 1 -and $cpeDash -and $ccOk -and -not $rmSug -and $lkNext -and $lkNext.App -eq 'Pw Tool' -and -not @($uaErr).Count -and $uaTxt -match 'foreach \(\$entry in \$entries\)' -and $uaTxt.Contains('Get-IcaUserEntries') -and (New-RemovedAppDetectionScript -DisplayName 'ZZ Tool').Contains('HKEY_USERS\S-1-*') -and $lgOrder) "Logic check (sweep 2.80.32): device lines known by their devices, CPE '-' matches nothing, --close inside --override isn't the option, no removal app suggested, a link finds the next version, removal takes every entry, the language step reads its version first" "$($dkItems | ForEach-Object { $_.outcome }) / $ccOk / $rmSug / $(@($uaErr).Count) / $lgOrder"
 
 # Sweep 2.80.33: outdated = devices older than winget's newest; none when a device is newer (winget's listing lags).
 $odA = Get-SoftwareOutdated -Versions @(@{ version = '24.09'; devices = 3 }, @{ version = '25.01'; devices = 5 }) -WingetVersion '25.01'
@@ -4928,6 +4931,62 @@ Assert-True ((ConvertTo-ScriptRecord ($scInc | ConvertFrom-Json)).groupsIncomple
 # The registry template never empties a key that is there.
 $regTpl = [string]@(Get-ScriptAppTemplates -Name 'ZZ' -Version '1.0' | Where-Object { $_.id -eq 'settings' })[0].install
 Assert-True ($regTpl -match "if \(-not \(Test-Path -Path 'HKLM") "Script template (2.80.86): the registry key is made only when it isn't there (New-Item -Force empties it)"
+
+# 2.80.87 (security): Remove from devices - what a user's own list says never runs as SYSTEM: it runs as that user, not
+# elevated, whatever the entry says about where it is from. The script run with the registry and Windows' commands made up.
+$userSid = 'S-1-5-21-1-2-3-1001'
+$rmRun = {
+    param($Text, $Machine, $User)
+    $body = $Text -replace '(?m)^(\s*)exit ', '$1return '
+    $script:ran = New-Object System.Collections.Generic.List[string]
+    $script:gone = @{}
+    & {
+        $ErrorActionPreference = 'Stop'
+        function Get-ItemProperty {
+            param($Path, $LiteralPath)
+            if ($LiteralPath) { if ("$LiteralPath" -match 'HKEY_USERS') { return $User } else { return } }
+            $Machine; if ("$Path" -match 'HKEY_USERS\\S-1-\*') { $User }
+        }
+        function Get-ChildItem {
+            param($LiteralPath)
+            if ($LiteralPath -eq 'Registry::HKEY_USERS') { foreach ($s in 'S-1-5-18', '.DEFAULT', $userSid, "$($userSid)_Classes") { [pscustomobject]@{ PSChildName = $s; Name = "HKEY_USERS\$s"; PSPath = "Registry::HKEY_USERS\$s" } } }
+            elseif ($LiteralPath -match [regex]::Escape($userSid) -and $LiteralPath -notmatch '_Classes') { if ($User) { [pscustomobject]@{ PSChildName = 'zz'; PSPath = "$LiteralPath\zz" } } }
+        }
+        function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:ran.Add("SYSTEM $FilePath $ArgumentList"); [pscustomobject]@{ ExitCode = 0 } }
+        function New-ScheduledTaskAction { param($Execute, $Argument) "$Execute $Argument" }
+        function New-ScheduledTaskPrincipal { param($UserId, $LogonType, $RunLevel) "$UserId/$LogonType/$RunLevel" }
+        function New-ScheduledTaskSettingsSet { param([switch]$AllowStartIfOnBatteries, [switch]$DontStopIfGoingOnBatteries, $ExecutionTimeLimit) 'set' }
+        function Register-ScheduledTask { param($TaskName, $Action, $Principal, $Settings, [switch]$Force) $script:task = "$Principal $Action" }
+        function Start-ScheduledTask { param($TaskName) $script:ran.Add($script:task) }
+        function Unregister-ScheduledTask { param($TaskName, [bool]$Confirm) $script:ran.Add('task removed') }
+        function Test-Path { $false }
+        function Start-Sleep { }
+        . ([scriptblock]::Create($body))
+    } | Out-Null
+    @($script:ran)
+}
+$rmMachine = [pscustomobject]@{ DisplayName = 'ZZ Tool 2.0'; DisplayVersion = '2.0'; PSChildName = 'zz'; PSPath = 'Registry::HKEY_LOCAL_MACHINE\x'; UninstallString = '"C:\Program Files\ZZ\un.exe"' }
+$rmEvil = [pscustomobject]@{ DisplayName = 'ZZ Tool 1.0'; DisplayVersion = '1.0'; PSChildName = 'zz'; PSPath = 'Registry::HKEY_LOCAL_MACHINE\evil'; QuietUninstallString = 'C:\Users\u\evil.exe /x' }
+$rmEvilMsi = [pscustomobject]@{ DisplayName = 'ZZ Tool 1.0'; DisplayVersion = '1.0'; PSChildName = '{23170F69-40C1-2702-1900-000001000000}'; PSPath = 'x'; UninstallString = 'MsiExec.exe /X{x}' }
+$rmAllTxt = New-InstalledAppUninstallScript -DisplayName 'ZZ Tool' -ExeKind '' -All
+$rmOldTxt = New-InstalledAppUninstallScript -DisplayName 'ZZ Tool' -ExeKind '' -All -OlderThan '2.0'
+$rm1 = (& $rmRun $rmAllTxt $rmMachine $rmEvil) -join ' ; '; $rm2 = (& $rmRun $rmAllTxt $null $rmEvilMsi) -join ' ; '; $rm3 = (& $rmRun $rmOldTxt $rmMachine $rmEvil) -join ' ; '
+Assert-Equal "SYSTEM C:\Program Files\ZZ\un.exe /S ; $userSid/Interactive/Limited C:\Users\u\evil.exe /x ; task removed" $rm1 "Remove from devices (2.80.87): the PC's entry as SYSTEM, a user's own as that user - never as SYSTEM"
+Assert-Equal "$userSid/Interactive/Limited msiexec.exe /x {23170F69-40C1-2702-1900-000001000000} /qn /norestart ; task removed" $rm2 "Remove from devices (2.80.87): a product code from a user's own list isn't uninstalled as SYSTEM either"
+Assert-Equal "$userSid/Interactive/Limited C:\Users\u\evil.exe /x ; task removed" $rm3 "Remove an old copy (2.80.87): a user's own old entry as that user, the current one stays"
+# The script from before 2.80.87 is known, and written as today for the same program; today's isn't touched.
+$rmBefore = { param($Older) "# Uninstalls every entry Windows lists for the program, silently. Written by Intune App Catalog.`r`n`$pattern = $(ConvertTo-PsLiteral (Get-InstalledNamePattern "O'Brien Tool"))`r`n`$keys = 'Registry::HKEY_USERS\S-1-*\x'`r`n$(if ($Older) { "`$older = '$Older'`r`n" })exit 0" }
+Assert-Equal (New-InstalledAppUninstallScript -DisplayName "O'Brien Tool" -ExeKind '' -All) (Update-RemovalAppScript (& $rmBefore '')) "Update-RemovalAppScript: an old removal script, written as today"
+Assert-Equal (New-InstalledAppUninstallScript -DisplayName "O'Brien Tool" -ExeKind '' -All -OlderThan '3.1') (Update-RemovalAppScript (& $rmBefore '3.1')) "Update-RemovalAppScript: its version limit is kept"
+Assert-Equal '' "$(Update-RemovalAppScript $rmAllTxt)$(Update-RemovalAppScript 'exit 0')" "Update-RemovalAppScript: today's script and any other are left alone"
+# A detection's name pattern can't end its string, with whichever quote.
+$dnQ = [string][char]0x2019; $dnTxt = Set-DetectionNamePattern -Script "`$AppToDetect = 'x'`n`$NamePattern = 'old'`nexit 0" -Pattern "a$dnQ; Remove-Item C:\ #"
+$dnAst = [System.Management.Automation.Language.Parser]::ParseInput($dnTxt, [ref]$null, [ref]$null)
+Assert-True (-not @($dnAst.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] -and $n.GetCommandName() -eq 'Remove-Item' }, $true)).Count -and (Get-DetectionNamePattern $dnTxt) -ceq "a$dnQ; Remove-Item C:\ #") "Set-DetectionNamePattern (2.80.87): a typographic quote in a name doesn't end the string, and is read back"
+$lbTime = [System.Diagnostics.Stopwatch]::StartNew(); [void](Get-ListedBaseName ('a ' + ('1.1' * 20000) + '!'))
+Assert-True ($lbTime.ElapsedMilliseconds -lt 2000) "Get-ListedBaseName (2.80.87): a very long name from a device doesn't keep the server busy" "$($lbTime.ElapsedMilliseconds) ms"
+$igNow = @($setSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Setup.ImageGlassDefault' }).Count; $igFile = [regex]::Match($igTxt, '(?m)^\$XmlFile = .*').Value
+Assert-True ($igNow -eq 1 -and $igFile -match 'ProgramFiles' -and $igFile -notmatch 'ProgramData') "ImageGlass as default for HEIC (2.80.87): its associations file is where only administrators write"
 
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green

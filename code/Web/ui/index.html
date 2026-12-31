@@ -485,6 +485,7 @@
           <label class="chk"><input type="checkbox" id="siEntra">Sign in with Microsoft (Entra ID)</label>
           <label>Group whose members may sign in <span class="muted">(name or object ID)</span><input id="siGroup" autocomplete="off" spellcheck="false" autocorrect="off" autocapitalize="off" placeholder="e.g. SG-Intune-Catalog-Admins"></label>
           <label class="chk"><input type="checkbox" id="siPassword" checked><span>The admin password works too <span class="muted">(the way in when Entra ID can't be reached)</span></span></label>
+          <p class="hint" id="siAdminOnly" hidden>You are signed in with Microsoft: the group is chosen, and the admin password turned off, only by who signs in with that password.</p>
           <div class="entrarow">
             <span class="entralabel">Redirect URI on the app registration</span>
             <span class="inputrow"><input id="siRedirect" class="mono" readonly aria-label="Redirect URI"><button type="button" class="btn" id="btnSiCopy">Copy</button></span>

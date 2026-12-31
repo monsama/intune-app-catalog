@@ -394,6 +394,8 @@ function renderHome() {
     }],
     // 2.64.0: a pinned version winget no longer has - winget's newest released on the fast track (pilot for hours, then everyone).
     'do:releasegone': ['Release newest...', x => { const n = itemNames(x); if (n.length === 1) openRelease(n[0], { fast: true }); else { updFilter = 'available'; showView('updates'); renderUpdTiles(); renderUpdates(); } }],
+    // 2.80.87: "Remove <program>" apps with the script from before - the new one in, then built and sent in one go.
+    'do:removalscripts': ['Update them...', () => updateRemovalScripts()],
     // 2.80.15: names on devices the nightly run found - the same list as Releases > Release tools > Names on devices.
     'do:invnames': ['Use these names...', () => openInventoryNames()],
     'do:makeready': ['Prepare deployment...', x => makeReady(itemNames(x))], 'do:buildpkgs': ['Build them', x => { const n = itemNames(x); if (n.length) queueBuild(n, () => loadHome()); else showView('apps'); }], 'do:starterupdate': ['Update scripts...', x => updateStarterScriptsAll(itemNames(x))], 'do:aspackage': ['Send as package...', x => { const n = itemNames(x)[0]; if (n) sendAsPackage(n); }], 'do:openapp': ['Open it', x => { const n = itemNames(x)[0]; if (n) openAppPage(n, 'overview'); else showView('apps'); }], checks: ['Checks', () => showView('checks')],
