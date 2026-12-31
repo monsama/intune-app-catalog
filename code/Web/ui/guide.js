@@ -456,7 +456,6 @@ function apOverviewTidy(p, a, s) {
   const extra = [];
   if (ck) ck._extra = extra;
   const secs = [...facts.querySelectorAll(':scope > .psec')];
-  const foot = el('div', { class: 'apfoot' });
   for (const sec of secs) {
     const h = sec.querySelector(':scope > h3');
     if (h && h.textContent === 'In Intune') {
@@ -467,14 +466,6 @@ function apOverviewTidy(p, a, s) {
       }
       if (a.hasAppId && !extra.some(x => x[0] === 'Devices')) extra.push(['Devices', [el('button', { type: 'button', class: 'linkbtn', text: 'Show its devices', onclick: () => apJump('devices') })]]);
       sec.remove(); continue;
-    }
-    if (h && h.textContent === 'In Intune-before-2.80.83') {
-      h.textContent = 'Devices'; sec.classList.add('apdev');
-      for (const kv of [...sec.children]) if (['In Intune', 'Sent to Intune', 'Last check'].includes(kOf(kv))) foot.append(kv);
-      // 2.80.67: when each part was sent - the tooltip of In Intune, not a line of dates of its own.
-      const sent = [...foot.children].find(kv => kOf(kv) === 'Sent to Intune'), inI = [...foot.children].find(kv => kOf(kv) === 'In Intune');
-      if (sent && inI) { const v = (sent.querySelector(':scope > :not(.k)') || sent).textContent.trim(); inI.title = `Sent to Intune: ${v}`; inI.classList.add('apsent'); sent.remove(); }
-      if (sec.children.length < 2) sec.append(el('p', { class: 'muted', text: a.hasAppId ? 'Not read from Intune yet.' : 'Not in Intune yet - once it is sent, its devices show here.' }));
     }
     if (h && h.textContent === 'Assignments' && a.pilotVersion) {
       // Its pilot release is an app of its own in Intune, Required for the ring groups up to its ring.
@@ -488,7 +479,6 @@ function apOverviewTidy(p, a, s) {
       if (req) req.after(row); else sec.append(row);
     }
   }
-  if (foot.children.length) facts.after(foot);
   if (ck && ck._redraw) ck._redraw();
 }
 
@@ -602,7 +592,9 @@ async function fillAppCheck(a, box, pw) {
   if (!box.isConnected) return;
   box.removeAttribute('aria-busy');
   const head = el('h3', { text: 'Before sending' });
-  if (!r.ok) { box.replaceChildren(head, el('p', { class: 'muted', text: r.error })); return; }
+  // Sweep 2.80.83: the check couldn't run - its Devices row still shows (it was a tile of its own).
+  const exRow = ([k, v]) => el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...[].concat(v)), el('div', { class: 'act' }));
+  if (!r.ok) { box.replaceChildren(head, el('p', { class: 'muted', text: r.error }), (box._extra || []).length ? el('div', { class: 'ckrows' }, ...box._extra.map(exRow)) : ''); box._redraw = () => fillAppCheck(a, box, pw); return; }
   const word = { ok: ['ok', 'Looks fine'], warn: ['warn', 'Worth a look'], err: ['err', 'Problem'] }[r.level] || ['ok', 'Looks fine'];
   const fixBtn = i => i.fix === 'edit' ? el('button', { type: 'button', class: 'linkbtn', text: 'Edit...', onclick: () => openEditor(a.name) })
     : i.fix === 'delivery' && typeof changeDelivery === 'function' ? el('button', { type: 'button', class: 'linkbtn', text: 'Change delivery...', onclick: () => changeDelivery(a) }) : '';
@@ -614,7 +606,7 @@ async function fillAppCheck(a, box, pw) {
       if (v === null || v === undefined || v === false) return;
       const q = await api('/api/app-quick', { name: a.name, field: 'cpe', value: v.trim() });
       if (!q.ok) { toast(q.error, true); return; }
-      toast(q.cpe ? `Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.` : `${a.name} has no NVD product now.`); fillAppCheck(a, box);
+      toast(q.cpe ? `Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.` : `${a.name} has no NVD product now.`); fillAppCheck(a, box, pw);
   };
   // 2.80.83: the card's rows - a label column (Check, Uninstall password, Vulnerabilities), each in plain words, the long
   // list of known vulnerabilities folded away under its summary.

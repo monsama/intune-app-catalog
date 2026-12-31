@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.80.83
+
+- **Remove Cortex XDR works with Cortex XDR 9.** Its tamper protection refused msiexec ("Error 29000 ... Anti-Tampering is enabled") before it looked at the uninstall password. Now `cytool protect disable` turns it off first, with the same password given on its input (never on its command line or in the log), and `cytool protect query` confirms it:
+  - still on (a wrong password): nothing else is tried, and the log says to check the password;
+  - msiexec fails anyway: the protection is turned back on - the device doesn't stay unprotected;
+  - no cytool (Traps, older agents): msiexec with the password alone, as before.
+  - Apps already sent: take the newer scripts on its page, Build package and send it.
+- **Send to Intune is refused while its uninstall password isn't set** (Remove Cortex XDR) - every device would fail without it. Settings alone still go.
+- **An app's page: one part per tab.** The bar above is real tabs - Overview, Settings, Devices, Versions, Activity each show their own part (read when first opened), not one long page with every part under the Overview again.
+  - The Overview: the status card and two tiles, Version and Assignments, out to the right edge. The Devices tile is a row of the status card ("47 of 53 installed · 4 failed", a click opens the Devices tab); when Intune last checked is in its Check row; the App ID with Copy and Open in Intune is the last row of Settings.
+  - Test is a tab only while a test runs; Test on a device... above starts one.
+- **The status card as a table**: label, what it is, its button at the right edge - Check, Devices, Uninstall password, Vulnerabilities. The list of known vulnerabilities is folded under its row (Show all N).
+- **Uninstall password set right in its row** (was a dialog): typed hidden with Save, Cancel and Remove, and one word for where it stands - Not set, Not in the package, Not sent, Set. Settings has the same row under Installs, with Build package or Send to Intune beside it.
+- Assignments: the pilot groups in a box like the other groups; every group box reaches the tile's right edge.
+- Sweep: Set product... on the card kept the uninstall password row; a check that couldn't run still shows the Devices row.
+
 ## 2.80.82
 
 - **Vulnerabilities: no more decades-old CVEs for a current version.** An NVD entry that lists a product as `*` without a version range (the product as the platform of an add-on or plug-in, or old entries with no version known) no longer counts as "every version" - Firefox 161.0.1 was shown CVE-2009-2469 ("before 3.0.12") and other ones from 2007-2011. Entries with a range or an exact version count as before; a CVE fixed in the next release still shows.

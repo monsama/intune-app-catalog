@@ -282,6 +282,9 @@ function Global:Start-WebDeploy {
     # Install and detection scripts at different versions (2.54.5): refused here too - Send settings, Replace package and
     # a send started without the plan would otherwise put it in Intune all the same.
     if ($unc -and -not (Test-StoreProductId ([string]$a.wingetId)) -and ($vm = Get-WebScriptVersionMismatch $a)) { return @{ ok = $false; error = "$($a.appName): $vm" } }
+    # 2.80.83: an app that needs an uninstall password (Remove Cortex XDR) isn't sent without one - every device would fail.
+    # Settings only (metadataOnly) still go: the package in Intune stays as it is.
+    if (-not $Data.metadataOnly -and ($pwState = Get-WebUninstallPasswordState $a) -and -not $pwState.set) { return @{ ok = $false; error = "$($a.appName) needs its uninstall password before it is sent - every device would fail without it. Set it on its page (Uninstall password), Build package, then send it." } }
     # A Microsoft Store app: created (or updated) as Intune's own Store type - the Store installs and updates it.
     if (Test-StoreProductId ([string]$a.wingetId)) {
         if ($Data.metadataOnly -and -not $a.appId) { return @{ ok = $false; error = "$name isn't in Intune yet - send it first." } }

@@ -1298,6 +1298,9 @@ try {
     $cxEmpty = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; password = '  ' } }
     $cxClear = if ($cxName) { Invoke-Api '/api/app-uninstall-password' @{ name = $cxName; clear = $true } }
     Check (-not $cxOther.ok -and -not $cxEmpty.ok -and $cxClear.ok -and -not (Test-Path -LiteralPath $cxPwFile) -and -not (Invoke-Api '/api/app-get' @{ name = $cxName }).uninstallPassword.set -and $null -eq (Invoke-Api '/api/app-get' @{ name = $clName }).uninstallPassword) 'Remove Cortex XDR (2.80.81): other apps take no password, an empty one is refused, clear takes it out' "$($cxOther | ConvertTo-Json -Compress) $($cxEmpty | ConvertTo-Json -Compress)"
+    # 2.80.83: without its password it isn't sent - every device would fail; settings alone (metadataOnly) aren't held back by it.
+    $cxSend = if ($cxName) { Invoke-Api '/api/deploy-start' @{ name = $cxName } }
+    Check (-not $cxSend.ok -and $cxSend.error -match 'needs its uninstall password') 'Remove Cortex XDR (2.80.83): Send to Intune is refused while its uninstall password is not set' "$($cxSend | ConvertTo-Json -Compress)"
     if ($cxName) { [void](Invoke-Api '/api/app-remove' @{ name = $cxName }) }
     $clStarter = Invoke-Api '/api/package-list' @{ starter = $true }
     Check (@($clStarter.items | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.HP' -and $_.inCatalog -eq $clName }).Count -eq 1) 'clean-up apps: the starter set says it is in the catalog'
