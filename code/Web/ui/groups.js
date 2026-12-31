@@ -1168,12 +1168,13 @@ const swCmp = {
   publisher: (a, b) => (a.publisher || '\uffff').localeCompare(b.publisher || '\uffff', undefined, { sensitivity: 'base' }),
   devices: (a, b) => a.devices - b.devices,
   versions: (a, b) => a.versions.length - b.versions.length,
+  winget: (a, b) => (a.outdated || 0) - (b.outdated || 0),
   risk: (a, b) => ((a.cve && a.cve.max) || 0) - ((b.cve && b.cve.max) || 0) || ((a.cve && a.cve.devices) || 0) - ((b.cve && b.cve.devices) || 0),
   app: (a, b) => (a.app || '\uffff').localeCompare(b.app || '\uffff', undefined, { sensitivity: 'base' }),
 };
 for (const th of document.querySelectorAll('.swtable th[data-swsort]')) th.querySelector('button').addEventListener('click', () => {
   const k = th.dataset.swsort;
-  if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions' || k === 'risk'; }
+  if (swSort === k) swDesc = !swDesc; else { swSort = k; swDesc = k === 'devices' || k === 'versions' || k === 'winget' || k === 'risk'; }
   drawSoftware();
 });
 let swPending = null, swSeq = 0;
@@ -1181,7 +1182,7 @@ async function openSoftware(fresh) {
   // 2.80.38: a view of Apps of its own (Apps | Releases | Software | Checks) - opened there first.
   if ($('viewSoftware').hidden) { if (fresh) swAll = null; showView('software'); return; }
   if (swAll && !fresh) { drawSoftware(); return; }
-  skeleton($('swRows'), 5, 6);
+  skeleton($('swRows'), 5, 7);
   // 2.80.63: one read at a time - it goes on when you leave the page; coming back waits for that one (it started a
   // second read, and the wait from the start).
   if (!swPending || fresh) { const p = api('/api/software', { fresh: !!fresh, kept: !fresh }); swPending = p; p.finally(() => { if (swPending === p) swPending = null; }); }
@@ -1189,7 +1190,7 @@ async function openSoftware(fresh) {
   const mine = ++swSeq, r = await swPending;
   if (mine !== swSeq || $('viewSoftware').hidden) return;   // left meanwhile: the server keeps it (an hour) - back here it is there at once
   // Not connected (sweep 2.80.38): said as Devices says it, not as an error.
-  if (!r.ok) { const off = !devConnected(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: off ? 'muted' : 'formerror', text: off ? 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' : r.error }))); return; }
+  if (!r.ok) { const off = !devConnected(); $('swRows').replaceChildren(el('tr', {}, el('td', { colspan: 7, class: off ? 'muted' : 'formerror', text: off ? 'The software on your devices is read from Intune once the connection is set up (Settings > Connection).' : r.error }))); return; }
   swAll = r.items || []; swWinget = !!r.wingetRead;
   $('swNote').textContent = `${nWord(swAll.length, 'program')} on your Windows devices${r.truncated ? ' (the first ones Intune listed - there are more)' : ''}, read ${r.at ? fmtWhen(r.at) : 'now'}${r.stale ? ' - reading it anew from Intune...' : ''}. Intune renews a device's inventory about once a week and after a restart - not live.`;
   drawSoftware();
@@ -1232,16 +1233,15 @@ function drawSoftware() {
     const open = swOpen === x.name;
     out.push(el('tr', { class: 'swrow' + (open ? ' open' : ''), tabindex: '0', title: 'Show its versions and the devices they are on', onclick: () => { swOpen = open ? '' : x.name; drawSoftware(); }, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); swOpen = open ? '' : x.name; drawSoftware(); } } },
       el('td', { class: 'wrapany', text: x.name }), el('td', { class: 'wrapany muted' }, swPub(x.publisher)), el('td', { text: String(x.devices) }),
-      // 2.80.61: one line, centred - the pill sat 1.5px (Windows: 3px) below the words beside it.
-      el('td', {}, el('span', { class: 'vline' }, x.versions.length === 1 ? swVer(x.versions[0].version) : el('span', { text: `${x.versions.length} versions` }),
-        // 2.80.27: winget has a newer one - on how many devices it is older.
-        x.outdated > 0 ? el('span', { class: 'pill warn devmark', text: `${x.winget.version} in winget`, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : '')),
+      el('td', {}, x.versions.length === 1 ? swVer(x.versions[0].version) : el('span', { text: `${x.versions.length} versions` })),
+      // 2.80.27: winget has a newer one - on how many devices it is older. 2.80.85: in a column of its own.
+      el('td', {}, x.outdated > 0 ? el('span', { class: 'pill warn', text: x.winget.version, title: `winget has ${x.winget.version} (${x.winget.id}) - ${nWord(x.outdated, 'device')} on an older version. Add it to the catalog (managed updates) to keep it current.` }) : ''),
       el('td', {}, swRisk(x)),
       el('td', {}, x.app ? el('button', { type: 'button', class: 'linkbtn', text: x.app, title: `${x.app} - ${swHowText[x.how] || 'by its name'}`, onclick: e => { e.stopPropagation(); openAppPage(x.app, 'overview'); } })
         : x.suggest ? el('span', { class: 'muted swsug', text: `looks like ${x.suggest}?`, title: 'Open the row to link it' }) : '')));
-    if (open) out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 6 }, swDetail(x))));
+    if (open) out.push(el('tr', { class: 'swdetail' }, el('td', { colspan: 7 }, swDetail(x))));
   }
-  $('swRows').replaceChildren(...(out.length ? out : [el('tr', {}, el('td', { colspan: 6, class: 'muted', text: swAll.length ? 'Nothing matches.' : 'Intune lists no software yet.' }))]));
+  $('swRows').replaceChildren(...(out.length ? out : [el('tr', {}, el('td', { colspan: 7, class: 'muted', text: swAll.length ? 'Nothing matches.' : 'Intune lists no software yet.' }))]));
 }
 // Sweep 2.80.33: an open row - its versions (newest first, a bar for how many devices, which are older than winget's)
 // beside a card with what is known about it and what can be done; with many versions, the first five and "Show all".
