@@ -768,18 +768,21 @@ function Global:Get-WebJobPoll {
                 if ($response.result -and $response.result.success) {
                     foreach ($n in @($job.HistoryApps)) { Add-WebHistoryEntry -App $n -Kind 'intune' -Text ([string]$job.Mode) -Source $(if ($job.HistorySource) { [string]$job.HistorySource } else { 'This app' }) }
                 }
+                # Kept for the other pages before the lock goes (2.80.86: one that waited for it was told the step had ended,
+                # without what came after - it missed the next step).
+                if (-not $Global:App.WebJobsDone) { $Global:App.WebJobsDone = [hashtable]::Synchronized(@{}) }
+                $Global:App.WebJobsDone[$id] = @{ Result = $response.result; After = $done; At = (Get-Date) }
                 return @{ finished = $true; after = $done }
             }
             # The catalog lock couldn't be had (Invoke-WithCatalogLock gave up): not finished yet - the next poll tries again.
             if ($after -and $after.ok -eq $false -and $null -eq $after.finished) { $response.done = $false }
+            if ($after -and $false -eq $after.finished) { return (Get-WebJobPoll $Data) }   # another page's poll finished it meanwhile
             if ($after.finished) {
                 Remove-WebJobRecord -Id $id
                 if ($job.BusyApp) { Exit-WebAppBusy $job.BusyApp }
                 Complete-WebSyncAfterFlow $after.after
                 if ($null -ne $after.after) { $response.after = $after.after }
-                if (-not $Global:App.WebJobsDone) { $Global:App.WebJobsDone = [hashtable]::Synchronized(@{}) }
                 foreach ($k in @($Global:App.WebJobsDone.Keys)) { if (((Get-Date) - $Global:App.WebJobsDone[$k].At).TotalMinutes -gt 10) { $Global:App.WebJobsDone.Remove($k) } }
-                $Global:App.WebJobsDone[$id] = @{ Result = $response.result; After = $response.after; At = (Get-Date) }
                 Remove-Item -LiteralPath (@($job.Cleanup) + $job.Log + @($job.Result | Where-Object { $_ })) -Force -ErrorAction SilentlyContinue
                 Write-Log "$(if ($response.result -and $response.result.success) { '[OK]' } else { '[WARN]' }) Finished: $($job.Mode)."
             }

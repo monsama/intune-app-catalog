@@ -179,6 +179,8 @@ function profDefaultOptions(pickName) {
 }
 function fillProfiles(p) {
   fillProfileSelect($('aProfile'), 'Apply a profile...'); fillProfileSelect($('adProfile'), '(none)');
+  // Rows being changed and not saved yet stay (2.80.86) - they are drawn anew, so putting their values back can't do it.
+  if ($('profRows').closest('.card').dataset.dirty) return;
   $('profRows').replaceChildren(...((p && p.profiles) || []).map(profRow)); if (!$('profRows').children.length) $('profRows').append(profRow({}));
   profDefaultOptions((p && p.defaultProfile) || ''); }
 $('profRows').addEventListener('input', e => { if (e.target.matches('input[aria-label="Profile name"]')) profDefaultOptions(); });

@@ -891,7 +891,7 @@ function Global:Update-WebMarkerVersion {
         $file = Join-Path $folder $leaf
         if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
         try {
-            $r = Set-MarkerScriptVersion -Text (Get-Content -LiteralPath $file -Raw -Encoding UTF8) -Version $Version
+            $r = Set-MarkerScriptVersion -Text (Read-WebScriptText $file) -Version $Version
             if ($r.Changed) { [System.IO.File]::WriteAllText($file, $r.Text, (New-Object System.Text.UTF8Encoding($true))); $changed.Add($leaf) }
         }
         catch { Write-Log "[WARN] $Name`: couldn't bring $leaf to $Version - $($_.Exception.Message)" }

@@ -1,5 +1,29 @@
 # Changelog
 
+## 2.80.86
+
+A bug check of the whole app - the pages, the server, the steps it runs, the scripts for the devices and the server.
+
+- **Settings can't be lost by a full disk.** They were written straight into the file; cut off, the next start began with the defaults - connection, sign-in and rules gone. Now written beside it and moved over. A file that can't be read is said in the log, and a copy of it kept.
+- **backup.sh keeps the backup there until the new one is written.** Those older than 14 days went first: a failed backup after three weeks left none. **update.sh goes back to the version before** also when the new one can't be started at all.
+- **An answer that arrives late no longer lands on the wrong app.** With another app opened meanwhile, its groups, uninstall state, editor fields, icon, winget details, older devices or script status could show for this one - and Send, Delete and Save worked with them. A device put in a group: the one it was asked for.
+- **Retire: Finish is offered only once no device has the app.** "Uninstall pending" counted as removed, and devices without a clear answer as gone. The nightly clean-up leaves an app being retired alone, and no device is put in a group that uninstalls it.
+- **Older devices:** a device that couldn't be taken out of the group is tried again the next night - it was forgotten and stayed in. One app that can't be sent no longer holds up the others.
+- **Settings: a save keeps what isn't saved yet in the other cards**, and Security saves a new NVD key together with the ticks beside it - the ticks were lost. Connection and Sign-in no longer say "Unsaved changes" after a save.
+- Groups: removing a member or an assignment keeps who is still to be added, and the description typed.
+- Apps: a version being typed in the list stays when the list is drawn again; sorted by status, names with a digit at the start are in their own stage.
+- Uninstalls: a list that couldn't be read says so and is read again, instead of "No uninstalls".
+- Add: a PSADT app closed with an error although it was added; a second script app started with the first one's scripts.
+- **Platform scripts:** the groups are checked before the script is made (a wrong name left a second script at each try), two groups of the same name are refused, and an excluded group no longer comes back as an assigned one in a local copy.
+- **Build package for several apps:** one with a comma in its name was left out and the build called done; a package is always named after its folder, so an older one is never sent in its place.
+- Certificate added or removed: the ones there are read with their content first; when Graph doesn't give it, nothing is changed.
+- Deleting an app from Intune clears its links to other apps first.
+- A script written in the old Windows encoding keeps its umlauts; times from Intune are in the server's time zone everywhere; a winget version published again with another file is read again; the detection of apps like PowerShell 7 is recognized as the app's own again.
+- The "Set registry values" script makes the key only when it isn't there - with other values in it, those were lost. **Scripts already made from it keep the old line**: on the app's Scripts, put the New-Item line in `if (-not (Test-Path ...)) { }`.
+- Test connection with another tenant's values never takes the app's other requests there. Two changes at once to a known problem or a product name are both kept. A step followed in two tabs shows its next step in both.
+- deploy.sh takes several names (ICA_HOST with commas) and says the image that is running; `ICA_ALLOW_PFX_EXPORT` in .env reaches the app.
+- A new test suite, Steps: the step scripts against a made-up Graph, the server's scripts against a made-up docker.
+
 ## 2.80.85
 
 - **Software on your devices: winget's newer version has its own column**, Newer in winget - it was a label behind the versions. A click on its header sorts by how many devices have an older version.

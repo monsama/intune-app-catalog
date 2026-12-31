@@ -4913,6 +4913,22 @@ $odB = Get-SoftwareOutdated -Versions @(@{ version = '26.218.1108.0006'; devices
 $odC = Get-SoftwareOutdated -Versions @(@{ version = '2.0'; devices = 4 }) -WingetVersion ''
 Assert-True ($odA.Outdated -eq 3 -and -not $odA.Lags -and $odB.Outdated -eq 0 -and $odB.Lags -and $odC.Outdated -eq 0) "Outdated (sweep 2.80.33): devices older than winget's newest counted; none when devices are ahead of winget's listing" "$($odA.Outdated) $($odB.Outdated) $($odB.Lags)"
 
+# 2.80.86 (bug check): a device on its way isn't gone; one that reports nothing clear keeps the retirement open.
+$rpPend = Get-RetireProgress @([pscustomobject]@{ State = 'Uninstall pending' }, [pscustomobject]@{ State = 'Uninstalled' })
+$rpUnk = Get-RetireProgress @([pscustomobject]@{ State = 'Pending' }, [pscustomobject]@{ State = 'Unknown' })
+Assert-True (-not $rpPend.done -and $rpPend.removed -eq 1 -and $rpPend.other -eq 1 -and -not $rpUnk.done -and $rpUnk.text -notlike 'Gone*') "Retire progress (2.80.86): 'Uninstall pending' isn't removed, and pending devices aren't 'Gone from all'"
+$ugPend = Get-UninstallGroupProgress -Rows @([pscustomobject]@{ DeviceName = 'PC1'; State = 'Uninstall pending' }) -Members @(@{ Kind = 'device'; Name = 'PC1' })
+Assert-True ($ugPend.removed -eq 0 -and $ugPend.pending -eq 1) "Uninstall group (2.80.86): 'Uninstall pending' counts as pending"
+# A name ending in its major version comes back from its pattern - and stays recognized as the app's own detection.
+foreach ($n in 'PowerShell 7', 'Microsoft Windows Desktop Runtime 10', 'Notepad++') { Assert-Equal $n (ConvertFrom-InstalledNamePattern (Get-InstalledNamePattern $n)) "ConvertFrom-InstalledNamePattern (2.80.86): '$n' back from its pattern" }
+# A local copy of a script says when its groups aren't all of its assignments - and a plain one is written as before.
+$scInc = ConvertTo-SingleScriptJson (@{ id = 's1'; displayName = 'S'; scriptContent = 'x'; assignedGroups = @('G1'); groupsIncomplete = $true })
+$scAll = ConvertTo-SingleScriptJson (@{ id = 's1'; displayName = 'S'; scriptContent = 'x'; assignedGroups = @('G1') })
+Assert-True ((ConvertTo-ScriptRecord ($scInc | ConvertFrom-Json)).groupsIncomplete -and $scAll -notmatch 'groupsIncomplete' -and -not (ConvertTo-ScriptRecord ($scAll | ConvertFrom-Json)).groupsIncomplete) "Script copies (2.80.86): incomplete groups are kept as such, a plain one has no such line"
+# The registry template never empties a key that is there.
+$regTpl = [string]@(Get-ScriptAppTemplates -Name 'ZZ' -Version '1.0' | Where-Object { $_.id -eq 'settings' })[0].install
+Assert-True ($regTpl -match "if \(-not \(Test-Path -Path 'HKLM") "Script template (2.80.86): the registry key is made only when it isn't there (New-Item -Force empties it)"
+
 if ($script:failures.Count -eq 0) {
     Write-Host "PASSED: $($script:passCount) assertion(s), 0 failure(s)." -ForegroundColor Green
     exit 0

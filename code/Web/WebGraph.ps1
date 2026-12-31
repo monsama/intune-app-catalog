@@ -220,7 +220,10 @@ function Global:Invoke-WebGraph {
             Import-WebGraphModule
             $ctx = Get-MgContext -ErrorAction SilentlyContinue
             $thumb = $Global:App.GraphCertificateThumbprint
-            if ($null -eq $ctx -or $ctx.AuthType -ne 'AppOnly' -or $ctx.ClientId -ne $Global:App.GraphClientId -or ($thumb -and $ctx.CertificateThumbprint -and $ctx.CertificateThumbprint -ne $thumb)) {
+            # Another tenant (2.80.86: Test connection with other values signs in there for a moment). As IDs only - a name isn't compared.
+            $tid = [guid]::Empty; $ctxTid = [guid]::Empty
+            $otherTenant = $ctx -and [guid]::TryParse([string]$Global:App.GraphTenantId, [ref]$tid) -and [guid]::TryParse([string]$ctx.TenantId, [ref]$ctxTid) -and $tid -ne $ctxTid
+            if ($null -eq $ctx -or $ctx.AuthType -ne 'AppOnly' -or $ctx.ClientId -ne $Global:App.GraphClientId -or $otherTenant -or ($thumb -and $ctx.CertificateThumbprint -and $ctx.CertificateThumbprint -ne $thumb)) {
                 # Said when slow (2.79.5): a sign-in that hangs left pages loading with nothing in the log.
                 $cw = [System.Diagnostics.Stopwatch]::StartNew()
                 Connect-MgGraph -TenantId $Global:App.GraphTenantId -ClientId $Global:App.GraphClientId -CertificateThumbprint $thumb -NoWelcome -ErrorAction Stop

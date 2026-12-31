@@ -14,9 +14,9 @@ KEEP="${ICA_BACKUP_KEEP:-5}"
 mkdir -p backup; chmod 700 backup
 name="intune-app-catalog-$(date +%Y%m%d-%H%M%S).tar.gz"
 
-# Older than 14 days: gone first. The newest KEEP stay - old ones beyond that go after the new one is written
-# (2.38.61: they went before, so with ICA_BACKUP_KEEP=1 a failed backup left none), or earlier only to make room.
-find backup -name 'intune-app-catalog-*.tar.gz*' -mtime +14 -delete
+# The newest KEEP stay - old ones beyond that, and the ones older than 14 days, go after the new one is written
+# (2.38.61: they went before, so with ICA_BACKUP_KEEP=1 a failed backup left none), or earlier only to make room. 2.80.86: the
+# ones older than 14 days too - they went first, so after three weeks without an update a failed backup left none.
 prune() { ls -1t backup/intune-app-catalog-*.tar.gz 2>/dev/null | tail -n +"$1" | while read -r old; do rm -f -- "$old" "$old.sha256"; done; }
 
 # Enough room? What goes in (without the rebuildable packages and tmp/), against what the disk has free.
@@ -42,4 +42,5 @@ docker run --rm -v intune-app-catalog-data:/data:ro -v "$PWD/backup":/b alpine:3
 trap - ERR INT
 # Written and checked: now the old ones beyond the newest KEEP go.
 prune "$(( KEEP + 1 ))"
+find backup -name 'intune-app-catalog-*.tar.gz*' -mtime +14 -delete
 echo "[INFO]  backup/$name ($(du -h "backup/$name" | cut -f1); the newest $KEEP are kept)"

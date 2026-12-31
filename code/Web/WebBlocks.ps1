@@ -134,9 +134,10 @@ function Global:Read-WebScriptText {
     # A script as text: UTF-8 (with or without a BOM) - or, when it isn't valid UTF-8, Windows' ANSI code page (an older script with umlauts), never replacement characters.
     param([string]$Path)
     $bytes = [System.IO.File]::ReadAllBytes($Path)
+    if ($bytes.Length -ge 2 -and (($bytes[0] -eq 0xFF -and $bytes[1] -eq 0xFE) -or ($bytes[0] -eq 0xFE -and $bytes[1] -eq 0xFF))) { return [System.IO.File]::ReadAllText($Path) }   # UTF-16
     $start = if ($bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF) { 3 } else { 0 }
     try { return (New-Object System.Text.UTF8Encoding($false, $true)).GetString($bytes, $start, $bytes.Length - $start) }
-    catch { return [System.Text.Encoding]::Default.GetString($bytes) }
+    catch { return (Get-WebAnsiEncoding).GetString($bytes) }   # 2.80.86: not Encoding.Default - that is UTF-8 on the server
 }
 
 function Global:Get-WebTextHash {

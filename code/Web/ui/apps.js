@@ -453,7 +453,7 @@ function sortValue(a, k) {
   // Installed (2.39.0): failed first when sorted down, then by how many have it.
   if (k === 'installed') { const c = instCounts && instCounts[a.name]; return c ? c.failed * 100000 + c.installed : -1; }
   // The stage column sorts by stage (the order an app goes through), not by its status text.
-  if (k === 'status') { const order = ['busy', 'tenant', 'scripts', 'look', 'rebuild', 'pkgsend', 'unsent', 'draft', 'msapp', 'retire', 'ready', 'pilot', 'everyone']; const i = order.indexOf(stageOf(a).key); return String(i < 0 ? 9 : i) + (a.name || '').toLowerCase(); }
+  if (k === 'status') { const order = ['busy', 'tenant', 'scripts', 'look', 'rebuild', 'pkgsend', 'unsent', 'draft', 'msapp', 'retire', 'ready', 'pilot', 'everyone']; const i = order.indexOf(stageOf(a).key); return `${i < 0 ? 9 : i} ${(a.name || '').toLowerCase()}`; }   // 2.80.86: apart - stage 12's 7-Zip was read as 127
   return String(a[k] || '').toLowerCase();
 }
 // The search box: words match names and Winget IDs; group:text (or group:"two words") the apps assigned to a group whose name contains it.
@@ -463,6 +463,10 @@ function parseSearch(raw) {
   return { text: raw.replace(groupRe, ' ').trim().toLowerCase(), groups };
 }
 function renderApps() {
+  // 2.80.86: a version being typed in the list stays - the list is drawn once it is saved or left (an answer that arrived
+  // meanwhile redrew it, and what was typed was gone).
+  const typing = document.activeElement;
+  if (typing && typing.classList.contains('vinput') && !typing.dataset.done && $('gridBody').contains(typing)) return;
   renderViewChips();
   if (typeof updSegCount === 'function') updSegCount();
   const { text: q, groups: gq } = parseSearch($('search').value);
@@ -675,7 +679,8 @@ $('oSuite').addEventListener('change', () => officeSuiteLock('oSuite', 'data-oap
 async function officeFromIntune() {
   const row = apps.find(a => a.name === editingName);
   if (!row || !row.hasAppId || row.office) return;
-  const r = await api('/api/office-from-intune', { name: editingName });
+  const mine = editorOpened, r = await api('/api/office-from-intune', { name: editingName });
+  if (mine !== editorOpened) return;
   if (editorSrc !== 'office') return;
   if (r.ok && r.found) { fillOffice(r.office); toast(`${editingName}'s Microsoft 365 settings were read from Intune - change what you need, then Save.`); }
   else if (r.ok && r.type) toast(`${editingName} is a ${r.type} in Intune - it can't become Microsoft 365 Apps in place. Clear its App ID to create Microsoft 365 Apps as a new app.`, true);
@@ -1120,7 +1125,8 @@ $('aIconFile').addEventListener('change', async () => {
   try { setEditorIcon(await readIconFile(f), 'set'); } catch (e) { toast(e.message, true); }
 });
 $('btnIconIntune').addEventListener('click', async () => {
-  const r = await api('/api/app-icon-intune', { name: editingName });
+  const mine = editorOpened, r = await api('/api/app-icon-intune', { name: editingName });
+  if (mine !== editorOpened) return;
   if (!r.ok) { toast(r.error, true); return; }
   setEditorIcon(r.icon, 'set'); toast('Took the icon from Intune - Save keeps it.');
 });
@@ -1172,9 +1178,12 @@ function readSupersedence() {
   }).filter(s => s.appId);
 }
 let editingVersion = '';
+// 2.80.86: counted up each time the editor is opened - an answer asked for before belongs to another app (or a form since left).
+let editorOpened = 0;
 async function openEditor(name) {
   // A minimised editor comes back as it was (2.38.23: its "Installs from" too - reset first, Microsoft 365 was lost on Save).
   if (wcResume('dlgApp')) return;
+  const mine = ++editorOpened;
   appVerPick.reset(); editorSrc = name ? 'own' : 'winget';   // a new app starts on Winget (most are)
   srcStash = {};
   editingName = name || ''; editingVersion = '';
@@ -1187,6 +1196,7 @@ async function openEditor(name) {
     const main = inIntune ? $('btnSaveSendApp') : $('btnSaveApp'); (inIntune ? $('btnSaveApp') : $('btnSaveSendApp')).after(main); }
   if (name) {
     const r = await api('/api/app-get', { name });
+    if (mine !== editorOpened) return;
     if (!r.ok) { toast(r.error, true); return; }
     editorApps = r.appNames || []; editorMinOs = r.minOsChoices || []; editorIntuneApps = r.intuneApps || [];
     editingVersion = r.version || '';
@@ -2140,13 +2150,14 @@ let pushNames = [];
 $('btnPush').addEventListener('click', () => openPushGroups([...selected]));
 async function openPushGroups(names) {
   if (wcResume('dlgPush')) return;
-  pushNames = names;
+  const mine = pushNames = [...names];
   $('pushRows').replaceChildren(el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'Reading the current assignments in Intune...' })));
   $('pushLog').textContent = '';
   $('btnPushGo').disabled = true;
   $('btnPushClose').hidden = false;
   $('dlgPush').showModal();
-  await runJob({ names: pushNames, mode: 'Preview' }, (ok, result) => {
+  await runJob({ names: mine, mode: 'Preview' }, (ok, result) => {
+    if (pushNames !== mine) return;   // 2.80.86: opened for other apps meanwhile - not this preview's rows under their Apply
     if (!ok) { $('pushRows').replaceChildren(el('tr', {}, el('td', { colspan: 3, class: 'muted', text: 'Preview failed - see the log below.' }))); return; }
     const data = (result && result.data) || [];
     let changes = 0;
@@ -2160,7 +2171,7 @@ async function openPushGroups(names) {
     }));
     $('btnPushGo').disabled = changes === 0;
     $('btnPushGo').textContent = changes === 0 ? 'Nothing to change' : 'Apply';
-  }, { path: '/api/push-start', log: 'pushLog', startText: 'Comparing with Intune...' });
+  }, { path: '/api/push-start', log: 'pushLog', startText: 'Comparing with Intune...', wait: true, waitNote: false });
 }
 $('btnPushGo').addEventListener('click', async () => {
   // Done (after it worked) closes - it used to run Apply again.
@@ -2329,7 +2340,7 @@ $('btnGbGo').addEventListener('click', async () => {
   loadApps();
   $('dlgGroupsBatch').close();
   toast(`${nWord(r.changed.length, 'app')} changed in the catalog.`, false, [undoAction()]);
-  if (gbGroup && typeof loadGroups === 'function') { const g = gbGroup; loadGroups().then(() => { if (typeof openGroup === 'function' && group && group.name === g) openGroup(g); }); }
+  if (gbGroup && typeof loadGroups === 'function') { const g = gbGroup; loadGroups().then(() => { if (typeof openGroup === 'function' && group && group.name === g) reopenGroup(g); }); }
   if ($('gbPush').checked && r.deployed.length) openPushGroups(r.deployed);
 });
 
@@ -2791,6 +2802,7 @@ async function openRetire(name) {
   for (const id of ['btnRetireStart', 'btnRetireFinish', 'btnRetireRefresh']) $(id).hidden = true;
   if (!$('dlgRetire').open) $('dlgRetire').showModal();
   const r = await api('/api/retire-status', { name });
+  if (retiring !== name) return;   // 2.80.86: opened for another app meanwhile
   if (!r.ok) { $('retireProgress').textContent = r.error; return; }
   const g = r.groups || [];
   if (!r.retiringSince) {
@@ -2814,7 +2826,7 @@ $('btnRetireStart').addEventListener('click', async () => {
   if (!(await ask(`Uninstall ${name} from every device of its groups?\n\n${$('retireGroups').textContent}\n\nIts groups in the catalog become Uninstall too. Nothing is deleted yet.`, { ok: 'Uninstall', danger: true }))) return;
   $('dlgRetire').close();
   runDialog(`Retire ${name}`, 'Its groups get it as Uninstall.');
-  runJob({ name }, ok => { toast(ok ? `${name} is being uninstalled - finish the retirement once the devices report it gone (More > Remove... > Retire).` : `Retiring ${name} failed - nothing changed. See the log.`, !ok); loadApps(); },
+  runJob({ name }, ok => { toast(ok ? `${name} is being uninstalled - finish the retirement once the devices report it gone (More > Remove... > Retire).` : `Retiring ${name} failed - nothing changed. See the log.`, !ok); uninstallsChanged(); loadApps(); },
     { path: '/api/retire-start', log: 'runLog', startText: 'Retiring...', wait: true });
 });
 $('btnRetireFinish').addEventListener('click', async () => {
@@ -2824,10 +2836,10 @@ $('btnRetireFinish').addEventListener('click', async () => {
   $('dlgRetire').close();
   if (!a || !a.hasAppId) {
     const r = await api('/api/retire-finish', { name });
-    toast(r.ok ? `${name} is retired and archived.` : r.error, !r.ok); loadApps(); return;
+    toast(r.ok ? `${name} is retired and archived.` : r.error, !r.ok); uninstallsChanged(); loadApps(); return;
   }
   runDialog(`Finish retiring ${name}`, 'Deleting it from Intune, then archiving it.');
-  runJob({ name }, ok => { toast(ok ? `${name} is retired: deleted from Intune and archived.` : `Deleting ${name} from Intune failed - it stays in the catalog. See the log.`, !ok); loadApps(); },
+  runJob({ name }, ok => { toast(ok ? `${name} is retired: deleted from Intune and archived.` : `Deleting ${name} from Intune failed - it stays in the catalog. See the log.`, !ok); uninstallsChanged(); loadApps(); },
     { path: '/api/retire-finish', log: 'runLog', startText: 'Deleting...', wait: true });
 });
 // Retired apps (2.80.62): in Apps > Uninstalls, its "Retired" chip - where every app on its way out is (a dialog before).
@@ -2835,7 +2847,7 @@ async function openRetired() { unOnly = 'retired'; showView('uninstalls'); }
 async function restoreRetired(x) {
   const y = await api('/api/retired-restore', { id: x.id });
   if (!y.ok) { toast(y.error, true); return; }
-  toast(`${y.name} is back in the catalog - set its groups and send it to Intune to use it again.`); unRetired = null; await loadApps(); openEditor(y.name);
+  toast(`${y.name} is back in the catalog - set its groups and send it to Intune to use it again.`); uninstallsChanged(); await loadApps(); openEditor(y.name);
 }
 
 // ---------------------------------------------------------------- install status
@@ -2908,7 +2920,7 @@ function versionEditBtn(a) {
 function versionEditInline(td, a) {
   const input = el('input', { class: 'vinput mono', value: a.version || '', 'aria-label': `${a.name}: App version`, maxlength: '64', spellcheck: 'false', autocomplete: 'off' });
   let busy = false;
-  const done = async (save, unpin) => {
+  const finish = async (save, unpin) => {
     if (busy) return; busy = true;
     const v = input.value.trim();
     // 2.62.1: not pinned any more - winget's newest when it installs.
@@ -2928,6 +2940,8 @@ function versionEditInline(td, a) {
     }
     renderApps(); focusVedit();
   };
+  // The field lets the list be drawn again only from here (renderApps waits for it); refused, it is typed in further.
+  const done = async (save, unpin) => { const f = document.activeElement; if (f && f.classList.contains('vinput')) f.dataset.done = '1'; try { await finish(save, unpin); } finally { if (f && f.isConnected) delete f.dataset.done; } };
   const focusVedit = () => { const b = document.querySelector(`#gridBody tr[data-name="${CSS.escape(a.name)}"] .vedit`); if (b) b.focus(); };
   input.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); done(true); } else if (e.key === 'Escape') { e.preventDefault(); done(false); } });
   input.addEventListener('click', e => e.stopPropagation()); input.addEventListener('dblclick', e => e.stopPropagation());
@@ -2936,7 +2950,7 @@ function versionEditInline(td, a) {
   // earlier releases, and "Other" to type one. An app of its own: the field.
   if (a.wingetId && !isStoreId(a.wingetId)) {
     const sel = el('select', { class: 'vinput', 'aria-label': `${a.name}: App version` }, el('option', { value: '', text: a.version || 'newest' }), el('option', { value: '', disabled: true, text: 'Asking winget...' }));
-    const back = () => { if (sel.isConnected) { renderApps(); focusVedit(); } };
+    const back = () => { if (sel.isConnected) { sel.dataset.done = '1'; renderApps(); focusVedit(); } };
     sel.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') { e.preventDefault(); back(); } });
     sel.addEventListener('click', e => e.stopPropagation()); sel.addEventListener('dblclick', e => e.stopPropagation());
     sel.addEventListener('blur', () => setTimeout(() => { if (sel.isConnected && document.activeElement !== sel) back(); }, 200));
@@ -3120,9 +3134,11 @@ async function fillDetails(names) {
 $('btnFillWinget').addEventListener('click', async () => {
   const b = $('btnFillWinget'), id = $('aWinget').value.trim();
   if (!id) return;
+  const mine = editorOpened;
   b.disabled = true; const label = b.textContent; b.textContent = 'Asking winget...';
   try {
     const r = await api('/api/fill-preview', { id, name: $('aName').value.trim(), publisher: $('mPublisher').value, description: $('mDescription').value, informationUrl: $('mInformationUrl').value, privacyUrl: $('mPrivacyUrl').value, developer: $('mDeveloper').value, owner: $('mOwner').value });
+    if (mine !== editorOpened) return;
     if (!r.ok) { toast(r.error, true); return; }
     const ids = { publisher: 'mPublisher', description: 'mDescription', informationUrl: 'mInformationUrl', privacyUrl: 'mPrivacyUrl', developer: 'mDeveloper', owner: 'mOwner' };
     const done = Object.entries(r.fill || {}).filter(([k]) => ids[k]).map(([k, v]) => { const f = $(ids[k]); f.value = v; f.dispatchEvent(new Event('input', { bubbles: true })); f.classList.add('justfilled'); setTimeout(() => f.classList.remove('justfilled'), 1600); return fieldLabelFor(k); });
@@ -3233,7 +3249,9 @@ async function duplicateApp(name) {
 // Every uninstall in one place: a program taken off devices ("Remove ..." - its install is the removal, so its installed
 // devices are the ones it is gone from), a catalog app with an Uninstall group (only those groups' members counted, read
 // by the server), an app being retired. Each with how far it is and its next step.
-let unItems = null, unOnly = '', unLoading = false, unRetired = null;
+let unItems = null, unOnly = '', unLoading = false, unRetired = null, unError = '', unRetiredError = '';
+// 2.80.86: a retirement started, finished or an app restored - the list is read again (it kept the row from before).
+function uninstallsChanged() { unItems = unRetired = null; if (!$('viewUninstalls').hidden) openUninstalls(); }
 const isRemovalApp = a => /^Remove\s/i.test(a.name || '') && !a.wingetId && !a.office && !a.msHint;
 function unRemovalItems() {
   return apps.filter(isRemovalApp).map(a => { const c = instCounts && instCounts[a.name];
@@ -3246,10 +3264,10 @@ async function openUninstalls(fresh) {
   if (unLoading) return;
   if (!unItems || fresh) {
     unLoading = true; body.replaceChildren(el('tr', {}, el('td', { colspan: 5, class: 'muted', text: 'Reading the install status from Intune...' })));
-    try { if (typeof loadInstallCounts === 'function' && !instCounts) await loadInstallCounts(false); const r = await api('/api/uninstalls', {}); unItems = r.ok ? r.items : []; if (!r.ok) toast(r.error, true); }
+    try { if (typeof loadInstallCounts === 'function' && !instCounts) await loadInstallCounts(false); const r = await api('/api/uninstalls', {}); unItems = r.ok ? r.items : null; unError = r.ok ? '' : r.error; }
     finally { unLoading = false; }
   }
-  if (!unRetired || fresh) { const r = await api('/api/retired-list'); unRetired = r.ok ? r.apps : []; }
+  if (!unRetired || fresh) { const r = await api('/api/retired-list'); unRetired = r.ok ? r.apps : null; unRetiredError = r.ok ? '' : r.error; }
   drawUninstalls();
 }
 function drawUninstalls() {
@@ -3265,6 +3283,8 @@ function drawUninstalls() {
   // Retired (2.80.62): the apps retired already - archived, out of Intune; Restore brings one back (the Retired apps dialog before).
   const retiredRows = (unRetired || []).map(x => ({ kind: 'retired', name: x.name || x.id, id: x.id, since: x.retired, groups: [], progress: null, done: true }));
   const shown = unOnly === 'retired' ? retiredRows : all.filter(x => unOnly === 'running' ? !x.progress || left(x) : unOnly === 'done' ? x.progress && x.progress.done : unOnly === 'failed' ? x.progress && x.progress.failed : true);
+  // A read that failed is said, not shown as none (2.80.86) - under the rows that are known, too.
+  const unFailed = unOnly === 'retired' ? unRetiredError : unError;
   const bar = p => { const t = Math.max(1, p.total); return el('span', { class: 'unbar', 'aria-hidden': 'true' }, el('i', { style: `width:${Math.round(100 * p.removed / t)}%` }), el('b', { style: `left:${Math.round(100 * p.removed / t)}%;width:${Math.round(100 * p.failed / t)}%` })); };
   const step = x => {
     const b = (text, title, run, cls) => el('button', { type: 'button', class: 'btn small' + (cls ? ' ' + cls : ''), text, title, onclick: run });
@@ -3279,6 +3299,6 @@ function drawUninstalls() {
     el('td', {}, el('span', { class: 'pill ' + kinds[x.kind][0], text: kinds[x.kind][1] })),
     el('td', {}, ...(x.groups.length ? x.groups.slice(0, 3).map(g => el('span', { class: 'gchip', text: g })) : [el('span', { class: 'muted', text: '-' })]), x.groups.length > 3 ? el('span', { class: 'muted', text: ` +${x.groups.length - 3}` }) : ''),
     el('td', { class: 'unprog' }, x.progress && x.progress.empty ? el('span', { class: 'muted', text: 'nobody in its uninstall group', title: 'Nothing to uninstall - add devices or users to its uninstall group (Groups...)' }) : x.progress ? [bar(x.progress), el('span', { text: `${x.progress.removed} of ${x.progress.total} removed` }), el('span', { class: 'muted', text: [x.progress.failed ? ` · ${x.progress.failed} failed` : '', x.progress.pending ? ` · ${x.progress.pending} pending` : '', x.progress.still ? ` · ${x.progress.still} still have it` : '', x.progress.done ? ' · done' : ''].join('') })] : el('span', { class: 'muted', text: x.note || (instErr ? `not read: ${instErr}` : 'not read yet') })),
-    el('td', { class: 'unstep' }, step(x)))) : [el('tr', {}, el('td', { colspan: 5 }, el('div', { class: 'empty' }, el('h2', { text: unOnly ? 'None of these' : 'No uninstalls' }), el('p', { class: 'muted', text: 'Take a program off devices from Devices > Software (Remove from devices), or an app off some devices from its More > Remove... > Uninstall on some devices.' }))))]));
+    el('td', { class: 'unstep' }, step(x)))).concat(unFailed ? [el('tr', {}, el('td', { colspan: 5, class: 'formerror', text: `The others weren't read: ${unFailed} - Refresh tries again.` }))] : []) : [el('tr', {}, el('td', { colspan: 5 }, unFailed ? el('span', { class: 'formerror', text: `Not read: ${unFailed} - Refresh tries again.` }) : el('div', { class: 'empty' }, el('h2', { text: unOnly ? 'None of these' : 'No uninstalls' }), el('p', { class: 'muted', text: 'Take a program off devices from Devices > Software (Remove from devices), or an app off some devices from its More > Remove... > Uninstall on some devices.' }))))]));
 }
 $('btnUnRefresh').addEventListener('click', () => openUninstalls(true));

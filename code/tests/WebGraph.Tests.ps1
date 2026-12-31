@@ -207,7 +207,11 @@ $answers = [ordered]@{
     'GET beta/deviceManagement/deviceManagementScripts?$select=id,displayName,description,fileName,runAsAccount,runAs32Bit,enforceSignatureCheck,lastModifiedDateTime' = @{
         value = @(@{ id = $scriptId; displayName = $scriptName; description = 'from the test'; fileName = 'zz.ps1'; runAsAccount = 'system'; runAs32Bit = $false; enforceSignatureCheck = $false; lastModifiedDateTime = '2026-01-02T03:04:05Z' })
     }
-    'GET beta/deviceManagement/deviceManagementScripts?$select=id' = @{ value = @(@{ id = $scriptId }) }
+    'GET beta/deviceManagement/deviceManagementScripts?$select=id' = @{ value = @(@{ id = $scriptId }, @{ id = 'cccccccc-0000-4000-8000-0000000000e2' }) }
+    # 2.80.86: one with an excluded group beside the one it is assigned to.
+    'GET beta/deviceManagement/deviceManagementScripts/cccccccc-0000-4000-8000-0000000000e2' = @{ id = 'cccccccc-0000-4000-8000-0000000000e2'; displayName = 'ZZ Script With Exclusion'; fileName = 'zx.ps1'; runAsAccount = 'system'; scriptContent = 'eA==' }
+    'GET beta/deviceManagement/deviceManagementScripts/cccccccc-0000-4000-8000-0000000000e2/assignments' = @{ value = @(
+            @{ target = @{ '@odata.type' = '#microsoft.graph.groupAssignmentTarget'; groupId = $groupId } }, @{ target = @{ '@odata.type' = '#microsoft.graph.exclusionGroupAssignmentTarget'; groupId = $oldGroupId } }) }
     "GET beta/deviceManagement/deviceManagementScripts/$scriptId" = @{
         id = $scriptId; displayName = $scriptName; description = 'from the test'; fileName = 'zz.ps1'; runAsAccount = 'system'; runAs32Bit = $false; enforceSignatureCheck = $false
         lastModifiedDateTime = '2026-01-02T03:04:05Z'; scriptContent = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($scriptText))
@@ -451,6 +455,11 @@ try {
     $copies = Invoke-Api '/api/scripts-save-local'
     $after = @((Invoke-Api '/api/scripts').rows) | Where-Object { $_.displayName -eq $scriptName } | Select-Object -First 1
     Check ($copies.ok -and $after -and $after.local -ne 'Not saved here') 'scripts: Save local copies keeps a copy' "$($copies | ConvertTo-Json -Compress -Depth 4) / $($after.local)"
+    # 2.80.86: a copy of one with an excluded group - that group isn't one it is assigned to, and the copy says its groups aren't all.
+    $exFile = @(Get-ChildItem -LiteralPath (Split-Path (Invoke-Api '/api/state').catalogPath) -Recurse -Filter '*.json' | Where-Object { $_.FullName -notmatch 'integrity' -and [System.IO.File]::ReadAllText($_.FullName).Contains('"ZZ Script With Exclusion"') })
+    $exCopy = if ($exFile.Count) { [System.IO.File]::ReadAllText($exFile[0].FullName) | ConvertFrom-Json } else { $null }
+    Check ($exCopy -and (@($exCopy.assignedGroups) -join ',') -eq 'SG-ZZ-Exists' -and $exCopy.groupsIncomplete) 'scripts (2.80.86): a local copy has only the groups it is assigned to, and says there is more' "$($exFile.Count) $($exCopy | ConvertTo-Json -Compress -Depth 4)"
+    if ($exCopy) { [void](Invoke-Api '/api/script-delete' @{ name = 'ZZ Script With Exclusion' }) }
     $gone = Invoke-Api '/api/script-delete' @{ name = $scriptName }
     Check ($gone.ok -and $gone.local) 'scripts: the local copy is removed again (nothing sent to Intune)' ($gone | ConvertTo-Json -Compress)
 
@@ -732,6 +741,17 @@ try {
     $og2 = Invoke-Api '/api/older-group' @{ name = $relOldName }
     Check ($og2.ok -and $og2.removed -eq 1 -and -not (@((Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json).$relOldName.ids) -contains $oldEntraDone)) 'older devices: a device added here that is up to date now is taken out - and forgotten' ($og2 | ConvertTo-Json -Compress -Depth 3)
     if ($og2.ok) { [void](Wait-TestJob $og2.job) }
+    # 2.80.86: still in the group (the step failed, or Graph hadn't got to it) - tried again, not forgotten and left in it.
+    $og2b = Invoke-Api '/api/older-group' @{ name = $relOldName }
+    Check ($og2b.ok -and $og2b.removed -eq 1) 'older devices (2.80.86): a device that didn''t come out of the group is taken out by the next run' ($og2b | ConvertTo-Json -Compress -Depth 3)
+    if ($og2b.ok) { [void](Wait-TestJob $og2b.job) }
+    # 2.80.86: an app being retired - its groups uninstall it, no device is put in one.
+    $rtFile = @(Get-ChildItem -LiteralPath (Invoke-Api '/api/state').catalogPath -Filter '*.json' | Where-Object { (Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json).appName -eq $relOldName })[0].FullName
+    $rtWas = [System.IO.File]::ReadAllText($rtFile); $rtApp = $rtWas | ConvertFrom-Json
+    $rtApp | Add-Member -NotePropertyName retiringSince -NotePropertyValue '2026-01-01' -Force
+    [System.IO.File]::WriteAllText($rtFile, ($rtApp | ConvertTo-Json -Depth 20)); $ogRt = Invoke-Api '/api/older-group' @{ name = $relOldName }
+    [System.IO.File]::WriteAllText($rtFile, $rtWas)
+    Check (-not $ogRt.ok -and $ogRt.error -like '*being retired*' -and -not $ogRt.job) 'older devices (2.80.86): an app being retired gets no device put in its groups' ($ogRt | ConvertTo-Json -Compress -Depth 3)
     # 2.38.99: only the devices ticked (a test) - the group is "only these": Update the group and the nightly run keep to
     # them, ticking every device puts it back to all. ($oldEntra1 was in the group before: never counted as added here.)
     $lk = Get-Content -LiteralPath $linksFile -Raw | ConvertFrom-Json

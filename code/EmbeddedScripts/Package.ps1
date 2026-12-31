@@ -415,12 +415,14 @@ if ($SingleFolderName) {
     }
 }
 elseif ($FolderNames) {
-    $wantedNames = @($FolderNames -split ',' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $wantedNames = @($FolderNames -split '\|' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     $AllFolders = @($AllFolders | Where-Object { $wantedNames -contains $_.Name })
     if ($AllFolders.Count -eq 0) {
         Write-Host "Error: None of the requested folders were found under $InputFolder" -ForegroundColor Red
         exit 1
     }
+    # One that isn't there is said and counted as failed (2.80.86) - it was left out, and the build called done.
+    $MissingFolders = @($wantedNames | Where-Object { @($AllFolders | ForEach-Object { $_.Name }) -notcontains $_ })
 }
 
 $SetupFileMap = @{}
@@ -534,6 +536,7 @@ Write-Host "$($AppsToProcess.Count) app(s) to package: $InstallerCount with an i
 
 $SuccessCount = 0
 $FailCount = 0
+foreach ($m in @($MissingFolders | Where-Object { $_ })) { Write-Host "  [FAILED] $($m): no such folder in $InputFolder" -ForegroundColor Red; $FailCount++ }
 $SkipCount = 0
 $Results = @()
 $Counter = 0
@@ -568,7 +571,9 @@ foreach ($App in $AppsToProcess) {
     }
     
     # Generate output filename
-    $SafeAppName = Get-SafeFileName -Name $App.AppName
+    # By its folder, however it is built (2.80.86): named after the installer, an older package named after the folder stayed
+    # beside it - and that one was sent.
+    $SafeAppName = Get-SafeFileName -Name $App.FolderName
     $OutputFileName = "$SafeAppName.intunewin"
     
     # Determine final output path - either central folder or app's source folder

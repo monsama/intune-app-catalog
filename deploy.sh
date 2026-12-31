@@ -16,7 +16,7 @@
 # Environment overrides (optional):
 #   ICA_HOST=apps.example.ch      name people type (required on first run; asked for otherwise)
 #   NOBS_DIR=/opt/nobs-inventory  where NOBS Inventory (and its proxy/) is
-#   ICA_IMAGE=ghcr.io/monsama/intune-app-catalog:2.80.85   a pinned image (default: the version in code)
+#   ICA_IMAGE=ghcr.io/monsama/intune-app-catalog:2.80.86   a pinned image (default: the version in code)
 #   BUILD_NETWORK=host            build with host networking (needed behind some proxies)
 # ============================================================
 set -Eeuo pipefail
@@ -56,7 +56,9 @@ host="${ICA_HOST:-}"
 if [ -z "$host" ] && [ -f .env ] && grep -q '^ICA_HOST=' .env; then host="$(grep '^ICA_HOST=' .env | tail -1 | cut -d= -f2-)"; fi
 if [ -z "$host" ] && [ -t 0 ]; then read -r -p "Name people will type (e.g. apps.example.ch): " host; fi
 [ -n "$host" ] || fail "Set ICA_HOST, e.g. sudo ICA_HOST=apps.example.ch ./deploy.sh"
-[[ "$host" =~ ^[A-Za-z0-9.-]+$ ]] || fail "ICA_HOST must be a host name (letters, digits, dots, dashes): $host"
+# One name, or several with commas (as docker-compose.yml says).
+[[ "$host" =~ ^[A-Za-z0-9.-]+(,[A-Za-z0-9.-]+)*$ ]] || fail "ICA_HOST must be a host name (letters, digits, dots, dashes), or several with commas and no spaces: $host"
+site_names="https://${host//,/, https://}"
 touch .env; chmod 600 .env
 # Given on this run: it replaces what .env had (a new name was ignored before - and the app refused it with 403).
 if [ -n "${ICA_HOST:-}" ]; then set_env_given ICA_HOST "$host"; else set_env ICA_HOST "$host"; fi
@@ -100,21 +102,21 @@ info "Healthy."
 
 echo; echo "Step 5: HTTPS (the shared proxy)"
 if $NO_PROXY_FLAG; then
-    info "Skipped (--no-proxy): forward https://$host to intune-app-catalog:8080 on the network nobs-proxy."
+    info "Skipped (--no-proxy): forward $site_names to intune-app-catalog:8080 on the network nobs-proxy."
     info "Set ICA_TRUSTED_PROXY in .env to that proxy's container name or address - else every client counts as one for wrong passwords."
 else
     nobs="${NOBS_DIR:-}"
     for d in "$nobs" /opt/nobs-inventory "$BASE_DIR/../nobs-inventory"; do [ -n "$d" ] && [ -d "$d/proxy/sites" ] && { nobs="$d"; break; }; done
     if [ -z "$nobs" ] || [ ! -d "$nobs/proxy/sites" ]; then
         warn "NOBS Inventory's proxy wasn't found (set NOBS_DIR). Add this site to your proxy by hand:"
-        echo "    https://$host { import tls_and_headers; reverse_proxy intune-app-catalog:8080 { request_buffers 64KB } }"
+        echo "    $site_names { import tls_and_headers; reverse_proxy intune-app-catalog:8080 { request_buffers 64KB } }"
     else
         site="$nobs/proxy/sites/intune-catalog.caddy"
         # Kept when it is there: it may point at a certificate of its own (install-cert.sh).
         if [ ! -f "$site" ]; then
             # request_buffers: the proxy takes in a request's body (a sign-in is far below 64 KB) before passing it on -
             # someone sending bodies a byte at a time ties up the proxy, not the app's few request slots.
-            printf 'https://%s {\n\timport tls_and_headers\n\treverse_proxy intune-app-catalog:8080 {\n\t\trequest_buffers 64KB\n\t}\n}\n' "$host" > "$site"
+            printf '%s {\n\timport tls_and_headers\n\treverse_proxy intune-app-catalog:8080 {\n\t\trequest_buffers 64KB\n\t}\n}\n' "$site_names" > "$site"
             info "Wrote $site"
         else
             info "Kept $site (it is there already)."
@@ -127,7 +129,8 @@ fi
 
 echo
 echo "============================================================"
-echo " Intune App Catalog $VERSION is running: https://$host"
+# The image .env names - not this checkout's version, which can be another one after a git pull.
+echo " $(grep '^ICA_IMAGE=' .env | tail -1 | cut -d= -f2-) is running: https://${host%%,*}"
 if [ -n "$NEW_PASSWORD" ]; then
     echo " Admin password (shown once - it is in secrets/admin_password):"
     echo "     $NEW_PASSWORD"

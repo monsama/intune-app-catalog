@@ -19,6 +19,8 @@ function openAdd(src, file) {
   $('alManaged').checked = $('awManaged').checked;
   resetInstaller();
   for (const id of ['asName', 'asPublisher', 'asVersion']) $(id).value = '';
+  // 2.80.86: a new form - not the last app's scripts (their paths and marker are that app's).
+  asTouched = false; clearTimeout(asTimer); for (const id of ['asInstall', 'asUninstall', 'asDetectScript']) $(id).value = '';
   $('asVersion').value = '1.0'; loadScriptTemplates(true);
   $('adRequired').value = ''; $('adAvailable').value = ''; addExclude = [];
   // The default profile's groups (Settings > Apps & defaults), filled in for every new app - changeable here.
@@ -402,7 +404,7 @@ async function loadScriptTemplates(keepText) {
 function applyTemplate() { const t = asTemplates.find(x => x.id === $('asTemplate').value); if (t) { $('asInstall').value = t.install; $('asUninstall').value = t.uninstall; } }
 $('asTemplate').addEventListener('change', applyTemplate);
 let asTimer = 0, asTouched = false;
-$('asInstall').addEventListener('input', () => { asTouched = true; });
+for (const id of ['asInstall', 'asUninstall']) $(id).addEventListener('input', () => { asTouched = true; });
 // The template follows the name and version until the scripts are edited by hand.
 for (const id of ['apName', 'apVersion']) $(id).addEventListener('input', updateAddButton);
 for (const id of ['asName', 'asVersion']) $(id).addEventListener('input', () => { updateAddButton(); if (!asTouched) { clearTimeout(asTimer); asTimer = setTimeout(() => loadScriptTemplates(false), 300); } });
@@ -504,7 +506,7 @@ async function doAdd(send) {
       if (!r.ok) { showAddError(r.error); return; }
       $('dlgAdd').close(); await afterAdd([r.name]); done = [r.name];
       if (publish) await buildAdded(r.name, true);
-      toast(`${r.name} added - edit Invoke-AppDeployToolkit.ps1 in ${r.folder}${r.missing.length ? ` (couldn't fill in: ${r.missing.join(', ')} - do that by hand)` : ''}.`, !!r.missing.length, [SERVER ? null : { label: 'Open the folder', run: () => api('/api/open', { target: 'package-folder', name: r.name }) }, { label: 'Build', run: () => buildAdded(r.name) }]);
+      toast(`${r.name} added - edit Invoke-AppDeployToolkit.ps1 in ${r.folder}${r.missing.length ? ` (couldn't fill in: ${r.missing.join(', ')} - do that by hand)` : ''}.`, !!r.missing.length, publish ? [] : [{ label: 'Build', run: () => buildAdded(r.name) }]);
     }
     else {
       const custom = document.querySelector('input[name="asDetect"]:checked').value === 'script';

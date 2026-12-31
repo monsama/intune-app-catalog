@@ -84,6 +84,8 @@ function Invoke-GraphRequestDetailed {
             # this reads the status out of the exception text.
             $isThrottled = $_.Exception.Message -match '429|TooManyRequests|Too Many Requests'
             $isTransient = $_.Exception.Message -match '\b503\b|ServiceUnavailable|Service Unavailable|\b504\b|GatewayTimeout'
+            # Creating is never sent twice (2.80.86): the first may have reached Intune - a second script. Assigning may be.
+            if ($Method -eq 'POST' -and $Uri -notmatch '/assign$') { $isTransient = $false }
             if (($isThrottled -or $isTransient) -and $attempt -lt $maxAttempts) {
                 $waitSeconds = [Math]::Pow(2, $attempt)
                 Write-Host "  [WARN] $StepDescription hit a temporary Graph error - retrying in $waitSeconds s (attempt $attempt/$maxAttempts)." -ForegroundColor Yellow
@@ -117,6 +119,8 @@ function Resolve-GroupId {
     if (-not $found.value -or @($found.value).Count -eq 0) {
         throw "No group named '$GroupName' exists in Entra ID. Create it first (Groups page), or correct the name."
     }
+    # As every other assignment: never to a look-alike (2.80.86: the first one was taken).
+    if (@($found.value).Count -gt 1) { throw "$(@($found.value).Count) groups are named '$GroupName' in Entra ID - which one is meant can't be told. Rename the others, or choose another group." }
     return @($found.value)[0].id
 }
 
@@ -125,6 +129,7 @@ if (-not (Test-Path -LiteralPath $ConfigPath)) {
     Write-Host "[FAILED] Config file not found: $ConfigPath" -ForegroundColor Red
     exit 1
 }
+$scriptId = ''
 $Config = Get-Content -LiteralPath $ConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
 Write-Host "  Mode:   $($Config.Mode)" -ForegroundColor Gray
 Write-Host "  Script: $($Config.DisplayName)" -ForegroundColor Gray
@@ -174,6 +179,17 @@ try {
         enforceSignatureCheck = [bool]$Config.EnforceSignatureCheck
     } | ConvertTo-Json -Depth 5
 
+    # The groups first (2.80.86): a wrong name stopped it after the script was made - and saving again made a second one.
+    $groupIds = @()
+    if ($Config.AssignGroups) {
+        $groupNames = @($Config.GroupNames | Where-Object { $_ })
+        Write-Step "Looking up the groups"
+        foreach ($groupName in $groupNames) {
+            $groupIds += (Resolve-GroupId -GroupName $groupName)
+            Write-Host "  [OK] $groupName" -ForegroundColor Green
+        }
+    }
+
     $scriptId = [string]$Config.ScriptId
     if ($scriptId) {
         Write-Step "Updating the script in Intune"
@@ -190,13 +206,7 @@ try {
     }
 
     if ($Config.AssignGroups) {
-        $groupNames = @($Config.GroupNames | Where-Object { $_ })
         Write-Step "Assigning groups"
-        $groupIds = @()
-        foreach ($groupName in $groupNames) {
-            $groupIds += (Resolve-GroupId -GroupName $groupName)
-            Write-Host "  [OK] $groupName" -ForegroundColor Green
-        }
         # The assign action REPLACES the whole assignment list, so sending an
         # empty list is what removes every assignment - see the dialog, which
         # says so before it does it.
@@ -224,6 +234,6 @@ try {
 catch {
     Write-Host ""
     Write-Host "[FAILED] $($_.Exception.Message)" -ForegroundColor Red
-    Write-Result -Success $false -ErrorMessage $_.Exception.Message -ScriptId ([string]$Config.ScriptId)
+    Write-Result -Success $false -ErrorMessage $_.Exception.Message -ScriptId ([string]$(if ($scriptId) { $scriptId } else { $Config.ScriptId }))
     exit 1
 }
