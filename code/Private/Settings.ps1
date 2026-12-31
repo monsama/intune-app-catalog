@@ -110,8 +110,10 @@ function Global:Import-GraphSettings {
         }
     }
     catch {
-        # Bad/corrupt settings file - fall back to the built-in defaults silently;
-        # the Settings page shows whatever's actually active.
+        # Bad/corrupt settings file - fall back to the built-in defaults; the Settings page shows whatever's actually
+        # active. Said, and a copy kept (2.80.86): the next save writes over the file.
+        try { Copy-Item -LiteralPath $Global:App.SettingsFilePath -Destination "$($Global:App.SettingsFilePath).unreadable" -Force -ErrorAction Stop } catch { $null = $_ }
+        if (Get-Command Write-Log -ErrorAction SilentlyContinue) { Write-Log "[FAILED] The settings file couldn't be read - the default settings are used, a copy of it is kept beside it (.unreadable): $($_.Exception.Message)" }
     }
 }
 
@@ -149,7 +151,14 @@ function Global:Write-SettingsFile {
         }
         $json = $settings | ConvertTo-Json -Depth 5
         $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
-        [System.IO.File]::WriteAllText($Global:App.SettingsFilePath, $json, $utf8NoBom)
+        # Beside it first, then moved over (2.80.86): written straight into the file, a full disk left it cut off - and the
+        # next start couldn't read it and began with the defaults, the connection and every setting gone.
+        $tmp = "$($Global:App.SettingsFilePath).$([guid]::NewGuid().ToString('N')).tmp"
+        try {
+            [System.IO.File]::WriteAllText($tmp, $json, $utf8NoBom)
+            Move-Item -LiteralPath $tmp -Destination $Global:App.SettingsFilePath -Force -ErrorAction Stop
+        }
+        finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue } }
         return $true
     }
     catch {

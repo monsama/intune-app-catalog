@@ -45,6 +45,9 @@ jobs:
       # 500 generated apps: the requests that read the whole catalog, timed.
       - name: Scale.Tests.ps1
         run: ./code/tests/Scale.Tests.ps1
+      # The step scripts against a made-up Graph, backup.sh and update.sh against a made-up docker.
+      - name: Steps.Tests.ps1
+        run: ./code/tests/Steps.Tests.ps1
 
   device-scripts:
     # What runs ON the devices (install, detection, clean-up, download scripts) runs in Windows PowerShell 5.1 there -

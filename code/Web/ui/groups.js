@@ -261,7 +261,7 @@ async function createGroups(names, onDone) {
   const done = await runEach(names, name => ({ mode: 'Save', name, description: '', memberIds: [] }), { path: '/api/group-job', log: 'runLog', startText: 'Creating ' });
   toast(`Created ${done.length} of ${nWord(names.length, 'group')} in Entra ID.`, done.length < names.length);
   if (onDone) onDone(done);
-  if (groupsLoaded) { await loadGroups(); if (group && done.some(n => lc(n) === lc(group.name))) openGroup(group.name); }
+  if (groupsLoaded) { await loadGroups(); if (group && done.some(n => lc(n) === lc(group.name))) reopenGroup(group.name); }
 }
 async function deleteGroups(names) {
   if (!names.length) return;
@@ -284,7 +284,7 @@ async function unassignGroups(names) {
   if (!r.ok) { toast(r.error, true); return; }
   toast(`Removed from ${nWord(r.changed.length, 'app')} in the catalog.${r.deployed.length ? ` ${r.deployed.length} of them are in Intune - send their assignments.` : ''}`);
   gSel.clear(); loadApps(); await loadGroups();
-  if (group) openGroup(group.name);
+  if (group) reopenGroup(group.name);
   if (r.deployed.length && await ask(`Send assignments for the ${nWord(r.deployed.length, 'deployed app')} now?\n\n${r.deployed.join('\n')}`, { ok: 'Send assignments', danger: false })) openPushGroups(r.deployed);
 }
 
@@ -299,16 +299,33 @@ let pendingTries = 0;
 // keepLog (2.38.131): opened again after a job - its log stays, to read what happened.
 // expect (2.38.131): { add, remove } member ids a job just changed - read again until Entra ID shows them (it lags a few seconds).
 let memberTries = 0;
+// 2.80.86: a description being typed stays when the group is read again.
+let gDescEdited = false;
+$('gDesc').addEventListener('input', () => { gDescEdited = true; });
+// The open group read again after something was changed (2.80.86) - what is picked in To add and typed in the description stays
+// (a member removed, an app unassigned or a save finishing emptied both), and never another group than the one open now.
+// saved: what a finished save put in - only that leaves To add.
+function reopenGroup(name, expect, saved) {
+  if (!group || lc(group.name) !== lc(name)) return;
+  if (saved) {
+    for (const id of saved.add) toAdd.delete(id);
+    if ($('gDesc').value === saved.description) gDescEdited = false;
+    if (!toAdd.size) { findSeq++; $('gFind').value = ''; memberDrop('g').close(); }
+    renderAdd();
+  }
+  pendingTries = 0; memberTries = 0;
+  return openGroup(group.name, true, true, expect);
+}
 async function openGroup(name, again, keepLog, expect) {
   if (!again) { pendingTries = 0; memberTries = 0; }
   // Read again (just created, a change Entra ID hasn't shown yet): the search and To add stay as they are.
   if (!again) { findSeq++; $('gFind').value = ''; memberDrop('g').close(); }
   $('groupEmpty').hidden = true; $('groupDetail').hidden = false; if (!again && !keepLog) $('groupLog').hidden = true;
-  group = { name, found: false, uses: [] }; if (!again) { toAdd = new Map(); renderAdd(); }
+  group = { name, found: false, uses: [] }; if (!again) { toAdd = new Map(); gDescEdited = false; renderAdd(); }
   if (![...gSel].some(x => lc(x) === lc(name))) { gSel = new Set([name]); gLast = name; }
   renderGroupList();
   $('gName').textContent = name; $('gState').className = 'pill muted'; $('gState').textContent = 'Reading...';
-  $('gNote').textContent = ''; $('gMissing').hidden = true; $('gDesc').value = ''; skeleton($('gMembers'), 4, 3); $('gCount').textContent = '';
+  $('gNote').textContent = ''; $('gMissing').hidden = true; if (!gDescEdited) $('gDesc').value = ''; skeleton($('gMembers'), 4, 3); $('gCount').textContent = '';
   const local = groups.find(g => lc(g.name) === lc(name));
   renderUses(local ? local.uses : []);
   setGroupBusy(true);
@@ -343,7 +360,7 @@ async function openGroup(name, again, keepLog, expect) {
   $('gMissingText').textContent = r.uses.length
     ? `Entra ID has no group with this exact name, so ${r.uses.length === 1 ? 'the assignment below reaches' : `the ${r.uses.length} assignments below reach`} nobody. Create it as a security group - add members on the right first if you like.`
     : 'Entra ID has no group with this exact name. Create it as a security group - add members on the right first if you like.';
-  $('gDesc').value = r.description || '';
+  if (!gDescEdited) $('gDesc').value = r.description || '';
   $('gCount').textContent = r.found ? `(${r.members.length})` : '';
   $('gMembers').replaceChildren(...(r.members.length ? r.members.map(m => el('tr', {}, el('td', {}, m.type === 'Device' ? deviceLink(m.name) : m.name), el('td', { text: m.type }), el('td', { class: 'chg', text: m.upn }),
     el('td', {}, (() => { const b = el('button', { class: 'btn small danger', text: 'Remove', 'aria-label': `Remove ${m.name}`, title: `Remove ${m.name} from this group in Entra ID (asked first)` }); b.addEventListener('click', () => removeMember(m)); return b; })())))
@@ -405,7 +422,7 @@ async function unassignOne(u) {
   const r = await api('/api/batch-groups', { mode: 'remove', names: [u.app], roles: { [field]: [name] } });
   if (!r.ok) { toast(r.error, true); return; }
   toast(r.deployed.length ? `Unassigned. ${u.app} is in Intune - send its groups to apply it there.` : 'Unassigned in the catalog.', false, r.deployed.length ? [{ label: 'Send assignments', run: () => openPushGroups([u.app]) }] : []);
-  loadApps(); await loadGroups(); openGroup(name);
+  loadApps(); await loadGroups(); reopenGroup(name);
 }
 // Assign apps (2.80.63): the same dialog as the Apps list's Add groups - this group ticked as Required (or another
 // role), the apps chosen in it; its own dialog before, one role at a time.
@@ -545,15 +562,15 @@ function groupJob(body, title, onOk) {
 function saveGroup() {
   if (!group) return;
   const name = group.name;
-  const add = [...toAdd.keys()];
-  groupJob({ mode: 'Save', name, description: $('gDesc').value, memberIds: add }, `${group.found ? 'Updating' : 'Creating'} ${name}...`,
-    () => { toast(`${name} is ready.`); loadGroups(); if (entraMode()) searchEntraGroups(true); openGroup(name, false, true, { add }); });
+  const add = [...toAdd.keys()], description = $('gDesc').value;
+  groupJob({ mode: 'Save', name, description, memberIds: add }, `${group.found ? 'Updating' : 'Creating'} ${name}...`,
+    () => { toast(`${name} is ready.`); loadGroups(); if (entraMode()) searchEntraGroups(true); reopenGroup(name, { add }, { add, description }); });
 }
 $('btnGroupSave').addEventListener('click', saveGroup);
 async function removeMember(m) {
   if (!(await ask(`Remove ${m.name} from ${group.name}?\n\nApps assigned to this group stop applying to it.`))) return;
   const name = group.name;
-  groupJob({ mode: 'RemoveMember', name, groupId: group.id, memberId: m.id }, `Removing ${m.name}...`, () => { toast('Removed.'); openGroup(name, false, true, { remove: [m.id] }); });
+  groupJob({ mode: 'RemoveMember', name, groupId: group.id, memberId: m.id }, `Removing ${m.name}...`, () => { toast('Removed.'); reopenGroup(name, { remove: [m.id] }); });
 }
 $('btnGroupRename').addEventListener('click', async () => {
   if (!group || !group.found) return;
@@ -562,7 +579,7 @@ $('btnGroupRename').addEventListener('click', async () => {
   if (!nn || nn === old) return;
   groupJob({ mode: 'Rename', name: old, groupId: group.id, newName: nn }, `Renaming ${old}...`, after => {
     const n = after && after.updated ? after.updated.length : 0;
-    toast(`Renamed to ${nn}; ${nWord(n, 'app')} in the catalog updated.`); $('groupSearch').value = ''; loadGroups(); loadApps(); openGroup(nn, false, true);
+    toast(`Renamed to ${nn}; ${nWord(n, 'app')} in the catalog updated.`); $('groupSearch').value = ''; loadGroups(); loadApps(); if (group && lc(group.name) === lc(old)) openGroup(nn, false, true);
   });
 });
 $('btnGroupDelete').addEventListener('click', () => { if (group && group.found) deleteGroups([group.name]); });
@@ -1546,10 +1563,11 @@ $('btnDevSync').addEventListener('click', async () => {
   if (devCur && devCur.id === d.id) setEnabled(b, !r.ok, 'Asked already - it checks in within a few minutes; Reload shows its state then.');
 });
 $('btnDevGroup').addEventListener('click', async () => {
-  if (!devCur || !devCur.entraId) return;
+  const d = devCur;   // 2.80.86: the device it was asked for - another one opened meanwhile was put in the group
+  if (!d || !d.entraId) return;
   const known = [...new Set(apps.flatMap(a => [...(a.requiredFor || []), ...(a.availableFor || [])]))].filter(g => !/^\[All /.test(g)).sort();
   // A list (2.40.2): the groups the catalog's apps are assigned to - or the name typed, for any other group.
-  const pickG = await pickOne({ title: `Put ${devCur.name} in which group?`, text: 'The groups your apps are assigned to - or type any other group\'s exact name.', placeholder: 'Search or type a group name',
+  const pickG = await pickOne({ title: `Put ${d.name} in which group?`, text: 'The groups your apps are assigned to - or type any other group\'s exact name.', placeholder: 'Search or type a group name',
     source: q => { const l = q.toLowerCase(); const hits = known.filter(g => !l || g.toLowerCase().includes(l)).map(g => ({ value: g, label: g, sub: `${apps.filter(a => [...(a.requiredFor || []), ...(a.availableFor || [])].includes(g)).length} app(s)` }));
       return q && !known.some(g => g.toLowerCase() === l) ? [{ value: q, label: `Use "${q}"`, sub: 'a group by this exact name - made if Entra ID has none (asked first)' }, ...hits] : hits; } });
   const g = pickG ? pickG.value.trim() : '';
@@ -1558,11 +1576,11 @@ $('btnDevGroup').addEventListener('click', async () => {
   const chk = await api('/api/group-check', { names: [g] });
   if (chk.ok && chk.checked && (chk.missing || []).length) {
     const near = chk.close && chk.close[g] ? `\n\nDid you mean ${chk.close[g]}?` : '';
-    if (!(await ask(`Entra ID has no group named "${g}".${near}\n\nCreate it as a new security group with only ${devCur.name} in it?`, { ok: 'Create it', danger: false }))) return;
+    if (!(await ask(`Entra ID has no group named "${g}".${near}\n\nCreate it as a new security group with only ${d.name} in it?`, { ok: 'Create it', danger: false }))) return;
   }
-  const name = devCur.name, id = devCur.id;
+  const name = d.name, id = d.id;
   runDialog(`Put ${name} in a group`, g);
-  runJob({ mode: 'Save', name: g, keepDescription: true, memberIds: [devCur.entraId] }, ok => {
+  runJob({ mode: 'Save', name: g, keepDescription: true, memberIds: [d.entraId] }, ok => {
     if (ok) { toast(`${name} is in ${g}. Intune installs its apps at the next sync.`); setTimeout(() => { if (devCur && devCur.id === id) openDevicePage(id); }, 4000); }
   }, { path: '/api/group-job', log: 'runLog', startText: `Adding ${name} to ${g}...` });
 });
@@ -1710,11 +1728,13 @@ function pickOne(o) {
   return new Promise(resolve => {
     const d = $('dlgPick'), q = $('pickQuery'), list = $('pickList');
     $('pickTitle').textContent = o.title; $('pickText').textContent = o.text || ''; q.value = ''; q.placeholder = o.placeholder || 'Type to search';
-    let seq = 0, timer = 0, done = false;
+    let seq = 0, timer = 0, done = false, drawing = false;
     const finish = v => { if (done) return; done = true; d.close(); resolve(v); };
     const draw = async () => {
+      clearTimeout(timer); timer = 0;
       const my = ++seq;
-      const items = await Promise.resolve(o.source(q.value.trim()));
+      drawing = true;
+      let items; try { items = await Promise.resolve(o.source(q.value.trim())); } finally { if (my === seq) drawing = false; }
       if (my !== seq || done) return;
       if (items && items.note !== undefined) { $('pickNote').textContent = items.note; }
       const rows = (items && items.items) || items || [];
@@ -1737,7 +1757,12 @@ function pickOne(o) {
     q.oninput = () => { clearTimeout(timer); timer = setTimeout(draw, o.delay || 0); };
     q.onkeydown = e => {
       if (e.key === 'ArrowDown') { const f = list.querySelector('li:not(.done)'); if (f) { e.preventDefault(); f.focus(); } }
-      else if (e.key === 'Enter') { e.preventDefault(); const f = list.querySelector('li:not(.done)'); if (f) f.click(); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        // Typed on and not searched yet (2.80.86): the list is still the one before - its first row isn't what was typed.
+        const first = () => { const f = list.querySelector('li:not(.done)'); if (f) f.click(); };
+        if (timer) draw().then(() => { if (!timer) first(); }); else if (!drawing) first();
+      }
     };
     d.addEventListener('close', () => finish(null), { once: true });
     list.replaceChildren(); $('pickNote').textContent = '';

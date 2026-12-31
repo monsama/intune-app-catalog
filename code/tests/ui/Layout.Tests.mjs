@@ -1420,6 +1420,146 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.86 (bug check): answers that arrive late, edits another save or redraw took away. Each: what a person does, and what must
+  // still be there after it.
+  {
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+    const appGet = b => (typeof h.D.appGet === 'function' ? h.D.appGet(b) : h.D.appGet);
+    const late = (who, ms, v) => async b => { if ((b.name || (b.names || [])[0]) === who) await sleep(ms); return v(b); };
+    const scene = async (label, opts, fn) => {
+      const { page, errors, ctx } = await h.open({ browser, ...opts });
+      try { await fn(page); check(!errors.length, `bug check, ${label}: no script errors`, errors.join(' | ')); }
+      catch (e) { check(false, `bug check, ${label}`, String(e.message).slice(0, 300)); }
+      finally { await ctx.close(); }
+    };
+    const closeAll = p => p.evaluate(() => { for (const d of document.querySelectorAll('dialog[open]')) d.close(); });
+
+    let adds = [];
+    await scene('add', { answers: {
+      '/api/add-psadt': b => { adds.push(b); return { ok: true, name: 'Notepad++', folder: 'Packages/X', missing: [] }; },
+      '/api/add-script': { ok: true, name: 'Notepad++', folder: 'f' },
+      '/api/script-templates': b => ({ ok: true, templates: [{ id: 'installer', label: 'i', install: '# ' + b.name, uninstall: 'un ' + b.name }] }) } }, async p => {
+      await p.evaluate(() => { openAdd('psadt'); $('apName').value = 'X'; $('apVersion').value = '1'; updateAddButton(); $('btnAddGo').click(); });
+      await p.waitForTimeout(1000);
+      check(adds.length === 1 && !(await p.evaluate(() => $('dlgAdd').open)), 'add: a PSADT app added closes the dialog - no second one from another click', String(adds.length));
+      await closeAll(p);
+      await p.evaluate(() => openAdd('script')); await p.waitForTimeout(300); await p.fill('#asName', 'First app'); await p.waitForTimeout(600);
+      await p.fill('#asInstall', 'install First app; edited'); await p.evaluate(() => $('btnAddGo').click()); await p.waitForTimeout(700); await closeAll(p);
+      await p.evaluate(() => openAdd('script')); await p.waitForTimeout(300); await p.fill('#asName', 'Second app'); await p.waitForTimeout(700);
+      const two = await p.evaluate(() => [$('asInstall').value, $('asUninstall').value].join(' | '));
+      check(two === '# Second app | un Second app', 'add: a second script app starts with its own scripts, not the first one\'s', two);
+    });
+
+    let pushes = 0, polls = 0; const pushed = [];
+    await scene('groups preview', { answers: {
+      '/api/push-start': b => { pushed.push(b); return { ok: true, job: 'j' + (++pushes) }; },
+      '/api/job-poll': b => (b.job === 'j1' && ++polls < 5 ? { ok: true, text: '', offset: 0, done: false } : { ok: true, text: '', offset: 0, done: true, result: { success: true, data: [{ AppName: b.job === 'j1' ? 'Mozilla Firefox' : '7-Zip', ToAdd: ['G1'], ToRemove: [] }] } }) } }, async p => {
+      await p.evaluate(() => { openPushGroups(['Mozilla Firefox']); }); await p.waitForTimeout(400);
+      await p.evaluate(() => { $('dlgPush').close(); openPushGroups(['7-Zip']); }); await p.waitForTimeout(6500);
+      const r = await p.evaluate(() => ({ rows: $('pushRows').textContent, open: $('dlgPush').open, go: !$('btnPushGo').disabled }));
+      check(!(r.go && /Firefox/.test(r.rows)), 'send assignments: another app\'s comparison is never shown to be sent for this one', JSON.stringify(r));
+    });
+
+    await scene('retire', { answers: { '/api/retire-status': late('Mozilla Firefox', 1200, b => (b.name === 'Mozilla Firefox'
+      ? { ok: true, groups: ['FF-group'], retiringSince: '2026-12-01', inIntune: true, progress: { done: true, text: 'Gone from all 40 devices' } } : { ok: true, groups: ['zip-group'], inIntune: true })) } }, async p => {
+      await p.evaluate(() => { openRetire('Mozilla Firefox'); }); await p.waitForTimeout(200);
+      await p.evaluate(() => { $('dlgRetire').close(); openRetire('7-Zip'); }); await p.waitForTimeout(1700);
+      const r = await p.evaluate(() => [$('retireTitle').textContent, $('retireGroups').textContent, $('btnRetireFinish').hidden].join(' | '));
+      check(/7-Zip/.test(r) && /zip-group/.test(r) && !/FF-group/.test(r) && /true$/.test(r), 'retire: another app\'s late answer doesn\'t offer Delete for this one', r);
+    });
+
+    await scene('editor', { answers: {
+      '/api/app-get': late('Mozilla Firefox', 1200, b => ({ ...appGet(b), version: 'v-' + b.name, app: { ...appGet(b).app, name: b.name, wingetId: 'Id.' + b.name.length, metadata: { ...(appGet(b).app.metadata || {}), publisher: b.name === '7-Zip' ? 'Igor Pavlov' : '' } } })),
+      '/api/fill-preview': async () => { await sleep(1200); return { ok: true, fill: { publisher: 'Mozilla', description: 'Firefox text' } }; } } }, async p => {
+      await p.evaluate(() => { openEditor('Mozilla Firefox'); setTimeout(() => openEditor('7-Zip'), 150); }); await p.waitForTimeout(1900);
+      const a = await p.evaluate(() => [$('appTitle').textContent, editingName, $('aName').value, editingVersion].join(' | '));
+      check(a === 'Edit 7-Zip | 7-Zip | 7-Zip | v-7-Zip', 'editor: the app opened last stays, a slower answer for another doesn\'t replace it', a);
+      await p.evaluate(() => { $('dlgApp').close(); return openEditor('Mozilla Firefox'); }); await p.evaluate(() => $('btnFillWinget').click()); await p.waitForTimeout(150);
+      await p.evaluate(() => { $('dlgApp').close(); return openEditor('7-Zip'); }); await p.waitForTimeout(1600);
+      const pub = await p.inputValue('#mPublisher');
+      check(pub === 'Igor Pavlov', 'editor: winget\'s details asked for one app don\'t go into the next one', pub);
+    });
+
+    let un = 0;
+    await scene('lists', { answers: { '/api/uninstalls': () => (++un === 1 ? { ok: false, error: 'Graph throttled' } : { ok: true, items: [{ name: '7-Zip', kind: 'group', groups: ['g'], inIntune: true, progress: { total: 5, removed: 1, failed: 0, pending: 4 } }] }), '/api/retired-list': { ok: true, apps: [] } } }, async p => {
+      const order = await p.evaluate(() => { sortKey = 'status'; sortDesc = false; for (const a of apps.slice(0, 12)) if (!/^\d/.test(a.name)) a.name = `9${a.name}`; renderApps(); return visible.map(n => stageOf(apps.find(a => a.name === n)).key); });
+      const seen = []; for (const k of order) if (seen[seen.length - 1] !== k) seen.push(k);
+      check(seen.length === new Set(seen).size, 'apps sorted by stage: each stage in one block, also with a name that starts with a digit', order.join(','));
+      const one = await p.evaluate(async () => { showView('uninstalls'); await new Promise(r => setTimeout(r, 600)); return $('unRows').textContent; });
+      await p.evaluate(() => showView('home'));
+      const two = await p.evaluate(async () => { showView('uninstalls'); await new Promise(r => setTimeout(r, 600)); return $('unRows').textContent; });
+      check(/Not read: Graph throttled/.test(one) && !/No uninstalls/.test(one) && /1 of 5 removed/.test(two), 'uninstalls: a failed read says so and is tried again the next time', `${one.slice(0, 80)} // ${two.slice(0, 80)}`);
+    });
+
+    // Settings: what one card's save must not take from the others.
+    const prefs = { ok: true, checks: { checkDriftOnStartup: true }, folders: [], defaults: { architecture: ['x64'], returnCodes: [] }, minOsChoices: [], favoriteGroups: [], profiles: [{ name: 'Std', required: ['g1'], available: [], exclude: [] }], pilotGroups: ['p'], releasePolicy: { CveCheck: false }, releaseRings: [], alerts: {} };
+    const saves = [];
+    await scene('settings', { view: 'settings', answers: {
+      '/api/prefs': () => prefs, '/api/prefs-save': b => { saves.push(b); if (b.releasePolicy) Object.assign(prefs.releasePolicy, b.releasePolicy); return { ...prefs }; },
+      '/api/settings-save': { ok: true, state: { ok: true, configured: true, settings: {}, cert: {} } },
+      '/api/signin-settings': { ok: true, entra: true, groupName: 'SG-Admins', allowPassword: true }, '/api/signin-save': { ok: true, entra: true, groupName: 'SG-New' } } }, async p => {
+      const dirty = () => p.evaluate(() => [...document.querySelectorAll('.card[data-dirty]')].map(x => x.id || x.querySelector('h2').textContent).join(','));
+      await p.evaluate(() => showSettings('security')); await p.waitForTimeout(200);
+      await p.check('#rpCve'); await p.fill('#rpNvdKey', 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee'); await p.click('#btnSaveSecurity'); await p.waitForTimeout(600);
+      check(saves.length === 1 && saves[0].releasePolicy && saves[0].releasePolicy.CveCheck === true && await p.isChecked('#rpCve'), 'settings, Security: a new NVD key and the tick beside it are saved together', JSON.stringify(saves.map(s => Object.keys(s))));
+      await p.evaluate(() => showSettings('updates')); await p.waitForTimeout(200);
+      await p.evaluate(() => { for (const d of document.querySelectorAll('#sec-updates details')) d.open = true; });
+      await p.uncheck('[data-rday="5"]'); await p.evaluate(() => showSettings('defaults')); await p.waitForTimeout(200);
+      await p.evaluate(() => { showSettings(document.querySelector('#profRows').closest('.setsec').dataset.sec); }); await p.locator('#profRows input').first().fill('Renamed profile');
+      await p.evaluate(() => loadPrefs()); await p.waitForTimeout(500);
+      check(!(await p.isChecked('[data-rday="5"]')) && await p.locator('#profRows input').first().inputValue() === 'Renamed profile', 'settings: read again while cards have unsaved changes - a day unticked and a profile renamed stay', await dirty());
+      await p.evaluate(() => { document.activeElement.blur(); for (const c of document.querySelectorAll('.card[data-dirty]')) markDirty(c, false); showSettings('connection'); }); await p.waitForTimeout(300);
+      await p.fill('#fTenant', '11111111-2222-3333-4444-555555555555'); await p.click('#btnSave'); await p.waitForTimeout(500);
+      await p.fill('#siGroup', 'SG-New'); await p.click('#btnSiSave'); await p.waitForTimeout(500);
+      const left = await dirty(); check(left === '', 'settings: Connection and Sign-in saved are no longer "Unsaved changes"', left);
+      await p.fill('#siGroup', 'SG-Typed'); await p.click('.subtab[data-sec="security"]'); await p.click('.subtab[data-sec="connection"]'); await p.waitForTimeout(400);
+      check(await p.inputValue('#siGroup') === 'SG-Typed', 'settings: a sign-in group typed stays when the tab is changed');
+    });
+
+    await scene('dialogs', { view: 'devices', answers: {
+      '/api/older-devices': async b => { if (b.name === 'Google Chrome') await sleep(1200); return { ok: true, app: b.name, current: '9', devices: [{ id: '1', name: 'PC-' + b.name, entraId: 'e1', version: '1', state: '' }], group: b.name + '-upd', requiredFor: [], versionDetection: true, deployed: true, complete: true }; },
+      '/api/script-runstatus': async b => { if (b.id === 'A') await sleep(1000); return { ok: true, summary: 'summary of ' + b.id, rows: [] }; },
+      '/api/group-check': async () => { await sleep(1000); return { ok: true, checked: true, missing: [] }; },
+      '/api/device-apps': b => ({ ...h.D.devApps, device: { ...h.D.devApps.device, id: b.id, name: 'PC-' + b.id, entraId: 'entra-' + b.id } }) } }, async p => {
+      await p.evaluate(() => { openOlder('Google Chrome'); }); await p.waitForTimeout(150); await p.evaluate(() => { $('dlgOlder').close(); openOlder('7-Zip'); }); await p.waitForTimeout(1500);
+      const o = await p.evaluate(() => [olderData.app, $('olRows').textContent, $('olGroup').value].join(' | '));
+      check(/^7-Zip \| PC-7-Zip/.test(o) && !/Chrome/.test(o), 'older devices: another app\'s late list doesn\'t replace this one\'s', o); await closeAll(p);
+      await p.evaluate(() => { openScriptStatus({ id: 'A', displayName: 'Script A' }); }); await p.waitForTimeout(100);
+      await p.evaluate(() => { $('dlgScriptStatus').close(); openScriptStatus({ id: 'B', displayName: 'Script B' }); }); await p.waitForTimeout(1300);
+      const s = await p.textContent('#sStatusSummary'); check(s === 'summary of B', 'script status: the script opened last', s); await closeAll(p);
+      await p.evaluate(() => { showView('scripts'); window.runJob = async (b, c) => { window.__cb = c; return true; }; openScript(null); });
+      await p.fill('#sName', 'First'); await p.fill('#sContent', 'x'); await p.click('#btnScriptIntune'); await p.waitForTimeout(200);
+      await p.evaluate(() => { $('dlgScript').close(); openScript(null); }); await p.fill('#sName', 'Second'); await p.evaluate(() => __cb(true, {})); await p.waitForTimeout(200);
+      check(await p.evaluate(() => $('dlgScript').open && $('sName').value === 'Second'), 'scripts: one sent before that finishes doesn\'t close the one being written now'); await closeAll(p);
+      await p.evaluate(() => { window.runJob = async b => { window.__job = b; return true; }; showView('devices'); devSearch(); openDevicePage('d1'); }); await p.waitForTimeout(900);
+      await p.evaluate(() => $('btnDevGroup').click()); await p.waitForTimeout(400); await p.keyboard.type('SG-Test'); await p.waitForTimeout(500); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
+      await p.evaluate(() => openDevicePage('d2')); await p.waitForTimeout(1500);
+      const j = await p.evaluate(() => JSON.stringify(window.__job || null)); check(/entra-d1/.test(j) && !/entra-d2/.test(j), 'device: put in a group - the device it was asked for, not the one opened meanwhile', j);
+    });
+
+    await scene('groups page', { view: 'groups', answers: { '/api/device-find': async b => { await sleep(150); return { ok: true, devices: h.D.devices.filter(d => !b.q || d.name.toLowerCase().includes(b.q.toLowerCase())) }; } } }, async p => {
+      const G = h.D.G.filter(g => !g.startsWith('[')), last = h.D.devices[h.D.devices.length - 1];
+      await p.evaluate(g => { window.runJob = async (b, c) => { window.__cb = c; return true; }; return openGroup(g); }, G[0]); await p.waitForTimeout(400);
+      await p.evaluate(() => { toAdd.set('u1', { id: 'u1', name: 'Anna', type: 'User' }); renderAdd(); }); await p.fill('#gDesc', 'typed by me');
+      await p.evaluate(() => { removeMember(group.members[0]); }); await p.waitForTimeout(200);
+      await p.evaluate(() => { const d = [...document.querySelectorAll('dialog[open]')].pop(); d.querySelector('.danger, .primary').click(); }); await p.waitForTimeout(300);
+      await p.evaluate(() => __cb(true, {}, {})); await p.waitForTimeout(500);
+      const s = await p.evaluate(() => ({ add: [...toAdd.keys()].join(','), desc: $('gDesc').value }));
+      check(s.add === 'u1' && s.desc === 'typed by me', 'groups: a member removed - who is still to be added and the description typed stay', JSON.stringify(s));
+      await p.evaluate(() => { const src = async q => (await api('/api/device-find', { q })).devices.map(d => ({ value: d.id, label: d.name })); pickOne({ title: 't', delay: 300, source: src }).then(v => { window.__pick = v; }); });
+      await p.waitForTimeout(500); await p.keyboard.type(last.name, { delay: 5 }); await p.keyboard.press('Enter'); await p.waitForTimeout(500);
+      const k = await p.evaluate(() => JSON.stringify(window.__pick || null)); check(k === 'null' || k.includes(last.name), 'chooser: Enter before the search answered never takes a row of the list before it', k);
+    });
+
+    // A version typed in the list: a redraw (the check that runs every minute) leaves the field.
+    await scene('version field', {}, async p => {
+      const kept = await p.evaluate(async () => {
+        const row = [...document.querySelectorAll('#gridBody tr[data-name]')].map(r => apps.find(a => a.name === r.dataset.name)).find(a => a && a.wingetId);
+        const f = el('input', { class: 'vinput' }); document.querySelector(`#gridBody tr[data-name="${CSS.escape(row.name)}"] td`).append(f); f.value = '9.9'; f.focus();
+        renderApps(); const a = document.activeElement === f && f.isConnected; f.dataset.done = '1'; renderApps(); return { a, drawn: !f.isConnected }; });
+      check(kept.a && kept.drawn, 'apps: a version being typed stays when the list is drawn again, and the list is drawn once it is done', JSON.stringify(kept));
+    });
+  }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
 process.exit(failed ? 1 : 0);

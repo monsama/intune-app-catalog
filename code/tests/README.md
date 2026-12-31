@@ -1,6 +1,6 @@
 # Tests
 
-Six suites, each a plain script - no test framework to install.
+Seven suites, each a plain script - no test framework to install.
 
 ```
 pwsh -NoProfile -File code/tests/CatalogLogic.Tests.ps1   # pure logic
@@ -8,10 +8,11 @@ pwsh -NoProfile -File code/tests/WebServer.Tests.ps1      # the real server, ove
 pwsh -NoProfile -File code/tests/WebGraph.Tests.ps1       # the pages that read Graph, without a tenant
 pwsh -NoProfile -File code/tests/RoundTrip.Tests.ps1      # send, read back, compare; release flows; a restart
 pwsh -NoProfile -File code/tests/Scale.Tests.ps1          # 500 apps: how long the whole-catalog requests take
+pwsh -NoProfile -File code/tests/Steps.Tests.ps1          # the step scripts, backup.sh and update.sh, Graph and docker made up
 node code/tests/ui/WebUi.Tests.mjs                        # every page in Chromium
 ```
 
-Every pull request (and every push to main) runs the five PowerShell suites on Linux (PowerShell 7), as the
+Every pull request (and every push to main) runs the six PowerShell suites on Linux (PowerShell 7), as the
 container runs the app, and the browser tests on Linux. One more job, *device scripts (Windows PowerShell 5.1)*, runs
 CatalogLogic.Tests.ps1 on Windows: it generates and parses the scripts that run on the devices (install, detection,
 clean-up, download), and those run in Windows PowerShell 5.1 there. See `.github/workflows/tests.yml`.
@@ -125,6 +126,16 @@ the requests that read the whole catalog timed: the Apps list, Checks,
 opening and saving one app, Diagnostics, Groups. Each has a generous limit
 (CI machines vary) and the timings are printed, so a slow change shows in
 the log before it reaches one.
+
+## Steps.Tests.ps1 - the step scripts and the server's shell scripts
+
+The scripts a step runs as its own process (Platform scripts, the certificate
+upload, Package) run for real, the Graph module's commands replaced by made-up
+ones that write down every request. `scripts/backup.sh` and `update.sh` run
+with a made-up `docker`: a backup that fails, a version that can't be started.
+And what the server writes to disk: the settings when the disk is full, a
+small store changed by two requests at once, winget's kept manifests, script
+text in other encodings.
 
 ## Lint - PSScriptAnalyzer
 

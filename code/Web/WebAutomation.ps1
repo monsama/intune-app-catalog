@@ -354,8 +354,9 @@ function Global:Invoke-ManagedUpdateRun {
             }
         }
         # Superseded releases beyond the newest one (kept for rollback): deleted from Intune when the switch is on.
+        # Not of an app being retired (2.80.86): they carry the Uninstall for the devices still on them - deleted, those kept the program.
         if (-not $FastTrackOnly -and (Test-GraphCredentialsConfigured -Quiet)) {
-            foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and (@(Get-WebPreviousReleases $_).Count -gt 1 -or @(@($_.releases) | Where-Object { $_ -and $_.state -eq 'rolledback' }).Count) })) {
+            foreach ($a in @((Read-WebCatalogRecords).Apps | Where-Object { $_.appId -and -not $_.retiringSince -and (@(Get-WebPreviousReleases $_).Count -gt 1 -or @(@($_.releases) | Where-Object { $_ -and $_.state -eq 'rolledback' }).Count) })) {
                 if ($PlanOnly -or -not $policy.CleanupOld) {
                     $plan = Remove-WebOldReleases @{ name = $a.appName; planOnly = $true }
                     & $say $a.appName 'cleanup' "Superseded release(s) $(@($plan.plan) -join ', ') could be deleted from Intune ($(@($plan.kept) -join ', ') is kept for rollback)$(if (-not $policy.CleanupOld) { ' - automatic clean-up is off.' } else { '.' })"
@@ -581,7 +582,7 @@ function Global:Get-WebHealthChecks {
     #>
     $out = New-Object System.Collections.Generic.List[object]
     $add = { param($l, $t) $out.Add([ordered]@{ level = $l; text = $t }) }
-    if (-not (Test-GraphCredentialsConfigured -Quiet)) { & $add 'failed' "The connection isn't set up (Settings > Connection)."; return , $out.ToArray() }
+    if (-not (Test-GraphCredentialsConfigured -Quiet)) { & $add 'failed' "The connection isn't set up (Settings > Connection)."; return $out.ToArray() }
     if ($Global:App.TestGraph) { & $add 'ok' "Test mode: the certificate isn't checked." }
     else {
         $found = Get-WebConnectionCertificate
@@ -1264,7 +1265,7 @@ function Global:Set-WebUpdateSchedule {
         $at = [datetime]::ParseExact("$((Get-Date).ToString('yyyy-MM-dd')) $($Data.runAt)", 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
         if ((Get-Date) -ge $at) { $Global:App.ServerScheduleDoneToday = Get-Date }
     }
-    try { [void](Write-SettingsFile) } catch { }
+    if (-not (Write-SettingsFile) -and -not $Global:App.TestGraph) { return @{ ok = $false; error = "Couldn't write the settings file - the schedule holds only until the server restarts." } }
     Write-Log "[OK] Nightly run $(if ($Data.on) { "every day at $($Global:App.ReleasePolicy.RunAt) (the server's own schedule)" } else { 'turned off' })."
     $Global:App.ScheduleCache = $null; return @{ ok = $true; schedule = (Get-WebUpdateSchedule) }
 }

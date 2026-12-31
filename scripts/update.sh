@@ -18,8 +18,10 @@ BACKUP="$(ls -1t backup/intune-app-catalog-*.tar.gz 2>/dev/null | head -1)"
 # The release's image only: a failed pull stops here (a local build of this checkout isn't that release).
 docker pull "$NEW" || fail "$NEW could not be pulled - nothing was changed."
 sed -i "s#^ICA_IMAGE=.*#ICA_IMAGE=$NEW#" .env
-docker compose up -d app
+# It can fail by itself (2.80.86): then back to the old image too - the script ended there, .env naming the new one.
+up=1; docker compose up -d app || up=0
 for _ in $(seq 1 60); do
+    [ "$up" = 1 ] || break
     s="$(docker inspect -f '{{.State.Health.Status}}' intune-app-catalog 2>/dev/null || echo starting)"
     if [ "$s" = "healthy" ]; then
         info "Running $NEW."
@@ -33,8 +35,9 @@ for _ in $(seq 1 60); do
 done
 echo "[WARN]  $NEW isn't healthy - going back to $OLD." >&2
 sed -i "s#^ICA_IMAGE=.*#ICA_IMAGE=$OLD#" .env
-docker compose up -d app
+back=1; docker compose up -d app || back=0
 # The data may already have been changed by the new version - the backup taken first is the way back.
 echo "[WARN]  The data may have been changed by $NEW. To restore the backup taken before the update:" >&2
 echo "        docker compose stop app; docker run --rm -v intune-app-catalog-data:/data -v \"\$PWD/backup\":/b alpine:3.20 sh -c 'rm -rf /data/* && tar -xzf /b/$(basename "${BACKUP:-<file>}") -C /data'; docker compose start app" >&2
+[ "$back" = 1 ] || fail "Update failed, and $OLD couldn't be started either. See the messages above, then: docker compose up -d app"
 fail "Update failed; $OLD is running again. See: docker compose logs app"

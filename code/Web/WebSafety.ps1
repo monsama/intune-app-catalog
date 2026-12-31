@@ -10,6 +10,15 @@
 
 # ---------------------------------------------------------------- known problems per package
 
+function Global:Invoke-WithStoreLock {
+    # -Action with the small stores to itself (2.80.86): read, changed and written as one - two requests at once each read
+    # the same file, and the second one's save dropped the first one's change. One lock for the process, held briefly.
+    param([scriptblock]$Action)
+    $lock = [string]::Intern('intune-app-catalog-synced-store')
+    [System.Threading.Monitor]::Enter($lock)
+    try { return (& $Action) } finally { [System.Threading.Monitor]::Exit($lock) }
+}
+
 function Global:Get-WebSyncedStore {
     <#
       Sweep 2.80.32: a small JSON store in the Logs folder (<Name>.json: key -> value), kept in memory and read again when
@@ -40,7 +49,7 @@ function Global:Save-WebSyncedStore {
     try { $keys = @($Data.Keys) } finally { [System.Threading.Monitor]::Exit($Data.SyncRoot) }
     $plain = [ordered]@{}
     foreach ($k in @($keys | Sort-Object)) { $v = $Data[$k]; if ($SkipEmpty -and -not @($v | Where-Object { $_ }).Count) { continue }; $plain[$k] = $v }
-    $tmp = "$file.$PID.tmp"
+    $tmp = "$file.$PID.$([guid]::NewGuid().ToString('N')).tmp"
     [System.IO.File]::WriteAllText($tmp, (ConvertTo-Json -InputObject $plain -Depth $Depth -Compress:$Compress), (New-Object System.Text.UTF8Encoding($false)))
     Move-Item -LiteralPath $tmp -Destination $file -Force
     $Global:App.SyncedStores[$Name] = @{ At = (Get-Item -LiteralPath $file).LastWriteTimeUtc; Data = $Data }
@@ -58,6 +67,7 @@ function Global:Add-WebPackageIssue {
     try {
         $key = Get-PackageIssueKey $App
         if (-not $key) { return }
+        Invoke-WithStoreLock {
         # What is on disk now (the nightly run may have added to it), this one added to that.
         $store = Get-WebPackageIssues -Fresh
         [System.Threading.Monitor]::Enter($store.SyncRoot)
@@ -69,6 +79,7 @@ function Global:Add-WebPackageIssue {
         }
         finally { [System.Threading.Monitor]::Exit($store.SyncRoot) }
         Save-WebSyncedStore -Name 'package-issues' -Data $store -Depth 6
+        }
     }
     catch { Write-Log "[WARN] A known problem of $($App.appName) wasn't kept: $($_.Exception.Message)" }
 }
@@ -77,12 +88,14 @@ function Global:Remove-WebPackageIssue {
     # A kept problem taken back - a withdrawal that wasn't the package's fault (its download was gone from winget). Never throws.
     param($App, [string]$Kind, [string]$Version)
     try {
+        Invoke-WithStoreLock {
         $key = Get-PackageIssueKey $App; $store = Get-WebPackageIssues -Fresh
         if (-not $key -or -not $store.ContainsKey($key)) { return }
         [System.Threading.Monitor]::Enter($store.SyncRoot)
         try { $store[$key] = @(@($store[$key]) | Where-Object { $_ -and -not ([string]$_.kind -eq $Kind -and [string]$_.version -eq $Version) }) }
         finally { [System.Threading.Monitor]::Exit($store.SyncRoot) }
         Save-WebSyncedStore -Name 'package-issues' -Data $store -Depth 6 -SkipEmpty
+        }
     }
     catch { Write-Log "[WARN] A known problem of $($App.appName) wasn't taken back: $($_.Exception.Message)" }
 }
@@ -104,9 +117,11 @@ function Global:Get-WebCveCache {
 function Global:Save-WebCveCache {
     # -Products' answers from -From put into what is on disk now (another process may have written others meanwhile).
     param([string[]]$Products, [hashtable]$From)
-    $disk = Get-WebCveCache -Fresh
-    foreach ($p in @($Products | Where-Object { $_ })) { if ($From.ContainsKey($p)) { $disk[$p] = $From[$p] } }
-    Save-WebSyncedStore -Name 'cve-cache' -Data $disk -Depth 8 -Compress
+    Invoke-WithStoreLock {
+        $disk = Get-WebCveCache -Fresh
+        foreach ($p in @($Products | Where-Object { $_ })) { if ($From.ContainsKey($p)) { $disk[$p] = $From[$p] } }
+        Save-WebSyncedStore -Name 'cve-cache' -Data $disk -Depth 8 -Compress
+    }
 }
 
 function Global:Read-WebNvdProduct {
@@ -271,10 +286,12 @@ function Global:Set-WebSoftwareProduct {
     if (-not $name -or $name.Length -gt 200) { return @{ ok = $false; error = 'Which program?' } }
     $v = ([string]$Data.value).Trim().ToLowerInvariant() -replace '^cpe:2\.3:a:', '' -replace '^([^:]+:[^:]+):.*$', '$1'
     if ($v -and $v -ne '-' -and $v -notmatch '^[a-z0-9._\-~!+\\]{1,80}:[a-z0-9._\-~!+\\]{1,80}$') { return @{ ok = $false; error = 'Type it as vendor:product, the way the NVD names it (e.g. tracker-software:pdf-xchange_editor) - or - for none.' } }
-    $store = Get-WebSyncedStore -Name 'software-cpe' -Fresh
     $k = (Get-ListedBaseName $name).ToLowerInvariant()
-    if ($v) { $store[$k] = $(if ($v -eq '-') { '' } else { $v }) } else { $store.Remove($k) }
-    Save-WebSyncedStore -Name 'software-cpe' -Data $store
+    Invoke-WithStoreLock {
+        $store = Get-WebSyncedStore -Name 'software-cpe' -Fresh
+        if ($v) { $store[$k] = $(if ($v -eq '-') { '' } else { $v }) } else { $store.Remove($k) }
+        Save-WebSyncedStore -Name 'software-cpe' -Data $store
+    }
     Clear-WebSoftwareCache
     return @{ ok = $true; product = $v }
 }

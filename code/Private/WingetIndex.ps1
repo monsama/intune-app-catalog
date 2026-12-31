@@ -205,16 +205,22 @@ function Global:Get-WingetIndexManifest {
     foreach ($r in $rows) { if ((Compare-AppVersionText ([string]$pick.version) ([string]$r.version)) -eq 1) { $pick = $r } }
     $safe = ([string]$pick.id -replace '[^A-Za-z0-9.\-_+]', '_')
     $cacheDir = Join-Path (Get-WingetIndexFolder) "manifests/$safe"
-    $cache = Join-Path $cacheDir ((([string]$pick.version) -replace '[^A-Za-z0-9.\-_+]', '_') + '.yaml')
+    $parts = @(Invoke-WingetIndexQuery "WITH RECURSIVE p(r, parent, part, d) AS (SELECT rowid, parent, pathpart, 0 FROM pathparts WHERE rowid = $([int64]$pick.pp) UNION ALL SELECT pp.rowid, pp.parent, pp.pathpart, p.d + 1 FROM pathparts pp JOIN p ON pp.rowid = p.parent) SELECT part FROM p ORDER BY d DESC")
+    $rel = (@($parts | ForEach-Object { [string]$_.part }) -join '/')
+    if ($rel -notmatch '^manifests/[A-Za-z0-9/._+\-]+$') { throw "winget's index gave an unexpected manifest path for $Id." }
+    # The copy is of this path (2.80.86): a version published again (a new file, another SHA256) has a new one - the first
+    # copy was kept for good, and "the SHA256 isn't the one winget gives" never went away.
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try { $tag = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($rel))) -replace '-', '').Substring(0, 12).ToLowerInvariant() } finally { $sha.Dispose() }
+    $ver = ([string]$pick.version) -replace '[^A-Za-z0-9.\-_+]', '_'
+    $cache = Join-Path $cacheDir "$ver~$tag.yaml"
     if (-not (Test-Path -LiteralPath $cache)) {
-        $parts = @(Invoke-WingetIndexQuery "WITH RECURSIVE p(r, parent, part, d) AS (SELECT rowid, parent, pathpart, 0 FROM pathparts WHERE rowid = $([int64]$pick.pp) UNION ALL SELECT pp.rowid, pp.parent, pp.pathpart, p.d + 1 FROM pathparts pp JOIN p ON pp.rowid = p.parent) SELECT part FROM p ORDER BY d DESC")
-        $rel = (@($parts | ForEach-Object { [string]$_.part }) -join '/')
-        if ($rel -notmatch '^manifests/[A-Za-z0-9/._+\-]+$') { throw "winget's index gave an unexpected manifest path for $Id." }
         $ProgressPreference = 'SilentlyContinue'
         $text = (Invoke-WebRequest -Uri "$(Get-WingetCdn)/$rel" -UseBasicParsing -TimeoutSec 30 -ErrorAction Stop).Content
         if ($text -is [byte[]]) { $text = [Text.Encoding]::UTF8.GetString($text) }
         if (-not (Test-Path -LiteralPath $cacheDir)) { [void](New-Item -ItemType Directory -Path $cacheDir -Force) }
         [System.IO.File]::WriteAllText($cache, [string]$text, (New-Object System.Text.UTF8Encoding($false)))
+        foreach ($f in @(Get-ChildItem -LiteralPath $cacheDir -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -ne $cache -and ($_.Name -eq "$ver.yaml" -or $_.Name.StartsWith("$ver~", [StringComparison]::Ordinal)) })) { Remove-Item -LiteralPath $f.FullName -Force -ErrorAction SilentlyContinue }
     }
     return (ConvertFrom-WingetManifestYaml ([System.IO.File]::ReadAllText($cache)))
 }

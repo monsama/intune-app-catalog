@@ -273,9 +273,10 @@ $('btnUpdReload').classList.add('gone'); $('btnUpdReload').hidden = true;
 
 // Devices with an older version (2.38.84): which ones, and a group for them that the app is assigned to - kept current
 // by the nightly run (Start-WebOlderGroup, Update-WebOlderGroups).
-let olderData = null;
+let olderData = null, olderSeq = 0;
 // keepLog (2.46.1): read again after an action - its log stays, so what happened can be read; a fresh open clears it.
 async function openOlder(name, keepLog) {
+  const seq = ++olderSeq;
   olderData = null; olderSort = { key: '', dir: 1 };
   // Nothing of the last time shown while reading - or when it can't be read (2.38.85: a failed read showed "0 devices").
   $('olTitle').textContent = `Bring up to date: ${name}`;   // 2.80.39: one name for both directions (an app's devices, a device's apps)
@@ -286,6 +287,7 @@ async function openOlder(name, keepLog) {
   $('btnOlderGo').disabled = true; $('btnOlderCsv').disabled = true; $('btnOlderGo').textContent = 'Put them in the group';
   if (!$('dlgOlder').open) $('dlgOlder').showModal();
   const r = await api('/api/older-devices', { name });
+  if (seq !== olderSeq) return;   // 2.80.86: opened for another app meanwhile - its devices and group aren't these
   if (!r.ok) { $('olSub').textContent = `The devices couldn't be read: ${r.error}`; $('olRows').replaceChildren(el('tr', {}, el('td', { colspan: 6, class: 'muted', text: '-' }))); return; }
   olderData = r;
   const devs = r.devices || [];

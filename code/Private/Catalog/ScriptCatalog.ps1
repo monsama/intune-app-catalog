@@ -43,6 +43,8 @@ function Global:ConvertTo-ScriptRecord {
         enforceSignatureCheck = [bool](ConvertTo-ScriptBool (& $get @('enforceSignatureCheck', 'EnforceSignatureCheck', 'Signature')))
         scriptContent         = $content
         assignedGroups        = @(@(& $get @('assignedGroups', 'AssignedGroups')) | Where-Object { $_ } | ForEach-Object { [string]$_ })
+        # 2.80.86: it had assignments that aren't plain groups - the list above isn't all of them.
+        groupsIncomplete      = [bool](ConvertTo-ScriptBool (& $get @('groupsIncomplete')))
     }
 }
 
@@ -122,6 +124,7 @@ function Global:ConvertTo-SingleScriptJson {
         "[" + (($groupList | ForEach-Object { ConvertTo-JsonStringLiteral $_ }) -join ", ") + "]"
     }
     $fields.Add("  `"assignedGroups`": $groupsJson")
+    if ($record.groupsIncomplete) { $fields.Add("  `"groupsIncomplete`": true") }
     $fields.Add("  `"scriptContent`": $(ConvertTo-JsonStringLiteral (ConvertTo-CanonicalLineEndings $record.scriptContent))")
     return "{`n" + ($fields -join ",`n") + "`n}"
 }

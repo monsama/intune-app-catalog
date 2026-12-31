@@ -369,6 +369,9 @@ function Global:Get-WebTargetDevices {
                 foreach ($x in @($res.responses)) {
                     if ([int]$x.status -in 401, 403) { throw "403 Forbidden: $([string]$x.body.error.message)" }
                     if ([int]$x.status -lt 300) { $out[[int]$x.id] = $x.body }
+                    # 2.80.86: gone (404) is an answer; any other failure isn't - read as "nothing there", a device was left
+                    # out, or its Required group (which wins over the Uninstall) wasn't said.
+                    elseif ([int]$x.status -ne 404) { throw "Intune couldn't answer for every device ($([int]$x.status)$(if ($x.body.error.message) { " - $([string]$x.body.error.message)" })) - try again in a minute." }
                 }
             }
             $out
@@ -797,7 +800,7 @@ function Global:Get-WebOlderGroupLinks {
                     # -fresh (2.38.120): devices By device put in before the app's inventory list had them - id -> the day.
                     $fresh = @{}
                     if ($v.fresh) { foreach ($q in @($v.fresh.PSObject.Properties)) { $day = [string]$q.Value; if ($q.Value -is [datetime]) { $day = $q.Value.ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture) }; if ($day -match '^\d{4}-\d{2}-\d{2}') { $fresh[[string]$q.Name] = $day.Substring(0, 10) } } }
-                    $map[$p.Name] = @{ group = [string]$v.group; ids = @(@($v.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ }); only = [bool]$v.only; stay = [bool]$v.stay; fresh = $fresh }
+                    $map[$p.Name] = @{ group = [string]$v.group; ids = @(@($v.ids) | ForEach-Object { [string]$_ } | Where-Object { $_ }); only = [bool]$v.only; stay = [bool]$v.stay; fresh = $fresh; leaving = @(@($v.leaving) | ForEach-Object { [string]$_ } | Where-Object { $_ }) }
                 }
             }
         }
@@ -809,15 +812,17 @@ function Global:Get-WebOlderGroupLinks {
 function Global:Save-WebOlderGroupLinks {
     param([hashtable]$Map)
     $o = [ordered]@{}; foreach ($k in @($Map.Keys | Sort-Object)) { $o[$k] = [ordered]@{ group = [string]$Map[$k].group; ids = @($Map[$k].ids); only = [bool]$Map[$k].only; stay = [bool]$Map[$k].stay }
-        if ($Map[$k].fresh -and $Map[$k].fresh.Count) { $f = [ordered]@{}; foreach ($i in @($Map[$k].fresh.Keys | Sort-Object)) { $f[[string]$i] = [string]$Map[$k].fresh[$i] }; $o[$k].fresh = $f } }
+        if ($Map[$k].fresh -and $Map[$k].fresh.Count) { $f = [ordered]@{}; foreach ($i in @($Map[$k].fresh.Keys | Sort-Object)) { $f[[string]$i] = [string]$Map[$k].fresh[$i] }; $o[$k].fresh = $f }
+        if (@($Map[$k].leaving | Where-Object { $_ }).Count) { $o[$k].leaving = @($Map[$k].leaving | Where-Object { $_ }) } }
     [System.IO.File]::WriteAllText((Join-Path (Get-WebIntegrityFolder -Create) 'older-groups.json'), (ConvertTo-Json -InputObject $o -Depth 4), (New-Object System.Text.UTF8Encoding($false)))
 }
 
 function Global:Set-WebOlderGroupLink {
     # -Group '' forgets the app's group (the group itself stays in Entra ID). -Ids: the devices this put in it.
-    param([string]$App, [string]$Group, [string[]]$Ids, [switch]$Only, [switch]$Stay, [hashtable]$Fresh = @{})
+    # -Leaving (2.80.86): the ones a job is taking out now - it may fail; still in the group the next time, they are taken out then.
+    param([string]$App, [string]$Group, [string[]]$Ids, [switch]$Only, [switch]$Stay, [hashtable]$Fresh = @{}, [string[]]$Leaving)
     $map = Get-WebOlderGroupLinks
-    if ($Group) { $map[$App] = @{ group = $Group; ids = @($Ids | Where-Object { $_ } | Select-Object -Unique); only = [bool]$Only; stay = [bool]$Stay; fresh = $Fresh } } else { [void]$map.Remove($App) }
+    if ($Group) { $map[$App] = @{ group = $Group; ids = @($Ids | Where-Object { $_ } | Select-Object -Unique); only = [bool]$Only; stay = [bool]$Stay; fresh = $Fresh; leaving = @($Leaving | Where-Object { $_ } | Select-Object -Unique) } } else { [void]$map.Remove($App) }
     Save-WebOlderGroupLinks $map
 }
 
@@ -970,7 +975,8 @@ function Global:Get-WebInstallStatesByDevice {
     $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) Get-AppInstallStatusRows -AppId $id -Invoke $Graph }.GetNewClosure()
     if (-not $r.ok) { return $null }
     $set = @{}
-    foreach ($row in @($r.value.Rows)) {
+    # A device listed twice (with and without a user) by its newest row, as everywhere (2.80.86: the last one decided).
+    foreach ($row in @(Merge-InstallStatusDeviceRows @(@($r.value.Rows) | Where-Object { $_ }))) {
         if (-not $row -or -not [string]$row.DeviceId) { continue }
         $state = [string]$row.State
         $set[([string]$row.DeviceId).ToLowerInvariant()] = $(if ($state -eq 'Installed') { 'installed' } elseif ($state -match '(?i)fail|error') { 'failed' } elseif ($state -match '(?i)pending|progress|download|waiting') { 'pending' } else { '' })
@@ -1052,6 +1058,8 @@ function Global:Start-WebOlderGroup {
     param($Data)
     $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq [string]$Data.name }) | Select-Object -First 1
     if (-not $a) { return @{ ok = $false; error = 'Not in the catalog.' } }
+    # 2.80.86: its groups are its Uninstall now - a device put in one would lose the app instead of getting the new version.
+    if ($a.retiringSince) { return @{ ok = $false; error = "$($a.appName) is being retired - its groups uninstall it now." } }
     # Sweep 2.80.68: a starter app watching winget - its scripts are behind (or changed here), not its kind of detection.
     if ([string]$a.watchWinget -and -not (Test-WebOlderCanUpdate $a)) { return @{ ok = $false; noVersionDetection = $true; error = "$($a.appName)'s scripts don't want winget's newest version yet - a group wouldn't update the devices in between. Update scripts (its page) and send it first, or turn on Settings > Releases > Keep starter apps' scripts current." } }
     if (-not (Test-WebOlderCanUpdate $a)) { return @{ ok = $false; noVersionDetection = $true; error = "$($a.appName)'s detection doesn't compare the version, so Intune counts an older version as installed and a group can't update those devices - turn on managed updates, or give it a detection rule that checks the version." } }
@@ -1062,6 +1070,7 @@ function Global:Start-WebOlderGroup {
     if (Get-AllTargetInfo $group) { return @{ ok = $false; error = "$group is Intune's own target, not a group - choose a group name." } }
     $mine = $link -and [string]$link.group -ieq $group
     $tracked = if ($mine) { @($link.ids) } else { @() }
+    $leaving = if ($mine) { @($link.leaving | Where-Object { $_ }) } else { @() }
     # One device put in a group that isn't the one kept for the app (2.38.103, By device: a group it is Required for): only
     # added - the app's own group and the devices it keeps stay as they are (before, they were forgotten).
     $justAdd = ($null -ne $Data.addIds) -and $link -and -not $mine
@@ -1134,7 +1143,9 @@ function Global:Start-WebOlderGroup {
     # it stay, and nothing came out of it again.
     $stay = if ($mine -and $null -ne $Data.addIds) { [bool]$link.stay } elseif ($null -ne $Data.stay) { [bool]$Data.stay } elseif ($mine) { [bool]$link.stay } else { $false }
     $remove = @()
-    if ($list.complete -and -not $stay) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and $tracked -contains $_ -and $old -notcontains $_ -and -not $fresh.ContainsKey($_) }) }
+    if ($list.complete -and -not $stay) { $remove = @(@($now.value.Devices) | Where-Object { $_ -and ($tracked -contains $_ -or $leaving -contains $_) -and $old -notcontains $_ -and -not $fresh.ContainsKey($_) }) }
+    # The ones taken out last time are out: forgotten - one put in by hand later is that person's.
+    if ($leaving.Count -and $list.complete -and -not $want.Count -and -not $remove.Count) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $tracked -Only:([bool]$link.only) -Stay:([bool]$link.stay) -Fresh $fresh }
     if (-not $want.Count -and -not $remove.Count) { return @{ ok = $false; error = $(if ($null -ne $Data.ids -and $old.Count) { "None of the devices chosen can go in $group - tick at least one that is in Entra ID." } elseif ($old.Count) { "No device has an older version of $($a.appName) among the ones chosen for $group - the others aren't added by themselves (tick them on the Updates page)." } else { "No device has an older version of $($a.appName) - nothing to put in $group." }) } }
     if ($Data.assign) {
         $req = @(@($a.requiredFor) | ForEach-Object { [string]$_ })
@@ -1147,7 +1158,7 @@ function Global:Start-WebOlderGroup {
     # those were counted as added here, and taken out once up to date - out of a group they belonged to).
     $members = @($now.value.Devices)
     $keep = @(@($tracked) + @($want | Where-Object { $members -notcontains $_ }) | Where-Object { $_ -and $remove -notcontains $_ } | Select-Object -Unique)
-    if (-not $justAdd) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay -Fresh $fresh }
+    if (-not $justAdd) { Set-WebOlderGroupLink -App $a.appName -Group $group -Ids $keep -Only:$only -Stay:$stay -Fresh $fresh -Leaving $(if ($list.complete) { $remove } else { @($leaving | Where-Object { $members -contains $_ }) }) }
     # Only the devices not in it yet (2.38.104): one already a member was sent again, and Graph's refusal showed red in the log.
     $r = Start-WebGroupJob @{ mode = 'Save'; name = $group; memberIds = @($want | Where-Object { $members -notcontains $_ }); removeIds = $remove
         description = "Devices with an older version of $($a.appName) than $($list.current) - kept current by Intune App Catalog." }
@@ -1221,7 +1232,7 @@ function Global:Read-WebDeviceDetectedApps {
     if (-not $Fresh -and $hit -and ((Get-Date) - $hit.At).TotalMinutes -lt $MaxAgeMinutes) { return @($hit.Apps) }
     $list = New-Object System.Collections.Generic.List[object]
     $u = "https://graph.microsoft.com/beta/deviceManagement/managedDevices/$Id/detectedApps?`$select=displayName,version,publisher&`$top=999"
-    for ($p = 0; $u -and $p -lt 10; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version }) } }; $u = [string]$page.'@odata.nextLink' }
+    for ($p = 0; $u -and $p -lt 10; $p++) { $page = & $Graph $u; foreach ($x in @($page.value)) { if ($x) { $list.Add([pscustomobject]@{ displayName = [string]$x.displayName; version = [string]$x.version; publisher = [string]$x.publisher }) } }; $u = [string]$page.'@odata.nextLink' }
     $Global:App.DeviceInvCache[$Id] = @{ At = (Get-Date); Apps = $list.ToArray() }
     return $list.ToArray()
 }
@@ -1374,6 +1385,7 @@ function Global:Update-WebOlderGroups {
         $g = [string]$links[$app].group
         $a = @((Read-WebCatalogRecords).Apps | Where-Object { $_.appName -eq $app }) | Select-Object -First 1
         if (-not $a) { Set-WebOlderGroupLink -App $app -Group ''; $out.Add(@{ app = $app; outcome = 'failed'; text = "Not in the catalog any more - $g is no longer kept current (the group itself stays in Entra ID)." }); continue }
+        if ($a.retiringSince) { continue }   # 2.80.86: its groups uninstall it now - nothing is put in them
         # A few seconds between apps, and Intune's throttling (429) waited out once (2.38.116): the inventory reads of
         # one app after the other ran into it, and the group stayed as it was.
         Start-Sleep -Seconds 3
@@ -1429,9 +1441,11 @@ function Global:Update-WebOlderGroups {
             $out.Add(@{ app = $app; outcome = 'groups'; text = "$($g): made, $($started.added) device(s) with an older version in it$(if (-not $had) { ' - Required for the app' })." })
         }
         if ($toSend.Count) {
-            $push = Start-WebPushGroups @{ names = @($toSend); mode = 'Apply' }
-            $pd = if ($push.ok) { Wait-WebStepJob $push } else { $push }
-            if (-not $pd.ok) { foreach ($app in $toSend) { $out.Add(@{ app = $app; outcome = 'failed'; text = "Its update group is in its Required groups, but sending the groups failed: $($pd.error) - Send groups from the app." }) } }
+            # Never creates the apps' other groups unattended (2.80.86, as the drift fix since 2.38.32): a mistyped name made an
+            # empty group. One missing stops the send there - then each app on its own, so it holds up only its own app.
+            $send = { param($names) $push = Start-WebPushGroups @{ names = @($names); mode = 'Apply'; createMissing = $false }; if ($push.ok) { Wait-WebStepJob $push } else { $push } }
+            $pd = & $send $toSend.ToArray()
+            if (-not $pd.ok) { foreach ($app in $toSend) { if ($toSend.Count -gt 1) { $pd = & $send @($app); if ($pd.ok) { continue } }; $out.Add(@{ app = $app; outcome = 'failed'; text = "Its update group is in its Required groups, but sending the groups failed: $($pd.error) - Send groups from the app." }) } }
         }
     }
     return $out.ToArray()

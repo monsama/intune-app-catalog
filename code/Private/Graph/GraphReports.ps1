@@ -69,6 +69,8 @@ function Global:Get-ReportColumnValue {
         foreach ($key in $keys) {
             if ([string]$key -eq $name) {
                 $value = $Row[$key]
+                # A time already read as one keeps its zone (2.80.86) - as plain text it lost it and was shown in UTC.
+                if ($value -is [datetime]) { return $value.ToString('o') }
                 if ($null -ne $value -and "$value" -ne "") { return "$value" }
             }
         }

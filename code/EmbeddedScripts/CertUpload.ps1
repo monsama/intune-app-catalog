@@ -195,13 +195,18 @@ try {
     $clientGuid = [guid]::Empty
     if (-not [guid]::TryParse([string]$Config.ClientId, [ref]$clientGuid)) { throw "The Client ID '$($Config.ClientId)' isn't a GUID - check it in Settings." }
     $encodedFilter = [Uri]::EscapeDataString("appId eq '$clientGuid'")
-    $appLookup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/applications?`$filter=$encodedFilter&`$select=id,displayName,keyCredentials,requiredResourceAccess,web" -Method GET -StepDescription "Look up app registration"
+    $appLookup = Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/applications?`$filter=$encodedFilter&`$select=id,displayName,requiredResourceAccess,web" -Method GET -StepDescription "Look up app registration"
     if (-not $appLookup.value -or $appLookup.value.Count -eq 0) {
         throw "No app registration found with Application (client) ID '$($Config.ClientId)' in this tenant. Double check the Client ID in Settings, and that you signed into the right tenant just now."
     }
     $objectId = $appLookup.value[0].id
     $appDisplayName = $appLookup.value[0].displayName
-    $existingRaw = @($appLookup.value[0].keyCredentials)
+    # Its certificates from the app itself (2.80.86): Graph gives their content (key) only for one app asked with $select, in a
+    # list it is always empty - and what is there is sent back whole when one is added or removed.
+    $existingRaw = @((Invoke-GraphRequestDetailed -Uri "https://graph.microsoft.com/v1.0/applications/$objectId`?`$select=keyCredentials" -Method GET -StepDescription "Read its certificates").keyCredentials | Where-Object { $_ })
+    if ($Config.Mode -notin 'Check', 'AddRedirectUri', 'AddPermissions' -and @($existingRaw | Where-Object { -not $_.key -and $_.keyId -ne $Config.KeyIdToDelete }).Count) {
+        throw "Graph didn't return the content of every certificate already there, so changing the list could lose one - nothing was changed. Add or remove the certificate in the Entra admin center (App registrations > $appDisplayName > Certificates & secrets)."
+    }
     Write-Host "  Found: $appDisplayName ($objectId)" -ForegroundColor Gray
 
     if ($Config.Mode -eq "Check") {
@@ -335,6 +340,7 @@ try {
             # this PATCH is exactly as replace-not-merge as that one is.
             $keepKeys.Add(@{
                 "@odata.type" = "#microsoft.graph.keyCredential"
+                keyId         = $k.keyId
                 type          = $k.type
                 usage         = $k.usage
                 key           = $k.key
@@ -387,6 +393,7 @@ try {
     $preservedKeys = @($existingRaw | ForEach-Object {
         @{
             "@odata.type" = "#microsoft.graph.keyCredential"
+            keyId         = $_.keyId
             type          = $_.type
             usage         = $_.usage
             key           = $_.key

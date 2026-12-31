@@ -488,12 +488,12 @@ function Global:Invoke-WebSetupReapply {
     $inst = Join-Path $folder 'Install.ps1'
     if (-not (Test-Path -LiteralPath $inst -PathType Leaf) -or (Test-WebPathThroughLink $inst)) { return @{ ok = $false; error = "$name has no Install.ps1 in its packages folder." } }
     $det = [string]$(if ($app.metadata -and $app.metadata.detectionRule -and [string]$app.metadata.detectionRule.Type -eq 'Script') { $app.metadata.detectionRule.Script_Content })
-    $instText = [System.IO.File]::ReadAllText($inst)
+    $instText = Read-WebScriptText $inst
     $now = [Math]::Max((Get-RolloutRound $instText), (Get-RolloutRound $det))
     if (-not (Get-RolloutRound $instText) -or -not (Get-RolloutRound $det)) { return @{ ok = $false; error = "$name's scripts have no rollout round yet - Update scripts first (its page), then try again." } }
     $next = $now + 1
     $uni = Join-Path $folder 'Uninstall.ps1'
-    $uniText = if ((Test-Path -LiteralPath $uni -PathType Leaf) -and -not (Test-WebPathThroughLink $uni)) { [System.IO.File]::ReadAllText($uni) } else { $null }
+    $uniText = if ((Test-Path -LiteralPath $uni -PathType Leaf) -and -not (Test-WebPathThroughLink $uni)) { Read-WebScriptText $uni } else { $null }
     $bk = Join-Path (Join-Path (Get-AppFolder -Kind Backups -Create) ('reapply_' + (Get-Date -Format 'yyyy-MM-dd_HHmmss'))) (Split-Path $folder -Leaf)
     [void](New-Item -ItemType Directory -Path $bk -Force)
     Copy-Item -LiteralPath $inst -Destination $bk -Force
@@ -769,7 +769,7 @@ function Global:Set-WebUploadProposal {
         $detFile = $sib | Where-Object { $_.Name -match '^(?i)detect(ion)?\.ps1$' } | Select-Object -First 1
         $notes = @()
         if ($detFile -and $detFile.Length -le 65536) {
-            $text = [System.IO.File]::ReadAllText($detFile.FullName)
+            $text = Read-WebScriptText $detFile.FullName
             if ($text.Trim()) { $none.Detection = [ordered]@{ Type = 'Script'; Script_Content = (ConvertTo-CanonicalLineEndings $text).TrimEnd() }; $none.DetectionFrom = [string]$detFile.Name }
         }
         if (-not $none.Detection) { $notes += 'A script package - set its detection rule in the editor (Detection), or put a Detect.ps1 beside Install.ps1.' }

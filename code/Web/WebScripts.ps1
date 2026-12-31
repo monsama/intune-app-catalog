@@ -122,7 +122,7 @@ function Global:Get-WebScriptDetail {
     return @{ ok = $true; script = [ordered]@{
             id = ''; displayName = $local.displayName; description = $local.description; fileName = $local.fileName; runAsAccount = $local.runAsAccount
             runAs32Bit = [bool]$local.runAs32Bit; enforceSignatureCheck = [bool]$local.enforceSignatureCheck; scriptContent = $local.scriptContent
-            groups = @($local.assignedGroups); groupsKnown = $true; inIntune = $false } }
+            groups = @($local.assignedGroups); groupsKnown = -not $local.groupsIncomplete; groupsWhy = $(if ($local.groupsIncomplete) { 'in Intune it had assignments a local copy can''t keep (an exclusion, All devices or All users) - assign it in Intune' } else { '' }); inIntune = $false } }
 }
 
 function Global:ConvertTo-WebScriptInput {
@@ -275,7 +275,9 @@ function Global:Save-WebScriptCopies {
                     id = $sid; displayName = [string]$s.displayName; description = [string]$s.description; fileName = [string]$s.fileName
                     runAsAccount = [string]$s.runAsAccount; runAs32Bit = [bool]$s.runAs32Bit; enforceSignatureCheck = [bool]$s.enforceSignatureCheck
                     scriptContent = (ConvertFrom-PlatformScriptBase64 ([string]$s.scriptContent))
-                    assignedGroups = [string[]]@(Get-PlatformScriptGroupNames -Assignments $assignments -GroupNamesById $namesById)
+                    # Only the groups it is assigned to (2.80.86: an excluded group came back as one it is assigned to).
+                    assignedGroups = [string[]]@(Get-PlatformScriptGroupNames -Assignments @($assignments | Where-Object { [string]$_.target.'@odata.type' -eq '#microsoft.graph.groupAssignmentTarget' }) -GroupNamesById $namesById)
+                    groupsIncomplete = [bool]@($assignments | Where-Object { [string]$_.target.'@odata.type' -ne '#microsoft.graph.groupAssignmentTarget' }).Count
                 }))
             }
             catch { $failed.Add("$sid`: $(Get-InnermostErrorMessage $_.Exception)") }

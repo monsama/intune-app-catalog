@@ -113,8 +113,9 @@ function Global:ConvertTo-PlatformScriptRow {
     $get = {
         param($Name)
         if ($null -eq $Script) { return "" }
-        if ($Script -is [System.Collections.IDictionary]) { return [string]$Script[$Name] }
-        return [string]$Script.$Name
+        $v = if ($Script -is [System.Collections.IDictionary]) { $Script[$Name] } else { $Script.$Name }
+        if ($v -is [datetime]) { return $v.ToString('o') }   # its zone kept (2.80.86) - shown in local time
+        return [string]$v
     }
     $runAs = & $get 'runAsAccount'
     return [pscustomobject]@{
@@ -139,8 +140,9 @@ function Global:ConvertTo-ScriptRunStateRow {
     $get = {
         param($Object, $Name)
         if ($null -eq $Object) { return "" }
-        if ($Object -is [System.Collections.IDictionary]) { return [string]$Object[$Name] }
-        return [string]$Object.$Name
+        $v = if ($Object -is [System.Collections.IDictionary]) { $Object[$Name] } else { $Object.$Name }
+        if ($v -is [datetime]) { return $v.ToString('o') }
+        return [string]$v
     }
     $device = if ($RunState -is [System.Collections.IDictionary]) { $RunState['managedDevice'] } else { $RunState.managedDevice }
     $state = & $get $RunState 'runState'

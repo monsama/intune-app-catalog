@@ -22,6 +22,7 @@ $('fClient').addEventListener('input', updateDirty);
 $('btnSave').addEventListener('click', async () => {
   const r = await api('/api/settings-save', fields());
   if (!r.ok) { toast(r.error, true); return; }
+  markDirty($('btnSave').closest('.card'), false);
   state = r.state; loadState(); toast('Saved.');
 });
 
@@ -79,7 +80,8 @@ document.addEventListener('click', e => { if (!certMenu.hidden && !certMenu.cont
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !certMenu.hidden) { certMenu.hidden = true; $('btnCertMenu').setAttribute('aria-expanded', 'false'); $('btnCertMenu').focus(); } });
 $('btnNewCert').addEventListener('click', () => $('dlgNewCert').showModal());
 $('btnNewCertGo').addEventListener('click', async () => {
-  const r = await api('/api/cert-new', { subject: $('fSubject').value });
+  const b = $('btnNewCertGo'); if (b.disabled) return; b.disabled = true;   // 2.80.86: a double click made two
+  const r = await api('/api/cert-new', { subject: $('fSubject').value }); b.disabled = false;
   $('dlgNewCert').close();
   if (!r.ok) { toast(r.error, true); return; }
   $('fThumb').value = r.thumbprint; $('fThumb').dispatchEvent(new Event('input'));
@@ -409,6 +411,10 @@ async function loadPrefs() {
   if (k.ok) setPkgState(k);
   if (!p.ok) return;
   prefs = p;
+  // What is typed in a card and not saved yet stays, whoever asks for the settings (2.80.86: a favourite added on Groups
+  // reset it, and fields without an ID - the release days, checks - were lost whenever another card was saved).
+  const keep = [...document.querySelectorAll('#viewSettings .card[data-dirty]')].flatMap(c => [...c.querySelectorAll('input, select, textarea')]).filter(x => x.type !== 'file' && !(x.id || '').endsWith('Chips'))
+    .map(x => [x, x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value]);
   for (const c of document.querySelectorAll('[data-check]')) c.checked = !!p.checks[c.dataset.check];
   const d = p.defaults;
   for (const c of document.querySelectorAll('[data-arch]')) c.checked = d.architecture.includes(c.dataset.arch);
@@ -443,6 +449,8 @@ async function loadPrefs() {
   $('rpOlderName').value = rp.OlderGroupName || '{app}-update'; olderNameExample();
   $('rpStdName').value = rp.StandardGroupName || '{app}-{role}'; stdNameExample();
   $('rpAutoOlder').checked = !!rp.AutoOlderGroups;
+  if (keep.length) { for (const [x, v] of keep) { if (x.type === 'checkbox' || x.type === 'radio') x.checked = v; else x.value = v; } olderNameExample(); stdNameExample(); defHwSum(true); }
+  syncNeeds();
 }
 // Settings cards with changes not saved yet: saving one card reloads the settings, but leaves what's typed in the others.
 // A card with unsaved changes says so next to its title; leaving the app then asks first.
@@ -464,15 +472,11 @@ async function savePrefs(part, okText, errEl) {
   if (errEl) $(errEl).hidden = true;
   toast(okText);
   if (savedCard) markDirty(savedCard, false);
-  const keep = [...document.querySelectorAll('#viewSettings .card[data-dirty]')].flatMap(c => [...c.querySelectorAll('input, select, textarea')]).filter(x => x.id && !x.id.endsWith('Chips'))
-    .map(x => [x, x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value]);
   await loadPrefs();
-  for (const [x, v] of keep) { if (x.type === 'checkbox' || x.type === 'radio') x.checked = v; else x.value = v; }
-  syncNeeds();
   return true;
 }
 $('btnSaveChecks').addEventListener('click', () => savePrefs({ checks: Object.fromEntries([...document.querySelectorAll('[data-check]')].map(c => [c.dataset.check, c.checked])) }, 'Saved.'));
-const savePolicy = okText => savePrefs({ pilotGroups: lines('pilotGroups'), releaseRingsText: $('releaseRings').value, releasePolicy: { Days: $('rpDays').value, MaxFailedPercent: $('rpFailed').value, MinInstalled: $('rpMin').value,
+const savePolicy = (okText, more = {}) => savePrefs({ ...more, pilotGroups: lines('pilotGroups'), releaseRingsText: $('releaseRings').value, releasePolicy: { Days: $('rpDays').value, MaxFailedPercent: $('rpFailed').value, MinInstalled: $('rpMin').value,
   FastTrackHours: $('rpFastHours').value,
   ReleaseDays: [...document.querySelectorAll('[data-rday]')].filter(c => c.checked).map(c => +c.dataset.rday), SkipLastWeek: $('rpSkipLast').checked, AutoWithdrawPercent: $('rpWithdraw').value,
   DriftCheck: $('rpDrift').checked, DriftFix: $('rpDriftFix').checked, BackupCatalog: $('rpBackup').checked, BackupGit: $('rpBackupGit').checked, MonthlyReport: $('rpMonthly').checked, AutoWatchScripts: $('rpWatchScripts').checked, WeeklyDigest: $('rpWeekly').checked, GatePath: $('rpGate').value.trim(), BackupCopyTo: $('rpBackupCopy').value.trim(), CveCheck: $('rpCve').checked, DeadlineDays: $('rpDeadline').value, RestartGraceMinutes: $('rpGrace').value, Notifications: $('rpNotif').value,
@@ -485,10 +489,10 @@ $('btnSaveNightly').addEventListener('click', () => savePolicy('Nightly run save
 $('btnSaveBackup').addEventListener('click', () => savePolicy('Backup saved.'));
 $('btnSaveReports').addEventListener('click', () => savePolicy('Reports saved.'));
 $('btnSaveSecurity').addEventListener('click', async () => {
-  // The NVD key (2.80.35) on its own - a refused key stops the save, the rest is saved after it.
+  // The NVD key (2.80.35) with the rest, in one save (2.80.86: on its own first, the card was filled anew in between and the
+  // CVE check just ticked was saved as off). A refused key saves nothing.
   const k = $('rpNvdKey').value.trim(), clear = $('rpNvdClear').checked;
-  if ((k || clear) && !(await savePrefs({ nvdApiKey: k, clearNvdKey: clear }, clear ? 'NVD API key removed.' : 'NVD API key saved.'))) return;
-  savePolicy('Security saved.');
+  savePolicy(`Security saved.${clear ? ' NVD API key removed.' : k ? ' NVD API key saved.' : ''}`, k || clear ? { nvdApiKey: k, clearNvdKey: clear } : {});
 });
 // 2.80.36: does the NVD take the key - the one pasted, else the one saved; nothing is saved.
 $('btnNvdTest').addEventListener('click', async () => {
@@ -689,7 +693,7 @@ $('btnPermCheck').addEventListener('click', async () => {
 // ---------------------------------------------------------------- sign-in (the server version): Sign in with Microsoft
 async function loadSignIn() {
   const r = await api('/api/signin-settings');
-  if (!r.ok) return;
+  if (!r.ok || $('siEntra').closest('.card').dataset.dirty) return;   // 2.80.86: not over what is typed and not saved
   $('siEntra').checked = !!r.entra; $('siGroup').value = r.groupName || r.groupId || ''; $('siPassword').checked = r.allowPassword !== false;
   $('siRedirect').value = r.redirectUri || '';
   $('siNow').textContent = r.signedInAs ? `Signed in now: ${r.signedInAs}${r.upn ? ` (${r.upn})` : ''}, ${r.signedInWith === 'entra' ? 'with Microsoft' : 'with the admin password'}.` + (r.forcedPassword ? ' ICA_PASSWORD_SIGNIN is set on the server: the admin password works whatever is chosen here.' : '') : '';
@@ -706,6 +710,7 @@ $('btnSiSave').addEventListener('click', async () => {
   b.disabled = false;
   if (!r.ok) { $('siError').textContent = r.error; $('siError').hidden = false; return; }
   toast(r.entra ? `Sign in with Microsoft is on for the members of ${r.groupName}.` : 'Only the admin password signs in.');
+  markDirty(b.closest('.card'), false);
   loadSignIn();
 });
 

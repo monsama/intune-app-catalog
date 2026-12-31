@@ -2844,7 +2844,7 @@ Set-ItemProperty -LiteralPath $key -Name Version -Value $ver
             install = $head + "`$target = Join-Path `$env:ProgramFiles $folderName`r`nNew-Item -ItemType Directory -Path `$target -Force | Out-Null`r`nCopy-Item -Path (Join-Path `$PSScriptRoot 'files\*') -Destination `$target -Recurse -Force`r`n" + $marker
             uninstall = $head + "Remove-Item -Path (Join-Path `$env:ProgramFiles $folderName) -Recurse -Force -ErrorAction SilentlyContinue`r`n$unmarker" },
         [ordered]@{ id = 'settings'; label = 'Set registry values (a configuration)'
-            install = $head + "New-Item -Path 'HKLM:\SOFTWARE\Policies\Vendor\App' -Force | Out-Null`r`nSet-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Vendor\App' -Name 'Setting' -Value 1 -Type DWord`r`n" + $marker
+            install = $head + "# Made only when it isn't there: New-Item -Force empties a key that is, other settings in it too.`r`nif (-not (Test-Path -Path 'HKLM:\SOFTWARE\Policies\Vendor\App')) { New-Item -Path 'HKLM:\SOFTWARE\Policies\Vendor\App' -Force | Out-Null }`r`nSet-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Vendor\App' -Name 'Setting' -Value 1 -Type DWord`r`n" + $marker
             uninstall = $head + "Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Vendor\App' -Name 'Setting' -ErrorAction SilentlyContinue`r`n$unmarker" },
         [ordered]@{ id = 'blank'; label = 'Empty script'
             install = $head + "# Your install steps here.`r`n" + $marker
@@ -3860,7 +3860,7 @@ function Global:Get-RetireProgress {
     <#
       Pure: how far an app's retirement is, from its install status rows
       (State as the report shows it) - @{ total; still; removed; failed; other; done; text }.
-      done: no device reports it installed any more.
+      done: every device that reported it says it is gone - one pending or unknown may still have it (2.80.86).
     #>
     param($Rows)
     $still = 0; $removed = 0; $failed = 0; $other = 0
@@ -3870,14 +3870,16 @@ function Global:Get-RetireProgress {
         if ($s -match '^installed$') { $still++ }
         # Failed first: "Uninstall failed" is still there.
         elseif ($s -match 'fail|error') { $failed++ }
+        # On its way isn't gone (2.80.86): "Uninstall pending" counted as removed.
+        elseif ($s -match 'pending|progress|waiting') { $other++ }
         elseif ($s -match 'uninstall|not installed|not applicable') { $removed++ }
         else { $other++ }
     }
     $total = $still + $removed + $failed + $other
     $text = if (-not $total) { 'No device reports this app - nothing left to uninstall.' }
-        elseif (-not $still -and -not $failed) { "Gone from all $total device(s) that reported it." }
+        elseif (-not $still -and -not $failed -and -not $other) { "Gone from all $total device(s) that reported it." }
         else { "$still of $total device(s) still have it$(if ($failed) { "; the uninstall failed on $failed" })$(if ($other) { "; $other pending or unknown" })." }
-    return [ordered]@{ total = $total; still = $still; removed = $removed; failed = $failed; other = $other; done = [bool](-not $still -and -not $failed); text = $text }
+    return [ordered]@{ total = $total; still = $still; removed = $removed; failed = $failed; other = $other; done = [bool](-not $still -and -not $failed -and -not $other); text = $text }
 }
 
 function Global:Get-UninstallGroupProgress {
@@ -3900,7 +3902,7 @@ function Global:Get-UninstallGroupProgress {
     }
     $removed = 0; $failed = 0; $still = 0; $pending = 0
     $one = { param($row) $s = ([string]$row.State).Trim()
-        if ($s -match 'fail|error') { 'failed' } elseif ($s -match '^installed$') { 'still' } elseif ($s -match 'uninstall|not installed|not applicable') { 'removed' } else { 'pending' } }
+        if ($s -match 'fail|error') { 'failed' } elseif ($s -match '^installed$') { 'still' } elseif ($s -match 'pending|progress|waiting') { 'pending' } elseif ($s -match 'uninstall|not installed|not applicable') { 'removed' } else { 'pending' } }
     $seen = @{}
     foreach ($m in @($Members)) {
         if (-not $m) { continue }
@@ -4684,11 +4686,15 @@ function Global:ConvertFrom-InstalledNamePattern {
     foreach ($tail in $tails) {
         if (-not $Pattern.EndsWith($tail, [StringComparison]::Ordinal)) { continue }
         $escaped = $Pattern.Substring(1, $Pattern.Length - 1 - $tail.Length)
+        # A name ending in its major version has the rest of it straight after (2.80.65) - part of the pattern, not of the name.
+        $more = '(\.\d[\w.\-]*)?'
+        if ($escaped.EndsWith($more, [StringComparison]::Ordinal)) { $escaped = $escaped.Substring(0, $escaped.Length - $more.Length) } else { $more = '' }
         try { $name = [regex]::Unescape($escaped) } catch { return $null }
+        if ($more -and $name -notmatch '\s\d+$') { return $null }
         # As written today (letters outside ASCII as \uXXXX, 2.38.34) or before.
         $plain = [regex]::Escape(([string]$name).Trim())
         $ascii = [regex]::Replace($plain, '[^\x00-\x7F]', { param($c) '\u{0:X4}' -f [int][char]$c.Value })
-        if (('^' + $plain + $tail) -cne $Pattern -and ('^' + $ascii + $tail) -cne $Pattern) { return $null }
+        if (('^' + $plain + $more + $tail) -cne $Pattern -and ('^' + $ascii + $more + $tail) -cne $Pattern) { return $null }
         return $name
     }
     return $null

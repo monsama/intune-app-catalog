@@ -536,7 +536,7 @@ function Global:Start-WebPackage {
     foreach ($o in $own) { if ($o.setupFile) { $chosen[(Get-SafeFileNameForApp -Name $o.appName)] = [string]$o.setupFile } }
     if ($chosen.Count) { $params.SetupFiles = ($chosen | ConvertTo-Json -Compress) }
     if ($names.Count -eq 1) { $params.SingleFolderName = $folders[0] }
-    elseif ($names.Count -gt 1) { $params.FolderNames = ($folders -join ',') }
+    elseif ($names.Count -gt 1) { $params.FolderNames = ($folders -join '|') }   # | - no folder name has it (2.80.86: an app with a comma in its name was left out)
     $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedPackageScript -Name 'package' -ConfigJson '' -ResultPath '' -Kind 'Package' -Parameters $params -After @{ Kind = 'package'; Names = @($own | ForEach-Object { [string]$_.appName }) }
     if ($started.ok) { Write-Log "[INFO] Packaging $(if ($names.Count) { "$(Format-Count ($own.Count) 'app')" } else { 'every app with a custom installer' })..." }
     return $started
@@ -1217,7 +1217,11 @@ function Global:Remove-WebIntuneAppsNewestFirst {
     foreach ($it in $sorted) {
         $id = [string]$it.appId
         if ($id -notmatch '^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$') { $failed.Add("$($it.version): not an App ID"); continue }
-        $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action { param($Graph) [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id" 'DELETE'); $true }.GetNewClosure()
+        $r = Invoke-WebGraph -Permission 'DeviceManagementApps.ReadWrite.All' -Action {
+            param($Graph)
+            # Its own supersedence first (2.80.86, as a withdrawal): Intune refuses to delete an app that has one.
+            try { [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id/updateRelationships" 'POST' @{ relationships = @() }) } catch { }
+            [void](& $Graph "https://graph.microsoft.com/beta/deviceAppManagement/mobileApps/$id" 'DELETE'); $true }.GetNewClosure()
         if ($r.ok) { $removed.Add([string]$it.version) } else { $failed.Add("$($it.version): $($r.error)") }
     }
     return @{ removed = $removed.ToArray(); failed = $failed.ToArray() }

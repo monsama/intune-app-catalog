@@ -127,23 +127,32 @@ async function saveScript(destination) {
     toast('Saved locally - nothing was sent to Intune.'); $('dlgScript').close(); loadScripts(); return;
   }
   $('scriptLog').hidden = false; $('scriptLog').textContent = '';
+  // 2.80.86: another script opened while this one was sent - its dialog and its text stay.
+  const seq = scriptSeq;
   const started = await runJob(body, (ok, res) => {
-    if (ok) { toast(`${body.script.displayName} saved to Intune.`); $('dlgScript').close(); }
-    else { $('scriptErr').textContent = (res && res.error) || 'It did not finish - see the log.'; $('scriptErr').hidden = false; }
+    const here = seq === scriptSeq;
+    if (ok) { toast(`${body.script.displayName} saved to Intune.`); if (here) $('dlgScript').close(); }
+    else if (here) {
+      // Made, then its groups failed (2.80.86): it is in Intune now - saving again changes it, not a second one.
+      if (res && res.scriptId && !scriptOrig.id) { scriptOrig.id = res.scriptId; $('btnScriptIntune').textContent = 'Save to Intune'; }
+      $('scriptErr').textContent = (res && res.error) || 'It did not finish - see the log.'; $('scriptErr').hidden = false; }
     loadScripts();
   }, { path: '/api/script-save', log: 'scriptLog', startText: 'Sending to Intune...' });
-  if (!started) $('scriptLog').hidden = true;
+  if (!started && seq === scriptSeq) $('scriptLog').hidden = true;
 }
 $('btnScriptLocal').addEventListener('click', () => saveScript('Local'));
 $('btnScriptIntune').addEventListener('click', () => saveScript('Intune'));
 
+let scriptStatusSeq = 0;
 async function openScriptStatus(x) {
   if (wcResume('dlgScriptStatus')) return;
+  const seq = ++scriptStatusSeq;
   $('sStatusTitle').textContent = 'Run status - ' + x.displayName;
   $('sStatusSummary').textContent = 'Reading how the script went on each device...';
   $('sStatusRows').replaceChildren(); $('sStatusWrap').hidden = true;
   $('dlgScriptStatus').showModal();
   const r = await api('/api/script-runstatus', { id: x.id });
+  if (seq !== scriptStatusSeq) return;
   if (!r.ok) { $('sStatusSummary').textContent = r.error; return; }
   $('sStatusSummary').textContent = r.summary;
   $('sStatusRows').replaceChildren(...r.rows.map(y => el('tr', {}, el('td', { text: y.device }), el('td', { text: y.user }),
