@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.80.84
+
+- **An app's Devices: the app a dependency came with has its own column**, Came with - it was a label behind the device's name. The column shows only when a device has one.
+- An app's Devices: a gap between Sync and Retry now...
+- An app's Devices: the free width goes to the Error column again, not to Version.
+- **Tables with labels: the text is level with the label**, not 2 px above it (an app's Devices, Versions and Activity, a device's apps, a group's apps, the dialogs, the permissions in Settings).
+
 ## 2.80.83
 
 - **Remove Cortex XDR works with Cortex XDR 9.** Its tamper protection refused msiexec ("Error 29000 ... Anti-Tampering is enabled") before it looked at the uninstall password. Now `cytool protect disable` turns it off first, with the same password given on its input (never on its command line or in the log), and `cytool protect query` confirms it:
