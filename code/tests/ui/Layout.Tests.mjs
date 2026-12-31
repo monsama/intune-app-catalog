@@ -654,7 +654,7 @@ try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
       await page.evaluate(() => openAppPage('Mozilla Firefox', 'devices')); await page.waitForTimeout(1800);
       const d = await page.evaluate(() => { const s = document.querySelector('#apsec-devices'); const box = s.querySelectorAll('.errsum');
-        const cells = [...s.querySelectorAll('.apdevs tbody tr')].map(r => r.children[3].textContent);
+        const cells = [...s.querySelectorAll('.apdevs tbody tr')].map(r => r.querySelector('td.errcol').textContent);
         return { boxes: box.length, head: box[0] && box[0].querySelector('h3').textContent, fold: !!s.querySelector('.apattn details.apfix:not([open])'), fixBtn: [...s.querySelectorAll('.apattn button')].map(b => b.textContent).filter(t => /fix script|Try again on all/.test(t)).join('|'),
           heads: [...s.querySelectorAll('.apdevs thead th')].map(t => t.textContent).join('|'), cells, summary: !!s.querySelector('.apstatrow'), tip: (s.querySelector('.apchips') || {}).title || '' }; });
       check(d.boxes === 1 && d.head === '2 devices need attention' && d.fold && d.fixBtn === 'Copy fix script|Try again on all...' && d.heads === 'Device|State|User|Error|Version|Reported|Last sync'
@@ -938,11 +938,69 @@ try {
       const name = await page.evaluate(() => { const a = apps.find(x => x.hasAppId); a.requiredFor = ['SG-ZZ-Own']; a.neededBy = ['ZZ Parent']; return a.name; });
       await page.evaluate(n => openAppPage(n, 'devices'), name);
       await page.waitForSelector('.apdevs tbody tr', { timeout: 5000 }).catch(() => {});
-      const r = await page.evaluate(() => ({ tags: [...document.querySelectorAll('.apdevs .withapp')].map(t => t.textContent), chips: [...document.querySelectorAll('[aria-label="Show devices by how it came"] .chip')].map(c => c.textContent) }));
+      const r = await page.evaluate(() => ({ tags: [...document.querySelectorAll('.apdevs .withapp')].map(t => t.textContent), heads: [...document.querySelectorAll('.apdevs thead th')].map(t => t.textContent).join('|'), inCol: [...document.querySelectorAll('.apdevs .withapp')].every(t => t.closest('td').cellIndex === 1), chips: [...document.querySelectorAll('[aria-label="Show devices by how it came"] .chip')].map(c => c.textContent) }));
       await page.evaluate(() => [...document.querySelectorAll('[aria-label="Show devices by how it came"] .chip')][2].click());
       const groupOnly = await page.evaluate(() => [...document.querySelectorAll('.apdevs tbody tr td:first-child')].map(t => t.textContent.trim()));
-      check(r.tags.join('|') === 'with ZZ Parent|with ZZ Parent' && r.chips.join('|') === 'Any way|With ZZ Parent 2|By its groups 1' && groupOnly.join('|') === 'PC-B',
+      check(r.tags.join('|') === 'ZZ Parent|ZZ Parent' && r.heads === 'Device|Came with|State|User|Error|Version|Reported|Last sync' && r.inCol && r.chips.join('|') === 'Any way|With ZZ Parent 2|By its groups 1' && groupOnly.join('|') === 'PC-B',
         `${label}: the PCs with the app that needs it are marked, and the list splits by the way it came`, JSON.stringify({ r, groupOnly }));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
+  // 2.80.84: a table row with labels - every cell's first line of text level with the row's label (it was 2 px above it), on
+  // the app page's Devices, Versions and Activity and a device's apps. Rows with a wrapped name too.
+  {
+    const w = ['ZZ Parent'], row = (d, st, withApps, error = '') => ({ device: d, deviceId: d, user: d.toLowerCase() + '@x', state: st, error, version: '1.0', lastSeen: '2026-12-15T09:00:00Z', lastSync: '2026-12-15T09:00:00Z', withApps });
+    const st = { ok: true, app: 'X', waiting: 0, targetNotes: [], topErrors: [{ hex: '0x8007000F', count: 1, meaning: 'A drive was not found.', fix: 'x' }], neededBy: w,
+      rows: [row('PC-A', 'Failed', w, '0x8007000F'), row('PC-B', 'Failed', [], '0x8007000F'), row('PC-C', 'Installed', w), row('PC-D', 'Installed', []), row('PC-E', 'Pending', w)] };
+    const app = tab => p => p.evaluate(t => openAppPage('Mozilla Firefox', t), tab);
+    await Promise.all([['Devices', 'apps', app('devices')], ['Versions', 'apps', app('versions')], ['Activity', 'apps', app('activity')], ['a device', 'devices', p => p.evaluate(() => { devSearch(); openDevicePage('d1'); })]].map(async ([name, view, run]) => {
+      const label = `labels in a row, ${name}`;
+      const { page, errors, ctx } = await h.open({ browser, view, viewport: { width: 1824, height: 900 }, answers: name === 'Devices' ? { '/api/install-status': st } : {} });
+      try {
+        await page.waitForTimeout(500); await run(page);
+        await page.waitForFunction(() => [...document.querySelectorAll('table.plan td > .pill')].some(x => x.offsetParent), null, { timeout: 10000 }).catch(() => {});
+        await page.waitForTimeout(500);
+        const m = await page.evaluate(() => {
+          // The first line of text in a cell, its middle.
+          const mid = td => { const tw = document.createTreeWalker(td, NodeFilter.SHOW_TEXT); let t; while ((t = tw.nextNode())) { if (!t.data.trim()) continue; const g = document.createRange(); g.selectNodeContents(t); const q = g.getClientRects()[0]; if (q && q.height) return (q.top + q.bottom) / 2; } return null; };
+          const off = []; let rows = 0;
+          for (const tr of document.querySelectorAll('table.plan tbody tr')) {
+            const pill = tr.querySelector(':scope > td > .pill'); if (!pill || !tr.offsetParent) continue;
+            rows++; const r = pill.getBoundingClientRect(), c = (r.top + r.bottom) / 2;
+            for (const td of tr.cells) { const y = mid(td); if (y !== null && Math.abs(y - c) > 1.25) off.push(`${tr.cells[0].textContent.trim().slice(0, 20)} / ${td.textContent.trim().slice(0, 20)}: ${(y - c).toFixed(1)}`); }
+          }
+          return { rows, off };
+        });
+        check(m.rows >= 2 && !m.off.length, `${label}: every cell's text is level with the row's label (${m.rows} rows)`, m.off.join('; '));
+        check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+      } finally { await ctx.close(); }
+    }));
+  }
+  // 2.80.84: the same in every table of the page and its dialogs - a row with a label put into each. Not the Apps list (its
+  // own cells, measured above) and Recommended (no column of labels).
+  {
+    const label = 'labels in every table';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1600, height: 900 } });
+    try {
+      await page.waitForTimeout(500);
+      const m = await page.evaluate(() => {
+        const mid = td => { const g = document.createRange(); g.selectNodeContents(td); const q = g.getBoundingClientRect(); return (q.top + q.bottom) / 2; };
+        const off = []; let n = 0;
+        for (const tb of document.querySelectorAll('tbody')) {
+          if (['gridBody', 'alRows'].includes(tb.id)) continue;
+          const d = tb.closest('dialog'), shown = d && !d.open, hid = [];
+          for (let e = tb; e; e = e.parentElement) if (e.hidden) { e.hidden = false; hid.push(e); }
+          if (shown) d.show();
+          const tr = el('tr', {}, el('td', { text: 'Text' }), el('td', { class: tb.id === 'permRows' ? 'pstat' : null }, el('span', { class: 'pill ok', text: 'Label' })), el('td', { text: 'Text' }));
+          tb.prepend(tr);
+          const name = tb.id || tb.closest('table').id || tb.closest('table').className;
+          if (!tr.offsetHeight) off.push(`${name}: not shown`);
+          else { n++; const r = tr.querySelector('.pill').getBoundingClientRect(), c = (r.top + r.bottom) / 2; for (const i of [0, 2]) if (tr.cells[i].offsetWidth && Math.abs(mid(tr.cells[i]) - c) > 1.25) off.push(`${name}: ${(mid(tr.cells[i]) - c).toFixed(1)}`); }
+          tr.remove(); if (shown) d.close(); for (const e of hid) e.hidden = true;
+        }
+        return { n, off };
+      });
+      check(m.n > 20 && !m.off.length, `${label}: the text is level with the label (${m.n} tables)`, m.off.join('; '));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }

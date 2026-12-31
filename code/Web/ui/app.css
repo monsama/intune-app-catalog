@@ -225,6 +225,9 @@ label.filebtn { display: inline-block; width: auto; margin-top: 6px; cursor: poi
 .plan { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
 .plan th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--bd); }
 .plan td { padding: 7px 8px; border-bottom: 1px solid var(--bd2); vertical-align: top; }
+/* 2.80.84: a row with a label (22 px, text 18): the other cells' first line level with the label, not 2 px above it. Not by
+   baseline - a wrapped name (a button) has its last line's. */
+.plan tr:has(> td > .pill):not(:has(> td > .btn, > td > select)) > td:not(:has(> .pill)) { padding-top: 9px; }
 /* A row with a button: text centred on the button, not above it. */
 .plan tr:has(td > .btn) > td { vertical-align: middle; }
 /* A row with a choice (2.38.66): its text on the select's own line - the second line (.why) still under the name. */
@@ -1916,6 +1919,8 @@ button.pill.pillbtn:hover, button.pill.pillbtn[aria-expanded="true"] { box-shado
 .permcard { margin-bottom: 16px; }
 #permWrap { margin-top: 12px; }
 #permRows td { vertical-align: top; }
+/* 2.80.84: its text level with the label (as .plan above; this table's cells have 8 px). */
+#permRows tr > td:not(.pstat) { padding-top: 10px; }
 #permRows td.pname { overflow-wrap: normal; word-break: normal; min-width: 14em; }
 #permRows td.pstat { white-space: nowrap; }
 /* Narrow: the status under the name - the For column keeps its room. */
@@ -2788,7 +2793,7 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
   #relSteps > .btn { border-radius: var(--r-m) !important; margin-left: 0 !important; }
 }
 /* 2.54.5: an install state not renewed for long - a small marker after its time or state. */
-.stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; font-size: 11px; line-height: 18px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
+.stale { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 2px; font-size: 11px; line-height: 16px; color: var(--warn, #b45309); border: 1px solid currentColor; vertical-align: middle; cursor: help; }
 /* The device's Intune column: state, its marker, why and Failed devices with room between them (2.54.5). */
 #devApps td.devstate { min-width: 220px; }
 #devApps td.devstate > .pill + .stale { margin-left: 8px; }
@@ -2813,9 +2818,9 @@ details.apsec:not([open]) > summary.apsech { margin-bottom: 0; }
 .apbody .tablewrap:has(> table.apdevs) { width: 100%; max-width: none; }
 .apbody table.plan.apdevs { width: 100%; }
 /* The other columns as wide as what they hold (a device or user on one line); the error takes what is left. */
-@media (min-width: 1280px) { .apbody table.apdevs td:not(:nth-child(5)), .apbody table.apdevs th:not(:nth-child(5)) { white-space: nowrap; } }
-.apbody table.apdevs th:nth-child(5), .apbody table.apdevs td:nth-child(5) { width: 100%; }
-.apbody table.apdevs td:nth-child(5) .why { max-width: none; }
+@media (min-width: 1280px) { .apbody table.apdevs td:not(.errcol), .apbody table.apdevs th:not(.errcol) { white-space: nowrap; } }
+.apbody table.apdevs th.errcol, .apbody table.apdevs td.errcol { width: 100%; }
+.apbody table.apdevs td.errcol .why { max-width: none; }
 /* 2.54.5: the app page's tables (inventory, versions, activity, test) use the page's width like its devices - not 720 px
    with the rest empty. */
 .apbody table.plan { width: 100%; }
@@ -2924,7 +2929,7 @@ pre.log.reserve.oncard, pre.log.oncard { display: none !important; }
 .eddeliv .scopenote[hidden] { display: none; }
 
 /* 2.79.4: a dependency's PC that has the app needing it. */
-.apdevs .withapp { margin-left: 8px; font-size: 11px; }
+.apdevs .withapp { font-size: 11px; }
 
 /* 2.79.6: quiet lists - a small mark and plain words instead of a coloured pill on every row; only a failure in colour. */
 .qmark { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
