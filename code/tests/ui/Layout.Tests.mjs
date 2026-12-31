@@ -585,6 +585,31 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.85: Software - winget's newer version in a column of its own, sorted by how many devices have an older one; the
+  // rows level with their labels, an open row across the whole table.
+  {
+    const label = 'software, newer in winget';
+    const item = (name, devices, vers, outdated, winget) => ({ name, publisher: 'Contoso', devices, versions: vers.map((v, i) => ({ id: name + i, version: v, devices: 1 })), app: '', outdated, winget: winget ? { id: 'C.' + name, version: winget } : null });
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: {
+      '/api/software': { ok: true, wingetRead: true, at: new Date().toISOString(), items: [item('Alpha', 9, ['1.0', '2.0'], 2, '162.0.2'), item('Beta', 8, ['7.0'], 0, '7.0'), item('Gamma', 7, ['72.0.2'], 7, '162.0.2')] } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      await page.evaluate(() => showView('software')); await page.waitForSelector('#swRows tr.swrow'); await page.waitForTimeout(300);
+      const m = await page.evaluate(() => {
+        const at = [...document.querySelectorAll('.swtable thead th')].findIndex(t => t.dataset.swsort === 'winget');
+        const rows = () => [...document.querySelectorAll('#swRows tr.swrow')], cells = i => rows().map(r => r.cells[i].textContent).join('|');
+        const out = { head: document.querySelectorAll('.swtable thead th')[at].textContent, newer: cells(at), vers: cells(at - 1), n: rows()[0].cells.length === document.querySelectorAll('.swtable thead th').length };
+        out.off = rows().flatMap(r => { const p = r.querySelector('td > .pill'); if (!p) return []; const b = p.getBoundingClientRect(), g = document.createRange(); return [...r.cells].filter(c => c.textContent).map(c => { g.selectNodeContents(c); const q = g.getBoundingClientRect(); return Math.abs((q.top + q.bottom - b.top - b.bottom) / 2); }).filter(d => d > 1.25); });
+        document.querySelector('.swtable th[data-swsort="winget"] button').click(); out.sorted = cells(0);
+        rows()[0].click(); out.span = document.querySelector('#swRows tr.swdetail td').colSpan === document.querySelectorAll('.swtable thead th').length;
+        const w = document.querySelector('#viewSoftware .tablewrap'); out.over = w.scrollWidth - w.clientWidth;
+        return out;
+      });
+      check(m.head === 'Newer in winget' && m.newer === '162.0.2||162.0.2' && m.vers === '2 versions|7.0|72.0.2' && m.n && !m.off.length && m.sorted === 'Gamma|Alpha|Beta' && m.span && m.over <= 0,
+        `${label}: its own column, sorted by devices with an older one, level with the row's text`, JSON.stringify(m));
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.63: the last read kept on disk - shown at once (stale), read anew behind it and swapped in.
   {
     const label = 'software kept'; const seen = [];
