@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.80.87
+
+A security check of the whole app - the sign-in and the server, what it takes in, the scripts for the devices, the container.
+
+- **Remove from devices: a user could get the PC's highest rights.** The script ran every uninstall command Windows lists for the program as SYSTEM - also those in a user's own list, which anyone can write. A program installed for one user only is now removed as that user, with their rights. **Apps you already have keep the old script:** Home says so with a problem on top - Update them puts the new script in, then builds and sends.
+- **The container has a supported PowerShell: 7.6 LTS** (until November 2028). It was 7.5.0 of January 2025 - Microsoft's image is no longer updated, and 7.5 has had no fixes since November. The image now takes Ubuntu's and Microsoft's own package, checked against its SHA256; a build says when there is a newer one. backup.sh and update.sh use a supported Alpine.
+- A winget app sent as a package: its installer is downloaded from public addresses only, each redirect checked, 4 GB at most - a link in winget's list could make the server ask an address in its own network.
+- ImageGlass as default for HEIC: its file is under Program Files - in ProgramData a user could make the folder first and change the defaults of everyone on the PC. Update scripts, then send.
+- Clean-up scripts (HP): left-over folders are removed only when SYSTEM made them, never through a link. Update scripts, then send.
+- A very long program name from a device no longer keeps the server busy; a name with a typographic quote can't end a line of a detection script.
+
 ## 2.80.86
 
 A bug check of the whole app - the pages, the server, the steps it runs, the scripts for the devices and the server.

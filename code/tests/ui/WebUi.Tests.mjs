@@ -1592,6 +1592,22 @@ try {
         check(/^1 of 3: ZZ S1/.test(sd.first) && sd.go === 'Update all (3)' && /^2 of 3: ZZ S2/.test(sd.second) && sd.diff && sd.goAfter === 'Update 2 of 3' && /^1 of 3/.test(sd.back) && sd.put === 'ZZ S1|ZZ S3' && sd.read === 'ZZ S1|ZZ S2' && sd.navGone,
           `${label}: Update scripts for several apps - one dialog, the arrows go from one to the next, the ticked ones are put in together`, JSON.stringify(sd));
       }
+      // 2.80.87: Home's Update them for removal apps - the new script put in, then only those in Intune are built and sent, once asked.
+      {
+        const ru = await page.evaluate(async () => {
+          const sleep = ms => new Promise(res => setTimeout(res, ms));
+          const realApi = api, realLoad = loadApps, realBuild = buildSendNamed, sent = [], calls = [];
+          api = async (u, b) => u === '/api/removal-update' ? (calls.push(u), { ok: true, apps: [{ name: 'Remove ZZ A', hasAppId: true }, { name: 'Remove ZZ B', hasAppId: false }] }) : realApi(u, b);
+          loadApps = async () => {}; buildSendNamed = n => sent.push(n);
+          try {
+            const run = updateRemovalScripts(); await sleep(300);
+            const dlg = document.querySelector('dialog[open]'); const text = dlg ? dlg.textContent : '';
+            const before = sent.length; [...dlg.querySelectorAll('button')].find(x => x.textContent === 'Build and send').click(); await run;
+            return { text, before, sent: sent.join('|'), calls: calls.length };
+          } finally { api = realApi; loadApps = realLoad; buildSendNamed = realBuild; }
+        });
+        check(ru.calls === 1 && ru.before === 0 && ru.sent === 'Remove ZZ A' && /Remove ZZ A, Remove ZZ B/.test(ru.text), `${label}: removal apps' new script (2.80.87) - put in, those in Intune sent once asked`, JSON.stringify(ru));
+      }
       // 2.80.47: the editor's detection script in the code editor's colours (still typed in); a set-up app's Overview
       // says its rollout round, and Apply again on all PCs asks, raises the round (the server) and builds and sends it.
       {

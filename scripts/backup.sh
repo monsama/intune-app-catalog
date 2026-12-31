@@ -20,7 +20,7 @@ name="intune-app-catalog-$(date +%Y%m%d-%H%M%S).tar.gz"
 prune() { ls -1t backup/intune-app-catalog-*.tar.gz 2>/dev/null | tail -n +"$1" | while read -r old; do rm -f -- "$old" "$old.sha256"; done; }
 
 # Enough room? What goes in (without the rebuildable packages and tmp/), against what the disk has free.
-need_kb="$(docker run --rm -v intune-app-catalog-data:/data:ro alpine:3.20 sh -c \
+need_kb="$(docker run --rm -v intune-app-catalog-data:/data:ro alpine:3.23 sh -c \
     "all=\$(du -sk /data | cut -f1); iw=\$(find /data -path /data/tmp -prune -o -type f -name '*.intunewin' -exec du -k {} + 2>/dev/null | awk '{s+=\$1} END {print s+0}'); tmp=\$(du -sk /data/tmp 2>/dev/null | cut -f1); echo \$(( all - iw - \${tmp:-0} ))")"
 free_kb="$(df -Pk backup | awk 'NR==2 {print $4}')"
 # Not enough: the ones beyond the newest KEEP-1 make room now (the newest stays whatever happens), then asked again.
@@ -36,7 +36,7 @@ trap 'rm -f -- "backup/$name" "backup/$name.sha256"' ERR INT
 # tmp/ holds the running app's scratch files and sockets (tar can't store a socket and says so) - not data.
 # The folder itself is excluded, so tar doesn't go into it at all (2.38.36: only its contents were, and busybox tar
 # still reported the sockets in it as "socket ignored" - harmless, but it looked like an error).
-docker run --rm -v intune-app-catalog-data:/data:ro -v "$PWD/backup":/b alpine:3.20 tar -czf "/b/$name" \
+docker run --rm -v intune-app-catalog-data:/data:ro -v "$PWD/backup":/b alpine:3.23 tar -czf "/b/$name" \
     --exclude './tmp' --exclude 'tmp' --exclude './tmp/*' --exclude 'tmp/*' --exclude '*.intunewin' -C /data .
 ( cd backup && sha256sum "$name" > "$name.sha256" )
 trap - ERR INT

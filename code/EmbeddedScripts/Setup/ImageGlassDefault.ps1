@@ -4,7 +4,7 @@
 #   Each user  - ImageGlass registers itself for the formats (ImageGlass.exe --ig-set-default-viewer, its own command;
 #                as an MSIX package it can only do that per user) - a scheduled task at every sign-in, a minute late,
 #                so the package is set up for the user first.
-#   The PC     - Windows' default associations policy (a small XML file under ProgramData) makes ImageGlass the default
+#   The PC     - Windows' default associations policy (a small XML file under Program Files) makes ImageGlass the default
 #                for the formats at each sign-in. Users can open a file with something else; the default comes back.
 # Needs ImageGlass (its dependency - Intune installs it first). The policy holds one file per PC: when another one is
 # set already (an organisation's own defaults), this stops and says so in its log - the two would have to be one file.
@@ -19,7 +19,10 @@ $Extensions = @('.heic', '.heif')
 $MarkerKey = 'HKLM:\SOFTWARE\IntuneAppCatalog\Setup\ImageGlassDefault'
 $PolicyKey = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\System'
 $PolicyName = 'DefaultAssociationsConfiguration'
-$XmlFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }) 'IntuneAppCatalog\ImageGlassDefaultAssociations.xml'
+# 2.80.87 (security): under Program Files, where only administrators write - it was in ProgramData, where any user can make
+# the folder first and then change what opens which file for everyone on the PC. $OldXmlFile: that one, replaced and removed.
+$XmlFile = Join-Path $(if ($env:ProgramFiles) { $env:ProgramFiles } else { 'C:\Program Files' }) 'IntuneAppCatalog\ImageGlassDefaultAssociations.xml'
+$OldXmlFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { 'C:\ProgramData' }) 'IntuneAppCatalog\ImageGlassDefaultAssociations.xml'
 $TaskName = 'IntuneAppCatalog-ImageGlassDefault'
 $LogFile = Join-Path $(if ($env:ProgramData) { $env:ProgramData } else { [System.IO.Path]::GetTempPath() }) 'Microsoft\IntuneManagementExtension\Logs\IntuneAppCatalog-ImageGlassDefault.log'
 
@@ -47,8 +50,8 @@ if ($Action -eq 'Detect') {
 if ($Action -eq 'Uninstall') {
     Write-DefaultLog '---- ImageGlass as default for HEIC: removed'
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false -ErrorAction SilentlyContinue
-    if ((Get-PolicyFile) -eq $XmlFile) { Remove-ItemProperty -LiteralPath $PolicyKey -Name $PolicyName -ErrorAction SilentlyContinue }
-    Remove-Item -LiteralPath $XmlFile -Force -ErrorAction SilentlyContinue
+    if ((Get-PolicyFile) -in $XmlFile, $OldXmlFile) { Remove-ItemProperty -LiteralPath $PolicyKey -Name $PolicyName -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $XmlFile, $OldXmlFile -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $MarkerKey -Recurse -Force -ErrorAction SilentlyContinue
     # What each user has stays: ImageGlass registered, the default as it is now - they may have changed it since.
     exit 0
@@ -64,7 +67,7 @@ if (-not $pkg.Count) {
     exit 1618
 }
 $current = Get-PolicyFile
-if ($current -and $current -ne $XmlFile) {
+if ($current -and $current -notin $XmlFile, $OldXmlFile) {
     Write-DefaultLog "Failed: another default associations file is set ($current) - Windows takes one per PC. Put ImageGlass's lines in that file, or remove it, then try again."
     exit 1
 }
@@ -75,6 +78,7 @@ try {
     [System.IO.File]::WriteAllText($XmlFile, $xml, (New-Object System.Text.UTF8Encoding($false)))
     if (-not (Test-Path -LiteralPath $PolicyKey)) { [void](New-Item -Path $PolicyKey -Force -ErrorAction Stop) }
     [void](New-ItemProperty -LiteralPath $PolicyKey -Name $PolicyName -Value $XmlFile -PropertyType String -Force -ErrorAction Stop)
+    Remove-Item -LiteralPath $OldXmlFile -Force -ErrorAction SilentlyContinue
     Write-DefaultLog "  default associations policy: $XmlFile"
     # Each user at each sign-in, a minute late: ImageGlass registers itself (its own command, no window). Its alias
     # under the user's WindowsApps folder - %LOCALAPPDATA% is the user's when the task runs.

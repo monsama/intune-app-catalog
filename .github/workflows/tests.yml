@@ -87,6 +87,12 @@ jobs:
           cache-to: type=gha,scope=ica-image,mode=max
       - name: Smoke test
         run: ./scripts/docker-smoke.sh intune-app-catalog:smoke
+      # PowerShell in the image is bumped by hand (Dockerfile) - a newer one of the same line is said here, no failure.
+      - name: Newer PowerShell?
+        run: |
+          have="$(grep -oP '^ARG PWSH_VERSION=\K.*' Dockerfile)"
+          newest="$(git ls-remote --tags https://github.com/PowerShell/PowerShell "v${have%.*}.*" | grep -oE "v${have%.*}\.[0-9]+$" | tr -d v | sort -V | tail -1)"
+          if [ -n "$newest" ] && [ "$newest" != "$have" ]; then echo "::warning file=Dockerfile::PowerShell $newest is out - the image has $have. Set PWSH_VERSION and PWSH_SHA256."; else echo "PowerShell $have is the newest."; fi
 
   lint:
     # PSScriptAnalyzer with the bug-catching rules in

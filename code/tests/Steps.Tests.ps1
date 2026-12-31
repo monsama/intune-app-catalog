@@ -104,6 +104,31 @@ foreach ($x in 'Notes, Client', 'Other Tool') { [void](New-Item -ItemType Direct
     Check ($r.Out -match 'first=0' -and ($built -join ' + ') -eq 'Notes,-Client.intunewin + Other-Tool.intunewin') 'package step: a folder with a comma in its name is built, each package named after its folder' "$($built -join ' + ') $($r.Out)"
     Check ($r.Out -match '\[FAILED\] Gone: no such folder' -and $r.Out -match 'second=[1-9]') 'package step: a folder that is not there is a failure, not left out' $r.Out
 
+    # ---------------------------------------------------------------- WingetPackage.ps1 (2.80.87): its download is checked
+    $r = Invoke-Child @'
+. $code/Web/WebAutomation.ps1; . $code/Web/WebDelivery.ps1
+$text = Get-WebDownloadHelpers
+@{ AppName = 'A'; WingetId = 'V.A'; Version = '1'; Url = 'https://127.0.0.1:9/a.exe'; Sha256 = 'x'; FileName = 'a.exe'; Script = ''; Stage = "$here/stage"; Package = "$here/p.intunewin"; Record = "$here/r.json"; OutputResultPath = "$here/out.json"; Download = $text } | ConvertTo-Json | Set-Content "$here/cfg.json"
+& (Get-Process -Id $PID).Path -NoProfile -File "$code/EmbeddedScripts/WingetPackage.ps1" -ConfigPath "$here/cfg.json"
+"exit=$LASTEXITCODE"
+"said=$((Get-Content "$here/out.json" -Raw | ConvertFrom-Json).error)"
+'@
+    Check ($r.Out -match 'exit=1' -and $r.Out -match "said=127\.0\.0\.1 isn't a public address") 'winget package step: a link into the server''s own network is refused before anything is asked there' $r.Out
+
+    # ---------------------------------------------------------------- Cleanup/Common.ps1 (2.80.87): old folders
+    $r = Invoke-Child @'
+. ([scriptblock]::Create(([regex]::Matches([System.IO.File]::ReadAllText("$code/EmbeddedScripts/Cleanup/Common.ps1"), '(?ms)^function (Remove-CleanupTree|New-CleanupPrivateFolder)\b.*?^\}') | ForEach-Object { $_.Value }) -join "`n"))
+[void](New-Item -ItemType Directory "$here/pd/X-user/sub", "$here/pd/X-system", "$here/keep" -Force); Set-Content "$here/keep/file" 'x'
+[void](New-Item -ItemType SymbolicLink -Path "$here/pd/X-system/link" -Target "$here/keep")
+foreach ($d in 'X-user', 'X-system') { (Get-Item "$here/pd/$d").LastWriteTime = (Get-Date).AddDays(-3) }
+function Get-Acl { param($LiteralPath, $ErrorAction) $o = [pscustomobject]@{ Sid = $(if ($LiteralPath -match 'system') { 'S-1-5-18' } else { 'S-1-5-21-1-2-3-1001' }) }; $o | Add-Member ScriptMethod GetOwner { param($t) [pscustomobject]@{ Value = $this.Sid } } -PassThru }
+function New-Object { [pscustomobject]@{} | Add-Member ScriptMethod SetAccessRuleProtection { } -PassThru | Add-Member ScriptMethod AddAccessRule { } -PassThru }
+function Set-Acl { }
+try { [void](New-CleanupPrivateFolder "$here/pd" 'X-') } catch { "made: $_" }
+"user=$(Test-Path "$here/pd/X-user/sub") system=$(Test-Path "$here/pd/X-system") keep=$(Test-Path "$here/keep/file")"
+'@
+    Check ($r.Out -match 'user=True system=False keep=True') 'clean-up scripts: only old folders SYSTEM made go, never what a link in them points to' $r.Out
+
     # ---------------------------------------------------------------- the settings file
     $r = Invoke-Child @'
 $Global:App = @{ SettingsFilePath = "$here/data/settings.json" }; [void](New-Item -ItemType Directory "$here/data")

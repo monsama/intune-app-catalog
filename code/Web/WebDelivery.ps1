@@ -96,6 +96,11 @@ function Global:Get-WebTextSha256 {
     try { return (($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($Text)) | ForEach-Object { $_.ToString('x2') }) -join '') } finally { $sha.Dispose() }
 }
 
+function Global:Get-WebDownloadHelpers {
+    # 2.80.87: the functions of the server's checked download (Invoke-WebHttpsGet -PublicOnly), as text for a step.
+    return (@('Test-WebPublicIPv4Inside', 'Test-WebPublicHost', 'Get-WebPublicHttpHandler', 'Invoke-WebHttpsGet' | ForEach-Object { "function Global:$_ {$((Get-Item -LiteralPath "function:$_").Definition)}" }) -join "`n")
+}
+
 function Global:Start-WebDeliveryBuild {
     <#
       The package of -App at -Version, built in a step (WingetPackage.ps1): the installer downloaded, checked against
@@ -112,7 +117,8 @@ function Global:Start-WebDeliveryBuild {
     $d = $pk.delivery
     $resultPath = Join-Path $env:TEMP (".intunepkg_wingetpkg_result_" + [guid]::NewGuid().ToString('N') + ".json")
     $config = [ordered]@{ AppName = [string]$App.appName; WingetId = [string]$App.wingetId; Version = $Version; Url = [string]$d.url; Sha256 = [string]$d.sha256; FileName = [string]$d.file
-        Script = (Get-WingetPackageScript $d); ScriptHash = (Get-WebTextSha256 (Get-WingetPackageScript $d)); Stage = $pk.paths.Stage; Package = $pk.paths.Package; Record = $pk.paths.Record; OutputResultPath = $resultPath }
+        Script = (Get-WingetPackageScript $d); ScriptHash = (Get-WebTextSha256 (Get-WingetPackageScript $d)); Stage = $pk.paths.Stage; Package = $pk.paths.Package; Record = $pk.paths.Record; OutputResultPath = $resultPath
+        Download = (Get-WebDownloadHelpers) }
     $started = Start-WebStepJob -ScriptContent $Global:App.EmbeddedWingetPackageScript -Name 'wingetpackage' -ConfigJson ($config | ConvertTo-Json -Depth 4) -ResultPath $resultPath -Kind "Package $($App.appName) $Version" `
         -After @{ Kind = 'wingetpkg'; AppName = [string]$App.appName; Version = $Version; Then = $Then }
     if ($started.ok) { Write-Log "[INFO] Packing $($App.appName) ${Version}: the installer from winget's manifest ($($d.file)), checked against its SHA256..." }

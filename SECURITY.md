@@ -10,6 +10,9 @@ The interface is a page served by the app itself, in its container on your serve
 - **A sign-in:** the admin password (read from a Docker secret at start, kept only as a salted PBKDF2 hash), or
   Sign in with Microsoft for the members of one Entra group when you set that up. Five wrong passwords within a
   minute from one address: none from there is checked for a minute.
+- **Everyone who can sign in is a full administrator of the app.** A member of the Entra group can do what the admin
+  password can - the connection, the sign-in group and turning the password off included - except export the
+  certificate's private key. Keep that group small, and let only administrators change its members.
 - **One session at a time.** Signing in ends the session that was open (that browser is told it was taken over); a
   session also ends after `ICA_IDLE_MINUTES` without use and `ICA_SESSION_HOURS` after sign-in. Every API call
   carries the session's token, compared in constant time.
@@ -64,6 +67,10 @@ The interface is a page served by the app itself, in its container on your serve
   the data volume (the app's own folder is read-only in the container).
 - **Parameters are values, not code.** They are passed as values and
   splatted, never parsed as PowerShell.
+- **On the devices** scripts run as SYSTEM. What a user can write - their own list of installed programs, folders in
+  `ProgramData` - is never run or trusted there: a program installed for one user only is removed as that user.
+- **Installers for packages** are downloaded over https from public addresses only, each redirect checked, and
+  must have the SHA256 winget's manifest gives.
 - **Winget:** searches and versions come from winget's own package index
   (read from Microsoft's CDN), queried with the search text as a value.
 - **Packages** are built by the app itself - no tool is downloaded.
@@ -78,7 +85,9 @@ GitHub Actions from the tagged commit, smoke-tested (sign-in, refused hosts
 and origins, the container's restrictions) and then published; a released
 version's image is never replaced. Every action the workflows use is pinned
 to an exact commit, not a movable tag, and Dependabot proposes updates as
-pull requests.
+pull requests. PowerShell in the image is Microsoft's own package of a
+version still supported, checked against its SHA256; every build says when
+there is a newer one.
 
 ## Test mode
 
