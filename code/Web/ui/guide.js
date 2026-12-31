@@ -281,17 +281,6 @@ function unsentPill(a, s) {
 function updatePanel() { $('btnNext').hidden = true; }
 let panelRefocus = '';
 // into (2.40.0): the app page's Overview tab - the same content, without the panel's head.
-// 2.80.81: the uninstall password of an app that needs one (Remove Cortex XDR) - typed hidden, sent once, never shown again.
-async function askUninstallPassword(name) {
-  const f = $('askInput'); f.type = 'password';
-  let pw = null;
-  try { pw = await ask(`Uninstall password for ${name}\n\nThe one of the Agent Settings profile the devices have in Cortex XDR. It goes into its packages folder (uninstall-password.txt) - into its package only, not into its scripts or the detection rule - and is never shown again. Then Build package and send it.`, { input: '', ok: 'Save', danger: false }); }
-  finally { f.type = 'text'; f.value = ''; }
-  if (pw === null) return;
-  const r = await api('/api/app-uninstall-password', { name, password: pw });
-  toast(r.ok ? `${name}: its uninstall password is set - Build package and send it.` : r.error, !r.ok);
-  if (r.ok && typeof openAppPage === 'function' && !$('viewApp').hidden) openAppPage(name, typeof apTab !== 'undefined' ? apTab : 'overview');
-}
 async function fillPanel(a, into) {
   const seq = 0, p = into, s = stageOf(a);
   const r = await api('/api/app-get', { name: a.name });
@@ -397,10 +386,6 @@ async function fillPanel(a, into) {
       // On the app's page (2.57.0): where it installs from and how it updates are in its Settings part right below.
       into ? '' : fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
       into ? '' : fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
-      // 2.80.81: an app that needs an uninstall password (Remove Cortex XDR) - set or not; never the password itself.
-      r.uninstallPassword ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Uninstall password' }),
-        el('span', {}, r.uninstallPassword.set ? 'set - in its package' : el('span', { class: 'warn', text: 'not set - every device fails until it is' }), ' ',
-          el('button', { type: 'button', class: 'linkbtn', text: r.uninstallPassword.set ? 'Change...' : 'Set...', title: 'The uninstall password of the Agent Settings profile the devices have - into its packages folder (its package only, not its scripts)', onclick: () => askUninstallPassword(a.name) }))) : '',
       // 2.58.0: how a Winget app with managed updates reaches the devices - winget there, or its installer in the package.
       a.managed && a.wingetId && !isStoreId(a.wingetId) ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Delivery' }),
         el('span', {}, a.delivery === 'package' ? 'As a package - its installer in it' : 'winget on the device',
@@ -441,7 +426,7 @@ async function fillPanel(a, into) {
   // Activity - so one app is looked at in one place; App page still opens them all at once.
   if (!into) panelTabs(p, a);
   // 2.80.28: on the app's page, one look before it is sent or released (read after the rest - it may ask the network).
-  if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck); } }
+  if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck, r.ok ? r.uninstallPassword : null); } }
   if (into) apOverviewTidy(p, a, s);
   p.hidden = false;
   if (panelRefocus) { const t = [...p.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === panelRefocus); panelRefocus = ''; if (t) t.focus(); }
@@ -598,7 +583,7 @@ async function panelRollout(a, box) {
 // three small headings - the version, Intune, who gets it - instead of one long list.
 // 2.80.28: an app's check before it is sent or released - detection, silent install, restart, install scope,
 // dependencies, what went wrong with its package here before, and the known vulnerabilities of its version (NVD).
-async function fillAppCheck(a, box) {
+async function fillAppCheck(a, box, pw) {
   const r = await api('/api/app-check', { name: a.name });
   if (!box.isConnected) return;
   box.removeAttribute('aria-busy');
@@ -617,32 +602,75 @@ async function fillAppCheck(a, box) {
       if (!q.ok) { toast(q.error, true); return; }
       toast(q.cpe ? `Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.` : `${a.name} has no NVD product now.`); fillAppCheck(a, box);
   };
+  // 2.80.83: the card's rows - a label column (Check, Uninstall password, Vulnerabilities), each in plain words, the long
+  // list of known vulnerabilities folded away under its summary.
+  const row = (k, ...v) => el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...v));
+  const rows = [row('Check', el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
+    items.length ? el('ul', { class: 'cklist' }, ...items) : '')];
+  if (pw && pw.needs) rows.push(row('Uninstall password', ...pwStep(a, pw)));
   // Sweep 2.80.32: an own package without one - set it here (no other place does).
-  if (!cv && r.cveSettable) cve = el('div', { class: 'ckcve' }, el('div', { class: 'kv' }, el('span', { class: 'k', text: 'NVD product' }), el('span', {}, el('span', { class: 'muted', text: 'none - its known vulnerabilities aren\'t looked up ' }),
-    el('button', { type: 'button', class: 'linkbtn', text: 'Set...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }))));
+  if (!cv && r.cveSettable) rows.push(row('Vulnerabilities', el('span', { class: 'muted', text: 'not looked up - it has no NVD product ' }),
+    el('button', { type: 'button', class: 'linkbtn', text: 'Set...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct })));
   if (cv) {
     const lookNow = async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking the NVD...';
       const q = await api('/api/app-cve-now', { name: a.name });
       if (!q.ok) { toast(q.error, true); b.disabled = false; b.textContent = 'Look up now'; return; }
-      fillAppCheck(a, box);
+      fillAppCheck(a, box, pw);
     };
     const state = !cv.checked ? (r.cveOn ? 'not looked up yet - the nightly run does it' : 'not looked up - Settings > Security turns it on for every night')
       : cv.error && !cv.count ? `the NVD couldn't be asked: ${cv.error}`
       : cv.nvdEmpty ? `the NVD lists nothing under ${cv.product} - if that isn't how it names this app, set its product`
-      : cv.count ? `${cv.count} known vulnerabilit${cv.count === 1 ? 'y' : 'ies'} in ${cv.version || 'its version'} - highest CVSS ${cv.max}`
+      : cv.count ? `${cv.count} known in ${cv.version || 'its version'} - highest CVSS ${cv.max}`
       : `none known in ${cv.version || 'its version'}`;
-    cve = el('div', { class: 'ckcve' },
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Vulnerabilities' }), el('span', {}, el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }),
-        cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : '')),
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'NVD product' }), el('span', {}, el('code', { text: cv.product }), ' ',
-        el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
-        el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }))),
-      (cv.items || []).length ? el('ul', { class: 'cvelist' }, ...cv.items.map(c => el('li', {}, el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: c.id }),
-        el('span', { class: 'pill ' + (c.score >= 7 ? 'err' : c.score >= 4 ? 'warn' : 'info'), text: `CVSS ${c.score}` }), el('span', { class: 'muted', text: ' ' + c.text })))) : '');
+    const list = (cv.items || []).length ? el('ul', { class: 'cvelist' }, ...cv.items.map(c => el('li', {}, el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: c.id }),
+      el('span', { class: 'pill ' + (c.score >= 7 ? 'err' : c.score >= 4 ? 'warn' : 'info'), text: `CVSS ${c.score}` }), el('span', { class: 'muted', text: ' ' + (c.text || '') })))) : '';
+    const product = el('div', { class: 'ckprod' }, el('span', { class: 'muted', text: 'Looked up as ' }), el('code', { text: cv.product }), ' ',
+      el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
+      el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }));
+    const head = [el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }), cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : ''];
+    rows.push(row('Vulnerabilities', list
+      ? el('details', { class: 'ckcvefold' }, el('summary', {}, ...head, el('span', { class: 'linkbtn ckshow', text: `Show ${cv.items.length === 1 ? 'it' : `all ${cv.items.length}`}` })), list, product)
+      : el('div', {}, ...head, product)));
   }
-  box.replaceChildren(head, el('p', { class: 'ckhead' }, el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : ''),   // 2.80.56: not "Checked: ." when the answer names none
-    items.length ? el('ul', { class: 'cklist' }, ...items) : '', cve);
+  box.replaceChildren(head, el('div', { class: 'ckrows' }, ...rows));
+}
+// 2.80.83: where an app that needs an uninstall password (Remove Cortex XDR) stands - and the one next step: set it, build
+// the package with it, send that package. The same words in the status card and in Settings.
+function pwStage(a, pw) {
+  if (!pw.set) return { cls: 'err', word: 'Not set', text: 'every device fails until it is set' };
+  if (!a.packageBuilt || a.packageStale) return { cls: 'warn', word: 'Not in the package', text: 'set - build the package so it goes in', step: 'build' };
+  if (a.packageToSend || !a.hasAppId) return { cls: 'warn', word: 'Not sent', text: 'in the package - Intune has the one without it', step: 'send' };
+  return { cls: 'ok', word: 'Set', text: 'in the package Intune has' };
+}
+function pwStep(a, pw, inSettings) {
+  const st = pwStage(a, pw), out = [];
+  const wrap = el('span', { class: 'pwstep' });
+  const draw = () => {
+    wrap.replaceChildren(el('span', { class: 'pill ' + st.cls, text: st.word }), ' ', el('span', { class: 'muted', text: st.text }), ' ',
+      st.step === 'build' && typeof buildAdded === 'function' ? el('button', { type: 'button', class: 'btn small primary', text: 'Build package', onclick: async () => { if (await buildAdded(a.name)) { apRefreshPart('overview'); apRefreshPart('settings'); } } }) : '',
+      st.step === 'send' && a.hasAppId ? el('button', { type: 'button', class: 'btn small primary', text: 'Send to Intune', onclick: () => openDeploy([a.name]) }) : '',
+      ' ', el('button', { type: 'button', class: pw.set ? 'linkbtn' : 'btn small primary', text: pw.set ? 'Change...' : 'Set password...', onclick: () => wrap.replaceChildren(pwEditor(a, pw, draw)) }));
+  };
+  draw(); out.push(wrap);
+  return out;
+}
+// Typed right where it is asked for (2.80.83, was a dialog): hidden, sent once, never shown again.
+function pwEditor(a, pw, cancel) {
+  const inp = el('input', { type: 'password', class: 'pwinput', autocomplete: 'new-password', spellcheck: 'false', 'aria-label': `Uninstall password for ${a.name}`, placeholder: 'Uninstall password' });
+  const err = el('span', { class: 'formerror' });
+  const save = async (body, msg) => {
+    const r = await api('/api/app-uninstall-password', { name: a.name, ...body });
+    inp.value = '';
+    if (!r.ok) { err.textContent = r.error; return; }
+    toast(msg); apRefreshPart('overview'); apRefreshPart('settings');
+  };
+  const f = el('form', { class: 'pwedit', onsubmit: e => { e.preventDefault(); save({ password: inp.value }, `${a.name}: its uninstall password is set - build the package next.`); } },
+    inp, el('button', { type: 'submit', class: 'btn small primary', text: 'Save' }), el('button', { type: 'button', class: 'btn small', text: 'Cancel', onclick: cancel }),
+    pw.set ? el('button', { type: 'button', class: 'linkbtn', text: 'Remove', title: 'Take it out of its packages folder - every device fails until one is set', onclick: () => save({ clear: true }, `${a.name}: its uninstall password is taken out.`) }) : '',
+    el('span', { class: 'muted small pwhint', text: 'The one of the Agent Settings profile the devices have in Cortex XDR. It goes into its package only (not its scripts, not the detection rule) and is never shown again.' }), err);
+  setTimeout(() => inp.focus(), 0);
+  return f;
 }
 function panelSections(p, s, into) {
   const card = el('div', { class: 'pcard ' + (s.cls || 'muted') });
@@ -2035,9 +2063,12 @@ async function apRenderPart(a, seq, body, tab) {
     ];
     // 2.80.67: the commands only when they are its own - winget's are made from its Winget ID (said in Installs).
     if (x.wingetId && !store && (!m.installCommand || winCmd(m.installCommand)) && (!m.uninstallCommand || winCmd(m.uninstallCommand))) rows.splice(1, 1);
-    body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono, tip]) => el('div', { class: 'apfact' },
+    const facts = el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono, tip]) => el('div', { class: 'apfact' },
       el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: tip || v }),
-      stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) })))));
+      stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) }))));
+    // 2.80.83: its uninstall password (Remove Cortex XDR) - part of its package, so here with how it installs; typed in the row.
+    if (g.uninstallPassword && g.uninstallPassword.needs) facts.children[0].after(el('div', { class: 'apfact appw' }, el('span', { class: 'k muted', text: 'Uninstall password' }), el('span', { class: 'v' }, ...pwStep(a, g.uninstallPassword, true))));
+    body.replaceChildren(facts);
     return;
   }
   if (tab === 'activity') {

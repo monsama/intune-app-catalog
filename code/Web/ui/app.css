@@ -3505,3 +3505,22 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 .apbody .apoverview .appilot .chipbox.pilotbox { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 3px 6px; min-height: 34px; margin-top: 0;
   border: 1px solid var(--bd); background: var(--field); border-radius: var(--r-m); cursor: default; }
 .apbody .apoverview .appilot .pilotbox .chip.tag.pilot { background: color-mix(in srgb, var(--warn) 18%, transparent); padding-right: 10px; overflow-wrap: anywhere; }
+/* 2.80.83: the status card's check as labelled rows (Check, Uninstall password, Vulnerabilities) - the list folded */
+.apbody .apoverview .apck .ckrows { display: grid; gap: 6px; margin-top: 2px; }
+.apbody .apoverview .apck .ckrow { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.apbody .apoverview .apck .ckrow > .k { color: var(--muted); font-size: var(--fs-s, 13px); }
+.apbody .apoverview .apck .ckrow > .v { min-width: 0; overflow-wrap: anywhere; }
+.apbody .apoverview .apck .ckrow .cklist { margin-top: 6px; }
+.apck .ckcvefold > summary { cursor: pointer; list-style: none; }
+.apck .ckcvefold > summary::-webkit-details-marker { display: none; }
+.apck .ckcvefold > summary .ckshow { margin-left: 8px; }
+.apck .ckcvefold > summary .ckshow::after { content: ' \25B8'; }
+.apck .ckcvefold[open] > summary .ckshow::after { content: ' \25BE'; }
+.apck .ckcvefold .cvelist { margin: 8px 0 6px; }
+.apck .ckprod { margin-top: 6px; }
+.pwstep { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pwedit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pwedit .pwinput { width: 260px; max-width: 100%; height: var(--btn-s); box-sizing: border-box; }
+.pwedit .pwhint { flex-basis: 100%; }
+.pwedit .formerror:empty { display: none; }
+.apfacts .apfact.appw > .v { white-space: normal; overflow: visible; grid-column: 2 / -1; }
