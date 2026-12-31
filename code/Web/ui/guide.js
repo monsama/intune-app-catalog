@@ -483,7 +483,8 @@ function apOverviewTidy(p, a, s) {
       const rings = [(prefs && prefs.pilotGroups) || [], ...((prefs && prefs.releaseRings) || []).map(r => r.groups || [])];
       const gs = [...new Set(rings.slice(0, (+a.pilotRing || 0) + 1).flat())];
       const row = el('div', { class: 'kv appilot' }, el('span', { class: 'k', text: `Pilot ${a.pilotVersion}` }),
-        el('span', {}, gs.length ? el('span', { class: 'gchips' }, ...gs.map(g => el('span', { class: 'gchip', text: g, title: `${g} - gets ${a.pilotVersion} (Required), an app of its own in Intune that replaces this version` }))) : el('span', { class: 'muted', text: 'no pilot groups set (Settings > Releases)' }),
+        // 2.80.83: in a box like the groups above it - read only (the pilot groups are Settings' Releases).
+        el('span', { class: 'assignbox' }, gs.length ? el('span', { class: 'chipbox ro pilotbox', title: 'The pilot groups (Settings > Releases) - they get the pilot release, an app of its own in Intune' }, ...gs.map(g => el('span', { class: 'chip tag pilot', title: `${g} - gets ${a.pilotVersion} (Required), an app of its own in Intune that replaces this version` }, el('span', { class: 't', text: g })))) : el('span', { class: 'muted', text: 'no pilot groups set (Settings > Releases)' }),
           el('span', { class: 'muted small', text: ' - its own app in Intune, replaces this version' })));
       const req = [...sec.children].find(kv => kOf(kv) === 'Required');
       if (req) req.after(row); else sec.append(row);

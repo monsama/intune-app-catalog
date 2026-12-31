@@ -3497,3 +3497,11 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 @media (min-width: 641px) and (max-width: 1099px) { .topright .navtoggle { display: none; } }
 @media (max-width: 640px) { .topright .navtoggle { display: none; } }
 .topright .navtoggle { width: var(--btn-s); height: var(--btn-s); min-width: var(--btn-s); padding: 0; }
+/* 2.80.83: Assignments on the app's page - every row the same label column, each box out to the tile's right edge; the
+   pilot's groups in a box like the others (read only: no field to type in). */
+.apbody .apoverview .psec .kv:has(> .assignbox), .apbody .apoverview .psec .kv:has(> .sgacts) { grid-template-columns: 120px minmax(0, 1fr); }
+.apbody .apoverview .psec .kv > .assignbox { display: block; min-width: 0; }
+.apbody .apoverview .psec .kv > .assignbox > .chipbox { width: 100%; max-width: none; box-sizing: border-box; }
+.apbody .apoverview .appilot .chipbox.pilotbox { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 3px 6px; min-height: 34px; margin-top: 0;
+  border: 1px solid var(--bd); background: var(--field); border-radius: var(--r-m); cursor: default; }
+.apbody .apoverview .appilot .pilotbox .chip.tag.pilot { background: color-mix(in srgb, var(--warn) 18%, transparent); padding-right: 10px; overflow-wrap: anywhere; }
