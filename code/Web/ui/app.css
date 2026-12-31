@@ -3525,7 +3525,8 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 .apfacts .apfact.appw > .v { white-space: normal; overflow: visible; }
 @media (max-width: 700px) { .apbody .apoverview .apck .ckrow { grid-template-columns: minmax(0, 1fr) auto; } .apbody .apoverview .apck .ckrow > .k { grid-column: 1 / -1; } .apbody .apoverview .apck .ckmore { grid-column: 1 / -1; } }
 /* 2.80.83: the app page's bar is real tabs - one part shown, no gap or line above it. */
-#apBody > .apsec { margin-top: 0; padding-top: 0; border-top: 0; }
+#apBody > .apsec { margin-top: 0; padding-top: 0; }
+#apBody > .apsec:not(#apsec-overview) { border-top: 1px solid var(--bd); padding-top: 4px; padding-bottom: 4px; }
 .aptab[hidden] { display: none; }
 .apfacts .apfact.apintune .appid { margin-left: 4px; }
 .apfacts .apfact.apintune .idacts { display: inline-flex; gap: 4px; justify-self: end; }

@@ -555,12 +555,15 @@ try {
         try {
           const box = el('section', { class: 'psec pcheck' }); $('viewApps').append(box);
           await fillAppCheck({ name: 'ZZ Check' }, box);
-          const out = { head: box.querySelector('.ckhead .pill').textContent, items: box.querySelectorAll('.cklist li').length, edit: [...box.querySelectorAll('.cklist button')].map(b => b.textContent).join('|'),
-            cve: box.querySelector('.cvelist a').getAttribute('href'), state: box.querySelector('.ckcve .pill').textContent, product: box.querySelector('.ckcve code').textContent };
+          // 2.80.83: the card's rows - Check, then Vulnerabilities with its list folded under it.
+          const rowOf = k => [...box.querySelectorAll('.ckrow')].find(r => r.querySelector(':scope > .k').textContent === k);
+          const vr = rowOf('Vulnerabilities');
+          const out = { head: rowOf('Check').querySelector('.v .pill').textContent, items: box.querySelectorAll('.cklist li').length, edit: [...box.querySelectorAll('.cklist button')].map(b => b.textContent).join('|'),
+            cve: vr.querySelector('.cvelist a').getAttribute('href'), state: vr.querySelector('.v .pill').textContent, product: vr.querySelector('.ckprod code').textContent, folded: vr.querySelector('.ckmore').hidden };
           box.remove(); return out;
         } finally { api = wasApi; }
       });
-      check(ckUi.head === 'Problem' && ckUi.items === 2 && ckUi.edit === 'Edit...' && ckUi.cve === 'https://nvd.nist.gov/vuln/detail/CVE-2026-1' && /^1 known vulnerability in 2\.0 - highest CVSS 9\.8$/.test(ckUi.state) && ckUi.product === 'vendor:tool', `${label}: an app's page - Before sending lists its findings and its version's known vulnerabilities, linked to the NVD (2.80.28)`, JSON.stringify(ckUi));
+      check(ckUi.head === 'Problem' && ckUi.items === 2 && ckUi.edit === 'Edit...' && ckUi.cve === 'https://nvd.nist.gov/vuln/detail/CVE-2026-1' && /^1 known in 2\.0 - highest CVSS 9\.8$/.test(ckUi.state) && ckUi.product === 'vendor:tool' && ckUi.folded, `${label}: an app's page - Before sending lists its findings and its version's known vulnerabilities, linked to the NVD (2.80.28), folded under their row (2.80.83)`, JSON.stringify(ckUi));
       // 2.47.0: back and forward move between the pages; with a dialog open, back closes it and the page stays.
       await page.evaluate(() => { showView('groups'); showView('checks'); });
       await page.goBack({ waitUntil: 'commit' }).catch(() => {}); await page.waitForTimeout(150);
