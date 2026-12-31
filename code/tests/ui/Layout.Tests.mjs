@@ -585,6 +585,36 @@ try {
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
+  // 2.80.85: a label with text beside it, on an app's page - level by their boxes: the same with a font whose text sits
+  // higher (Windows' Segoe UI does; inline, the text was off by the font's measures).
+  {
+    const label = 'text beside a label';
+    const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1440, height: 900 }, answers: { '/api/app-check': { ok: true, level: 'warn', items: [{ level: 'warn', text: 'A restart is asked for after each install.' }], checked: ['detection', 'restart', 'dependencies', 'known problems'], cveOn: true, cves: { product: 'mozilla:firefox', checked: true, at: '2026-12-30T02:00:00Z', count: 1, max: 9.8, version: '133.0', items: [{ id: 'CVE-2026-1', score: 9.8, text: 'x' }] } } } });
+    try {
+      await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
+      for (const [tab, least] of [['overview', 3], ['activity', 3], ['devices', 1]]) {
+        await page.evaluate(t => openAppPage('Mozilla Firefox', t), tab);
+        await page.waitForSelector(`#apsec-${tab} .pline, #apsec-${tab} .whenline .stale`, { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(500);
+        for (const font of ['', 'DejaVu Sans', 'serif']) {
+          const m = await page.evaluate(([t, f]) => {
+            const s = new CSSStyleSheet(); if (f) s.replaceSync(`* { font-family: ${f === 'serif' ? f : `"${f}"`} !important; }`); document.adoptedStyleSheets = [s];
+            const off = []; let n = 0;
+            for (const p of document.querySelectorAll(`#apsec-${t} .pill, #apsec-${t} .stale`)) {
+              if (!p.checkVisibility()) continue;
+              for (const x of [p.previousSibling, p.nextSibling]) {
+                if (!x || !x.textContent.trim() || (x.matches && x.matches('.pill, .btn, .stale'))) continue;
+                const g = document.createRange(); g.selectNodeContents(x); const b = p.getBoundingClientRect(), q = [...g.getClientRects()].find(r => r.width && r.height && r.top < b.bottom && r.bottom > b.top);
+                if (!q) continue; n++; const d = (q.top + q.bottom - b.top - b.bottom) / 2; if (Math.abs(d) > 1.25) off.push(`${p.textContent} / ${x.textContent.trim().slice(0, 20)}: ${d.toFixed(1)}`);
+              }
+            }
+            document.adoptedStyleSheets = []; return { n, off };
+          }, [tab, font]);
+          check(m.n >= least && !m.off.length, `${label}: ${tab}, ${font || "the page's font"} (${m.n})`, m.off.join('; '));
+        }
+      }
+      check(!errors.length, `${label}: no script errors`, errors.join(' | '));
+    } finally { await ctx.close(); }
+  }
   // 2.80.85: Software - winget's newer version in a column of its own, sorted by how many devices have an older one; the
   // rows level with their labels, an open row across the whole table.
   {
@@ -983,14 +1013,14 @@ try {
       const { page, errors, ctx } = await h.open({ browser, view, viewport: { width: 1824, height: 900 }, answers: name === 'Devices' ? { '/api/install-status': st } : {} });
       try {
         await page.waitForTimeout(500); await run(page);
-        await page.waitForFunction(() => [...document.querySelectorAll('table.plan td > .pill')].some(x => x.offsetParent), null, { timeout: 10000 }).catch(() => {});
+        await page.waitForFunction(() => [...document.querySelectorAll('table.plan td > .pill, table.plan td > .pline')].some(x => x.offsetParent), null, { timeout: 10000 }).catch(() => {});
         await page.waitForTimeout(500);
         const m = await page.evaluate(() => {
           // The first line of text in a cell, its middle.
           const mid = td => { const tw = document.createTreeWalker(td, NodeFilter.SHOW_TEXT); let t; while ((t = tw.nextNode())) { if (!t.data.trim()) continue; const g = document.createRange(); g.selectNodeContents(t); const q = g.getClientRects()[0]; if (q && q.height) return (q.top + q.bottom) / 2; } return null; };
           const off = []; let rows = 0;
           for (const tr of document.querySelectorAll('table.plan tbody tr')) {
-            const pill = tr.querySelector(':scope > td > .pill'); if (!pill || !tr.offsetParent) continue;
+            const pill = tr.querySelector(':scope > td > .pill, :scope > td > .pline > .pill'); if (!pill || !tr.offsetParent) continue;
             rows++; const r = pill.getBoundingClientRect(), c = (r.top + r.bottom) / 2;
             for (const td of tr.cells) { const y = mid(td); if (y !== null && Math.abs(y - c) > 1.25) off.push(`${tr.cells[0].textContent.trim().slice(0, 20)} / ${td.textContent.trim().slice(0, 20)}: ${(y - c).toFixed(1)}`); }
           }

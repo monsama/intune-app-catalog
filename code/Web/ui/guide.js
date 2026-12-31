@@ -612,8 +612,8 @@ async function fillAppCheck(a, box, pw) {
   // list of known vulnerabilities folded away under its summary.
   // 2.80.83: a table like Settings' - label | what it is | its button at the right edge.
   const row = (k, v, act, more) => { const r = el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...[].concat(v)), el('div', { class: 'act' }, ...[].concat(act || []))); if (more) r.append(more); return r; };
-  const rows = [row('Check', [el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
-    box._audit ? el('span', { class: 'muted', text: ` Last check in Intune: ${box._audit}.` }) : '',
+  const rows = [row('Check', [pline(el('span', { class: 'pill ' + word[0], text: word[1] }), (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
+    box._audit ? el('span', { class: 'muted', text: ` Last check in Intune: ${box._audit}.` }) : ''),
     items.length ? el('ul', { class: 'cklist' }, ...items) : ''])];
   // 2.80.83: the former Devices tile - its install counts, what needs it.
   for (const [k, v] of (box._extra || [])) rows.push(row(k, v));
@@ -638,7 +638,8 @@ async function fillAppCheck(a, box, pw) {
     const product = el('div', { class: 'ckprod' }, el('span', { class: 'muted', text: 'Looked up as ' }), el('code', { text: cv.product }), ' ',
       el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
       el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }));
-    const head = [el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }), cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : ''];
+    const when = cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : '';
+    const head = cv.count ? pline(el('span', { class: 'pill ' + (cv.max >= 7 ? 'err' : 'warn'), text: state }), when) : [el('span', { class: 'muted', text: state }), when];
     // The list folded away under the row (its button at the right edge), with how it is looked up.
     const more = el('div', { class: 'ckmore', hidden: true }, list, product);
     const n = (cv.items || []).length;
@@ -657,11 +658,14 @@ function pwStage(a, pw) {
   if (a.packageToSend || !a.hasAppId) return { cls: 'warn', word: 'Not sent', text: 'in the package - Intune has the one without it', step: 'send' };
   return { cls: 'ok', word: 'Set', text: 'in the package Intune has' };
 }
+// 2.80.85: a label and the text beside it on one line - centred by their boxes, not by the font (inline, the text sat up to
+// 3 px above the label's middle with Windows' font).
+const pline = (pill, ...text) => el('span', { class: 'pline' }, pill, el('span', { class: 'pltxt' }, ' ', ...text));
 function pwStep(a, pw, inCard) {
   const st = pwStage(a, pw);
   const v = el('span', { class: 'pwstep' }), act = el('span', { class: 'pwact' });
   const draw = () => {
-    v.replaceChildren(el('span', { class: 'pill ' + st.cls, text: st.word }), ' ', el('span', { class: 'muted', text: st.text }));
+    v.replaceChildren(pline(el('span', { class: 'pill ' + st.cls, text: st.word }), el('span', { class: 'muted', text: st.text })));
     act.replaceChildren(
       el('button', { type: 'button', class: pw.set ? 'btn small' : 'btn small primary', text: pw.set ? 'Change...' : 'Set password...', onclick: () => { act.replaceChildren(); v.replaceChildren(pwEditor(a, pw, draw)); } }),
       // In the card its Build / Send are the card's own buttons at the right - not twice.
@@ -1990,7 +1994,7 @@ async function apRenderPart(a, seq, body, tab) {
           // 2.80.36: a failed one - tried again on that PC now, not in 24 hours (the same reset, copied).
           : /fail|error/i.test(String(x.state || '')) && a.appId ? el('button', { type: 'button', class: 'btn small retryhere', text: 'Retry now...', title: `Intune tries a failed install again only after 24 hours. A temporary platform script clears its state on ${x.device || 'the PC'} at its next check-in, and the agent tries again within minutes. Fix the cause first (the error says what it is).`, onclick: () => retryNow(a, x) }) : ''), el('td', { class: 'wrapany', text: x.user || '' }),
           // 2.80.67: an error the box above explains - its code only (the meaning on hover); others with their meaning.
-          el('td', { class: 'errcol' }, x.error ? el('span', { class: 'mono', text: x.error, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') || null }) : '', x.meaning && !boxed.has(String(x.error || '').split(' ')[0].toLowerCase()) ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen)),
+          el('td', { class: 'errcol' }, x.error ? el('span', { class: 'mono', text: x.error, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') || null }) : '', x.meaning && !boxed.has(String(x.error || '').split(' ')[0].toLowerCase()) ? el('span', { class: 'why', text: x.meaning, title: [x.meaning, x.fix].filter(Boolean).join('\n\n') }) : ''), el('td', { class: 'mono', text: x.version || '' }), el('td', { class: 'nowrap' }, el('div', { class: 'whenline' }, x.lastSeen ? fmtWhen(x.lastSeen) : '', staleMark(x.state, x.lastSeen))),
           // 2.80.7: its last sync with Intune - after Sync now (and Refresh), whether it checked in yet.
           el('td', { class: 'nowrap', title: x.lastSync ? 'When the device last checked in with Intune' : 'Not read for this device' }, x.lastSync ? fmtWhen(x.lastSync) : '')); })
         : [el('tr', {}, el('td', { colspan: heads.length, class: 'muted', text: r.rows.length ? 'No device matches the filter.' : 'No device reported it yet, and none of its groups has members - nobody gets it.' }))]));
@@ -2111,8 +2115,8 @@ async function apRenderPart(a, seq, body, tab) {
       const hit = entries.filter(e => !only || (only === 'intune') === (e.kind === 'intune')), rows = hit.slice(0, alimit);
       amore.hidden = hit.length <= alimit; amore.textContent = `Show all ${hit.length}`;
       tbody.replaceChildren(...rows.map(e => el('tr', {}, el('td', { class: 'nowrap', text: fmtWhen(e.at) }), el('td', { text: e.source || '' }),
-        el('td', {}, e.kind === 'intune' ? el('span', { class: 'pill info fixw', text: 'Intune' }) : el('span', { class: 'pill muted fixw', text: 'Catalog' }), ' ',
-          e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed'),
+        el('td', {}, pline(e.kind === 'intune' ? el('span', { class: 'pill info fixw', text: 'Intune' }) : el('span', { class: 'pill muted fixw', text: 'Catalog' }),
+          e.text || [...new Set((e.changes || []).map(c => histField(c.field)))].slice(0, 5).join(', ') || 'Changed')),
         el('td', { class: 'nowrap' }, e.canUndo ? undo(e) : ''))));
       if (!rows.length) tbody.replaceChildren(el('tr', {}, el('td', { colspan: 4, class: 'muted', text: 'Nothing of this kind recorded yet.' })));
     };

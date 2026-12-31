@@ -227,7 +227,7 @@ label.filebtn { display: inline-block; width: auto; margin-top: 6px; cursor: poi
 .plan td { padding: 7px 8px; border-bottom: 1px solid var(--bd2); vertical-align: top; }
 /* 2.80.84: a row with a label (22 px, text 18): the other cells' first line level with the label, not 2 px above it. Not by
    baseline - a wrapped name (a button) has its last line's. */
-.plan tr:has(> td > .pill):not(:has(> td > .btn, > td > select)) > td:not(:has(> .pill)) { padding-top: 9px; }
+.plan tr:has(> td > .pill, > td > .pline):not(:has(> td > .btn, > td > select)) > td:not(:has(> .pill, > .pline)) { padding-top: 9px; }
 /* A row with a button: text centred on the button, not above it. */
 .plan tr:has(td > .btn) > td { vertical-align: middle; }
 /* 2.80.84: label and buttons in one cell - no line of text around them, so their middle is the cell's whatever the font. */
@@ -3124,7 +3124,7 @@ dialog#dlgRun.sendcard { bottom: var(--card-bottom); }
 
 /* 2.80.28: an app's check before sending - its findings and its version's known vulnerabilities */
 .pcheck .cklist, .pcheck .cvelist { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
-.pcheck .ckitem, .pcheck .cvelist li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+.pcheck .ckitem, .pcheck .cvelist li { display: flex; gap: 0 8px; align-items: flex-start; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; line-height: var(--pill-h); }
 .pcheck .cktext { flex: 1 1 240px; min-width: 0; }
 .pcheck .ckhead { margin: 4px 0; overflow-wrap: anywhere; }
 .pcheck .ckcve { margin-top: 8px; }
@@ -3442,6 +3442,11 @@ table.plan th, #dlgDevice table.grid th { white-space: nowrap; }
 /* 2.80.61: words and a pill on one middle line (Software's versions and "x in winget"). */
 .vline { display: inline-flex; align-items: center; gap: 6px; vertical-align: middle; }
 .vline .devmark { margin-left: 0; }
+/* 2.80.85: a label and its text (pline) - the text's lines as high as the label, so the first is level with it in any font. */
+.pline { display: flex; flex-wrap: wrap; align-items: flex-start; column-gap: 8px; }
+.pline > .pill { flex: none; }
+.pline > .pltxt { flex: 1 1 12em; min-width: 0; line-height: var(--pill-h); overflow-wrap: anywhere; }
+.whenline { display: flex; align-items: center; }
 
 /* 2.80.67: the app page simplified - one box for what needs attention, its lines
    with their buttons on the right, How to fix folded. */

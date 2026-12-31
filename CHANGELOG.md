@@ -3,6 +3,7 @@
 ## 2.80.85
 
 - **Software on your devices: winget's newer version has its own column**, Newer in winget - it was a label behind the versions. A click on its header sorts by how many devices have an older version.
+- **An app's page: the text beside a label is level with it** - the Overview's Check, Uninstall password and Vulnerabilities, the Activity's rows, the date beside Old.
 
 ## 2.80.84
 
