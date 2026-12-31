@@ -604,13 +604,14 @@ async function fillAppCheck(a, box, pw) {
   };
   // 2.80.83: the card's rows - a label column (Check, Uninstall password, Vulnerabilities), each in plain words, the long
   // list of known vulnerabilities folded away under its summary.
-  const row = (k, ...v) => el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...v));
-  const rows = [row('Check', el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
-    items.length ? el('ul', { class: 'cklist' }, ...items) : '')];
-  if (pw && pw.needs) rows.push(row('Uninstall password', ...pwStep(a, pw)));
+  // 2.80.83: a table like Settings' - label | what it is | its button at the right edge.
+  const row = (k, v, act, more) => { const r = el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...[].concat(v)), el('div', { class: 'act' }, ...[].concat(act || []))); if (more) r.append(more); return r; };
+  const rows = [row('Check', [el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
+    items.length ? el('ul', { class: 'cklist' }, ...items) : ''])];
+  if (pw && pw.needs) { const [v, act] = pwStep(a, pw, true); rows.push(row('Uninstall password', v, act)); }
   // Sweep 2.80.32: an own package without one - set it here (no other place does).
-  if (!cv && r.cveSettable) rows.push(row('Vulnerabilities', el('span', { class: 'muted', text: 'not looked up - it has no NVD product ' }),
-    el('button', { type: 'button', class: 'linkbtn', text: 'Set...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct })));
+  if (!cv && r.cveSettable) rows.push(row('Vulnerabilities', el('span', { class: 'muted', text: 'not looked up - it has no NVD product' }),
+    el('button', { type: 'button', class: 'btn small', text: 'Set product...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct })));
   if (cv) {
     const lookNow = async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking the NVD...';
@@ -629,9 +630,12 @@ async function fillAppCheck(a, box, pw) {
       el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
       el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }));
     const head = [el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }), cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : ''];
-    rows.push(row('Vulnerabilities', list
-      ? el('details', { class: 'ckcvefold' }, el('summary', {}, ...head, el('span', { class: 'linkbtn ckshow', text: `Show ${cv.items.length === 1 ? 'it' : `all ${cv.items.length}`}` })), list, product)
-      : el('div', {}, ...head, product)));
+    // The list folded away under the row (its button at the right edge), with how it is looked up.
+    const more = el('div', { class: 'ckmore', hidden: true }, list, product);
+    const n = (cv.items || []).length;
+    const show = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', text: n ? `Show ${n === 1 ? 'it' : `all ${n}`}` : 'Details', onclick: () => {
+      more.hidden = !more.hidden; show.setAttribute('aria-expanded', String(!more.hidden)); show.textContent = more.hidden ? (n ? `Show ${n === 1 ? 'it' : `all ${n}`}` : 'Details') : 'Hide'; } });
+    rows.push(row('Vulnerabilities', head, show, more));
   }
   box.replaceChildren(head, el('div', { class: 'ckrows' }, ...rows));
 }
@@ -643,17 +647,19 @@ function pwStage(a, pw) {
   if (a.packageToSend || !a.hasAppId) return { cls: 'warn', word: 'Not sent', text: 'in the package - Intune has the one without it', step: 'send' };
   return { cls: 'ok', word: 'Set', text: 'in the package Intune has' };
 }
-function pwStep(a, pw, inSettings) {
-  const st = pwStage(a, pw), out = [];
-  const wrap = el('span', { class: 'pwstep' });
+function pwStep(a, pw, inCard) {
+  const st = pwStage(a, pw);
+  const v = el('span', { class: 'pwstep' }), act = el('span', { class: 'pwact' });
   const draw = () => {
-    wrap.replaceChildren(el('span', { class: 'pill ' + st.cls, text: st.word }), ' ', el('span', { class: 'muted', text: st.text }), ' ',
-      st.step === 'build' && typeof buildAdded === 'function' ? el('button', { type: 'button', class: 'btn small primary', text: 'Build package', onclick: async () => { if (await buildAdded(a.name)) { apRefreshPart('overview'); apRefreshPart('settings'); } } }) : '',
-      st.step === 'send' && a.hasAppId ? el('button', { type: 'button', class: 'btn small primary', text: 'Send to Intune', onclick: () => openDeploy([a.name]) }) : '',
-      ' ', el('button', { type: 'button', class: pw.set ? 'linkbtn' : 'btn small primary', text: pw.set ? 'Change...' : 'Set password...', onclick: () => wrap.replaceChildren(pwEditor(a, pw, draw)) }));
+    v.replaceChildren(el('span', { class: 'pill ' + st.cls, text: st.word }), ' ', el('span', { class: 'muted', text: st.text }));
+    act.replaceChildren(
+      el('button', { type: 'button', class: pw.set ? 'btn small' : 'btn small primary', text: pw.set ? 'Change...' : 'Set password...', onclick: () => { act.replaceChildren(); v.replaceChildren(pwEditor(a, pw, draw)); } }),
+      // In the card its Build / Send are the card's own buttons at the right - not twice.
+      !inCard && st.step === 'build' && typeof buildAdded === 'function' ? el('button', { type: 'button', class: 'btn small primary', text: 'Build package', onclick: async () => { if (await buildAdded(a.name)) { apRefreshPart('overview'); apRefreshPart('settings'); } } }) : '',
+      !inCard && st.step === 'send' && a.hasAppId ? el('button', { type: 'button', class: 'btn small primary', text: 'Send to Intune', onclick: () => openDeploy([a.name]) }) : '');
   };
-  draw(); out.push(wrap);
-  return out;
+  draw();
+  return [v, act];
 }
 // Typed right where it is asked for (2.80.83, was a dialog): hidden, sent once, never shown again.
 function pwEditor(a, pw, cancel) {
@@ -2067,7 +2073,7 @@ async function apRenderPart(a, seq, body, tab) {
       el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: tip || v }),
       stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) }))));
     // 2.80.83: its uninstall password (Remove Cortex XDR) - part of its package, so here with how it installs; typed in the row.
-    if (g.uninstallPassword && g.uninstallPassword.needs) facts.children[0].after(el('div', { class: 'apfact appw' }, el('span', { class: 'k muted', text: 'Uninstall password' }), el('span', { class: 'v' }, ...pwStep(a, g.uninstallPassword, true))));
+    if (g.uninstallPassword && g.uninstallPassword.needs) facts.children[0].after(el('div', { class: 'apfact appw' }, el('span', { class: 'k muted', text: 'Uninstall password' }), ...pwStep(a, g.uninstallPassword)));
     body.replaceChildren(facts);
     return;
   }
