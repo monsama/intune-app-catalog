@@ -29,10 +29,11 @@ RUN --mount=type=secret,id=buildca,required=false \
  && rm -rf /var/lib/apt/lists/*
 
 # Microsoft Graph (sign-in and requests) for every user of the image - the app runs as a user without a home of its own.
+# 2.80.87: tried up to five times - the PowerShell Gallery answers 502 now and then, and the whole build failed on one.
 ARG GRAPH_AUTH_VERSION=2.41.2
 RUN --mount=type=secret,id=buildca,required=false \
     if [ -f /run/secrets/buildca ]; then export SSL_CERT_FILE=/run/secrets/buildca; fi; \
-    pwsh -NoLogo -NoProfile -Command 'Install-PSResource Microsoft.Graph.Authentication -Version $env:GRAPH_AUTH_VERSION -Repository PSGallery -Scope AllUsers -TrustRepository -ErrorAction Stop' \
+    pwsh -NoLogo -NoProfile -Command 'for ($i = 1; ; $i++) { try { Install-PSResource Microsoft.Graph.Authentication -Version $env:GRAPH_AUTH_VERSION -Repository PSGallery -Scope AllUsers -TrustRepository -ErrorAction Stop; break } catch { if ($i -ge 5) { throw }; Write-Host "Try $i of 5: $($_.Exception.Message)"; Start-Sleep -Seconds (10 * $i) } }' \
  && rm -rf /root/.local/share/powershell /root/.cache
 
 # ICA_SERVER: server mode (a sign-in, every address, no app window). HOME on the data volume: the .NET certificate
