@@ -281,17 +281,6 @@ function unsentPill(a, s) {
 function updatePanel() { $('btnNext').hidden = true; }
 let panelRefocus = '';
 // into (2.40.0): the app page's Overview tab - the same content, without the panel's head.
-// 2.80.81: the uninstall password of an app that needs one (Remove Cortex XDR) - typed hidden, sent once, never shown again.
-async function askUninstallPassword(name) {
-  const f = $('askInput'); f.type = 'password';
-  let pw = null;
-  try { pw = await ask(`Uninstall password for ${name}\n\nThe one of the Agent Settings profile the devices have in Cortex XDR. It goes into its packages folder (uninstall-password.txt) - into its package only, not into its scripts or the detection rule - and is never shown again. Then Build package and send it.`, { input: '', ok: 'Save', danger: false }); }
-  finally { f.type = 'text'; f.value = ''; }
-  if (pw === null) return;
-  const r = await api('/api/app-uninstall-password', { name, password: pw });
-  toast(r.ok ? `${name}: its uninstall password is set - Build package and send it.` : r.error, !r.ok);
-  if (r.ok && typeof openAppPage === 'function' && !$('viewApp').hidden) openAppPage(name, typeof apTab !== 'undefined' ? apTab : 'overview');
-}
 async function fillPanel(a, into) {
   const seq = 0, p = into, s = stageOf(a);
   const r = await api('/api/app-get', { name: a.name });
@@ -397,10 +386,6 @@ async function fillPanel(a, into) {
       // On the app's page (2.57.0): where it installs from and how it updates are in its Settings part right below.
       into ? '' : fact('Source', a.office && !a.wingetId ? `Microsoft 365 Apps: ${a.officeText}` : a.msHint && !a.wingetId ? 'Microsoft (created in Intune)' : a.wingetId && isStoreId(a.wingetId) ? `Microsoft Store: ${a.wingetId}` : a.wingetId ? `winget: ${a.wingetId}` : 'a custom installer (Packages folder)'),
       into ? '' : fact('Updates', updatesText(a, app.managedUpdates || a.managed)),
-      // 2.80.81: an app that needs an uninstall password (Remove Cortex XDR) - set or not; never the password itself.
-      r.uninstallPassword ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Uninstall password' }),
-        el('span', {}, r.uninstallPassword.set ? 'set - in its package' : el('span', { class: 'warn', text: 'not set - every device fails until it is' }), ' ',
-          el('button', { type: 'button', class: 'linkbtn', text: r.uninstallPassword.set ? 'Change...' : 'Set...', title: 'The uninstall password of the Agent Settings profile the devices have - into its packages folder (its package only, not its scripts)', onclick: () => askUninstallPassword(a.name) }))) : '',
       // 2.58.0: how a Winget app with managed updates reaches the devices - winget there, or its installer in the package.
       a.managed && a.wingetId && !isStoreId(a.wingetId) ? el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Delivery' }),
         el('span', {}, a.delivery === 'package' ? 'As a package - its installer in it' : 'winget on the device',
@@ -441,7 +426,7 @@ async function fillPanel(a, into) {
   // Activity - so one app is looked at in one place; App page still opens them all at once.
   if (!into) panelTabs(p, a);
   // 2.80.28: on the app's page, one look before it is sent or released (read after the rest - it may ask the network).
-  if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck); } }
+  if (into) { const facts = p.querySelector(':scope > .pfacts'); if (facts) { const ck = el('section', { class: 'psec pcheck', 'aria-busy': 'true' }, el('h3', { text: 'Before sending' }), el('p', { class: 'muted', text: 'Checking...' })); facts.append(ck); fillAppCheck(a, ck, r.ok ? r.uninstallPassword : null); } }
   if (into) apOverviewTidy(p, a, s);
   p.hidden = false;
   if (panelRefocus) { const t = [...p.querySelectorAll('[aria-label]')].find(x => x.getAttribute('aria-label') === panelRefocus); panelRefocus = ''; if (t) t.focus(); }
@@ -466,30 +451,35 @@ function apOverviewTidy(p, a, s) {
   if (ck) { ck.classList.add('apck'); line.append(ck); }
   if (line.children.length) { const txt = card.querySelector(':scope > .pctext'); (txt || card).append(line); }
   if (!facts) return;
+  // 2.80.83: the Devices tile and Intune's line under the tiles are gone - its install counts (and what needs it) are rows
+  // of the status card, when it was last checked is in its Check row, the App ID is in Settings.
+  const extra = [];
+  if (ck) ck._extra = extra;
   const secs = [...facts.querySelectorAll(':scope > .psec')];
-  const foot = el('div', { class: 'apfoot' });
   for (const sec of secs) {
     const h = sec.querySelector(':scope > h3');
     if (h && h.textContent === 'In Intune') {
-      h.textContent = 'Devices'; sec.classList.add('apdev');
-      for (const kv of [...sec.children]) if (['In Intune', 'Sent to Intune', 'Last check'].includes(kOf(kv))) foot.append(kv);
-      // 2.80.67: when each part was sent - the tooltip of In Intune, not a line of dates of its own.
-      const sent = [...foot.children].find(kv => kOf(kv) === 'Sent to Intune'), inI = [...foot.children].find(kv => kOf(kv) === 'In Intune');
-      if (sent && inI) { const v = (sent.querySelector(':scope > :not(.k)') || sent).textContent.trim(); inI.title = `Sent to Intune: ${v}`; inI.classList.add('apsent'); sent.remove(); }
-      if (sec.children.length < 2) sec.append(el('p', { class: 'muted', text: a.hasAppId ? 'Not read from Intune yet.' : 'Not in Intune yet - once it is sent, its devices show here.' }));
+      for (const kv of [...sec.children]) {
+        const k = kOf(kv);
+        if (k === 'Devices' || k === 'Needed by') extra.push([k, [...kv.children].filter(c => !c.classList.contains('k'))]);
+        if (k === 'Last check' && ck) ck._audit = (kv.querySelector(':scope > :not(.k)') || kv).textContent.trim();
+      }
+      if (a.hasAppId && !extra.some(x => x[0] === 'Devices')) extra.push(['Devices', [el('button', { type: 'button', class: 'linkbtn', text: 'Show its devices', onclick: () => apJump('devices') })]]);
+      sec.remove(); continue;
     }
     if (h && h.textContent === 'Assignments' && a.pilotVersion) {
       // Its pilot release is an app of its own in Intune, Required for the ring groups up to its ring.
       const rings = [(prefs && prefs.pilotGroups) || [], ...((prefs && prefs.releaseRings) || []).map(r => r.groups || [])];
       const gs = [...new Set(rings.slice(0, (+a.pilotRing || 0) + 1).flat())];
       const row = el('div', { class: 'kv appilot' }, el('span', { class: 'k', text: `Pilot ${a.pilotVersion}` }),
-        el('span', {}, gs.length ? el('span', { class: 'gchips' }, ...gs.map(g => el('span', { class: 'gchip', text: g, title: `${g} - gets ${a.pilotVersion} (Required), an app of its own in Intune that replaces this version` }))) : el('span', { class: 'muted', text: 'no pilot groups set (Settings > Releases)' }),
+        // 2.80.83: in a box like the groups above it - read only (the pilot groups are Settings' Releases).
+        el('span', { class: 'assignbox' }, gs.length ? el('span', { class: 'chipbox ro pilotbox', title: 'The pilot groups (Settings > Releases) - they get the pilot release, an app of its own in Intune' }, ...gs.map(g => el('span', { class: 'chip tag pilot', title: `${g} - gets ${a.pilotVersion} (Required), an app of its own in Intune that replaces this version` }, el('span', { class: 't', text: g })))) : el('span', { class: 'muted', text: 'no pilot groups set (Settings > Releases)' }),
           el('span', { class: 'muted small', text: ' - its own app in Intune, replaces this version' })));
       const req = [...sec.children].find(kv => kOf(kv) === 'Required');
       if (req) req.after(row); else sec.append(row);
     }
   }
-  if (foot.children.length) facts.after(foot);
+  if (ck && ck._redraw) ck._redraw();
 }
 
 let panelTab = (() => { try { return localStorage.getItem('panelTab') || 'overview'; } catch (e) { return 'overview'; } })();
@@ -597,12 +587,14 @@ async function panelRollout(a, box) {
 // three small headings - the version, Intune, who gets it - instead of one long list.
 // 2.80.28: an app's check before it is sent or released - detection, silent install, restart, install scope,
 // dependencies, what went wrong with its package here before, and the known vulnerabilities of its version (NVD).
-async function fillAppCheck(a, box) {
+async function fillAppCheck(a, box, pw) {
   const r = await api('/api/app-check', { name: a.name });
   if (!box.isConnected) return;
   box.removeAttribute('aria-busy');
   const head = el('h3', { text: 'Before sending' });
-  if (!r.ok) { box.replaceChildren(head, el('p', { class: 'muted', text: r.error })); return; }
+  // Sweep 2.80.83: the check couldn't run - its Devices row still shows (it was a tile of its own).
+  const exRow = ([k, v]) => el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...[].concat(v)), el('div', { class: 'act' }));
+  if (!r.ok) { box.replaceChildren(head, el('p', { class: 'muted', text: r.error }), (box._extra || []).length ? el('div', { class: 'ckrows' }, ...box._extra.map(exRow)) : ''); box._redraw = () => fillAppCheck(a, box, pw); return; }
   const word = { ok: ['ok', 'Looks fine'], warn: ['warn', 'Worth a look'], err: ['err', 'Problem'] }[r.level] || ['ok', 'Looks fine'];
   const fixBtn = i => i.fix === 'edit' ? el('button', { type: 'button', class: 'linkbtn', text: 'Edit...', onclick: () => openEditor(a.name) })
     : i.fix === 'delivery' && typeof changeDelivery === 'function' ? el('button', { type: 'button', class: 'linkbtn', text: 'Change delivery...', onclick: () => changeDelivery(a) }) : '';
@@ -614,34 +606,87 @@ async function fillAppCheck(a, box) {
       if (v === null || v === undefined || v === false) return;
       const q = await api('/api/app-quick', { name: a.name, field: 'cpe', value: v.trim() });
       if (!q.ok) { toast(q.error, true); return; }
-      toast(q.cpe ? `Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.` : `${a.name} has no NVD product now.`); fillAppCheck(a, box);
+      toast(q.cpe ? `Vulnerabilities of ${a.name} are looked up as ${q.cpe} now.` : `${a.name} has no NVD product now.`); fillAppCheck(a, box, pw);
   };
+  // 2.80.83: the card's rows - a label column (Check, Uninstall password, Vulnerabilities), each in plain words, the long
+  // list of known vulnerabilities folded away under its summary.
+  // 2.80.83: a table like Settings' - label | what it is | its button at the right edge.
+  const row = (k, v, act, more) => { const r = el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...[].concat(v)), el('div', { class: 'act' }, ...[].concat(act || []))); if (more) r.append(more); return r; };
+  const rows = [row('Check', [el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
+    box._audit ? el('span', { class: 'muted', text: ` Last check in Intune: ${box._audit}.` }) : '',
+    items.length ? el('ul', { class: 'cklist' }, ...items) : ''])];
+  // 2.80.83: the former Devices tile - its install counts, what needs it.
+  for (const [k, v] of (box._extra || [])) rows.push(row(k, v));
+  if (pw && pw.needs) { const [v, act] = pwStep(a, pw, true); rows.push(row('Uninstall password', v, act)); }
   // Sweep 2.80.32: an own package without one - set it here (no other place does).
-  if (!cv && r.cveSettable) cve = el('div', { class: 'ckcve' }, el('div', { class: 'kv' }, el('span', { class: 'k', text: 'NVD product' }), el('span', {}, el('span', { class: 'muted', text: 'none - its known vulnerabilities aren\'t looked up ' }),
-    el('button', { type: 'button', class: 'linkbtn', text: 'Set...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }))));
+  if (!cv && r.cveSettable) rows.push(row('Vulnerabilities', el('span', { class: 'muted', text: 'not looked up - it has no NVD product' }),
+    el('button', { type: 'button', class: 'btn small', text: 'Set product...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct })));
   if (cv) {
     const lookNow = async e => {
       const b = e.currentTarget; b.disabled = true; b.textContent = 'Asking the NVD...';
       const q = await api('/api/app-cve-now', { name: a.name });
       if (!q.ok) { toast(q.error, true); b.disabled = false; b.textContent = 'Look up now'; return; }
-      fillAppCheck(a, box);
+      fillAppCheck(a, box, pw);
     };
     const state = !cv.checked ? (r.cveOn ? 'not looked up yet - the nightly run does it' : 'not looked up - Settings > Security turns it on for every night')
       : cv.error && !cv.count ? `the NVD couldn't be asked: ${cv.error}`
       : cv.nvdEmpty ? `the NVD lists nothing under ${cv.product} - if that isn't how it names this app, set its product`
-      : cv.count ? `${cv.count} known vulnerabilit${cv.count === 1 ? 'y' : 'ies'} in ${cv.version || 'its version'} - highest CVSS ${cv.max}`
+      : cv.count ? `${cv.count} known in ${cv.version || 'its version'} - highest CVSS ${cv.max}`
       : `none known in ${cv.version || 'its version'}`;
-    cve = el('div', { class: 'ckcve' },
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'Vulnerabilities' }), el('span', {}, el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }),
-        cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : '')),
-      el('div', { class: 'kv' }, el('span', { class: 'k', text: 'NVD product' }), el('span', {}, el('code', { text: cv.product }), ' ',
-        el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
-        el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }))),
-      (cv.items || []).length ? el('ul', { class: 'cvelist' }, ...cv.items.map(c => el('li', {}, el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: c.id }),
-        el('span', { class: 'pill ' + (c.score >= 7 ? 'err' : c.score >= 4 ? 'warn' : 'info'), text: `CVSS ${c.score}` }), el('span', { class: 'muted', text: ' ' + c.text })))) : '');
+    const list = (cv.items || []).length ? el('ul', { class: 'cvelist' }, ...cv.items.map(c => el('li', {}, el('a', { href: `https://nvd.nist.gov/vuln/detail/${encodeURIComponent(c.id)}`, target: '_blank', rel: 'noopener', text: c.id }),
+      el('span', { class: 'pill ' + (c.score >= 7 ? 'err' : c.score >= 4 ? 'warn' : 'info'), text: `CVSS ${c.score}` }), el('span', { class: 'muted', text: ' ' + (c.text || '') })))) : '';
+    const product = el('div', { class: 'ckprod' }, el('span', { class: 'muted', text: 'Looked up as ' }), el('code', { text: cv.product }), ' ',
+      el('button', { type: 'button', class: 'linkbtn', text: 'Change...', title: 'How the NVD names this app (vendor:product)', onclick: setProduct }), ' ',
+      el('button', { type: 'button', class: 'linkbtn', text: 'Look up now', title: 'Ask the NVD now (services.nvd.nist.gov)', onclick: lookNow }));
+    const head = [el('span', { class: cv.count ? (cv.max >= 7 ? 'pill err' : 'pill warn') : 'muted', text: state }), cv.checked && cv.at ? el('span', { class: 'muted', text: ` (${fmtWhen(cv.at)})` }) : ''];
+    // The list folded away under the row (its button at the right edge), with how it is looked up.
+    const more = el('div', { class: 'ckmore', hidden: true }, list, product);
+    const n = (cv.items || []).length;
+    const show = el('button', { type: 'button', class: 'btn small', 'aria-expanded': 'false', text: n ? `Show ${n === 1 ? 'it' : `all ${n}`}` : 'Details', onclick: () => {
+      more.hidden = !more.hidden; show.setAttribute('aria-expanded', String(!more.hidden)); show.textContent = more.hidden ? (n ? `Show ${n === 1 ? 'it' : `all ${n}`}` : 'Details') : 'Hide'; } });
+    rows.push(row('Vulnerabilities', head, show, more));
   }
-  box.replaceChildren(head, el('p', { class: 'ckhead' }, el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : ''),   // 2.80.56: not "Checked: ." when the answer names none
-    items.length ? el('ul', { class: 'cklist' }, ...items) : '', cve);
+  box.replaceChildren(head, el('div', { class: 'ckrows' }, ...rows));
+  box._redraw = () => fillAppCheck(a, box, pw);
+}
+// 2.80.83: where an app that needs an uninstall password (Remove Cortex XDR) stands - and the one next step: set it, build
+// the package with it, send that package. The same words in the status card and in Settings.
+function pwStage(a, pw) {
+  if (!pw.set) return { cls: 'err', word: 'Not set', text: 'every device fails until it is set' };
+  if (!a.packageBuilt || a.packageStale) return { cls: 'warn', word: 'Not in the package', text: 'set - build the package so it goes in', step: 'build' };
+  if (a.packageToSend || !a.hasAppId) return { cls: 'warn', word: 'Not sent', text: 'in the package - Intune has the one without it', step: 'send' };
+  return { cls: 'ok', word: 'Set', text: 'in the package Intune has' };
+}
+function pwStep(a, pw, inCard) {
+  const st = pwStage(a, pw);
+  const v = el('span', { class: 'pwstep' }), act = el('span', { class: 'pwact' });
+  const draw = () => {
+    v.replaceChildren(el('span', { class: 'pill ' + st.cls, text: st.word }), ' ', el('span', { class: 'muted', text: st.text }));
+    act.replaceChildren(
+      el('button', { type: 'button', class: pw.set ? 'btn small' : 'btn small primary', text: pw.set ? 'Change...' : 'Set password...', onclick: () => { act.replaceChildren(); v.replaceChildren(pwEditor(a, pw, draw)); } }),
+      // In the card its Build / Send are the card's own buttons at the right - not twice.
+      !inCard && st.step === 'build' && typeof buildAdded === 'function' ? el('button', { type: 'button', class: 'btn small primary', text: 'Build package', onclick: async () => { if (await buildAdded(a.name)) { apRefreshPart('overview'); apRefreshPart('settings'); } } }) : '',
+      !inCard && st.step === 'send' && a.hasAppId ? el('button', { type: 'button', class: 'btn small primary', text: 'Send to Intune', onclick: () => openDeploy([a.name]) }) : '');
+  };
+  draw();
+  return [v, act];
+}
+// Typed right where it is asked for (2.80.83, was a dialog): hidden, sent once, never shown again.
+function pwEditor(a, pw, cancel) {
+  const inp = el('input', { type: 'password', class: 'pwinput', autocomplete: 'new-password', spellcheck: 'false', 'aria-label': `Uninstall password for ${a.name}`, placeholder: 'Uninstall password' });
+  const err = el('span', { class: 'formerror' });
+  const save = async (body, msg) => {
+    const r = await api('/api/app-uninstall-password', { name: a.name, ...body });
+    inp.value = '';
+    if (!r.ok) { err.textContent = r.error; return; }
+    toast(msg); apRefreshPart('overview'); apRefreshPart('settings');
+  };
+  const f = el('form', { class: 'pwedit', onsubmit: e => { e.preventDefault(); save({ password: inp.value }, `${a.name}: its uninstall password is set - build the package next.`); } },
+    inp, el('button', { type: 'submit', class: 'btn small primary', text: 'Save' }), el('button', { type: 'button', class: 'btn small', text: 'Cancel', onclick: cancel }),
+    pw.set ? el('button', { type: 'button', class: 'linkbtn', text: 'Remove', title: 'Take it out of its packages folder - every device fails until one is set', onclick: () => save({ clear: true }, `${a.name}: its uninstall password is taken out.`) }) : '',
+    el('span', { class: 'muted small pwhint', text: 'The one of the Agent Settings profile the devices have in Cortex XDR. It goes into its package only (not its scripts, not the detection rule) and is never shown again.' }), err);
+  setTimeout(() => inp.focus(), 0);
+  return f;
 }
 function panelSections(p, s, into) {
   const card = el('div', { class: 'pcard ' + (s.cls || 'muted') });
@@ -1862,29 +1907,18 @@ async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
   const seq = ++apSeq, body = $('apBody');
-  // Devices, Versions and Test fold away (2.49.1) - folded stays folded in this browser.
-  let folded = []; try { folded = JSON.parse(localStorage.getItem('apFolded') || '[]'); } catch (e) { folded = []; }
+  // 2.80.83: one part at a time - the bar above is real tabs (it was one long page where the bar jumped: the Overview's
+  // tiles, then Settings, Devices, Versions... under it again). A part is read the first time its tab is opened.
   const secs = apParts.map(([k, t]) => {
-    const box = el('div', { class: 'apsecbody' }, el('p', { class: 'muted', text: 'Reading...' }));
-    if (!t) return [k, el('section', { class: 'apsec', id: 'apsec-' + k, 'aria-label': 'Overview' }, box), box];
-    const d = el('details', { class: 'apsec', id: 'apsec-' + k }, el('summary', { class: 'apsech', text: t }), box);
-    d.open = !folded.includes(k) || apTab === k;
-    d.addEventListener('toggle', () => { let f = []; try { f = JSON.parse(localStorage.getItem('apFolded') || '[]'); } catch (e) { } f = f.filter(x => x !== k); if (!d.open) f.push(k); try { localStorage.setItem('apFolded', JSON.stringify(f)); } catch (e) { } });
-    return [k, d, box];
+    const box = el('div', { class: 'apsecbody' });
+    return [k, el('section', { class: 'apsec', id: 'apsec-' + k, role: 'tabpanel', 'aria-label': t || 'Overview', hidden: k !== apTab }, box), box];
   });
   body.replaceChildren(...secs.map(x => x[1]));
   body.scrollTop = 0;
-  // A folded part is read when it is opened (2.49.1) - not every part from Intune at once on each visit.
-  const runs = secs.map(([k, sec, box]) => {
-    if (sec.tagName === 'DETAILS' && !sec.open) { box.replaceChildren(); sec.addEventListener('toggle', () => { if (sec.open && !box.dataset.read && seq === apSeq) apLoadPart(a, seq, box, k); }); return null; }
-    return apLoadPart(a, seq, box, k);
-  });
-  // Opened at a part: scrolled to it once the parts above it are filled - they would push it down otherwise.
-  if (apTab !== 'overview') {
-    const i = apParts.findIndex(p => p[0] === apTab);
-    apQuietUntil = Date.now() + 3000;
-    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); apQuietUntil = Date.now() + 600; if (t) t.scrollIntoView({ block: 'start' }); });
-  }
+  apTestTab(a, seq);
+  const cur = secs.find(x => x[0] === apTab) || secs[0];
+  if (cur[1].hidden) { apTab = cur[0]; cur[1].hidden = false; apMark(apTab); }
+  const runs = [apLoadPart(a, seq, cur[2], cur[0])];
   await Promise.all(runs);
 }
 // One part read (again): an error shows in the part instead of "Reading..." staying.
@@ -2034,9 +2068,21 @@ async function apRenderPart(a, seq, body, tab) {
     ];
     // 2.80.67: the commands only when they are its own - winget's are made from its Winget ID (said in Installs).
     if (x.wingetId && !store && (!m.installCommand || winCmd(m.installCommand)) && (!m.uninstallCommand || winCmd(m.uninstallCommand))) rows.splice(1, 1);
-    body.replaceChildren(el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono, tip]) => el('div', { class: 'apfact' },
+    const facts = el('div', { class: 'apfacts' }, ...rows.map(([k, v, at, mono, tip]) => el('div', { class: 'apfact' },
       el('span', { class: 'k muted', text: k }), el('span', { class: 'v' + (mono ? ' mono' : ''), text: v, title: tip || v }),
-      stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) })))));
+      stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) }))));
+    // 2.80.83: its uninstall password (Remove Cortex XDR) - part of its package, so here with how it installs; typed in the row.
+    if (g.uninstallPassword && g.uninstallPassword.needs) facts.children[0].after(el('div', { class: 'apfact appw' }, el('span', { class: 'k muted', text: 'Uninstall password' }), ...pwStep(a, g.uninstallPassword)));
+    // 2.80.83: where it is in Intune (was a line under the Overview's tiles) - its App ID with Copy and Open in Intune.
+    if (a.hasAppId && a.appId) {
+      const ic = (icon, label, run) => { const b = el('button', { type: 'button', class: 'btn small ghost iconbtn', 'aria-label': label, title: label, onclick: run }); b.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[icon]}</svg>`; return b; };
+      const sent = typeof sentParts === 'function' ? sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') : '';
+      facts.append(el('div', { class: 'apfact apintune' }, el('span', { class: 'k muted', text: 'In Intune' }),
+        el('span', { class: 'v', title: sent ? `Sent to Intune: ${sent}` : '' }, `${a.type || 'yes'} `, el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' })),
+        el('span', { class: 'idacts' }, ic('copy', 'Copy the App ID', async () => { try { await navigator.clipboard.writeText(a.appId); toast('App ID copied.'); } catch (e) { toast('Could not copy - select the ID and copy it by hand.', true); } }),
+          ic('external', "Open in Intune - this app's page in the Intune admin center", async () => { const r = await api('/api/open', { target: 'intune-app', name: a.name }); if (!r.ok) toast(r.error, true); }))));
+    }
+    body.replaceChildren(facts);
     return;
   }
   if (tab === 'activity') {
@@ -2157,6 +2203,8 @@ function errFixes(a, e) {
 }   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
+  // 2.80.83: tabs show one part - nothing to follow while scrolling.
+  if (document.querySelectorAll('#apBody > .apsec:not([hidden])').length < 2) return;
   if (Date.now() < apQuietUntil) return;
   apMarkTimer = setTimeout(() => {
     const body = $('apBody'), top = body.getBoundingClientRect().top + 40;
@@ -2193,8 +2241,22 @@ async function editAt(name, at) {
 function apJump(tab) {
   if (tab === 'rollout') tab = 'versions';   // a link from before 2.80.45
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
-  apMark(tab); apQuietUntil = Date.now() + 900;
-  const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  apMark(tab);
+  // 2.80.83: the tab's part alone - read the first time it is opened.
+  for (const sec of document.querySelectorAll('#apBody > .apsec')) sec.hidden = sec.id !== 'apsec-' + tab;
+  const box = document.querySelector(`#apsec-${tab} .apsecbody`), a = apps.find(x => x.name === apName);
+  if (box && a && !box.dataset.read) apLoadPart(a, apSeq, box, tab);
+  $('apBody').scrollTop = 0;
+}
+// 2.80.83: Test is a tab only while a test runs (or when asked for) - Test on a device... above starts one.
+async function apTestTab(a, seq) {
+  const t = $('aptab-test'); if (!t) return;
+  t.hidden = apTab !== 'test';
+  if (!t.hidden) return;
+  const sg = await api('/api/standard-groups', { apps: [a.name] });
+  if (seq !== apSeq || !sg.ok) return;
+  const group = sg.apps[0].testFor;
+  t.hidden = !(group && (a.requiredFor || []).some(x => x.toLowerCase() === group.toLowerCase()));
 }
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.

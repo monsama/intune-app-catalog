@@ -3497,3 +3497,39 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 @media (min-width: 641px) and (max-width: 1099px) { .topright .navtoggle { display: none; } }
 @media (max-width: 640px) { .topright .navtoggle { display: none; } }
 .topright .navtoggle { width: var(--btn-s); height: var(--btn-s); min-width: var(--btn-s); padding: 0; }
+/* 2.80.83: Assignments on the app's page - every row the same label column, each box out to the tile's right edge; the
+   pilot's groups in a box like the others (read only: no field to type in). */
+.apbody .apoverview .psec .kv:has(> .assignbox), .apbody .apoverview .psec .kv:has(> .sgacts) { grid-template-columns: 120px minmax(0, 1fr); }
+.apbody .apoverview .psec .kv > .assignbox { display: block; min-width: 0; }
+.apbody .apoverview .psec .kv > .assignbox > .chipbox { width: 100%; max-width: none; box-sizing: border-box; }
+.apbody .apoverview .appilot .chipbox.pilotbox { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; padding: 3px 6px; min-height: 34px; margin-top: 0;
+  border: 1px solid var(--bd); background: var(--field); border-radius: var(--r-m); cursor: default; }
+.apbody .apoverview .appilot .pilotbox .chip.tag.pilot { background: color-mix(in srgb, var(--warn) 18%, transparent); padding-right: 10px; overflow-wrap: anywhere; }
+/* 2.80.83: the status card's check as a table like Settings' - label | what it is | its button at the right edge */
+.apbody .apoverview .apck .ckrows { display: grid; margin-top: 6px; border-top: 1px solid var(--bd2); }
+.apbody .apoverview .apck .ckrow { display: grid; grid-template-columns: minmax(120px, 180px) minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 5px 0; min-height: var(--btn-s); border-bottom: 1px solid var(--bd2); }
+.apbody .apoverview .apck .ckrow:last-child { border-bottom: 0; }
+.apbody .apoverview .apck .ckrow > .k { color: var(--muted); }
+.apbody .apoverview .apck .ckrow > .v { min-width: 0; overflow-wrap: anywhere; }
+.apbody .apoverview .apck .ckrow > .act { display: flex; gap: 6px; justify-content: flex-end; }
+.apbody .apoverview .apck .ckrow > .act:empty { display: none; }
+.apbody .apoverview .apck .ckrow .cklist { margin-top: 6px; }
+.apbody .apoverview .apck .ckmore { grid-column: 2 / -1; padding: 4px 0 6px; }
+.apbody .apoverview .apck .ckmore .cvelist { margin: 0 0 6px; }
+.apck .ckprod { margin-top: 6px; }
+.pwstep, .pwact { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.pwedit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pwedit .pwinput { width: 260px; max-width: 100%; height: var(--btn-s); box-sizing: border-box; }
+.pwedit .pwhint { flex-basis: 100%; }
+.pwedit .formerror:empty { display: none; }
+.apfacts .apfact.appw > .v { white-space: normal; overflow: visible; }
+@media (max-width: 700px) { .apbody .apoverview .apck .ckrow { grid-template-columns: minmax(0, 1fr) auto; } .apbody .apoverview .apck .ckrow > .k { grid-column: 1 / -1; } .apbody .apoverview .apck .ckmore { grid-column: 1 / -1; } }
+/* 2.80.83: the app page's bar is real tabs - one part shown, no gap or line above it. */
+#apBody > .apsec { margin-top: 0; padding-top: 0; }
+#apBody > .apsec:not(#apsec-overview) { border-top: 1px solid var(--bd); padding-top: 4px; padding-bottom: 4px; }
+.aptab[hidden] { display: none; }
+.apfacts .apfact.apintune .appid { margin-left: 4px; }
+.apfacts .apfact.apintune .idacts { display: inline-flex; gap: 4px; justify-self: end; }
+/* 2.80.83: two tiles (Version, Assignments) - the Devices tile is a row of the status card. */
+.apbody .apoverview .pfacts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
+@media (max-width: 1100px) { .apbody .apoverview .pfacts { grid-template-columns: minmax(0, 1fr); } }

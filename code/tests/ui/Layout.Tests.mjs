@@ -250,9 +250,14 @@ try {
     const { page, errors, ctx } = await h.open({ browser, view: 'apps', viewport: { width: 1600, height: 900 } });
     try {
       await page.waitForSelector('#gridBody tr[data-name]', { state: 'attached' });
-      await page.evaluate(() => openAppPage(apps[0].name, 'activity')); await page.waitForTimeout(1500);
-      const r = await page.evaluate(() => [...document.querySelectorAll('#viewApp table.plan')].filter(t => t.offsetParent).map(t => { const w = t.closest('.tablewrap') || t.parentElement;
-        return { cls: t.className, used: Math.round(100 * t.getBoundingClientRect().width / w.parentElement.getBoundingClientRect().width) }; }));
+      // 2.80.83: one tab at a time - each tab with a table opened in turn.
+      await page.evaluate(() => openAppPage(apps[0].name, 'devices')); await page.waitForTimeout(1500);
+      const r = [];
+      for (const t of ['devices', 'versions', 'activity']) {
+        await page.click('#aptab-' + t); await page.waitForTimeout(1200);
+        r.push(...await page.evaluate(() => [...document.querySelectorAll('#viewApp table.plan')].filter(t => t.offsetParent).map(t => { const w = t.closest('.tablewrap') || t.parentElement;
+          return { cls: t.className, used: Math.round(100 * t.getBoundingClientRect().width / w.parentElement.getBoundingClientRect().width) }; })));
+      }
       check(r.length >= 3 && r.every(x => x.used >= 95), `${label}: every table on the app page is as wide as the page`, JSON.stringify(r));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
@@ -473,17 +478,30 @@ try {
         const o = document.querySelector('.apoverview'), card = o.querySelector(':scope > .pcard.apstatus');
         const tiles = [...o.querySelectorAll(':scope > .pfacts > .psec')].map(x => x.querySelector('h3').textContent);
         const foot = [...o.querySelectorAll(':scope > .apfoot > .kv > .k')].map(x => x.textContent);
+        const ckRows = [...o.querySelectorAll('.apck .ckrow > .k')].map(x => x.textContent);
+        const devRow = [...o.querySelectorAll('.apck .ckrow')].find(x => x.querySelector('.k').textContent === 'Devices');
         const pil = o.querySelector('.appilot');
         const r = [...o.querySelectorAll(':scope > .pfacts > .psec')].map(x => x.getBoundingClientRect());
-        return { card: !!card, ck: !!(card && card.querySelector('.apck')), tiles: tiles.join('|'), foot: foot.join('|'), pilot: pil ? pil.textContent : '', row: r.length === 3 && Math.max(...r.map(x => x.top)) - Math.min(...r.map(x => x.top)) < 2,
-          sentTip: (o.querySelector(':scope > .apfoot > .kv.apsent') || {}).title || '', noRelease: !o.querySelector(':scope > .prelease'), noInIntuneHead: ![...o.querySelectorAll('h3')].some(h => h.textContent === 'In Intune') };
+        return { card: !!card, ck: !!(card && card.querySelector('.apck')), tiles: tiles.join('|'), foot: foot.join('|'), pilot: pil ? pil.textContent : '', row: r.length === 2 && Math.max(...r.map(x => x.top)) - Math.min(...r.map(x => x.top)) < 2 && Math.abs(r[1].right - o.getBoundingClientRect().right) < 4,
+          ckRows: ckRows.join('|'), devLink: !!(devRow && devRow.querySelector('.linkbtn')), devText: devRow ? devRow.textContent : '',
+          noRelease: !o.querySelector(':scope > .prelease'), noInIntuneHead: ![...o.querySelectorAll('h3')].some(h => h.textContent === 'In Intune'),
+          others: [...document.querySelectorAll('#apBody > .apsec:not([hidden])')].map(x => x.id).join('|') };
       });
-      check(ov.card && ov.ck && ov.tiles === 'Version|Devices|Assignments' && ov.row && /In Intune/.test(ov.foot) && !/Sent to Intune/.test(ov.foot) && /^Sent to Intune: /.test(ov.sentTip) && ov.noRelease && ov.noInIntuneHead,
-        `${label}: one status card with the check in it, three tiles side by side (Version, Devices, Assignments), In Intune at the foot - when each part was sent its tooltip (2.80.67)`, JSON.stringify(ov));
+      // 2.80.83: two tiles out to the right edge, the Devices tile a row of the status card, nothing at the foot, only the Overview shown.
+      check(ov.card && ov.ck && ov.tiles === 'Version|Assignments' && ov.row && !ov.foot && /^Check\|Devices/.test(ov.ckRows) && ov.devLink && /installed/.test(ov.devText) && ov.noRelease && ov.noInIntuneHead && ov.others === 'apsec-overview',
+        `${label}: one status card (Check, Devices rows), two tiles side by side to the right edge (Version, Assignments), no foot line - only the Overview on its tab (2.80.83)`, JSON.stringify(ov));
+      await page.evaluate(() => { const b = [...document.querySelectorAll('.apck .ckrow')].find(x => x.querySelector('.k').textContent === 'Devices'); b.querySelector('.linkbtn').click(); }); await page.waitForTimeout(1200);
+      const dv = await page.evaluate(() => ({ shown: [...document.querySelectorAll('#apBody > .apsec:not([hidden])')].map(x => x.id).join('|'), mark: (document.querySelector('.aptab[aria-current]') || {}).id, rows: document.querySelectorAll('#apsec-devices tbody tr').length }));
+      check(dv.shown === 'apsec-devices' && dv.mark === 'aptab-devices' && dv.rows > 0, `${label}: the Devices row opens the Devices tab - it alone, read when opened (2.80.83)`, JSON.stringify(dv));
+      await page.click('#aptab-settings'); await page.waitForTimeout(1200);
       check(/^Pilot 133\.0\.3/.test(ov.pilot) && /intune-appgroup-win-device-pilot/.test(ov.pilot) && /its own app in Intune/.test(ov.pilot), `${label}: an app in pilot shows its pilot release's groups beside its own`, ov.pilot);
       const st = await page.evaluate(() => [...document.querySelectorAll('#apsec-settings .apfact > .k')].map(x => x.textContent).join('|'));
       // 2.80.67: a Winget app's commands are winget's own - no row of their own (Installs says winget).
-      check(st === 'Installs|Detection rule|Requirements|Dependencies', `${label}: Settings in plain rows - a Winget app's generated commands without a row`, st);
+      check(st === 'Installs|Detection rule|Requirements|Dependencies|In Intune', `${label}: Settings in plain rows - a Winget app's generated commands without a row; In Intune last (2.80.83)`, st);
+      const ii = await page.evaluate(() => { const r = document.querySelector('#apsec-settings .apfact.apintune'); return r ? { id: !!r.querySelector('code.appid'), btns: r.querySelectorAll('.idacts button[aria-label]').length, tip: r.querySelector('.v').title } : null; });
+      check(ii && ii.id && ii.btns === 2 && /^Sent to Intune: /.test(ii.tip), `${label}: Settings' In Intune row - the App ID, Copy and Open in Intune, when each part was sent in its tooltip (2.80.83)`, JSON.stringify(ii));
+      const tt = await page.evaluate(() => document.getElementById('aptab-test').hidden);
+      check(tt, `${label}: no Test tab while no test runs (2.80.83)`, String(tt));
       check(!errors.length, `${label}: no script errors`, errors.join(' | '));
     } finally { await ctx.close(); }
   }
@@ -504,7 +522,9 @@ try {
       const all = [...home, ...list, ...dev];
       check(all.length >= 6 && all.every(x => x.r && x.dot && x.tint) && (ver === 'none' || ver === 'normal'), `${label}: every state one badge - the buttons' corners (2.80.60: 6px), a dot and its colour (Home, the list, a device) - a version pill without a dot`, JSON.stringify({ home: home.length, list: list.length, dev: dev.length, bad: all.filter(x => !(x.r && x.dot && x.tint)).length, ver }));
       await page.evaluate(() => { showView('apps'); openAppPage('Mozilla Firefox', 'overview'); }); await page.waitForTimeout(1500);
-      const cards = await page.evaluate(() => [...document.querySelectorAll('.apbody details.apsec')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) <= 3 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }));
+      // 2.80.83: one part per tab - each tab's part a card.
+      const cards = [];
+      for (const t of ['settings', 'devices', 'versions', 'activity']) { await page.click('#aptab-' + t); await page.waitForTimeout(600); cards.push(...await page.evaluate(() => [...document.querySelectorAll('.apbody .apsec:not([hidden])')].map(d => { const c = getComputedStyle(d); return parseFloat(c.borderTopLeftRadius) <= 3 && c.borderTopStyle === 'solid' && c.backgroundColor !== 'rgba(0, 0, 0, 0)'; }))); }
       const tag = await page.evaluate(() => { const t = document.querySelector('.apoverview .chip.tag .t'); const mono = getComputedStyle(document.documentElement).getPropertyValue('--mono').trim(); return { font: t ? getComputedStyle(t).fontFamily : '', mono, same: !!t && getComputedStyle(t).fontFamily.replace(/["']/g, '') === mono.replace(/["']/g, '') }; });
       check(cards.length >= 3 && cards.every(Boolean) && tag.same,
         `${label}: every part of an app's page a card; a group a tag in the code font`, JSON.stringify({ cards, tag }));
