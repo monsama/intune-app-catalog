@@ -696,15 +696,19 @@ async function loadSignIn() {
   if (!r.ok || $('siEntra').closest('.card').dataset.dirty) return;   // 2.80.86: not over what is typed and not saved
   $('siEntra').checked = !!r.entra; $('siGroup').value = r.groupName || r.groupId || ''; $('siPassword').checked = r.allowPassword !== false;
   $('siRedirect').value = r.redirectUri || '';
+  // 2.80.87: the group and turning the password off are the admin's own - signed in with Microsoft they are shown only.
+  siMember = r.signedInWith === 'entra'; siPwOff = r.entra && r.allowPassword === false;
+  $('siAdminOnly').hidden = !siMember;
   $('siNow').textContent = r.signedInAs ? `Signed in now: ${r.signedInAs}${r.upn ? ` (${r.upn})` : ''}, ${r.signedInWith === 'entra' ? 'with Microsoft' : 'with the admin password'}.` + (r.forcedPassword ? ' ICA_PASSWORD_SIGNIN is set on the server: the admin password works whatever is chosen here.' : '') : '';
   siShow();
 }
-function siShow() { const on = $('siEntra').checked; $('siGroup').disabled = !on; $('siPassword').disabled = !on; if (!on) $('siPassword').checked = true; }
+let siMember = false, siPwOff = false;
+function siShow() { const on = $('siEntra').checked; $('siGroup').disabled = !on || siMember; $('siPassword').disabled = !on || (siMember && !siPwOff); if (!on) $('siPassword').checked = true; }
 $('siEntra').addEventListener('change', siShow);
 $('btnSiCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText($('siRedirect').value); toast('Copied.'); } catch (e) { $('siRedirect').select(); } });
 $('btnSiSave').addEventListener('click', async () => {
   $('siError').hidden = true;
-  if ($('siEntra').checked && !$('siPassword').checked && !(await ask('Turn the admin password off?\n\nThen only members of the group get in, with Microsoft. If Entra ID or this setting ever fails, the way back in is ICA_PASSWORD_SIGNIN=1 in the server\'s .env (then docker compose up -d app).', { ok: 'Turn it off', danger: true }))) return;
+  if ($('siEntra').checked && !$('siPassword').checked && !siPwOff && !(await ask('Turn the admin password off?\n\nThen only members of the group get in, with Microsoft. If Entra ID or this setting ever fails, the way back in is ICA_PASSWORD_SIGNIN=1 in the server\'s .env (then docker compose up -d app).', { ok: 'Turn it off', danger: true }))) return;
   const b = $('btnSiSave'); b.disabled = true;
   const r = await api('/api/signin-save', { entra: $('siEntra').checked, group: $('siGroup').value.trim(), allowPassword: $('siPassword').checked });
   b.disabled = false;

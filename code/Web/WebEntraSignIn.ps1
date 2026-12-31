@@ -141,6 +141,7 @@ function Global:Complete-WebEntraCallback {
         return '/login.html?why=entra-notmember'
     }
     $session = New-WebSession -Agent $Agent -Method 'entra' -Name $who -Upn ([string]$claims.preferred_username) -Oid ([string]$claims.oid)
+    Set-WebSignInProven
     $handoffs = $Global:App.Server.Handoffs
     foreach ($k in @($handoffs.Keys)) { if (([DateTime]::UtcNow - $handoffs[$k].At).TotalMinutes -gt 2) { $handoffs.Remove($k) } }
     $h = New-WebRandomHex 16
@@ -186,6 +187,21 @@ function Global:Test-WebEntraGroupMember {
     return @{ ok = $true; member = [bool]$r.value }
 }
 
+function Global:Get-WebSignInProof {
+    # 2.80.87: what a sign-in with Microsoft proves to work: this tenant, this app registration, this group.
+    param([string]$GroupId)
+    return ("$($Global:App.GraphTenantId)|$($Global:App.GraphClientId)|$GroupId").ToLowerInvariant()
+}
+
+function Global:Set-WebSignInProven {
+    # 2.80.87: somebody got in with Microsoft - remembered, so that the admin password can be turned off (Save-WebSignInSettings).
+    $si = ConvertTo-SignInSettings $Global:App.SignIn
+    $proof = Get-WebSignInProof $si.GroupId
+    if ($si.Proven -ceq $proof) { return }
+    $si.Proven = $proof; $Global:App.SignIn = $si
+    if (-not (Write-SettingsFile) -and -not $Global:App.TestGraph) { Write-Log "[WARN] That Sign in with Microsoft works couldn't be written down (the settings file) - until the app restarts it is known." }
+}
+
 function Global:Get-WebSignInSettings {
     # Settings > Connection > Sign-in: the settings, the address to list in the app registration, and who is signed in now.
     $si = ConvertTo-SignInSettings $Global:App.SignIn
@@ -198,8 +214,11 @@ function Global:Get-WebSignInSettings {
 function Global:Save-WebSignInSettings {
     <#
       Sign in with Microsoft on/off, the group whose members may sign in (its name or ID - looked up in Entra ID),
-      and whether the admin password still works. The password can only be turned off from a session that was
-      signed in with Microsoft - proof that the way in works before the other one closes.
+      and whether the admin password still works. The password can only be turned off once somebody has signed in
+      with Microsoft as it is set - proof that the way in works before the other one closes.
+      2.80.87 (security): choosing the group and turning the password off take the admin password's own session - a
+      member of the group could name a group of their own and lock everybody else out. Turning the password on again
+      (or Microsoft off) is open to both: it only opens the admin's way in.
     #>
     param($Data)
     $entra = [bool]$Data.entra
@@ -223,9 +242,18 @@ function Global:Save-WebSignInSettings {
         if ($groups.Count -gt 1) { return @{ ok = $false; error = "More than one group is called '$groupText' - give its object ID instead." } }
         $next.GroupId = [string]$groups[0].id; $next.GroupName = [string]$groups[0].displayName
     }
-    $cur = $Global:App.Server.Session
-    if ($entra -and -not $allowPassword -and -not ($cur -and $cur.Method -eq 'entra')) {
-        return @{ ok = $false; error = 'Sign in with Microsoft once first (sign out, then "Sign in with Microsoft") - then the admin password can be turned off. That way the new way in is proven before the old one closes.' }
+    $cur = $Global:App.Server.Session; $was = ConvertTo-SignInSettings $Global:App.SignIn
+    $next.Proven = $was.Proven
+    $asAdmin = $cur -and [string]$cur.Method -eq 'password'
+    $offAlready = $was.Entra -and -not $was.AllowPassword -and $next.GroupId -eq $was.GroupId
+    if ($entra -and -not $asAdmin -and $next.GroupId -ne $was.GroupId) {
+        return @{ ok = $false; error = "Only the server's own admin (signed in with its password) chooses the group that may sign in - its members could let themselves stay in otherwise.$(if (-not $was.AllowPassword) { ' The admin password is off: turn it on here first, then sign in with it.' })" }
+    }
+    if ($entra -and -not $allowPassword -and -not $offAlready) {
+        if (-not $asAdmin) { return @{ ok = $false; error = "Only the server's own admin (signed in with its password) turns the admin password off." } }
+        if ($was.Proven -cne (Get-WebSignInProof $next.GroupId)) {
+            return @{ ok = $false; error = 'Somebody has to sign in with Microsoft once first, with this group (save it, sign out, then "Sign in with Microsoft") - then sign in with the admin password again and turn it off. That way the new way in is proven before the old one closes.' }
+        }
     }
     $Global:App.SignIn = ConvertTo-SignInSettings $next
     # (Graph test mode keeps settings in memory only - Write-SettingsFile says so.)

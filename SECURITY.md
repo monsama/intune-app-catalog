@@ -10,8 +10,8 @@ The interface is a page served by the app itself, in its container on your serve
 - **A sign-in:** the admin password (read from a Docker secret at start, kept only as a salted PBKDF2 hash), or
   Sign in with Microsoft for the members of one Entra group when you set that up. Five wrong passwords within a
   minute from one address: none from there is checked for a minute.
-- **Everyone who can sign in is a full administrator of the app.** A member of the Entra group can do what the admin
-  password can - the connection, the sign-in group and turning the password off included - except export the
+- **Everyone who can sign in administers the app.** A member of the Entra group can do what the admin password can,
+  the connection included - except choose the sign-in group, turn the admin password off and export the
   certificate's private key. Keep that group small, and let only administrators change its members.
 - **One session at a time.** Signing in ends the session that was open (that browser is told it was taken over); a
   session also ends after `ICA_IDLE_MINUTES` without use and `ICA_SESSION_HOURS` after sign-in. Every API call
