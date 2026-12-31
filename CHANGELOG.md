@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.80.88
+
+- **An app's page, Versions: room around the buttons** - Turn on managed updates and those beside it touched each other and the heading below.
+
 ## 2.80.87
 
 A security check of the whole app - the sign-in and the server, what it takes in, the scripts for the devices, the container.

@@ -3548,3 +3548,6 @@ button.pill.pillbtn, #gridBody td.stagecol .pill.pillbtn { font-weight: 500; }
 /* 2.80.83: two tiles (Version, Assignments) - the Devices tile is a row of the status card. */
 .apbody .apoverview .pfacts { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); }
 @media (max-width: 1100px) { .apbody .apoverview .pfacts { grid-template-columns: minmax(0, 1fr); } }
+/* 2.80.88: the buttons under a release's state on an app's page - room between them and to the heading below (only the side panel had it). */
+.apbody .pacts { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; }
+.apbody .vlist > h3:first-child { margin-top: 22px; }
