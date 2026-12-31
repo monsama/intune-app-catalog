@@ -247,6 +247,13 @@ function Remove-CleanupProgram($Entry) {
         $pwArg = ' UNINSTALL_PASSWORD="' + $pw.Replace('"', '""') + '"'
     }
     if ($guid -and ($Entry.Msi -or $Entry.Uninstall -match '(?i)msiexec')) {
+        # 2.80.83: a vendor's own unlock with the password first (Cortex XDR 9: its tamper protection refuses msiexec -
+        # "Error 29000 ... Anti-Tampering is enabled" - before it looks at UNINSTALL_PASSWORD). Refused: nothing more runs.
+        $unlocked = $false
+        if ($pw -and (Get-Command -Name Invoke-CleanupUnlock -CommandType Function -ErrorAction SilentlyContinue)) {
+            if (-not (Invoke-CleanupUnlock $Entry $pw)) { return 1 }
+            $unlocked = $true
+        }
         # Other versions of it first (2.80.53): HP Wolf Security won't remove its active version while an older one is installed.
         foreach ($sib in @(Get-CleanupMsiSiblings $guid)) {
             Write-CleanupLog "  another version of it is installed too ($sib) - removed first"
@@ -268,6 +275,8 @@ function Remove-CleanupProgram($Entry) {
                 else { Write-CleanupLog '  Windows Installer''s log says nothing more - see the file above' }
             }
         }
+        # Not removed (2.80.83): what was unlocked is locked again - the device doesn't stay unprotected.
+        if ($unlocked -and $code -notin 0, 1641, 3010 -and (Get-Command -Name Invoke-CleanupRelock -CommandType Function -ErrorAction SilentlyContinue)) { Invoke-CleanupRelock $Entry $pw }
         return $code
     }
     # Its quiet command when it has one - with the same handling as the other (2.38.85: the list's time limit, an NSIS

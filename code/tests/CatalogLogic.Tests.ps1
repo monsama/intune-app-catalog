@@ -4277,6 +4277,33 @@ Assert-True ($cxNone.found -eq 1 -and $cxNone.code -eq 1 -and -not $cxNone.ran -
 [System.IO.File]::WriteAllText((Join-Path $cxDir 'uninstall-password.txt'), ('S3cr"et!' + [char]0xE4 + [char]0x20AC), (New-Object System.Text.UTF8Encoding($false)))
 $cxSet = & $cxRun $cxDir
 Assert-True ($cxSet.code -eq 0 -and $cxSet.ran -like ('*/x {11111111-2222-3333-4444-555555555555} /qn*UNINSTALL_PASSWORD="S3cr""et!' + [char]0xE4 + [char]0x20AC + '"*') -and $cxSet.log -notlike '*S3cr*' -and $cxSet.log -like '*UNINSTALL_PASSWORD="********"*') "Clean-up Cortex XDR (2.80.81): msiexec gets UNINSTALL_PASSWORD from the file (quotes doubled, an ä and € read as written - no BOM), the log shows it masked" "$($cxSet.ran) | $($cxSet.log)"
+# 2.80.83: Cortex XDR 9 - cytool protect disable first, the password on its input (never in the log); kept on (wrong
+# password): msiexec isn't run; msiexec failing: protection turned back on; no cytool (Traps): msiexec alone, as before.
+$cxCy = {
+    param($Dir, $Query, $MsiCode, [bool]$HasCytool = $true)
+    & { Set-Variable -Name CleanupLoadOnly -Value $true; Set-Variable -Name DetectOnly -Value $true; . (Join-Path $Dir 'Cortex.ps1'); . (Join-Path $Dir 'Common.ps1')
+        $script:lines = @(); function Write-CleanupLog([string]$Text) { $script:lines += $Text }
+        $script:ran = @(); $script:cy = @()
+        function Invoke-CleanupProcess([string]$File, [string]$Arguments, [int]$Minutes, [string]$Secret) { $script:ran += "$File $Arguments"; $MsiCode }
+        function Get-CleanupMsiSiblings { @() }
+        function Get-CortexCytool { if ($HasCytool) { 'C:\PF\cytool.exe' } else { '' } }
+        function Invoke-CortexCytool([string]$Exe, [string]$Arguments, [string]$StdIn) { $script:cy += "$Arguments<$StdIn>"; if ($Arguments -eq 'protect query') { @{ Code = 0; Out = $Query } } else { @{ Code = 0; Out = "Enter supervisor password: $StdIn`r`n" } } }
+        Set-Variable -Name PSScriptRoot -Value $Dir
+        $e = [pscustomobject]@{ Name = 'Cortex XDR 9.3.0.336'; Publisher = 'Palo Alto Networks, Inc.'; Key = '{F9213CB9-72C4-40DE-A102-40093B1C4644}'; Uninstall = 'MsiExec.exe /X{F9213CB9-72C4-40DE-A102-40093B1C4644}'; Quiet = ''; Msi = $true; Password = 'uninstall-password.txt' }
+        $code = Remove-CleanupProgram $e
+        @{ code = $code; ran = ($script:ran -join '/'); cy = ($script:cy -join '/'); log = ($script:lines -join '/') } } }
+$qOff = "Protection      Mode            State`r`nProcess         Disabled        Disabled`r`nRegistry        Disabled        Disabled`r`nFile            Disabled        Disabled`r`nService         Disabled        Disabled`r`nPipe            Disabled        Disabled"
+$qOn = $qOff.Replace('Pipe            Disabled        Disabled', 'Pipe            Enabled         Enabled')
+$cyOk = & $cxCy $cxDir $qOff 0
+Assert-True ($cyOk.code -eq 0 -and $cyOk.cy -like ('protect disable<S3cr"et!*>/protect query<>') -and $cyOk.ran -like '*msiexec.exe /x {F9213CB9-*' -and $cyOk.log -like '*tamper protection is off*' -and $cyOk.log -notlike '*S3cr*' -and $cyOk.log -notlike '*protect enable*') "Clean-up Cortex XDR (2.80.83): cytool protect disable gets the password on its input, then msiexec runs; the password isn't in the log" "$($cyOk.cy) | $($cyOk.ran) | $($cyOk.log)"
+$cyNo = & $cxCy $cxDir $qOn 0
+Assert-True ($cyNo.code -eq 1 -and -not $cyNo.ran -and $cyNo.log -like '*kept its tamper protection on*password is likely wrong*' -and $cyNo.log -notlike '*S3cr*') "Clean-up Cortex XDR (2.80.83): protection still on after cytool - msiexec isn't run, the log says the password is likely wrong" "$($cyNo.ran) | $($cyNo.log)"
+$cyJunk = & $cxCy $cxDir 'Unknown command' 0
+Assert-True ($cyJunk.code -eq 1 -and -not $cyJunk.ran) "Clean-up Cortex XDR (2.80.83): a query that doesn't say Disabled counts as still on" "$($cyJunk.ran) | $($cyJunk.log)"
+$cyFail = & $cxCy $cxDir $qOff 1605
+Assert-True ($cyFail.code -eq 1605 -and $cyFail.cy -like '*/protect enable<S3cr"et!*>' -and $cyFail.log -like '*turning its tamper protection back on*') "Clean-up Cortex XDR (2.80.83): msiexec failing - the protection is turned back on" "$($cyFail.cy) | $($cyFail.log)"
+$cyTraps = & $cxCy $cxDir $qOff 0 $false
+Assert-True ($cyTraps.code -eq 0 -and -not $cyTraps.cy -and $cyTraps.ran -like '*msiexec.exe /x*' -and $cyTraps.log -like '*cytool.exe not found*') "Clean-up Cortex XDR (2.80.83): without cytool (Traps) msiexec runs with the password alone" "$($cyTraps.cy) | $($cyTraps.log)"
 Remove-Item -LiteralPath $cxDir -Recurse -Force
 $cxDef = @(Get-CleanupAppSet | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.CortexXDR' })
 $cxItem = @(0..(@(Get-CleanupAppSet).Count - 1) | ForEach-Object { Get-CleanupStarterItem $_ } | Where-Object { $_.id -eq 'IntuneAppCatalog.Cleanup.CortexXDR' })
