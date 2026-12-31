@@ -1563,6 +1563,18 @@ try {
         renderApps(); const a = document.activeElement === f && f.isConnected; f.dataset.done = '1'; renderApps(); return { a, drawn: !f.isConnected }; });
       check(kept.a && kept.drawn, 'apps: a version being typed stays when the list is drawn again, and the list is drawn once it is done', JSON.stringify(kept));
     });
+
+    // 2.80.88: an app page's Versions - its buttons have room above, below and between them (they touched the heading below).
+    await scene('versions buttons', { answers: { '/api/release-info': { ok: true, managed: false } } }, async p => {
+      const r = await p.evaluate(async () => {
+        const a = apps.find(x => x.wingetId && !/^(9|XP)/.test(x.wingetId)); a.hasAppId = true; a.pilotVersion = ''; a.previousVersions = ['1.0', '2.0'];
+        openAppPage(a.name, 'versions'); await new Promise(res => setTimeout(res, 1500));
+        const box = e => e.getBoundingClientRect(), row = document.querySelector('#apsec-versions .pacts'), b = [...row.querySelectorAll('button')].map(box);
+        const text = box(row.previousElementSibling), next = box(document.querySelector('#apsec-versions .vlist h3'));
+        return { n: b.length, above: b[0].top - text.bottom, below: next.top - b[0].bottom, between: Math.min(...b.slice(1).map((x, i) => x.left - b[i].right)) }; });
+      check(r.n >= 2 && r.above >= 8 && r.below >= 16 && r.between >= 6, 'app page, Versions: room around its buttons', JSON.stringify(r));
+      if (process.env.ICA_SHOT) await p.screenshot({ path: process.env.ICA_SHOT });
+    });
   }
 } finally { await browser.close(); }
 console.log(failed ? `FAILED: ${failed} of ${failed + passed}.` : `PASSED: ${passed} check(s).`);
