@@ -969,8 +969,11 @@ try {
             rows++; const r = pill.getBoundingClientRect(), c = (r.top + r.bottom) / 2;
             for (const td of tr.cells) { const y = mid(td); if (y !== null && Math.abs(y - c) > 1.25) off.push(`${tr.cells[0].textContent.trim().slice(0, 20)} / ${td.textContent.trim().slice(0, 20)}: ${(y - c).toFixed(1)}`); }
           }
-          return { rows, off };
+          // Its buttons apart from the label and each other.
+          const gaps = [...document.querySelectorAll('.apdevs td > .btn')].filter(b => b.offsetParent && b.previousElementSibling).map(b => Math.round(b.getBoundingClientRect().left - b.previousElementSibling.getBoundingClientRect().right));
+          return { rows, off, gaps };
         });
+        if (name === 'Devices') check(m.gaps.length === 4 && m.gaps.every(g => g === 6), `${label}: the label, Sync and Retry now... 6 px apart`, m.gaps.join(','));
         check(m.rows >= 2 && !m.off.length, `${label}: every cell's text is level with the row's label (${m.rows} rows)`, m.off.join('; '));
         check(!errors.length, `${label}: no script errors`, errors.join(' | '));
       } finally { await ctx.close(); }

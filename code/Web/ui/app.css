@@ -2900,7 +2900,9 @@ h1, h2, h3, h4 { font-weight: 600; }
 #grid .stage .next.quiet { opacity: .45; }
 #grid tr:hover .stage .next.quiet, #grid .stage .next.quiet:focus-visible { opacity: 1; }
 
-.apdevs .apsync { margin-left: 6px; padding: 0 8px; }
+.apdevs .apsync { padding: 0 8px; }
+/* 2.80.84: the label, Sync and Retry now... (or Stuck?...) with the same gap - the two buttons touched. */
+.apdevs td > .pill + .btn, .apdevs td > .btn + .btn { margin-left: 6px; }
 /* 2.67.0: A user... on the Devices page. */
 .usrpick, .usrdevs { list-style: none; margin: 6px 0; padding: 0; }
 .usrpick li, .usrdevs li { padding: 3px 0; }
