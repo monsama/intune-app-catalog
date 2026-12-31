@@ -230,6 +230,9 @@ label.filebtn { display: inline-block; width: auto; margin-top: 6px; cursor: poi
 .plan tr:has(> td > .pill):not(:has(> td > .btn, > td > select)) > td:not(:has(> .pill)) { padding-top: 9px; }
 /* A row with a button: text centred on the button, not above it. */
 .plan tr:has(td > .btn) > td { vertical-align: middle; }
+/* 2.80.84: label and buttons in one cell - no line of text around them, so their middle is the cell's whatever the font. */
+.plan td:has(> .pill + .btn) { line-height: 0; }
+.plan td:has(> .pill + .btn) > .btn { line-height: 1; vertical-align: middle; }
 /* A row with a choice (2.38.66): its text on the select's own line - the second line (.why) still under the name. */
 .plan tr:has(td > select) > td { vertical-align: baseline; }
 .plan td .why { display: block; margin-top: 3px; font-size: 12px; color: var(--muted); }
