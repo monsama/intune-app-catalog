@@ -4,7 +4,7 @@
 # 2.80.87: PowerShell installed here, not from Microsoft's powershell image - that one still has 7.5.0 of January 2025, without
 # any security fix since (Microsoft says itself: build your own for production). 7.6 is the long-term version, supported until
 # November 2028. Bumped by hand: the version and its .deb's SHA-256 (hashes.sha256 of the release); the tests warn when a newer 7.6 is out.
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
 # sqlite3 reads winget's package index (there's no winget on Linux), msitools reads an MSI's product code and
 # version, curl is the health check. Security fixes Ubuntu has published since the base image was built.
