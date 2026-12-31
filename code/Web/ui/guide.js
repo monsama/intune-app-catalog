@@ -451,11 +451,24 @@ function apOverviewTidy(p, a, s) {
   if (ck) { ck.classList.add('apck'); line.append(ck); }
   if (line.children.length) { const txt = card.querySelector(':scope > .pctext'); (txt || card).append(line); }
   if (!facts) return;
+  // 2.80.83: the Devices tile and Intune's line under the tiles are gone - its install counts (and what needs it) are rows
+  // of the status card, when it was last checked is in its Check row, the App ID is in Settings.
+  const extra = [];
+  if (ck) ck._extra = extra;
   const secs = [...facts.querySelectorAll(':scope > .psec')];
   const foot = el('div', { class: 'apfoot' });
   for (const sec of secs) {
     const h = sec.querySelector(':scope > h3');
     if (h && h.textContent === 'In Intune') {
+      for (const kv of [...sec.children]) {
+        const k = kOf(kv);
+        if (k === 'Devices' || k === 'Needed by') extra.push([k, [...kv.children].filter(c => !c.classList.contains('k'))]);
+        if (k === 'Last check' && ck) ck._audit = (kv.querySelector(':scope > :not(.k)') || kv).textContent.trim();
+      }
+      if (a.hasAppId && !extra.some(x => x[0] === 'Devices')) extra.push(['Devices', [el('button', { type: 'button', class: 'linkbtn', text: 'Show its devices', onclick: () => apJump('devices') })]]);
+      sec.remove(); continue;
+    }
+    if (h && h.textContent === 'In Intune-before-2.80.83') {
       h.textContent = 'Devices'; sec.classList.add('apdev');
       for (const kv of [...sec.children]) if (['In Intune', 'Sent to Intune', 'Last check'].includes(kOf(kv))) foot.append(kv);
       // 2.80.67: when each part was sent - the tooltip of In Intune, not a line of dates of its own.
@@ -476,6 +489,7 @@ function apOverviewTidy(p, a, s) {
     }
   }
   if (foot.children.length) facts.after(foot);
+  if (ck && ck._redraw) ck._redraw();
 }
 
 let panelTab = (() => { try { return localStorage.getItem('panelTab') || 'overview'; } catch (e) { return 'overview'; } })();
@@ -607,7 +621,10 @@ async function fillAppCheck(a, box, pw) {
   // 2.80.83: a table like Settings' - label | what it is | its button at the right edge.
   const row = (k, v, act, more) => { const r = el('div', { class: 'ckrow' }, el('span', { class: 'k', text: k }), el('div', { class: 'v' }, ...[].concat(v)), el('div', { class: 'act' }, ...[].concat(act || []))); if (more) r.append(more); return r; };
   const rows = [row('Check', [el('span', { class: 'pill ' + word[0], text: word[1] }), ' ', (r.checked || []).length ? el('span', { class: 'muted', text: `Checked: ${r.checked.join(', ')}.` }) : '',   // 2.80.56: not "Checked: ." when the answer names none
+    box._audit ? el('span', { class: 'muted', text: ` Last check in Intune: ${box._audit}.` }) : '',
     items.length ? el('ul', { class: 'cklist' }, ...items) : ''])];
+  // 2.80.83: the former Devices tile - its install counts, what needs it.
+  for (const [k, v] of (box._extra || [])) rows.push(row(k, v));
   if (pw && pw.needs) { const [v, act] = pwStep(a, pw, true); rows.push(row('Uninstall password', v, act)); }
   // Sweep 2.80.32: an own package without one - set it here (no other place does).
   if (!cv && r.cveSettable) rows.push(row('Vulnerabilities', el('span', { class: 'muted', text: 'not looked up - it has no NVD product' }),
@@ -638,6 +655,7 @@ async function fillAppCheck(a, box, pw) {
     rows.push(row('Vulnerabilities', head, show, more));
   }
   box.replaceChildren(head, el('div', { class: 'ckrows' }, ...rows));
+  box._redraw = () => fillAppCheck(a, box, pw);
 }
 // 2.80.83: where an app that needs an uninstall password (Remove Cortex XDR) stands - and the one next step: set it, build
 // the package with it, send that package. The same words in the status card and in Settings.
@@ -1897,29 +1915,18 @@ async function apRender() {
   const a = apps.find(x => x.name === apName); if (!a) { showView('apps'); return; }
   apHead(a);
   const seq = ++apSeq, body = $('apBody');
-  // Devices, Versions and Test fold away (2.49.1) - folded stays folded in this browser.
-  let folded = []; try { folded = JSON.parse(localStorage.getItem('apFolded') || '[]'); } catch (e) { folded = []; }
+  // 2.80.83: one part at a time - the bar above is real tabs (it was one long page where the bar jumped: the Overview's
+  // tiles, then Settings, Devices, Versions... under it again). A part is read the first time its tab is opened.
   const secs = apParts.map(([k, t]) => {
-    const box = el('div', { class: 'apsecbody' }, el('p', { class: 'muted', text: 'Reading...' }));
-    if (!t) return [k, el('section', { class: 'apsec', id: 'apsec-' + k, 'aria-label': 'Overview' }, box), box];
-    const d = el('details', { class: 'apsec', id: 'apsec-' + k }, el('summary', { class: 'apsech', text: t }), box);
-    d.open = !folded.includes(k) || apTab === k;
-    d.addEventListener('toggle', () => { let f = []; try { f = JSON.parse(localStorage.getItem('apFolded') || '[]'); } catch (e) { } f = f.filter(x => x !== k); if (!d.open) f.push(k); try { localStorage.setItem('apFolded', JSON.stringify(f)); } catch (e) { } });
-    return [k, d, box];
+    const box = el('div', { class: 'apsecbody' });
+    return [k, el('section', { class: 'apsec', id: 'apsec-' + k, role: 'tabpanel', 'aria-label': t || 'Overview', hidden: k !== apTab }, box), box];
   });
   body.replaceChildren(...secs.map(x => x[1]));
   body.scrollTop = 0;
-  // A folded part is read when it is opened (2.49.1) - not every part from Intune at once on each visit.
-  const runs = secs.map(([k, sec, box]) => {
-    if (sec.tagName === 'DETAILS' && !sec.open) { box.replaceChildren(); sec.addEventListener('toggle', () => { if (sec.open && !box.dataset.read && seq === apSeq) apLoadPart(a, seq, box, k); }); return null; }
-    return apLoadPart(a, seq, box, k);
-  });
-  // Opened at a part: scrolled to it once the parts above it are filled - they would push it down otherwise.
-  if (apTab !== 'overview') {
-    const i = apParts.findIndex(p => p[0] === apTab);
-    apQuietUntil = Date.now() + 3000;
-    Promise.all(runs.slice(0, Math.max(i, 0))).then(() => { if (seq !== apSeq) return; const t = $('apsec-' + apTab); apQuietUntil = Date.now() + 600; if (t) t.scrollIntoView({ block: 'start' }); });
-  }
+  apTestTab(a, seq);
+  const cur = secs.find(x => x[0] === apTab) || secs[0];
+  if (cur[1].hidden) { apTab = cur[0]; cur[1].hidden = false; apMark(apTab); }
+  const runs = [apLoadPart(a, seq, cur[2], cur[0])];
   await Promise.all(runs);
 }
 // One part read (again): an error shows in the part instead of "Reading..." staying.
@@ -2074,6 +2081,15 @@ async function apRenderPart(a, seq, body, tab) {
       stepButton({ label: `Edit ${k.toLowerCase()}`, title: 'Opens the editor here', icon: 'edit', run: () => editAt(a.name, at) }))));
     // 2.80.83: its uninstall password (Remove Cortex XDR) - part of its package, so here with how it installs; typed in the row.
     if (g.uninstallPassword && g.uninstallPassword.needs) facts.children[0].after(el('div', { class: 'apfact appw' }, el('span', { class: 'k muted', text: 'Uninstall password' }), ...pwStep(a, g.uninstallPassword)));
+    // 2.80.83: where it is in Intune (was a line under the Overview's tiles) - its App ID with Copy and Open in Intune.
+    if (a.hasAppId && a.appId) {
+      const ic = (icon, label, run) => { const b = el('button', { type: 'button', class: 'btn small ghost iconbtn', 'aria-label': label, title: label, onclick: run }); b.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${stepIcons[icon]}</svg>`; return b; };
+      const sent = typeof sentParts === 'function' ? sentParts(a).map(([k, v]) => `${k} ${fmtWhen(v)}`).join(' - ') : '';
+      facts.append(el('div', { class: 'apfact apintune' }, el('span', { class: 'k muted', text: 'In Intune' }),
+        el('span', { class: 'v', title: sent ? `Sent to Intune: ${sent}` : '' }, `${a.type || 'yes'} `, el('code', { class: 'appid', text: a.appId, title: 'The Intune App ID' })),
+        el('span', { class: 'idacts' }, ic('copy', 'Copy the App ID', async () => { try { await navigator.clipboard.writeText(a.appId); toast('App ID copied.'); } catch (e) { toast('Could not copy - select the ID and copy it by hand.', true); } }),
+          ic('external', "Open in Intune - this app's page in the Intune admin center", async () => { const r = await api('/api/open', { target: 'intune-app', name: a.name }); if (!r.ok) toast(r.error, true); }))));
+    }
     body.replaceChildren(facts);
     return;
   }
@@ -2195,6 +2211,8 @@ function errFixes(a, e) {
 }   // a jump's own scrolling doesn't re-mark the bar
 $('apBody').addEventListener('scroll', () => {
   clearTimeout(apMarkTimer);
+  // 2.80.83: tabs show one part - nothing to follow while scrolling.
+  if (document.querySelectorAll('#apBody > .apsec:not([hidden])').length < 2) return;
   if (Date.now() < apQuietUntil) return;
   apMarkTimer = setTimeout(() => {
     const body = $('apBody'), top = body.getBoundingClientRect().top + 40;
@@ -2231,8 +2249,22 @@ async function editAt(name, at) {
 function apJump(tab) {
   if (tab === 'rollout') tab = 'versions';   // a link from before 2.80.45
   apTab = tab; navPush({ view: 'app', app: apName, tab: apTab });
-  apMark(tab); apQuietUntil = Date.now() + 900;
-  const t = $('apsec-' + tab); if (t) { if (t.tagName === 'DETAILS') t.open = true; t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  apMark(tab);
+  // 2.80.83: the tab's part alone - read the first time it is opened.
+  for (const sec of document.querySelectorAll('#apBody > .apsec')) sec.hidden = sec.id !== 'apsec-' + tab;
+  const box = document.querySelector(`#apsec-${tab} .apsecbody`), a = apps.find(x => x.name === apName);
+  if (box && a && !box.dataset.read) apLoadPart(a, apSeq, box, tab);
+  $('apBody').scrollTop = 0;
+}
+// 2.80.83: Test is a tab only while a test runs (or when asked for) - Test on a device... above starts one.
+async function apTestTab(a, seq) {
+  const t = $('aptab-test'); if (!t) return;
+  t.hidden = apTab !== 'test';
+  if (!t.hidden) return;
+  const sg = await api('/api/standard-groups', { apps: [a.name] });
+  if (seq !== apSeq || !sg.ok) return;
+  const group = sg.apps[0].testFor;
+  t.hidden = !(group && (a.requiredFor || []).some(x => x.toLowerCase() === group.toLowerCase()));
 }
 function appPageRefresh() {
   // Something being typed or picked on the page (a quick edit) isn't thrown away by a reload of the list.
